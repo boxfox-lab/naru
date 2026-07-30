@@ -54,7 +54,7 @@ function GoalStep({onPick}: {onPick: (goal: Goal) => void}) {
             <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{goal.desc}</p>
             <div className="mt-4 flex flex-wrap gap-1.5">
               {goal.termKinds.map((k) => (
-                <span key={k} className="rounded-md bg-white/5 px-2 py-1 text-[11px] text-dim">
+                <span key={k} className="rounded-md bg-fg/5 px-2 py-1 text-[11px] text-dim">
                   {preset(k).label}
                 </span>
               ))}

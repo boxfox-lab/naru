@@ -100,7 +100,7 @@ export default function OnboardingPage() {
 
           <div className="mb-4 flex items-center justify-between rounded-lg border border-line bg-ink/40 p-4">
             <div className="flex items-center gap-3">
-              <span className="grid size-9 place-items-center rounded-lg bg-white/6 text-[15px]">🛍️</span>
+              <span className="grid size-9 place-items-center rounded-lg bg-fg/6 text-[15px]">🛍️</span>
               <div>
                 <div className="text-[13px] font-medium text-fg">Shopify</div>
                 <div className="text-[11px] text-dim">할인코드 · 주문 조회</div>

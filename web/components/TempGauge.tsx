@@ -43,7 +43,7 @@ export default function TempGauge({
       </div>
 
       <div className="relative mt-2">
-        <div className="h-2 w-full overflow-hidden rounded-full bg-white/6">
+        <div className="h-2 w-full overflow-hidden rounded-full bg-fg/6">
           <div
             className={cx("h-full rounded-full transition-[width] duration-1000", tone.bar)}
             style={{width: `${pct}%`}}

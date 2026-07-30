@@ -11,12 +11,12 @@ export function cx(...parts: (string | false | null | undefined)[]) {
 type Tone = "chain" | "proto" | "mock" | "neutral" | "good" | "bad";
 
 const TONE: Record<Tone, string> = {
-  chain: "bg-tide/12 text-tide border-tide/35",
-  proto: "bg-white/4 text-dim border-line",
-  mock: "bg-lantern/12 text-lantern border-lantern/35",
-  neutral: "bg-white/5 text-muted border-line",
-  good: "bg-tide/12 text-tide border-tide/35",
-  bad: "bg-alert/12 text-alert border-alert/35",
+  chain: "bg-tide/8 text-tide border-tide/25",
+  proto: "bg-fg/4 text-dim border-line",
+  mock: "bg-lantern/8 text-lantern border-lantern/25",
+  neutral: "bg-fg/4 text-muted border-line",
+  good: "bg-tide/8 text-tide border-tide/25",
+  bad: "bg-alert/8 text-alert border-alert/25",
 };
 
 export function Tag({tone = "neutral", children, className}: {tone?: Tone; children: React.ReactNode; className?: string}) {
@@ -82,20 +82,20 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const VARIANT = {
-  primary: "bg-tide text-ink hover:bg-tide/90 disabled:bg-tide/30 disabled:text-ink/50",
-  outline: "border border-line text-fg hover:border-tide/50 hover:text-tide disabled:opacity-40",
-  ghost: "text-muted hover:text-fg hover:bg-white/5 disabled:opacity-40",
+  primary: "bg-fg text-ink hover:bg-fg/90 disabled:bg-fg/25",
+  outline: "border border-line bg-surface text-fg hover:border-fg/30 disabled:opacity-40",
+  ghost: "text-muted hover:text-fg hover:bg-fg/5 disabled:opacity-40",
   danger: "border border-alert/40 text-alert hover:bg-alert/10 disabled:opacity-40",
 };
 
-const SIZE = {sm: "h-8 px-3 text-[13px]", md: "h-10 px-4 text-sm", lg: "h-12 px-6 text-[15px]"};
+const SIZE = {sm: "h-9 px-4 text-[13px]", md: "h-11 px-5 text-sm", lg: "h-13 px-7 text-[15px]"};
 
 export function Button({variant = "primary", size = "md", className, ...props}: ButtonProps) {
   return (
     <button
       {...props}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors",
+        "inline-flex items-center justify-center gap-2 rounded-full font-semibold transition-colors",
         "disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tide",
         VARIANT[variant],
         SIZE[size],
@@ -135,7 +135,7 @@ export function Field({
 }
 
 const INPUT =
-  "w-full rounded-lg border border-line bg-ink/60 px-3 py-2 text-sm text-fg outline-none transition-colors focus:border-tide/60";
+  "w-full rounded-xl border border-line bg-surface px-4 py-3 text-sm text-fg outline-none transition-colors focus:border-fg/40";
 
 export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cx(INPUT, props.className)} />;
@@ -153,7 +153,7 @@ export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
 export function Meter({value, max, tone = "tide"}: {value: number; max: number; tone?: "tide" | "lantern"}) {
   const pct = max > 0 ? Math.min(100, (value / max) * 100) : 0;
   return (
-    <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/6">
+    <div className="h-1.5 w-full overflow-hidden rounded-full bg-fg/6">
       <div
         className={cx("h-full rounded-full transition-[width] duration-700", tone === "tide" ? "bg-tide" : "bg-lantern")}
         style={{width: `${pct}%`}}

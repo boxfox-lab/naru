@@ -9,7 +9,7 @@ export default function Document() {
           rel="stylesheet"
           href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css"
         />
-        <meta name="theme-color" content="#070b14" />
+        <meta name="theme-color" content="#ffffff" />
       </Head>
       <body className="antialiased">
         <Main />

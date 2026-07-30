@@ -35,16 +35,31 @@ export default function StepChain() {
     }
 
     const timers: ReturnType<typeof setTimeout>[] = [];
+    const run = () => {
+      LINKS.forEach((_, i) => timers.push(setTimeout(() => setRevealed(i + 1), 220 * i)));
+      timers.push(setTimeout(() => setCut(true), 220 * LINKS.length + 700));
+    };
+
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry.isIntersecting) return;
         observer.disconnect();
-        LINKS.forEach((_, i) => timers.push(setTimeout(() => setRevealed(i + 1), 220 * i)));
-        timers.push(setTimeout(() => setCut(true), 220 * LINKS.length + 700));
+        clearTimeout(fallback);
+        run();
       },
       {threshold: 0.25},
     );
     observer.observe(node);
+
+    /**
+     * 관찰자가 끝내 발화하지 않아도 본문은 보여야 한다.
+     * 애니메이션이 실패했다고 내용이 사라지면 안 된다.
+     */
+    const fallback = setTimeout(() => {
+      observer.disconnect();
+      run();
+    }, 2000);
+    timers.push(fallback);
     return () => {
       observer.disconnect();
       timers.forEach(clearTimeout);
@@ -74,7 +89,7 @@ export default function StepChain() {
                     ✂️
                   </span>
                   <span className="rounded-full border border-tide/40 bg-tide/12 px-2.5 py-1 text-[11px] font-semibold text-tide">
-                    Naru가 끊는 지점 — 이행 보증
+                    Naru가 끊는 지점 · 이행 보증
                   </span>
                 </div>
               ) : null}

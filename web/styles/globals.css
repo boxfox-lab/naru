@@ -1,18 +1,24 @@
 @import "tailwindcss";
 
+/**
+ * 팔레트 — 딥 포레스트 그린 + 라임.
+ * 배경은 아주 옅은 회녹색, 카드는 흰색. 색은 강조 한 곳에만 쓴다.
+ */
 @theme {
-  --color-ink: #070b14;
-  --color-surface: #0d1524;
-  --color-surface-2: #121d31;
-  --color-line: #1e2b45;
-  --color-line-soft: #172338;
-  --color-fg: #e9eff8;
-  --color-muted: #8296b2;
-  --color-dim: #5a6d8a;
-  --color-tide: #35d0ba;
-  --color-tide-dim: #1b7d70;
-  --color-lantern: #f2a65a;
-  --color-alert: #ff6b6b;
+  --color-ink: #f4f6f2;
+  --color-surface: #ffffff;
+  --color-surface-2: #eceeea;
+  --color-line: #e4e8e1;
+  --color-line-soft: #edf0ea;
+  --color-fg: #0d2818;
+  --color-muted: #55665c;
+  --color-dim: #8d9a92;
+  --color-tide: #177a5b;
+  --color-tide-dim: #9fd9c4;
+  --color-lime: #c5ee8c;
+  --color-lime-deep: #a9e063;
+  --color-lantern: #a8681a;
+  --color-alert: #cf3d3d;
 
   --font-sans: "Pretendard Variable", Pretendard, -apple-system, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -28,6 +34,9 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   letter-spacing: -0.011em;
+  /* 한글은 단어 중간에서 끊지 않는다 */
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 ::selection {
@@ -35,26 +44,56 @@ body {
   color: var(--color-ink);
 }
 
-/* 잔물결 — 나루(포구) 모티프 */
+/* 잔물결 — 나루(포구) 모티프. 라임 기운만 옅게 얹는다 */
 .tide-bg {
   background:
-    radial-gradient(900px 420px at 12% -8%, rgba(53, 208, 186, 0.13), transparent 62%),
-    radial-gradient(760px 380px at 92% 4%, rgba(242, 166, 90, 0.09), transparent 60%);
+    radial-gradient(900px 460px at 88% -12%, rgba(169, 224, 99, 0.3), transparent 62%),
+    radial-gradient(720px 400px at 8% 6%, rgba(23, 122, 91, 0.06), transparent 60%);
 }
 
 .grid-bg {
   background-image:
-    linear-gradient(to right, rgba(30, 43, 69, 0.55) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(30, 43, 69, 0.55) 1px, transparent 1px);
-  background-size: 56px 56px;
-  -webkit-mask-image: radial-gradient(700px 380px at 50% 0%, #000 30%, transparent 78%);
-  mask-image: radial-gradient(700px 380px at 50% 0%, #000 30%, transparent 78%);
+    linear-gradient(to right, rgba(13, 40, 24, 0.05) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(13, 40, 24, 0.05) 1px, transparent 1px);
+  background-size: 64px 64px;
+  -webkit-mask-image: radial-gradient(700px 380px at 50% 0%, #000 26%, transparent 76%);
+  mask-image: radial-gradient(700px 380px at 50% 0%, #000 26%, transparent 76%);
 }
 
+/* 카드 — 테두리 대신 아주 옅은 그림자로 띄운다 */
 .card {
   background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  border-radius: 22px;
+  box-shadow:
+    0 1px 2px rgba(13, 40, 24, 0.04),
+    0 8px 24px -12px rgba(13, 40, 24, 0.09);
+}
+
+.plate {
+  background: var(--color-surface);
+  border-radius: 22px;
+  box-shadow:
+    0 1px 2px rgba(13, 40, 24, 0.04),
+    0 8px 24px -12px rgba(13, 40, 24, 0.09);
+}
+
+/* 라임 하이라이트 판 — 화면당 하나만 쓴다 */
+.plate-lime {
+  background: linear-gradient(150deg, var(--color-lime) 0%, var(--color-lime-deep) 100%);
+  border-radius: 22px;
+}
+
+/* 라벨 / 값을 좌우로 나눈 회색 행 */
+.pill-row {
+  background: var(--color-surface-2);
   border-radius: 14px;
+}
+
+/* 큰 제목 — 여백과 대비로 위계를 만든다 */
+.display {
+  letter-spacing: -0.032em;
+  line-height: 1.06;
+  font-weight: 700;
 }
 
 input,

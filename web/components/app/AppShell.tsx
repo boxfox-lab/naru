@@ -61,7 +61,7 @@ export default function AppShell({
                   href={item.href}
                   className={cx(
                     "rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors",
-                    on ? "bg-white/6 text-fg" : "text-muted hover:text-fg",
+                    on ? "bg-fg/6 text-fg" : "text-muted hover:text-fg",
                   )}
                 >
                   {item.label}

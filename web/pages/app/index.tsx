@@ -14,7 +14,7 @@ const STATUS: Record<Campaign["status"], {label: string; tone: "good" | "mock" |
 function EmptyState() {
   return (
     <Card className="px-6 py-16 text-center">
-      <div className="mx-auto mb-5 grid size-14 place-items-center rounded-2xl bg-white/5 text-[24px]">📣</div>
+      <div className="mx-auto mb-5 grid size-14 place-items-center rounded-2xl bg-fg/5 text-[24px]">📣</div>
       <p className="text-[17px] font-bold text-fg">아직 캠페인이 없습니다</p>
       <p className="mx-auto mt-3 max-w-md text-[14px] leading-relaxed text-muted">
         무엇을 이루고 싶은지만 고르면 나머지는 채워드립니다.

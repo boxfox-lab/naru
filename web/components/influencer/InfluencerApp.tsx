@@ -73,7 +73,7 @@ function CheckRow({check}: {check: RuleCheck}) {
       <span className={cx("mt-px shrink-0 font-bold", tone)}>{icon}</span>
       <span className={check.state === "fail" ? "text-fg" : "text-muted"}>
         {check.text}
-        {check.note ? <span className="ml-1 text-dim">— {check.note}</span> : null}
+        {check.note ? <span className="ml-1 text-dim">· {check.note}</span> : null}
       </span>
     </li>
   );
