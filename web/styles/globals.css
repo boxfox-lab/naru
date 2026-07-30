@@ -1,0 +1,89 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #070b14;
+  --color-surface: #0d1524;
+  --color-surface-2: #121d31;
+  --color-line: #1e2b45;
+  --color-line-soft: #172338;
+  --color-fg: #e9eff8;
+  --color-muted: #8296b2;
+  --color-dim: #5a6d8a;
+  --color-tide: #35d0ba;
+  --color-tide-dim: #1b7d70;
+  --color-lantern: #f2a65a;
+  --color-alert: #ff6b6b;
+
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: var(--color-ink);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.011em;
+}
+
+::selection {
+  background: var(--color-tide);
+  color: var(--color-ink);
+}
+
+/* 잔물결 — 나루(포구) 모티프 */
+.tide-bg {
+  background:
+    radial-gradient(900px 420px at 12% -8%, rgba(53, 208, 186, 0.13), transparent 62%),
+    radial-gradient(760px 380px at 92% 4%, rgba(242, 166, 90, 0.09), transparent 60%);
+}
+
+.grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(30, 43, 69, 0.55) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 43, 69, 0.55) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(700px 380px at 50% 0%, #000 30%, transparent 78%);
+  mask-image: radial-gradient(700px 380px at 50% 0%, #000 30%, transparent 78%);
+}
+
+.card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+}
+
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--color-dim);
+}
+
+/* 표에서 숫자 자리를 맞춘다 */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes riseIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rise {
+  animation: riseIn 0.34s ease-out both;
+}
