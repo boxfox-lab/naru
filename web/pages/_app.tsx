@@ -1,6 +1,7 @@
 import "@/styles/globals.css";
 import type {AppProps} from "next/app";
 import Head from "next/head";
+import {AppProvider} from "@/lib/demo/store";
 
 const TITLE = "Naru — 국경을 넘는 인플루언서 거래의 이행 보증 레이어";
 const DESC =
@@ -8,7 +9,7 @@ const DESC =
 
 export default function App({Component, pageProps}: AppProps) {
   return (
-    <>
+    <AppProvider>
       <Head>
         <title>{TITLE}</title>
         <meta name="description" content={DESC} />
@@ -19,6 +20,6 @@ export default function App({Component, pageProps}: AppProps) {
         <link rel="icon" href="/favicon.ico" />
       </Head>
       <Component {...pageProps} />
-    </>
+    </AppProvider>
   );
 }

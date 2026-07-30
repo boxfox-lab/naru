@@ -1,0 +1,108 @@
+import Link from "next/link";
+import {useRouter} from "next/router";
+import {useEffect} from "react";
+import {Logo} from "../Header";
+import {Button, Tag, cx} from "../ui";
+import {CHAIN_ENABLED, ESCROW_ADDRESS, addressUrl, shortHash} from "@/lib/chain";
+import {useApp} from "@/lib/demo/store";
+
+const NAV = [
+  {href: "/app", label: "캠페인", exact: true},
+  {href: "/app/billing", label: "정산·증빙"},
+  {href: "/app/settings", label: "설정"},
+];
+
+/**
+ * 로그인한 광고주 전용 레이아웃.
+ * 미로그인이면 가입으로, 온보딩 미완료면 온보딩으로 돌려보낸다.
+ */
+export default function AppShell({
+  children,
+  title,
+  back,
+  action,
+  wide,
+}: {
+  children: React.ReactNode;
+  title?: string;
+  back?: {href: string; label: string};
+  action?: React.ReactNode;
+  wide?: boolean;
+}) {
+  const {state, ready, dispatch} = useApp();
+  const router = useRouter();
+  const brand = state.brand;
+
+  useEffect(() => {
+    if (!ready) return;
+    if (!brand) void router.replace("/signup");
+    else if (!brand.onboarded && !router.pathname.startsWith("/onboarding")) {
+      void router.replace("/onboarding");
+    }
+  }, [ready, brand, router]);
+
+  if (!ready || !brand) {
+    return <div className="grid min-h-screen place-items-center text-[13px] text-dim">불러오는 중…</div>;
+  }
+
+  return (
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-40 border-b border-line bg-ink/90 backdrop-blur-md">
+        <div className={cx("mx-auto flex h-14 items-center gap-6 px-5", wide ? "max-w-[1500px]" : "max-w-6xl")}>
+          <Link href="/app">
+            <Logo />
+          </Link>
+          <nav className="hidden items-center gap-1 sm:flex">
+            {NAV.map((item) => {
+              const on = item.exact ? router.pathname === item.href : router.pathname.startsWith(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cx(
+                    "rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors",
+                    on ? "bg-white/6 text-fg" : "text-muted hover:text-fg",
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+
+          <div className="ml-auto flex items-center gap-3">
+            {CHAIN_ENABLED ? (
+              <a href={addressUrl(ESCROW_ADDRESS)} target="_blank" rel="noreferrer">
+                <Tag tone="chain">{shortHash(ESCROW_ADDRESS)} ↗</Tag>
+              </a>
+            ) : (
+              <Tag tone="proto">테스트 환경</Tag>
+            )}
+            <div className="hidden text-right sm:block">
+              <div className="text-[12px] font-medium text-fg">{brand.brandName}</div>
+              <div className="text-[11px] text-dim">{brand.email}</div>
+            </div>
+            <Button size="sm" variant="ghost" onClick={() => dispatch({type: "SIGN_OUT"})}>
+              로그아웃
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      <main className={cx("mx-auto px-5 py-8", wide ? "max-w-[1500px]" : "max-w-6xl")}>
+        {back ? (
+          <Link href={back.href} className="mb-4 inline-block text-[13px] text-muted hover:text-tide">
+            ← {back.label}
+          </Link>
+        ) : null}
+        {title ? (
+          <div className="mb-8 flex flex-wrap items-center justify-between gap-4">
+            <h1 className="text-[26px] font-bold tracking-tight">{title}</h1>
+            {action}
+          </div>
+        ) : null}
+        {children}
+      </main>
+    </div>
+  );
+}

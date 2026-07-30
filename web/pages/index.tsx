@@ -50,12 +50,12 @@ function Hero() {
         </p>
 
         <div className="mt-9 flex flex-wrap items-center gap-3">
-          <Link href="/demo">
-            <Button size="lg">라이브 데모 보기</Button>
+          <Link href="/signup">
+            <Button size="lg">광고주로 시작하기</Button>
           </Link>
-          <Link href="/tech">
+          <Link href="/demo">
             <Button size="lg" variant="outline">
-              기술 상세
+              예시 계정으로 둘러보기
             </Button>
           </Link>
         </div>
@@ -308,9 +308,14 @@ function DemoCta() {
               두 화면을 한 프레임에 나란히 띄웁니다. 브랜드가 승인을 누르는 그 순간 인플루언서의 잔액이
               오르는 걸 <strong className="text-muted">같은 화면에서</strong> 볼 수 있습니다.
             </p>
-            <Link href="/demo" className="mt-5 inline-block">
-              <Button>데모 열기</Button>
-            </Link>
+            <div className="mt-5 flex flex-wrap gap-3">
+              <Link href="/signup">
+                <Button>직접 만들어보기</Button>
+              </Link>
+              <Link href="/demo">
+                <Button variant="outline">예시 계정으로 보기</Button>
+              </Link>
+            </div>
           </div>
         </Card>
 

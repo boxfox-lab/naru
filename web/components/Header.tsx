@@ -4,8 +4,8 @@ import {CHAIN_ENABLED, ESCROW_ADDRESS, addressUrl, shortHash} from "@/lib/chain"
 import {Tag, cx} from "./ui";
 
 const NAV = [
-  {href: "/demo", label: "데모"},
-  {href: "/tech", label: "기술"},
+  {href: "/demo", label: "둘러보기"},
+  {href: "/signup", label: "시작하기"},
 ];
 
 export function Logo({className}: {className?: string}) {

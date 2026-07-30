@@ -1,4 +1,4 @@
-/** 데모 데이터 모델 — CampaignEscrow.sol의 구조를 그대로 따른다 */
+/** 데이터 모델 — CampaignEscrow.sol의 구조를 그대로 따른다 */
 
 /** 데이터 소스 신뢰도 (PLANNING.md §3.2) — 낮은 소스에 돈을 적게 건다 */
 export type Trust = "top" | "high" | "low";
@@ -35,6 +35,16 @@ export interface Term extends Omit<TermPreset, "desc"> {
   spent: number;
 }
 
+/** 캠페인 목표 — 생성 첫 화면. 고르면 Term·예산·브리프가 채워진다 */
+export interface Goal {
+  id: string;
+  emoji: string;
+  title: string;
+  desc: string;
+  forWhom: string;
+  termKinds: TermKind[];
+}
+
 export type Access = "open" | "allowlist" | "reputation";
 
 export interface Eligibility {
@@ -50,10 +60,14 @@ export interface BriefRule {
   text: string;
 }
 
+export type CampaignStatus = "draft" | "funding" | "active" | "closed";
+
 export interface Campaign {
   id: string;
+  goalId: string;
   brand: string;
   title: string;
+  product: string;
   token: string;
   deadlineDays: number;
   claimGraceDays: number;
@@ -63,8 +77,11 @@ export interface Campaign {
   terms: Term[];
   rules: BriefRule[];
   briefHash: string;
+  discountCode: string;
+  status: CampaignStatus;
   funded: number;
   released: number;
+  createdAt: number;
   /** 실제 온체인 예치 tx (없으면 프로토타입) */
   txHash?: string;
 }
@@ -77,7 +94,7 @@ export interface Influencer {
   countryFlag: string;
   city: string;
   followers: number;
-  /** 평판 온도 — 36.5 기준 (PLANNING.md, 당근 온도 모티프) */
+  /** 평판 온도 — 36.5 기준 (당근 온도 모티프) */
   temp: number;
   categories: string[];
   completed: number;
@@ -103,6 +120,7 @@ export interface RuleCheck {
 
 export interface Submission {
   id: string;
+  campaignId: string;
   influencerId: string;
   body: string;
   status: SubmissionStatus;
@@ -113,6 +131,7 @@ export interface Submission {
 
 export interface Payout {
   id: string;
+  campaignId: string;
   influencerId: string;
   termId: string;
   termLabel: string;
@@ -122,33 +141,35 @@ export interface Payout {
 }
 
 export interface Participation {
+  campaignId: string;
   influencerId: string;
   joinedAt: number;
 }
 
-/** 데모 진행 단계 — URL ?step= 으로 특정 장면 점프 (UX.md §3.4) */
-export type DemoStep =
-  | "idle"
-  | "funded"
-  | "logged_in"
-  | "joined"
-  | "draft_submitted"
-  | "draft_approved"
-  | "posted"
-  | "paid_post"
-  | "paid_conversion"
-  | "done";
+/** 광고주 계정 */
+export interface BrandAccount {
+  email: string;
+  brandName: string;
+  category: string;
+  country: string;
+  website: string;
+  /** 온보딩 단계별 완료 여부 */
+  storeConnected: boolean;
+  storeDomain: string;
+  payoutReady: boolean;
+  onboarded: boolean;
+}
 
-export interface DemoState {
-  step: DemoStep;
-  campaign: Campaign;
+export interface AppState {
+  brand: BrandAccount | null;
+  campaigns: Campaign[];
   influencers: Influencer[];
-  /** 로그인한 인플루언서 id (null이면 미로그인) */
+  /** 인플루언서 세션 (폰 화면) */
   session: string | null;
   sessionEmail: string | null;
   participations: Participation[];
   submissions: Submission[];
   payouts: Payout[];
-  conversions: number;
+  conversions: Record<string, number>;
   balances: Record<string, number>;
 }
