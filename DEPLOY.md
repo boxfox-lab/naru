@@ -1,6 +1,83 @@
 # 배포
 
-## 실배포 (GIWA Sepolia, 2026-07-31)
+이 문서는 두 가지를 다룬다. **웹사이트**(naru.compounding.co.kr)와 **컨트랙트**(GIWA Sepolia).
+
+---
+
+## 웹사이트 — https://naru.compounding.co.kr
+
+### 배포 방법: `dev`에 푸시하면 끝
+
+**`dev` 브랜치 푸시 = 프로덕션 배포다.** GitHub 웹훅이 Jenkins를 깨우고, Jenkins가
+빌드해서 PM2로 올린다. 다른 compounding 사이트들과 같은 규칙이다.
+
+> ⚠️ **WIP를 `dev`에 푸시하지 말 것.** 그대로 프로덕션에 나간다.
+
+| 항목 | 값 |
+|---|---|
+| 도메인 | `naru.compounding.co.kr` (Route53 zone `Z0612906LYARB83B8IWT`) |
+| 서버 | `SERVER_IP` |
+| 포트 | **3160** (nginx → `127.0.0.1:3160`) |
+| Jenkins 잡 | `naru-frontend` (`http://SERVER_IP:8088`) |
+| 워크스페이스 | `/var/lib/jenkins/workspace/naru-frontend` |
+| PM2 앱 | `naru` |
+| SSL | Let's Encrypt, 자동 갱신 |
+| 빌드 시간 | 약 55초 |
+
+### 빌드가 하는 일
+
+```bash
+cd $WORKSPACE/web          # 앱은 저장소 루트가 아니라 web/ 에 있다
+corepack enable            # package.json packageManager로 pnpm 고정
+corepack prepare --activate
+cat > .env.local           # NEXT_PUBLIC_* 는 빌드 시점에 번들로 박힌다
+pnpm install --frozen-lockfile
+pnpm run build
+npx pm2 delete naru; npx pm2 start ecosystem.config.js; npx pm2 save
+```
+
+**컨트랙트 주소는 Jenkins 잡 스크립트 안에 있다.** 재배포로 주소가 바뀌면
+잡 설정(`/job/naru-frontend/configure`)을 같이 고쳐야 한다. `NEXT_PUBLIC_*`은
+런타임이 아니라 **빌드 시점**에 번들로 들어가므로, 서버에 파일만 두면 반영되지 않는다.
+
+### 확인
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://naru.compounding.co.kr/
+```
+
+### 인프라를 건드려야 할 때 — portman
+
+DNS·nginx·SSL은 전부 [portman](https://internal.compounding.co.kr/portman) API로 한다.
+슬래시 커맨드가 있다: `/portman-status` · `/portman-nginx` · `/portman-dns` · `/portman-provision`.
+자격증명은 `~/.claude/.env` (`PORTMAN_API_URL`, `PORTMAN_API_KEY`).
+
+```bash
+source ~/.claude/.env
+# 점유 포트 확인
+curl -s -H "x-api-key: $PORTMAN_API_KEY" "$PORTMAN_API_URL/nginx/sites" \
+  | jq '[.data.sites[].locations[].proxyPort] | sort | unique'
+# 포트 변경 (ecosystem.config.js도 같이 고칠 것)
+curl -s -X PUT "$PORTMAN_API_URL/nginx/sites/naru.compounding.co.kr" \
+  -H "x-api-key: $PORTMAN_API_KEY" -H "Content-Type: application/json" \
+  -d '{"locations":[{"path":"/","port":3160,"proxyType":"frontend"}],"ssl":true}'
+```
+
+> ⚠️ **새 사이트를 만들 때는 앱을 먼저 띄우고 SSL을 나중에 건다.**
+> `POST /nginx/sites`에 `ssl:true`를 주면 `success`가 오지만 실제로는 HTTP-only로 끝난다.
+> `/` 전체가 죽은 백엔드로 프록시돼서 ACME 챌린지도 502를 받기 때문이다.
+> 앱이 뜬 뒤 `PUT`으로 `ssl:true`를 다시 걸면 발급된다. 실제로 이 순서로 뚫었다.
+
+### 알려진 것
+
+- Next가 워크스페이스 루트를 `/var/lib/jenkins`로 잘못 추론한다(그 위치의 `package-lock.json` 때문).
+  `next start`라 지금은 무해하지만 `output: "standalone"`으로 바꾸면 문제가 된다.
+- `web/pnpm-workspace.yaml`의 `allowBuilds`는 pnpm 10+ 필드다. `packageManager`로 버전을
+  고정해 두지 않으면 서버의 낮은 pnpm이 이 파일을 못 읽고 죽는다.
+
+---
+
+## 컨트랙트 실배포 (GIWA Sepolia, 2026-07-31)
 
 | | |
 |---|---|
