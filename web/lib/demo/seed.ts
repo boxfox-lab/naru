@@ -1,4 +1,4 @@
-import {checkBrief} from "./brief";
+import {checkBrief, computeBriefHash} from "./brief";
 import type {
   AppState,
   BriefRule,
@@ -327,7 +327,8 @@ export function draftFromGoal(goal: Goal, brandName: string): Campaign {
     allowlist: [],
     terms: goal.termKinds.map((k) => presetToTerm(preset(k), GOAL_BUDGET[k])),
     rules: goal.segment === "web3" ? WEB3_RULES : BASE_RULES,
-    briefHash: "0x7c1e0a…",
+    /* 지어낸 값이 아니다. 규칙에서 계산한다 — 규칙이 바뀌면 해시도 바뀐다 */
+    briefHash: computeBriefHash(goal.segment === "web3" ? WEB3_RULES : BASE_RULES),
     discountCode: "",
     status: "draft",
     funded: 0,
@@ -620,7 +621,7 @@ function makeCampaign(o: {
     allowlist: [],
     terms,
     rules: o.rules,
-    briefHash: "0x7c1e0a…",
+    briefHash: computeBriefHash(o.rules),
     discountCode: o.discountCode,
     status: o.status,
     funded,

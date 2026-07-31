@@ -1,4 +1,5 @@
-import type {Campaign, RuleCheck} from "./types";
+import {keccak256, toHex} from "viem";
+import type {BriefRule, Campaign, RuleCheck} from "./types";
 
 /**
  * 브리프 검사기.
@@ -50,4 +51,35 @@ export function checkBrief(body: string, campaign: Campaign): RuleCheck[] {
         return {...base, state: "later"};
     }
   });
+}
+
+
+/* ─────────────────────────── briefHash ───────────────────────────
+ * 요청사항을 잠그는 값이다. 예치할 때 이 해시가 컨트랙트에 들어가고,
+ * 사전승인 어테스테이션의 첫 워드도 이 값이어야 한다 (PROTOCOL.md §5.4).
+ *
+ * 그래서 지어낼 수 없다. 규칙이 한 글자만 달라도 해시가 달라져야
+ * "나중에 조건을 바꿔 지급을 거부할 수 없다"는 말이 성립한다.
+ *
+ * 직렬화 방식은 어테스터와 한 글자도 다르면 안 된다. 바꾸면 기존
+ * 캠페인의 사전승인이 전부 깨진다.
+ *   `${kind}:${text}` 를 id 오름차순으로 줄바꿈으로 잇는다.
+ * ───────────────────────────────────────────────────────────────── */
+
+export function canonicalBrief(rules: BriefRule[]) {
+  return rules
+    .slice()
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map((r) => `${r.kind}:${r.text}`)
+    .join("\n");
+}
+
+/** 0x + 64자리. 그대로 bytes32로 쓴다 */
+export function computeBriefHash(rules: BriefRule[]) {
+  return keccak256(toHex(canonicalBrief(rules)));
+}
+
+/** 화면에 줄여서 보여줄 때 */
+export function shortBrief(hash: string) {
+  return hash.length > 14 ? `${hash.slice(0, 10)}…${hash.slice(-6)}` : hash;
 }

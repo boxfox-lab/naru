@@ -13,6 +13,7 @@ import {
   unitCap,
 } from "@/lib/demo/seed";
 import {CHAIN_ENABLED} from "@/lib/chain";
+import {computeBriefHash, shortBrief} from "@/lib/demo/brief";
 import {PAY_TOKENS, findToken, formatUnits, isVolatile, resolveToken} from "@/lib/demo/tokens";
 import {useApp, won} from "@/lib/demo/store";
 import type {Access, Campaign, Goal, Term, TermKind} from "@/lib/demo/types";
@@ -530,9 +531,17 @@ function BasicsStep({
 const RULE_LABEL = {must: "꼭 넣어주세요", forbid: "쓰면 안 돼요", tone: "이런 톤으로", retain: "유지해주세요"};
 
 function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) => void}) {
+  /* 규칙이 바뀌면 해시도 바뀐다. 이게 안 움직이면 "잠긴다"는 말이 거짓이 된다 */
+  const setRules = (rules: Campaign["rules"]) =>
+    setDraft({...draft, rules, briefHash: computeBriefHash(rules)});
+
   return (
     <Card className="p-6">
-      <p className="text-[15px] font-bold text-fg">브리프</p>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="text-[15px] font-bold text-fg">브리프</p>
+        {/* 규칙을 고치면 이 값이 즉시 바뀐다. 잠긴다는 말의 근거다 */}
+        <span className="font-mono text-[11px] text-dim">briefHash {shortBrief(draft.briefHash)}</span>
+      </div>
       <p className="mt-1 mb-5 text-[13px] leading-relaxed text-muted">
         이 요청사항은 <strong className="text-fg">잠깁니다.</strong> 나중에 조건을 바꿔서 지급을 거부할 수
         없습니다. 인플루언서는 올리기 전에 미리 검토받을 수 있습니다.
@@ -547,15 +556,12 @@ function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) 
             <input
               value={rule.text}
               onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  rules: draft.rules.map((r) => (r.id === rule.id ? {...r, text: e.target.value} : r)),
-                })
+                setRules(draft.rules.map((r) => (r.id === rule.id ? {...r, text: e.target.value} : r)))
               }
               className="min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none"
             />
             <button
-              onClick={() => setDraft({...draft, rules: draft.rules.filter((r) => r.id !== rule.id)})}
+              onClick={() => setRules(draft.rules.filter((r) => r.id !== rule.id))}
               className="shrink-0 text-[12px] text-dim hover:text-alert"
             >
               삭제
@@ -569,10 +575,7 @@ function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) 
         size="sm"
         className="mt-3"
         onClick={() =>
-          setDraft({
-            ...draft,
-            rules: [...draft.rules, {id: `r${Date.now()}`, kind: "must", text: ""}],
-          })
+          setRules([...draft.rules, {id: `r${Date.now()}`, kind: "must", text: ""}])
         }
       >
         + 항목 추가

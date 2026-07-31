@@ -4,6 +4,7 @@ import {useEffect, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Meter, Tag, TrustBadge, TxBadge, cx} from "@/components/ui";
 import {useApp, useCampaignView, won} from "@/lib/demo/store";
+import {shortBrief} from "@/lib/demo/brief";
 import {formatUnits, resolveToken} from "@/lib/demo/tokens";
 import type {ParticipantRow, TermStat} from "@/lib/demo/store";
 import type {Access, CampaignStatus, RuleCheck} from "@/lib/demo/types";
@@ -456,7 +457,7 @@ export default function CampaignDetailPage() {
           <Card className="p-6">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
               <span className="text-[15px] font-bold text-fg">브리프</span>
-              <span className="font-mono text-[11px] text-dim">briefHash {campaign.briefHash}</span>
+              <span className="font-mono text-[11px] text-dim">briefHash {shortBrief(campaign.briefHash)}</span>
             </div>
             <p className="mb-4 text-[12px] leading-relaxed text-muted">
               예치와 함께 잠겼습니다. 나중에 조건을 바꿔 지급을 거부할 수 없습니다.

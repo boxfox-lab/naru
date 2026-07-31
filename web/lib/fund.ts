@@ -79,7 +79,8 @@ export async function fundCampaign(
 
     const terms = campaign.terms.map((t) => ({
       schema: b32(t.schema),
-      briefHash: b32(campaign.briefHash.slice(0, 20)),
+      /* 이미 keccak256 결과다. 문자열로 다시 인코딩하면 안 된다 */
+      briefHash: hex(campaign.briefHash),
       unitPrice: BigInt(t.unitPrice) * 10n ** 18n,
       maxUnitsPerInfluencer: BigInt(t.maxUnits),
       requirePreApproval: t.requirePreApproval,
@@ -95,7 +96,7 @@ export async function fundCampaign(
       args: [
         hex(TOKEN_ADDRESS),
         hex(account),
-        b32(campaign.briefHash.slice(0, 20)),
+        hex(campaign.briefHash),
         BigInt(Math.floor(Date.now() / 1000) + campaign.deadlineDays * 86400),
         campaign.claimGraceDays * 86400,
         campaign.disputeWindowDays * 86400,
