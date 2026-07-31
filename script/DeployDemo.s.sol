@@ -8,6 +8,15 @@ import {MockKRW} from "../contracts/MockKRW.sol";
 
 interface ISchemaRegistry {
     function register(string calldata schema, address resolver, bool revocable) external returns (bytes32);
+
+    struct SchemaRecord {
+        bytes32 uid;
+        address resolver;
+        bool revocable;
+        string schema;
+    }
+
+    function getSchema(bytes32 uid) external view returns (SchemaRecord memory);
 }
 
 /**
@@ -39,6 +48,17 @@ contract DeployDemo is Script {
     string constant PREAPPROVAL_SCHEMA_DEF =
         "bytes32 briefHash,bytes32 draftHash,address influencer,uint64 approvedAt,uint32 checksPassed,bytes32 briefUri";
 
+    /// @dev UID는 결정적이다. 이미 있으면 그대로 쓰고, 없을 때만 등록한다
+    function _ensureSchema(string memory def, string memory label) private returns (bytes32 uid) {
+        uid = keccak256(abi.encodePacked(def, address(0), true));
+        if (ISchemaRegistry(SCHEMA_REGISTRY).getSchema(uid).uid == uid) {
+            console.log(string.concat(label, ": already registered (reusing)"));
+            return uid;
+        }
+        uid = ISchemaRegistry(SCHEMA_REGISTRY).register(def, address(0), true);
+        console.log(string.concat(label, ": registered"));
+    }
+
     function run() external {
         uint256 pk = vm.envUint("PRIVATE_KEY");
         address deployer = vm.addr(pk);
@@ -56,24 +76,12 @@ contract DeployDemo is Script {
         );
 
         // 스키마 등록은 permissionless다 (GIWA-INFRA.md §7.1에서 실측 검증).
-        // 이미 등록된 정의면 revert하므로, 재배포 시에는 기존 UID를 그대로 쓴다.
-        bytes32 schemaUid;
-        try ISchemaRegistry(SCHEMA_REGISTRY).register(SOCIAL_SCHEMA_DEF, address(0), true) returns (bytes32 uid) {
-            schemaUid = uid;
-            console.log("NaruSocialProof schema  : registered");
-        } catch {
-            schemaUid = keccak256(abi.encodePacked(SOCIAL_SCHEMA_DEF, address(0), true));
-            console.log("NaruSocialProof schema  : already registered (reusing)");
-        }
-
-        bytes32 preApprovalUid;
-        try ISchemaRegistry(SCHEMA_REGISTRY).register(PREAPPROVAL_SCHEMA_DEF, address(0), true) returns (bytes32 uid) {
-            preApprovalUid = uid;
-            console.log("ContentPreApproval      : registered");
-        } catch {
-            preApprovalUid = keccak256(abi.encodePacked(PREAPPROVAL_SCHEMA_DEF, address(0), true));
-            console.log("ContentPreApproval      : already registered (reusing)");
-        }
+        //
+        // try/catch로 처리하면 안 된다. 실패한 register도 broadcast 대상으로 기록돼
+        // forge 시뮬레이션이 AlreadyExists()에서 통째로 중단된다. 등록 여부를 먼저
+        // 조회하고 없을 때만 부른다 — 재배포가 몇 번이든 안전하다.
+        bytes32 schemaUid = _ensureSchema(SOCIAL_SCHEMA_DEF, "NaruSocialProof schema  ");
+        bytes32 preApprovalUid = _ensureSchema(PREAPPROVAL_SCHEMA_DEF, "ContentPreApproval      ");
 
         // 사전승인 검증에 쓸 스키마를 컨트랙트에 알린다.
         // owner만 호출 가능하므로 배포자가 owner일 때만 자동 설정된다.

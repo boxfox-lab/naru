@@ -241,6 +241,55 @@ contract CampaignEscrowTest is Test {
                               PRE-APPROVAL
     //////////////////////////////////////////////////////////////*/
 
+    /* ── 시간 창 불변식 ──────────────────────────────────────────
+       claimGrace는 성과 증명이 늦게 오는 인플루언서를 위한 보호다.
+       브랜드가 이걸 꺼거나, 동결로 우회해 회수하지 못하게 막는다. */
+
+    function _createWindows(uint32 grace, uint32 dispute) internal returns (uint256) {
+        CampaignEscrow.Term[] memory ts = new CampaignEscrow.Term[](1);
+        ts[0] = _term(bytes32("s"), 1e18, 0, 100e18);
+        address[] memory none = new address[](0);
+        vm.prank(brand);
+        return escrow.createCampaign(
+            address(token),
+            attestor,
+            keccak256("rules"),
+            uint64(block.timestamp) + DEADLINE,
+            grace,
+            dispute,
+            CampaignEscrow.Access.Open,
+            _emptyElig(),
+            ts,
+            none
+        );
+    }
+
+    function test_RevertWhen_ClaimGraceIsZero() public {
+        vm.expectRevert(CampaignEscrow.GraceTooShort.selector);
+        _createWindows(0, 0);
+    }
+
+    function test_RevertWhen_ClaimGraceBelowFloor() public {
+        /* expectRevert는 "다음 호출"에 걸린다. 뷰 호출을 먼저 끝내 둔다 */
+        uint32 floor = escrow.MIN_CLAIM_GRACE();
+        vm.expectRevert(CampaignEscrow.GraceTooShort.selector);
+        _createWindows(floor - 1, 0);
+    }
+
+    /// @dev 동결 후 회수 경로 차단. dispute가 지급 창까지 열려 있으면 안 된다
+    function test_RevertWhen_DisputeWindowOutlivesGrace() public {
+        vm.expectRevert(CampaignEscrow.DisputeOutlivesGrace.selector);
+        _createWindows(7 days, 7 days);
+        vm.expectRevert(CampaignEscrow.DisputeOutlivesGrace.selector);
+        _createWindows(7 days, 8 days);
+    }
+
+    function test_WindowsAtBoundaryAreAccepted() public {
+        uint32 floor = escrow.MIN_CLAIM_GRACE();
+        uint256 id = _createWindows(floor, floor - 1);
+        assertGt(id + 1, 0); // 생성만 되면 된다 — 경계값이 거부되지 않는 것이 요점이다
+    }
+
     function _createWithBrief() internal returns (uint256 id) {
         CampaignEscrow.Term[] memory ts = new CampaignEscrow.Term[](1);
         ts[0] = CampaignEscrow.Term({

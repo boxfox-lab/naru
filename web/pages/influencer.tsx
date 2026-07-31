@@ -93,7 +93,7 @@ function Hero() {
         {/* 설득보다 유동성이 먼저다 — 지금 참여할 게 있는지부터 숫자로 답한다 */}
         <dl className="mt-12 flex flex-wrap gap-x-12 gap-y-6">
           <div>
-            <dt className="text-[13px] text-dim">예치된 광고 대금</dt>
+            <dt className="text-[13px] text-dim">모집 중인 광고 예산</dt>
             <dd className="tnum display mt-1.5 text-[34px] font-extrabold text-fg md:text-[44px]">
               <CountUp value={totalLocked()} format={won} />
             </dd>
@@ -170,9 +170,11 @@ function Kpis() {
  * 인사이트 스크린샷 안에만 있어서, 매번 처음부터 증명해야 하고 단가는 팔로워 수로 깎인다.
  * 여기서 파는 건 "쉬움"이 아니라 그 다음 협상의 근거다.
  */
+/* 시드의 Ana(@analuiza.skin)와 같은 숫자를 쓴다.
+   랜딩에서 본 화면과 /me/profile이 다르면 같은 서비스로 안 보인다 */
 const RECORD = [
   {label: "콘텐츠 게시", note: "확인 완료", amount: 150_000},
-  {label: "구매 전환", note: "42건 확인", amount: 504_000},
+  {label: "구매 전환", note: "34건 확인", amount: 408_000},
   {label: "게시물 유지", note: "30일 유지 확인", amount: 80_000},
 ];
 
@@ -185,13 +187,13 @@ function RecordPeek() {
       <div className="flex h-full flex-col">
         <div className="flex-1 px-5 py-6">
           <div className="text-[12px] text-dim">쌓인 실적</div>
-          <div className="tnum mt-1 text-[30px] leading-none font-bold text-fg">12건 완주</div>
+          <div className="tnum mt-1 text-[30px] leading-none font-bold text-fg">9건 완주</div>
 
           <div className="mt-5 grid grid-cols-3 gap-2">
             {[
               {k: "약속 이행", v: "100%"},
-              {k: "평균 전환", v: "38건"},
-              {k: "재의뢰", v: "5회"},
+              {k: "평균 전환", v: "34건"},
+              {k: "재의뢰", v: "3회"},
             ].map((x) => (
               <div key={x.k} className="rounded-lg border border-line bg-surface px-2 py-2.5 text-center">
                 <div className="tnum text-[14px] font-bold text-fg">{x.v}</div>

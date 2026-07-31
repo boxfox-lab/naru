@@ -190,6 +190,14 @@ contract CampaignEscrow is Initializable, OwnableUpgradeable, ReentrancyGuardUpg
     /// @notice 영구 게시 의무를 뜻하는 retentionPeriod 값
     uint64 public constant PERMANENT = type(uint64).max;
 
+    /**
+     * @notice 정산 유예의 하한.
+     * @dev claimGrace는 성과 증명이 늦게 도착하는 인플루언서를 위한 창이다. 0을 허용하면
+     *      마감 순간 지급이 닫히고 곧바로 회수가 열려, 일하고 못 받는 경우가 생긴다.
+     *      브랜드가 스스로 이 보호를 꺼버릴 수 없게 컨트랙트가 강제한다.
+     */
+    uint32 public constant MIN_CLAIM_GRACE = 3 days;
+
     /// @notice 구현체 버전. 업그레이드 후 프록시에서 조회해 반영 여부를 확인한다.
     string public constant VERSION = "0.7.0";
 
@@ -228,6 +236,8 @@ contract CampaignEscrow is Initializable, OwnableUpgradeable, ReentrancyGuardUpg
     error ClaimWindowClosed();
     error DisputeWindowClosed();
     error GraceNotElapsed();
+    error GraceTooShort();
+    error DisputeOutlivesGrace();
     error CampaignCancelled();
     error Frozen();
     error TermBudgetExhausted();
@@ -343,6 +353,14 @@ contract CampaignEscrow is Initializable, OwnableUpgradeable, ReentrancyGuardUpg
         if (paused) revert Paused();
         if (requireVerifiedBrand && !dojang.isVerified(msg.sender, dojangAttesterId)) revert BrandNotVerified();
         if (deadline <= block.timestamp) revert DeadlinePassed();
+        if (claimGrace < MIN_CLAIM_GRACE) revert GraceTooShort();
+        /**
+         * 동결(dispute)이 지급 창보다 늦게까지 열려 있으면, 브랜드가 마감 직전에 동결하고
+         * claimGrace가 지나기를 기다렸다가 refundUnreleased로 전액 회수할 수 있다.
+         * unfreeze는 owner 권한이라 인플루언서가 스스로 풀 수 없다.
+         * 마지막 동결 이후에도 해소할 시간이 남도록 강제한다.
+         */
+        if (disputeWindow >= claimGrace) revert DisputeOutlivesGrace();
 
         uint256 termLen = newTerms.length;
         if (termLen == 0) revert NoTerms();

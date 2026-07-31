@@ -52,7 +52,7 @@ function Hero() {
         {/* 설명문 없이 유동성 숫자부터 보여준다 — 지금 참여할 게 있는지가 먼저다 */}
         <dl className="flex flex-wrap gap-x-12 gap-y-6">
           <div>
-            <dt className="text-[14px] text-dim">예치된 광고 예산</dt>
+            <dt className="text-[14px] text-dim">모집 중인 광고 예산</dt>
             <dd className="tnum display mt-1.5 text-[38px] font-extrabold text-fg md:text-[48px]">
               {won(locked)}
             </dd>
@@ -119,10 +119,18 @@ function VaultIcon({className}: {className?: string}) {
  * 좌표는 컨테이너 대비 %라 폭이 줄어도 배치가 유지된다.
  */
 interface Orb {
-  src: string;
+  /** kind가 "letter"면 비운다 */
+  src?: string;
   alt: string;
-  /** 브랜드 마크는 흰 원 안에 여백을 두고, 얼굴/픽셀아트는 원을 꽉 채운다 */
-  kind: "mark" | "face" | "pixel";
+  /**
+   * 브랜드 마크는 흰 원 안에 여백을 두고, 얼굴/픽셀아트는 원을 꽉 채운다.
+   * "letter"는 이니셜 원 — 로고 이미지가 없는 브랜드에 쓴다.
+   * 실존 기업 로고를 광고주 자리에 두면 그 회사가 우리 고객인 것처럼 읽힌다.
+   * 여기 브랜드는 전부 우리가 지어낸 것이고, 시드(`lib/demo/seed.ts`)에도 같은 이름으로 있다.
+   */
+  kind: "mark" | "face" | "pixel" | "letter";
+  /** letter 원의 배경색 */
+  hue?: number;
   size: number;
   x: string;
   y: string;
@@ -143,16 +151,15 @@ interface Side {
 const SIDES: Side[] = [
   {
     role: "광고주",
-    note: "예시",
     line: "예산을 미리 맡기고, 올라온 성과만 봅니다.",
     href: "/brand",
     cta: "광고주 안내",
     orbs: [
       // 가장 큰 원을 금고 쪽(오른쪽)에 붙여 시선이 가운데로 흐르게 한다
       {
-        src: "/brands/dongkook.webp",
-        alt: "동국제약",
-        kind: "mark",
+        alt: "루민 더마",
+        kind: "letter",
+        hue: 212,
         size: 104,
         x: "38%",
         y: "0%",
@@ -170,9 +177,9 @@ const SIDES: Side[] = [
         dur: "6.1s",
       },
       {
-        src: "/brands/giwa.webp",
-        alt: "GIWA",
-        kind: "face",
+        alt: "한끼밀",
+        kind: "letter",
+        hue: 28,
         size: 68,
         x: "62%",
         y: "40%",
@@ -268,7 +275,7 @@ function OrbCluster({side, align}: {side: Side; align: "left" | "right"}) {
       <div className="relative h-[300px]">
         {side.orbs.map((o) => (
           <div
-            key={o.src}
+            key={o.alt}
             className="bob orb absolute overflow-hidden"
             style={{
               left: o.x,
@@ -279,6 +286,18 @@ function OrbCluster({side, align}: {side: Side; align: "left" | "right"}) {
               animationDuration: o.dur,
             }}
           >
+            {o.kind === "letter" ? (
+              <span
+                className="grid size-full place-items-center font-bold text-ink"
+                style={{
+                  background: `hsl(${o.hue ?? 200} 45% 58%)`,
+                  fontSize: Math.round(o.size * 0.34),
+                }}
+                aria-label={o.alt}
+              >
+                {o.alt[0]}
+              </span>
+            ) : (
             <img
               src={o.src}
               alt={o.alt}
@@ -293,6 +312,7 @@ function OrbCluster({side, align}: {side: Side; align: "left" | "right"}) {
                 o.kind === "pixel" && "[image-rendering:pixelated]",
               )}
             />
+            )}
           </div>
         ))}
       </div>
@@ -329,7 +349,8 @@ function WhatItIs() {
       </p>
 
       {/*
-       * 가운데 금고에 지금 이 순간 잠긴 금액을 박는다. 비유가 아니라 숫자다.
+       * 가운데 금고에 이 광고들의 예산 합계를 박는다.
+       * "지금 잠겨 있다"고는 쓰지 않는다 — 컨트랙트 배포 전에는 실제로 잠긴 돈이 없다.
        * 양쪽 카드와 선으로 이어서 "이 돈이 둘 사이에 있다"를 레이아웃으로 말한다.
        */}
       <div className="mt-10 grid items-center gap-0 md:grid-cols-[1fr_auto_1fr]">
@@ -343,7 +364,7 @@ function WhatItIs() {
 
             <div className="plate w-[184px] shrink-0 px-5 py-5 text-center">
               <VaultIcon className="mx-auto size-6 text-tide" />
-              <p className="mt-3 text-[12px] text-dim">지금 잠겨 있는 돈</p>
+              <p className="mt-3 text-[12px] text-dim">모집 중인 광고 예산</p>
               <p className="tnum display mt-1 text-[19px] font-extrabold text-fg">{won(locked)}</p>
             </div>
 
@@ -405,7 +426,7 @@ function Start() {
           href="/demo"
           className="mt-7 inline-block text-[14px] font-semibold text-muted transition-colors hover:text-tide"
         >
-          예시 계정으로 먼저 둘러보기 →
+          가입 없이 먼저 둘러보기 →
         </Link>
       </div>
     </Section>
