@@ -103,7 +103,7 @@ export default function MeHomePage() {
           </Link>
           <Link href="/me/earnings" className="flex-1">
             <Button size="sm" variant="outline" className="w-full">
-              정산 내역
+              내역 보기
             </Button>
           </Link>
         </div>

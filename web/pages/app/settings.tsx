@@ -47,7 +47,7 @@ export default function SettingsPage() {
             />
           </Field>
           <p className="mt-3 text-[11px] leading-relaxed text-dim">
-            할인코드 발급과 주문 조회에 사용됩니다. 현재 연동은 목업이며 M3에 실연동됩니다.
+            할인코드 발급과 주문 조회에 씁니다. 지금은 화면만 동작하고 실제 연동은 준비 중입니다.
           </p>
         </Card>
       </div>

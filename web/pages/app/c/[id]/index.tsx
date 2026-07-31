@@ -301,7 +301,7 @@ export default function CampaignDetailPage() {
                 <p className="mt-1 text-[12px] leading-relaxed text-muted">
                   예치해야 인플루언서에게 보이고, 참여를 받을 수 있습니다.
                   <br />
-                  예치 전까지 비용은 청구되지 않습니다.
+                  예치 전까지 비용이 들지 않습니다.
                 </p>
               </div>
               <Link href={`/app/c/${campaign.id}/fund`}>
@@ -424,7 +424,7 @@ export default function CampaignDetailPage() {
                     할인코드 주문 유입 · {campaign.discountCode || "코드 미설정"}
                   </div>
                   <p className="mt-1 text-[11px] leading-relaxed text-dim">
-                    실제로는 Shopify 웹훅이 주문을 밀어 넣고, 확인되는 즉시 자동 지급됩니다.
+                    실제로는 Shopify가 주문을 보내오고, 확인되는 즉시 자동 지급됩니다.
                     여기서는 유입 시점을 버튼으로 대신합니다.
                   </p>
                 </div>

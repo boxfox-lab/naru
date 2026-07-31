@@ -164,7 +164,7 @@ export default function DashboardPage() {
       action={
         campaigns.length > 0 ? (
           <Link href="/app/new">
-            <Button>새 캠페인</Button>
+            <Button>캠페인 만들기</Button>
           </Link>
         ) : null
       }

@@ -201,7 +201,7 @@ function AdCard({row}: {row: Row}) {
           <div className="flex gap-2">
             <Link href={`/me/c/${c.id}`} className="flex-1">
               <Button size="sm" variant="outline" className="w-full">
-                자세히
+                자세히 보기
               </Button>
             </Link>
             <Button size="sm" className="flex-[2]" disabled={row.seatsLeft === 0} onClick={join}>

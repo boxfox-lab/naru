@@ -63,7 +63,7 @@ export default function OnboardingPage() {
 
       {step === 0 ? (
         <Card className="space-y-4 p-6">
-          <Field label="주력 분야" hint="인플루언서 매칭에 사용됩니다">
+          <Field label="주력 분야" hint="인플루언서를 고를 때 씁니다">
             <Select
               value={brand.category}
               onChange={(e) => dispatch({type: "UPDATE_BRAND", patch: {category: e.target.value}})}
@@ -92,7 +92,7 @@ export default function OnboardingPage() {
 
       {step === 1 ? (
         <Card className="p-6">
-          <p className="text-[15px] font-semibold text-fg">스토어를 연결하면 성과를 자동으로 셉니다</p>
+          <p className="text-[15px] font-semibold text-fg">스토어를 연결하면 주문 수를 자동으로 셉니다</p>
           <p className="mt-2 mb-5 text-[13px] leading-relaxed text-muted">
             인플루언서마다 다른 할인코드를 발급하고, 그 코드로 들어온 주문만 성과로 인정합니다.
             추적 코드를 사이트에 심을 필요가 없습니다.
@@ -146,7 +146,7 @@ export default function OnboardingPage() {
             <div className="rounded-lg border border-tide/30 bg-tide/8 p-4">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <div className="text-[13px] font-medium text-tide">지갑이 연결되었습니다</div>
+                  <div className="text-[13px] font-medium text-tide">지갑을 연결했습니다</div>
                   <div className="font-mono text-[12px] text-muted">{shortHash(wallet.account, 10, 6)}</div>
                 </div>
                 <Tag tone={wallet.onGiwa ? "chain" : "bad"}>

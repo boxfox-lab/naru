@@ -689,7 +689,8 @@ function BasicsStep({
 
 /* ─────────────────────────── 3. 요청사항 ─────────────────────────── */
 
-const RULE_LABEL = {must: "꼭 넣어주세요", forbid: "쓰면 안 돼요", tone: "이런 톤으로", retain: "유지해주세요"};
+/* 상세 화면과 같은 라벨을 쓴다. 명령형·서술형·명사구가 섞여 있었다 */
+const RULE_LABEL = {must: "필수", forbid: "금지", tone: "톤", retain: "유지"};
 
 function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) => void}) {
   /* 규칙이 바뀌면 해시도 바뀐다. 이게 안 움직이면 "잠긴다"는 말이 거짓이 된다 */
@@ -830,7 +831,7 @@ function ReviewStep({draft}: {draft: Campaign}) {
       </Card>
 
       <p className="text-[12px] leading-relaxed text-dim">
-        예치 전까지 비용이 청구되지 않고, 성과 미달분은 모집 기간이 끝나면 돌려받습니다.
+        예치 전까지 비용이 들지 않고, 성과 미달분은 모집 기간이 끝나면 돌려받습니다.
       </p>
     </div>
   );
@@ -907,7 +908,7 @@ export default function NewCampaignPage() {
                 </Button>
               ) : (
                 <Button size="lg" onClick={save}>
-                  예치하러 가기
+                  예치하기
                 </Button>
               )}
         </div>

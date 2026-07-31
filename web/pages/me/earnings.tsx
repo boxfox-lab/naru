@@ -110,7 +110,7 @@ function WithdrawForm({onClose}: {onClose: () => void}) {
 
       <div className="mt-5 flex gap-2">
         <Button variant="outline" className="flex-1" onClick={onClose}>
-          취소
+          닫기
         </Button>
         <Button className="flex-[2]" disabled={!ready} onClick={submit}>
           {won(value)} 출금

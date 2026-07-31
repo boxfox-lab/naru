@@ -19,18 +19,23 @@ import type {Campaign, RuleCheck, TermKind} from "@/lib/demo/types";
  * 핵심 주장이라, 그 근거는 인플루언서에게도 보여준다.
  */
 
-/** 무엇으로 세는지 — 데이터 소스를 사람 말로 옮긴다 */
+/**
+ * 무엇을 기준으로 정산되는지 — 데이터 소스를 사람 말로 옮긴다.
+ *
+ * `세요`(세다)를 쓰면 안 된다. `-세요` 존댓말 명령형으로 읽혀서
+ * "주문 수로 세라"는 지시문이 된다. 무엇을 재는지 명사로 끝낸다.
+ */
 const HOW: Record<TermKind, string> = {
-  post: "올리신 게시물을 그대로 보고 확인해요",
+  post: "올리신 게시물을 직접 확인해요",
   retention: "게시물이 그대로 있는지 주기적으로 확인해요",
-  conversion: "받으신 할인코드로 발생한 주문 수로 세요",
-  install: "앱 설치 기록으로 세요",
-  engagement: "인스타그램·틱톡에 잡히는 도달 수로 세요",
-  visitors: "링크를 타고 들어온 방문 수로 세요",
-  referral: "새로 만들어진 계정 수로 세요",
-  tvl: "들어온 예치 금액으로 세요",
-  volume: "발생한 거래 금액으로 세요",
-  follower: "팔로워를 늘려주세요",
+  conversion: "받으신 할인코드로 들어온 주문 수예요",
+  install: "설치가 확인된 수예요",
+  engagement: "X 게시물의 도달 수예요",
+  visitors: "링크를 타고 들어온 방문 수예요",
+  referral: "새로 생긴 지갑 수예요",
+  tvl: "레퍼럴로 들어온 예치 금액이에요",
+  volume: "데려오신 분들의 거래 금액이에요",
+  follower: "캠페인 기간에 늘고 유지된 팔로워 수예요",
 };
 
 const TONE: Record<string, "good" | "bad" | "mock" | "neutral"> = {
