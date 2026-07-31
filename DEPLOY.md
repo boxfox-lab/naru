@@ -136,16 +136,34 @@ EAS 스키마는 한 번 등록되면 재사용된다. `DeployDemo`가 `getSchem
 
 ## 배포 키
 
-`.env`에 있다. **커밋하지 않는다** (`.gitignore` 15줄).
+루트 `.env`에 있고, **저장소에 커밋돼 있다.**
 
 ```
 PRIVATE_KEY=0x…
 DEPLOYER_ADDRESS=0x0E260345BAACF04437775dD407DD63e05772f4a1
 ```
 
-이 키가 `CampaignEscrow`의 owner가 된다. owner는 ERC-1967 프록시를 업그레이드할 수
-있고, 업그레이드는 사실상 자금 인출 권한이다. **메인넷에서는 멀티시그나 타임락으로
-바꾼다.** 테스트넷이라 EOA로 둔다.
+이 저장소가 private이고 키가 쥔 것이 테스트넷 자산뿐이라, 클론 한 번으로 바로
+배포·시연이 되도록 일부러 커밋했다 (사용자 결정, 2026-08-01). 하위 디렉터리의
+`.env`와 `*.local`은 기기마다 다르므로 계속 무시한다 (`.gitignore`).
+
+### ⚠️ 공개로 돌리기 전에 키를 교체할 것
+
+이 키가 `CampaignEscrow`의 owner다. owner는 ERC-1967 프록시를 업그레이드할 수 있고,
+업그레이드는 사실상 에스크로 인출 권한이다. 지금 잠긴 건 가짜 토큰(mKRW)이라 실제
+손해는 없지만, **저장소를 심사용으로 공개하는 순간 이 권한이 같이 열린다.**
+
+교체 절차 (가스 약 0.00003 ETH):
+
+```bash
+cast wallet new                                   # 새 키 생성
+cast send 0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 \
+  "transferOwnership(address)" <새 주소> \
+  --private-key $PRIVATE_KEY --rpc-url giwa_sepolia
+```
+
+이력에도 남아 있다 — `web/real.mts`를 통해 `4929402`에 들어갔다가 `585a50c`에서
+지워졌다. 교체하면 그 키는 아무 권한도 없는 죽은 키가 되므로 이력 정리는 필요 없다.
 
 키를 잃어버리면 배포한 에스크로를 업그레이드할 수 없다. 그때는 새로 배포하고
 `web/.env.local`의 주소만 갈아끼우면 된다 — 테스트넷 데이터는 버려도 되는 값이다.

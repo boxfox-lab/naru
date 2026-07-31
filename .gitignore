@@ -13,8 +13,14 @@ node_modules/
 *.tsbuildinfo
 next-env.d.ts
 
-# 환경 변수 — 절대 커밋 금지
-.env
+# 환경 변수
+#
+# 루트 `.env` 는 일부러 커밋한다. GIWA Sepolia 배포 키가 들어 있고,
+# 이 저장소는 private 이며 키가 쥐고 있는 건 테스트넷 자산뿐이다
+# (사용자 결정, 2026-08-01). 저장소를 공개로 돌리기 전에 반드시 키를 교체할 것.
+#
+# 하위 디렉터리의 .env 와 *.local 은 기기마다 다르므로 그대로 무시한다.
+*/.env
 .env.local
 .env.*.local
 
