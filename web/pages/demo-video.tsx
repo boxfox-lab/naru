@@ -1,7 +1,7 @@
 import Head from "next/head";
 import Link from "next/link";
 import Header from "@/components/Header";
-import {Button, Card} from "@/components/ui";
+import {Button} from "@/components/ui";
 import {DEMO_VIDEO, embedUrl} from "@/lib/demoVideo";
 
 /**
@@ -36,7 +36,7 @@ function Spinner() {
     <span
       role="status"
       aria-label="영상 준비 중"
-      className="mx-auto block size-8 rounded-full border-2 border-line border-t-tide motion-safe:animate-spin"
+      className="block size-9 rounded-full border-2 border-ink/20 border-t-ink motion-safe:animate-spin"
     />
   );
 }
@@ -89,17 +89,8 @@ export default function DemoVideoPage() {
         ) : (
           <div className="card mt-8 overflow-hidden">
             {/* 실제 플레이어와 같은 16:9 자리. 영상이 붙어도 화면이 안 흔들린다 */}
-            <div className="relative grid aspect-video w-full place-items-center bg-fg/5 px-6 text-center">
-              <div>
-                <Spinner />
-                <p className="mt-4 text-[15px] font-semibold text-fg">영상을 준비하고 있습니다</p>
-                <p className="mx-auto mt-2 max-w-sm text-[13px] leading-relaxed text-muted">
-                  담을 내용은 아래에 적어 뒀습니다. 그동안 직접 눌러보셔도 됩니다.
-                </p>
-                <Link href="/demo" className="mt-5 inline-block">
-                  <Button size="sm">둘러보기</Button>
-                </Link>
-              </div>
+            <div className="relative grid aspect-video w-full place-items-center bg-fg">
+              <Spinner />
             </div>
           </div>
         )}
