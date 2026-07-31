@@ -726,7 +726,12 @@ const ANA_LOOP_POST = `SEOUL LOOP SS 룩북 · 실착 컷
 
 export function seededState(): AppState {
   const now = Date.now();
-  const goal = GOALS[0];
+  /**
+   * 히어로 캠페인은 커머스 런칭이다. GOALS의 순서가 바뀌어도 따라가면 안 된다 —
+   * 실제로 Web3 목표를 앞으로 옮겼을 때 화장품 캠페인에 "신규 지갑 유입" KPI가
+   * 붙어버린 적이 있다. id로 명시해 고정한다.
+   */
+  const goal = GOALS.find((g) => g.id === "launch") ?? GOALS[0];
 
   const base = draftFromGoal(goal, "물결 MULGYEOL");
 

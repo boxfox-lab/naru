@@ -17,7 +17,7 @@ export {checkBrief};
 
 /* ─────────────────────────────── 리듀서 ─────────────────────────────── */
 
-type Action =
+export type Action =
   | {type: "SIGNUP"; email: string; brandName: string; method: AuthMethod; address?: string}
   | {type: "LINK_WALLET"; address: string}
   | {type: "UPDATE_BRAND"; patch: Partial<BrandAccount>}
@@ -43,7 +43,11 @@ function patchCampaign(state: AppState, id: string, patch: Partial<Campaign>): A
   return {...state, campaigns: state.campaigns.map((c) => (c.id === id ? {...c, ...patch} : c))};
 }
 
-function reducer(state: AppState, action: Action): AppState {
+/**
+ * 화면 없이 검증할 수 있도록 내보낸다.
+ * 시연 흐름(승인 → 게시 → 지급)이 UI를 거치지 않고도 그대로 재현돼야 한다.
+ */
+export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case "HYDRATE":
       return action.state;
