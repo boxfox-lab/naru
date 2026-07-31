@@ -372,7 +372,7 @@ export default function CampaignDetailPage() {
           <Card className="divide-y divide-line">
             <div className="flex items-center justify-between px-5 py-3">
               <span className="text-[13px] font-semibold text-fg">KPI</span>
-              <span className="text-[11px] text-dim">{campaign.terms.length}개 · 잠김</span>
+              <span className="text-[11px] text-dim">{campaign.terms.length}개 · 확정</span>
             </div>
             {termStats.map((s) => (
               <TermRow key={s.term.id} stat={s} />
@@ -460,7 +460,7 @@ export default function CampaignDetailPage() {
               <span className="font-mono text-[11px] text-dim">briefHash {shortBrief(campaign.briefHash)}</span>
             </div>
             <p className="mb-4 text-[12px] leading-relaxed text-muted">
-              예치와 함께 잠겼습니다. 나중에 조건을 바꿔 지급을 거부할 수 없습니다.
+              예치할 때 확정됐습니다. 지금은 바꿀 수 없습니다.
             </p>
             <ul className="space-y-2">
               {campaign.rules.map((r) => (

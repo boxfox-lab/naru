@@ -306,9 +306,9 @@ function Review() {
 
       <div className="mt-14 grid max-w-4xl gap-10 border-t border-line-soft pt-10 md:grid-cols-2">
         <div>
-          <p className="text-[16px] leading-snug font-bold text-fg">가이드는 광고가 열릴 때 잠깁니다</p>
+          <p className="text-[16px] leading-snug font-bold text-fg">가이드는 광고가 열릴 때 확정됩니다</p>
           <p className="mt-2.5 text-[14px] leading-[1.75] text-muted">
-            요구사항은 광고가 열리는 순간 잠깁니다. 검수를 통과하신 원고는 그때의 요구사항으로 판단되므로,
+            요구사항은 광고가 열리는 순간 확정됩니다. 검수를 통과하신 원고는 그때의 요구사항으로 판단되므로,
             나중에 조건을 바꿔 정산을 막을 수 없습니다.
           </p>
         </div>
@@ -365,7 +365,7 @@ const INFLUENCER_FAQS: Qa[] = [
     q: "대금을 못 받는 일이 정말 없나요?",
     a: (
       <>
-        광고가 열릴 때 대금이 잠금 계좌로 옮겨지고, 목표를 채우시면 그 계좌에서 자동으로 나갑니다. 광고주는{" "}
+        광고가 열릴 때 대금이 별도 계좌로 옮겨지고, 목표를 채우시면 그 계좌에서 자동으로 나갑니다. 광고주는{" "}
         <strong className="text-fg">채워지지 않은 몫만 환불받을 수 있습니다.</strong> 다만 기준은 언제나
         하신 만큼입니다. 하지 않은 부분까지 보장해 드리지는 않습니다.
       </>

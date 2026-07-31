@@ -113,7 +113,7 @@ export default function FundPage() {
             {isVolatile(token) ? (
               <p className="mt-4 rounded-lg border border-lantern/30 bg-lantern/6 p-3 text-[12px] leading-relaxed text-muted">
                 예치하는 순간 <strong className="text-fg">{formatUnits(total, token)}</strong>이
-                잠깁니다. 이후 시세가 움직이면 원화로 환산한 값도 같이 움직입니다.
+                묶입니다. 이후 시세가 움직이면 원화로 환산한 값도 같이 움직입니다.
               </p>
             ) : null}
           </Card>
@@ -122,7 +122,7 @@ export default function FundPage() {
             <p className="mb-4 text-[14px] font-semibold text-fg">예치하면 이렇게 됩니다</p>
             <ul className="space-y-3 text-[13px] leading-relaxed">
               {[
-                ["돈이 잠깁니다", "NARU도 브랜드도 마음대로 꺼낼 수 없습니다. 조건이 정합니다."],
+                ["돈이 묶입니다", "NARU도 브랜드도 마음대로 꺼낼 수 없습니다. 조건이 정합니다."],
                 ["조건을 바꿀 수 없습니다", "나중에 말을 바꿔서 지급을 거부할 수 없습니다."],
                 ["성과가 확인되면 자동 지급", "인플루언서가 따로 청구하지 않아도 됩니다."],
                 ["미달분은 돌려받습니다", "모집 기간과 청구 유예가 끝나면 잔액이 반환됩니다."],

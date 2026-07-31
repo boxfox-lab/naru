@@ -135,12 +135,36 @@ export const TERM_PRESETS: TermPreset[] = [
     retentionDays: 0,
   },
   {
+    /**
+     * 팔로워 증가.
+     *
+     * ⚠️ 이 제품이 공격하는 구조가 "가격 = 팔로워 수"다. 그래서 이 항목은
+     * 조심해서 쓴다 — 유지 기간을 걸어 산 팔로워가 살아남지 못하게 하고,
+     * 신뢰도를 낮게 잡아 광고주가 예산을 적게 걸도록 유도한다
+     * (PLANNING.md §3.2 — 낮은 소스에 돈을 적게 건다).
+     *
+     * 캠페인 시작 시점 스냅샷과 대조해야 하므로 게시 확인보다 한 단계 더 든다.
+     */
+    kind: "follower",
+    label: "팔로워 증가",
+    desc: "캠페인 기간에 늘고 유지된 팔로워당 지급",
+    schema: "naru.follower.v1",
+    unitLabel: "백 명",
+    source: "X 프로필 · 기간 대조",
+    live: false,
+    trust: "low",
+    unitPrice: 9_000,
+    maxUnits: 200,
+    requirePreApproval: false,
+    retentionDays: 14,
+  },
+  {
     kind: "engagement",
     label: "도달·저장",
     desc: "게시물 도달과 저장 수",
     schema: "naru.engagement.v1",
     unitLabel: "천 도달",
-    source: "인스타그램 · 틱톡",
+    source: "X 게시물 지표",
     live: false,
     trust: "high",
     unitPrice: 2_500,
@@ -295,6 +319,7 @@ const GOAL_BUDGET: Record<TermKind, number> = {
   volume: 800_000,
   visitors: 200_000,
   engagement: 500_000,
+  follower: 450_000,
 };
 
 /**

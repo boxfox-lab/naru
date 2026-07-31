@@ -12,7 +12,8 @@ export type TermKind =
   | "referral"
   | "tvl"
   | "volume"
-  | "engagement";
+  | "engagement"
+  | "follower";
 
 export interface TermPreset {
   kind: TermKind;

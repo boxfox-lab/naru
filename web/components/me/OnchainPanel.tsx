@@ -89,7 +89,7 @@ export default function OnchainPanel({
 
       <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-4">
         <div>
-          <dt className="text-[11px] text-dim">잠긴 대금</dt>
+          <dt className="text-[11px] text-dim">묶인 대금</dt>
           <dd className="tnum mt-0.5 text-[16px] font-bold text-fg">{won(c.funded)}</dd>
         </div>
         <div>

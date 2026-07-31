@@ -46,7 +46,7 @@ function Hero() {
       <div className="relative mx-auto max-w-6xl px-6 pt-10 pb-8 md:pt-12 md:pb-10">
         {/* 화면에는 안 보이지만 문서에는 남긴다 — h1 없는 페이지가 되지 않게 */}
         <h1 className="sr-only">
-          NARU · 돈이 먼저 잠긴 캠페인만 모았습니다
+          NARU · 돈이 먼저 묶인 캠페인만 모았습니다
         </h1>
 
         {/* 설명문 없이 유동성 숫자부터 보여준다 — 지금 참여할 게 있는지가 먼저다 */}

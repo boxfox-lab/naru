@@ -434,7 +434,7 @@ function BasicsStep({
           {payToken.desc}
           {isVolatile(payToken) ? (
             <span className="mt-1.5 block text-dim">
-              예치하는 순간 <strong className="text-fg">토큰 수량</strong>이 잠깁니다. 이후 시세가
+              예치하는 순간 <strong className="text-fg">토큰 수량</strong>이 묶입니다. 이후 시세가
               내리면 원화로 환산한 지급액도 같이 내려갑니다.
             </span>
           ) : null}
@@ -543,8 +543,8 @@ function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) 
         <span className="font-mono text-[11px] text-dim">briefHash {shortBrief(draft.briefHash)}</span>
       </div>
       <p className="mt-1 mb-5 text-[13px] leading-relaxed text-muted">
-        이 요청사항은 <strong className="text-fg">잠깁니다.</strong> 나중에 조건을 바꿔서 지급을 거부할 수
-        없습니다. 인플루언서는 올리기 전에 미리 검토받을 수 있습니다.
+        예치하면 이 요청사항이 <strong className="text-fg">확정됩니다.</strong> 나중에 조건을 바꿔 지급을
+        거부할 수 없습니다. 인플루언서는 올리기 전에 검토받을 수 있습니다.
       </p>
 
       <div className="space-y-2">
@@ -608,7 +608,7 @@ function ReviewStep({draft}: {draft: Campaign}) {
             ],
             ["모집 기간", `${draft.deadlineDays}일`],
             ["할인코드", draft.discountCode || "미설정"],
-            ["브리프", `${draft.rules.length}개 · 잠김`],
+            ["브리프", `${draft.rules.length}개 · 확정`],
             ["정산 수단", `${draft.token || "미지정"}${draft.tokenAddress ? " · 자체 토큰" : ""}`],
           ].map(([k, v]) => (
             <div key={k}>
@@ -648,7 +648,7 @@ function ReviewStep({draft}: {draft: Campaign}) {
         <ol className="space-y-2.5">
           {[
             ["1", `${draft.token} 사용 승인`, "에스크로가 예치금을 가져갈 수 있게 허용합니다"],
-            ["2", "캠페인 생성 · 예치", "조건과 예산이 컨트랙트에 잠깁니다"],
+            ["2", "캠페인 생성 · 예치", "조건과 예산이 컨트랙트에 확정됩니다"],
           ].map(([n, t, d]) => (
             <li key={n} className="flex gap-3">
               <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border border-tide font-mono text-[10px] font-bold text-tide">

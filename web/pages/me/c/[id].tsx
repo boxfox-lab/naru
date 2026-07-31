@@ -30,6 +30,7 @@ const HOW: Record<TermKind, string> = {
   referral: "새로 만들어진 계정 수로 세요",
   tvl: "들어온 예치 금액으로 세요",
   volume: "발생한 거래 금액으로 세요",
+  follower: "팔로워를 늘려주세요",
 };
 
 const TONE: Record<string, "good" | "bad" | "mock" | "neutral"> = {
@@ -382,7 +383,7 @@ export default function MyCampaignPage() {
         <div className="px-5 py-3.5">
           <div className="text-[14px] font-bold text-fg">무엇을 하면 얼마</div>
           <p className="mt-1 text-[11px] leading-relaxed text-dim">
-            조건은 광고가 열릴 때 잠겼습니다. 지금 바뀌지 않습니다.
+            조건은 광고가 열릴 때 확정됐습니다. 지금은 바뀌지 않습니다.
           </p>
         </div>
         {row.terms.map((t) => (
