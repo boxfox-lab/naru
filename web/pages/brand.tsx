@@ -402,7 +402,7 @@ function FinalCta() {
           <H2>
             첫 캠페인은 무료입니다.
             <br />
-            <span className="text-tide">파일럿으로 붙여보시겠습니까.</span>
+            <span className="text-tide">파일럿으로 시작해 보세요.</span>
           </H2>
 
           <ul className="mt-12 space-y-6">
