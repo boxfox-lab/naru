@@ -2,12 +2,15 @@ import Link from "next/link";
 import {useRouter} from "next/router";
 import {CHAIN_ENABLED, ESCROW_ADDRESS, addressUrl, shortHash} from "@/lib/chain";
 import {Tag, cx} from "./ui";
+import {DEMO_VIDEO} from "@/lib/demoVideo";
 
+/* 데모 영상 링크는 영상이 실제로 있을 때만 나온다.
+   없는데 링크를 두면 방문자가 빈 화면을 만난다 (lib/demoVideo.ts) */
 const NAV = [
   {href: "/influencer", label: "인플루언서"},
   {href: "/brand", label: "광고주"},
   {href: "/demo", label: "둘러보기"},
-  {href: "/demo-video", label: "데모 영상"},
+  ...(DEMO_VIDEO ? [{href: "/demo-video", label: "데모 영상"}] : []),
 ];
 
 export function Logo({className}: {className?: string}) {
