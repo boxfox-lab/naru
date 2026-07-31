@@ -20,31 +20,53 @@ import type {Access, Campaign, Goal, Term, TermKind} from "@/lib/demo/types";
 
 const STEPS = ["목표", "조건", "브리프", "검토"];
 
-function Steps({step}: {step: number}) {
+/**
+ * 단계 표시.
+ *
+ * 가로로 두면 스크롤하는 순간 사라져서, 긴 폼 중간에 "지금 어디냐"를 잃는다.
+ * 왼쪽에 붙여 두면 항상 보이고 세로 공간도 돌려받는다.
+ */
+function Steps({step, onJump}: {step: number; onJump: (i: number) => void}) {
   return (
-    <ol className="mb-8 flex flex-wrap items-center gap-x-3 gap-y-2">
-      {STEPS.map((label, i) => (
-        <li key={label} className="flex items-center gap-3">
-          <span
-            className={cx(
-              "flex items-center gap-2 text-[13px]",
-              i === step ? "text-fg" : i < step ? "text-tide" : "text-dim",
-            )}
-          >
-            <span
-              className={cx(
-                "grid size-5 place-items-center rounded-full text-[10px] font-bold",
-                i < step ? "bg-tide text-ink" : i === step ? "border border-tide text-tide" : "border border-line",
-              )}
-            >
-              {i < step ? "✓" : i + 1}
-            </span>
-            {label}
-          </span>
-          {i < STEPS.length - 1 ? <span className="h-px w-6 bg-line" /> : null}
-        </li>
-      ))}
-    </ol>
+    <nav className="md:sticky md:top-20">
+      <ol className="flex gap-x-4 gap-y-2 overflow-x-auto md:block md:space-y-1 md:overflow-visible">
+        {STEPS.map((label, i) => {
+          const done = i < step;
+          const now = i === step;
+          return (
+            <li key={label} className="shrink-0">
+              <button
+                type="button"
+                /* 지나온 단계로만 돌아간다. 앞질러 가면 빈 값으로 다음 화면이 뜬다 */
+                disabled={!done}
+                onClick={() => onJump(i)}
+                className={cx(
+                  "flex w-full items-center gap-2.5 rounded-lg py-2 text-left text-[13px] transition-colors md:px-3",
+                  now && "md:bg-fg/5 font-semibold text-fg",
+                  done && "text-tide hover:md:bg-fg/5",
+                  !now && !done && "text-dim",
+                  done ? "cursor-pointer" : "cursor-default",
+                )}
+              >
+                <span
+                  className={cx(
+                    "grid size-5 shrink-0 place-items-center rounded-full text-[10px] font-bold",
+                    done
+                      ? "bg-tide text-ink"
+                      : now
+                        ? "border border-tide text-tide"
+                        : "border border-line",
+                  )}
+                >
+                  {done ? "✓" : i + 1}
+                </span>
+                {label}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
   );
 }
 
@@ -138,6 +160,21 @@ function BasicsStep({
       : draft.access === "allowlist"
         ? draft.allowlist.length
         : matching.length;
+
+  /**
+   * 대상자와 비대상자를 나눠 둔다.
+   * 조건에 안 맞는 사람까지 흐리게 다 깔면, "2명 노출"이라면서 20줄이 보인다.
+   * 지명 모드에서는 전원이 후보이므로 나누지 않는다.
+   */
+  const isTarget = (id: string) =>
+    draft.access === "open"
+      ? true
+      : draft.access === "allowlist"
+        ? draft.allowlist.includes(id)
+        : matching.some((m) => m.id === id);
+
+  const targets = state.influencers.filter((i) => isTarget(i.id));
+  const others = draft.access === "allowlist" ? [] : state.influencers.filter((i) => !isTarget(i.id));
 
   const setEl = (patch: Partial<Campaign["eligibility"]>) =>
     setDraft({...draft, eligibility: {...draft.eligibility, ...patch}});
@@ -291,7 +328,7 @@ function BasicsStep({
         ) : null}
 
         <div className="mt-5 space-y-2 border-t border-line pt-5">
-          {state.influencers.map((i) => {
+          {(draft.access === "allowlist" ? state.influencers : targets).map((i) => {
             const picked = draft.allowlist.includes(i.id);
             // 아무나 = 전원 대상 / 조건 = 필터 통과자 / 지명 = 고른 사람
             const ok =
@@ -350,6 +387,37 @@ function BasicsStep({
             );
           })}
         </div>
+
+        {targets.length === 0 && draft.access !== "allowlist" ? (
+          <p className="mt-5 border-t border-line pt-5 text-[13px] text-alert">
+            조건에 맞는 사람이 없습니다. 온도나 팔로워 기준을 낮춰 보세요.
+          </p>
+        ) : null}
+
+        {/* 안 맞는 사람은 접어 둔다. 조건을 넓힐지 판단할 때만 펼치면 된다 */}
+        {others.length > 0 ? (
+          <details className="mt-3 group">
+            <summary className="cursor-pointer list-none text-[12px] text-dim hover:text-tide">
+              조건에 맞지 않는 {others.length}명 보기
+            </summary>
+            <ul className="mt-2.5 space-y-1.5">
+              {others.map((i) => (
+                <li
+                  key={i.id}
+                  className="flex items-center gap-3 rounded-lg border border-line px-3 py-2 opacity-55"
+                >
+                  <span className="min-w-0 flex-1 truncate text-[12px] text-muted">
+                    {i.countryFlag} {i.handle}
+                    <span className="ml-2 text-[11px] text-dim">
+                      팔로워 {i.followers.toLocaleString()} · {i.categories.join("·")}
+                    </span>
+                  </span>
+                  <span className="tnum shrink-0 text-[12px] text-dim">{i.temp.toFixed(1)}°</span>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
 
         {draft.access === "allowlist" && draft.allowlist.length === 0 ? (
           <p className="mt-3 text-[12px] text-alert">한 명 이상 골라주세요.</p>
@@ -726,29 +794,33 @@ export default function NewCampaignPage() {
 
   return (
     <AppShell title="새 캠페인" back={{href: "/app", label: "캠페인 목록"}}>
-      <Steps step={step} />
+      <div className="grid gap-6 md:grid-cols-[168px_minmax(0,1fr)] md:gap-10">
+        <Steps step={step} onJump={setStep} />
 
-      {step === 0 || !draft ? <GoalStep onPick={pickGoal} /> : null}
-      {step === 1 && draft ? <BasicsStep draft={draft} setDraft={setDraft} /> : null}
-      {step === 2 && draft ? <BriefStep draft={draft} setDraft={setDraft} /> : null}
-      {step === 3 && draft ? <ReviewStep draft={draft} /> : null}
+        <div className="min-w-0">
+          {step === 0 || !draft ? <GoalStep onPick={pickGoal} /> : null}
+          {step === 1 && draft ? <BasicsStep draft={draft} setDraft={setDraft} /> : null}
+          {step === 2 && draft ? <BriefStep draft={draft} setDraft={setDraft} /> : null}
+          {step === 3 && draft ? <ReviewStep draft={draft} /> : null}
 
-      {draft && step > 0 ? (
-        <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-6">
-          <Button variant="ghost" onClick={() => setStep((s) => s - 1)}>
-            이전
-          </Button>
-          {step < 3 ? (
-            <Button onClick={() => setStep((s) => s + 1)} disabled={!canNext}>
-              다음
-            </Button>
-          ) : (
-            <Button size="lg" onClick={save}>
-              예치하러 가기
-            </Button>
-          )}
+          {draft && step > 0 ? (
+            <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-6">
+              <Button variant="ghost" onClick={() => setStep((s) => s - 1)}>
+                이전
+              </Button>
+              {step < 3 ? (
+                <Button onClick={() => setStep((s) => s + 1)} disabled={!canNext}>
+                  다음
+                </Button>
+              ) : (
+                <Button size="lg" onClick={save}>
+                  예치하러 가기
+                </Button>
+              )}
         </div>
-      ) : null}
+          ) : null}
+        </div>
+      </div>
     </AppShell>
   );
 }
