@@ -16,7 +16,7 @@ import {CHAIN_ENABLED} from "@/lib/chain";
 import {computeBriefHash, shortBrief} from "@/lib/demo/brief";
 import {PAY_TOKENS, findToken, formatUnits, isVolatile, resolveToken} from "@/lib/demo/tokens";
 import {useApp, won} from "@/lib/demo/store";
-import type {Access, Campaign, Goal, Term, TermKind} from "@/lib/demo/types";
+import type {Access, Campaign, Goal, Influencer, Term, TermKind} from "@/lib/demo/types";
 
 const STEPS = ["목표", "조건", "브리프", "검토"];
 
@@ -138,6 +138,69 @@ const ACCESS: Record<Access, {label: string; desc: string}> = {
   allowlist: {label: "직접 지명", desc: "고른 사람에게만 노출"},
 };
 
+/** 미리 보여줄 최대 인원. 목록은 확인용이지 열람용이 아니다 */
+const PREVIEW = 5;
+
+function Avatar({inf, size = 28}: {inf: Influencer; size?: number}) {
+  return (
+    <span
+      className="grid shrink-0 place-items-center rounded-full text-[11px] font-bold text-ink"
+      style={{background: `hsl(${inf.hue} 60% 62%)`, width: size, height: size}}
+    >
+      {inf.name[0]}
+    </span>
+  );
+}
+
+/** 규모를 한 줄로 보여준다. 수천 명이어도 폭이 늘지 않는다 */
+function Faces({people}: {people: Influencer[]}) {
+  const shown = people.slice(0, 5);
+  const rest = people.length - shown.length;
+  return (
+    <div className="flex items-center">
+      {shown.map((i, n) => (
+        <span key={i.id} className={cx("rounded-full ring-2 ring-surface", n > 0 && "-ml-2")}>
+          <Avatar inf={i} />
+        </span>
+      ))}
+      {rest > 0 ? (
+        <span className="tnum -ml-2 grid size-7 place-items-center rounded-full bg-fg/8 text-[10px] font-bold text-muted ring-2 ring-surface">
+          +{rest > 99 ? "99" : rest}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+function Row({inf, onPick}: {inf: Influencer; onPick?: () => void}) {
+  const body = (
+    <>
+      <Avatar inf={inf} size={32} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[13px] font-medium text-fg">
+          {inf.countryFlag} {inf.handle}
+        </span>
+        <span className="block truncate text-[11px] text-dim">
+          {inf.city} · 팔로워 {inf.followers.toLocaleString()} · {inf.categories.join("·")}
+        </span>
+      </span>
+      <span className="tnum shrink-0 text-[13px] font-semibold text-tide">
+        {inf.temp.toFixed(1)}°
+      </span>
+    </>
+  );
+  const cls = "flex w-full items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-left";
+  return onPick ? (
+    <li>
+      <button onClick={onPick} className={cx(cls, "transition-colors hover:border-tide/50 hover:bg-tide/5")}>
+        {body}
+      </button>
+    </li>
+  ) : (
+    <li className={cls}>{body}</li>
+  );
+}
+
 function BasicsStep({
   draft,
   setDraft,
@@ -173,7 +236,24 @@ function BasicsStep({
         ? draft.allowlist.includes(id)
         : matching.some((m) => m.id === id);
 
+  const [q, setQ] = useState("");
   const targets = state.influencers.filter((i) => isTarget(i.id));
+  const picked = state.influencers.filter((i) => draft.allowlist.includes(i.id));
+
+  /** 지명 모드 검색. 이미 고른 사람은 결과에서 뺀다 */
+  const found = useMemo(() => {
+    const k = q.trim().toLowerCase();
+    if (!k) return [];
+    return state.influencers.filter(
+      (i) =>
+        !draft.allowlist.includes(i.id) &&
+        (i.handle.toLowerCase().includes(k) ||
+          i.name.toLowerCase().includes(k) ||
+          i.city.includes(k) ||
+          i.categories.some((c) => c.toLowerCase().includes(k))),
+    );
+  }, [q, state.influencers, draft.allowlist]);
+
   const others = draft.access === "allowlist" ? [] : state.influencers.filter((i) => !isTarget(i.id));
 
   const setEl = (patch: Partial<Campaign["eligibility"]>) =>
@@ -327,100 +407,103 @@ function BasicsStep({
           </div>
         ) : null}
 
-        <div className="mt-5 space-y-2 border-t border-line pt-5">
-          {(draft.access === "allowlist" ? state.influencers : targets).map((i) => {
-            const picked = draft.allowlist.includes(i.id);
-            // 아무나 = 전원 대상 / 조건 = 필터 통과자 / 지명 = 고른 사람
-            const ok =
-              draft.access === "open"
-                ? true
-                : draft.access === "allowlist"
-                  ? picked
-                  : matching.some((m) => m.id === i.id);
-            const pickable = draft.access === "allowlist";
+        {/* 아무도 고르지 않는 모드다. 목록을 펼칠 이유가 없다 — 규모만 보여준다 */}
+        {draft.access === "open" ? (
+          <div className="mt-5 flex flex-wrap items-center gap-4 border-t border-line pt-5">
+            <Faces people={state.influencers} />
+            <p className="text-[13px] text-muted">
+              등록된 <strong className="text-fg">{state.influencers.length}명</strong> 전원에게
+              보입니다. 먼저 수락한 사람이 자리를 가져갑니다.
+            </p>
+          </div>
+        ) : null}
 
-            const body = (
-              <>
-                <span
-                  className="grid size-8 shrink-0 place-items-center rounded-full text-[12px] font-bold text-ink"
-                  style={{background: `hsl(${i.hue} 60% 62%)`}}
-                >
-                  {i.name[0]}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[13px] font-medium text-fg">
-                    {i.countryFlag} {i.handle}
-                  </div>
-                  <div className="text-[11px] text-dim">
-                    {i.city} · 팔로워 {i.followers.toLocaleString()} · 완료 {i.completed}건 ·{" "}
-                    {i.categories.join("·")}
-                  </div>
-                </div>
-                <span className={cx("tnum text-[13px] font-semibold", ok ? "text-tide" : "text-dim")}>
-                  {i.temp.toFixed(1)}°
-                </span>
-              </>
-            );
-
-            const cls = cx(
-              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-all",
-              ok ? "border-tide/30 bg-tide/6" : "border-line opacity-40",
-              pickable && "hover:opacity-100 hover:border-tide/50",
-            );
-
-            return pickable ? (
-              <button key={i.id} onClick={() => togglePick(i.id)} className={cls}>
-                <span
-                  className={cx(
-                    "grid size-4 shrink-0 place-items-center rounded border text-[10px] font-bold",
-                    picked ? "border-tide bg-tide text-ink" : "border-line",
-                  )}
-                >
-                  {picked ? "✓" : ""}
-                </span>
-                {body}
-              </button>
+        {/* 필터가 먹는지 확인하는 자리다. 전부 열람할 자리가 아니다 */}
+        {draft.access === "reputation" ? (
+          <div className="mt-5 border-t border-line pt-5">
+            {targets.length === 0 ? (
+              <p className="text-[13px] text-alert">
+                조건에 맞는 사람이 없습니다. 온도나 팔로워 기준을 낮춰 보세요.
+              </p>
             ) : (
-              <div key={i.id} className={cls}>
-                {body}
-              </div>
-            );
-          })}
-        </div>
-
-        {targets.length === 0 && draft.access !== "allowlist" ? (
-          <p className="mt-5 border-t border-line pt-5 text-[13px] text-alert">
-            조건에 맞는 사람이 없습니다. 온도나 팔로워 기준을 낮춰 보세요.
-          </p>
+              <>
+                <div className="mb-3 flex flex-wrap items-center gap-3">
+                  <Faces people={targets} />
+                  <p className="text-[13px] text-muted">
+                    조건에 맞는 <strong className="text-fg">{targets.length}명</strong>
+                    {others.length > 0 ? (
+                      <span className="text-dim"> · {others.length}명은 조건에 못 미칩니다</span>
+                    ) : null}
+                  </p>
+                </div>
+                <ul className="space-y-1.5">
+                  {targets.slice(0, PREVIEW).map((i) => (
+                    <Row key={i.id} inf={i} />
+                  ))}
+                </ul>
+                {targets.length > PREVIEW ? (
+                  <p className="mt-2.5 text-[12px] text-dim">
+                    외 {targets.length - PREVIEW}명. 조건을 좁히면 줄어듭니다.
+                  </p>
+                ) : null}
+              </>
+            )}
+          </div>
         ) : null}
 
-        {/* 안 맞는 사람은 접어 둔다. 조건을 넓힐지 판단할 때만 펼치면 된다 */}
-        {others.length > 0 ? (
-          <details className="mt-3 group">
-            <summary className="cursor-pointer list-none text-[12px] text-dim hover:text-tide">
-              조건에 맞지 않는 {others.length}명 보기
-            </summary>
-            <ul className="mt-2.5 space-y-1.5">
-              {others.map((i) => (
-                <li
-                  key={i.id}
-                  className="flex items-center gap-3 rounded-lg border border-line px-3 py-2 opacity-55"
-                >
-                  <span className="min-w-0 flex-1 truncate text-[12px] text-muted">
-                    {i.countryFlag} {i.handle}
-                    <span className="ml-2 text-[11px] text-dim">
-                      팔로워 {i.followers.toLocaleString()} · {i.categories.join("·")}
-                    </span>
-                  </span>
-                  <span className="tnum shrink-0 text-[12px] text-dim">{i.temp.toFixed(1)}°</span>
-                </li>
-              ))}
-            </ul>
-          </details>
-        ) : null}
+        {/* 여기만 실제로 사람을 고른다. 목록이 아니라 검색이어야 한다 */}
+        {draft.access === "allowlist" ? (
+          <div className="mt-5 border-t border-line pt-5">
+            {picked.length > 0 ? (
+              <ul className="mb-3 flex flex-wrap gap-1.5">
+                {picked.map((i) => (
+                  <li key={i.id}>
+                    <button
+                      onClick={() => togglePick(i.id)}
+                      className="flex items-center gap-1.5 rounded-full border border-tide/30 bg-tide/8 py-1 pr-2 pl-2.5 text-[12px] text-tide transition-colors hover:border-alert/40 hover:bg-alert/8 hover:text-alert"
+                    >
+                      {i.countryFlag} {i.handle}
+                      <span className="text-[13px] leading-none">×</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
 
-        {draft.access === "allowlist" && draft.allowlist.length === 0 ? (
-          <p className="mt-3 text-[12px] text-alert">한 명 이상 골라주세요.</p>
+            <Input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="핸들 · 이름 · 분야로 검색"
+              className="h-11"
+            />
+
+            {q.trim() ? (
+              found.length === 0 ? (
+                <p className="mt-3 text-[13px] text-dim">검색 결과가 없습니다.</p>
+              ) : (
+                <>
+                  <ul className="mt-3 space-y-1.5">
+                    {found.slice(0, PREVIEW).map((i) => (
+                      <Row key={i.id} inf={i} onPick={() => togglePick(i.id)} />
+                    ))}
+                  </ul>
+                  {found.length > PREVIEW ? (
+                    <p className="mt-2.5 text-[12px] text-dim">
+                      외 {found.length - PREVIEW}명. 검색어를 좁혀 보세요.
+                    </p>
+                  ) : null}
+                </>
+              )
+            ) : (
+              <p className="mt-3 text-[13px] text-dim">
+                부를 사람을 검색해서 고르세요. 고른 사람에게만 보입니다.
+              </p>
+            )}
+
+            {picked.length === 0 ? (
+              <p className="mt-3 text-[12px] text-alert">한 명 이상 골라주세요.</p>
+            ) : null}
+          </div>
         ) : null}
       </Card>
 

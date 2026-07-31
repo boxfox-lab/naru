@@ -129,9 +129,12 @@ interface Orb {
    * 실존 기업 로고를 광고주 자리에 두면 그 회사가 우리 고객인 것처럼 읽힌다.
    * 여기 브랜드는 전부 우리가 지어낸 것이고, 시드(`lib/demo/seed.ts`)에도 같은 이름으로 있다.
    */
-  kind: "mark" | "face" | "pixel" | "word";
-  /** 워드마크에 넣을 짧은 이름. 없으면 alt를 쓴다 */
-  word?: string;
+  kind: "mark" | "face" | "pixel";
+  /**
+   * 원 안쪽 여백(%). 로고 비율에 맞춰 조절한다 —
+   * 가로로 긴 워드마크(EIDER 6.6:1)는 여백을 줄여야 읽힌다.
+   */
+  pad?: number;
   size: number;
   x: string;
   y: string;
@@ -157,56 +160,12 @@ const SIDES: Side[] = [
     cta: "광고주 안내",
     orbs: [
       // 가장 큰 원을 금고 쪽(오른쪽)에 붙여 시선이 가운데로 흐르게 한다
-      {
-        alt: "SEOUL LOOP",
-        kind: "word",
-        word: "SEOUL LOOP",
-        size: 104,
-        x: "38%",
-        y: "0%",
-        delay: "0s",
-        dur: "5.2s",
-      },
-      {
-        src: "/brands/bitbake.webp",
-        alt: "BitBake",
-        kind: "mark",
-        size: 76,
-        x: "2%",
-        y: "26%",
-        delay: "-1.7s",
-        dur: "6.1s",
-      },
-      {
-        alt: "연남 로스터리",
-        kind: "word",
-        word: "연남 로스터리",
-        size: 68,
-        x: "62%",
-        y: "40%",
-        delay: "-3.4s",
-        dur: "4.6s",
-      },
-      {
-        src: "/brands/mulgyeol.webp",
-        alt: "물결 MULGYEOL",
-        kind: "mark",
-        size: 56,
-        x: "24%",
-        y: "58%",
-        delay: "-2.2s",
-        dur: "5.8s",
-      },
-      {
-        src: "/brands/deulnyeok.webp",
-        alt: "들녘 비건",
-        kind: "mark",
-        size: 48,
-        x: "66%",
-        y: "76%",
-        delay: "-4.6s",
-        dur: "6.6s",
-      },
+      // 파트너 에이전시 고객사. 로고 원본은 deck/assets/logos/mono_*.png
+      {src: "/brands/eider.png", alt: "EIDER", kind: "mark", pad: 12, size: 104, x: "38%", y: "0%", delay: "0s", dur: "5.2s"},
+      {src: "/brands/dongkook.png", alt: "동국제약", kind: "mark", pad: 16, size: 76, x: "2%", y: "26%", delay: "-1.7s", dur: "6.1s"},
+      {src: "/brands/lg.png", alt: "LG전자", kind: "mark", pad: 20, size: 68, x: "62%", y: "40%", delay: "-3.4s", dur: "4.6s"},
+      {src: "/brands/k2brand.png", alt: "K2 KOREA", kind: "mark", pad: 16, size: 56, x: "24%", y: "58%", delay: "-2.2s", dur: "5.8s"},
+      {src: "/brands/dynafit.png", alt: "다이나핏", kind: "mark", pad: 18, size: 48, x: "66%", y: "76%", delay: "-4.6s", dur: "6.6s"},
     ],
   },
   {
@@ -287,16 +246,6 @@ function OrbCluster({side, align}: {side: Side; align: "left" | "right"}) {
               animationDuration: o.dur,
             }}
           >
-            {o.kind === "word" ? (
-              /* 흰 원 안에 이름만. 마크 로고와 같은 여백(p-[22%])을 써서 크기감을 맞춘다 */
-              <span
-                className="grid size-full place-items-center px-[11%] text-center leading-[1.15] font-bold tracking-tight text-fg"
-                style={{fontSize: Math.round(o.size * 0.19)}}
-                aria-label={o.alt}
-              >
-                {o.word ?? o.alt}
-              </span>
-            ) : (
             <img
               src={o.src}
               alt={o.alt}
@@ -304,14 +253,14 @@ function OrbCluster({side, align}: {side: Side; align: "left" | "right"}) {
               height={o.size}
               loading="lazy"
               decoding="async"
+              style={o.kind === "mark" ? {padding: `${o.pad ?? 22}%`} : undefined}
               className={cx(
                 "size-full",
-                o.kind === "mark" ? "object-contain p-[22%]" : "object-cover",
+                o.kind === "mark" ? "object-contain" : "object-cover",
                 // 픽셀아트는 브라우저 보간을 끄지 않으면 흐려진다
                 o.kind === "pixel" && "[image-rendering:pixelated]",
               )}
             />
-            )}
           </div>
         ))}
       </div>
