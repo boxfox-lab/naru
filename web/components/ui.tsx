@@ -80,7 +80,12 @@ const VARIANT = {
   danger: "border border-alert/40 text-alert hover:bg-alert/10 disabled:opacity-40",
 };
 
-const SIZE = {sm: "h-9 px-4 text-[13px]", md: "h-11 px-5 text-sm", lg: "h-13 px-7 text-[15px]"};
+/* 좁은 화면에서는 손가락이 닿아야 한다. sm 36px는 44px 권장에 못 미친다 */
+const SIZE = {
+  sm: "h-11 px-4 text-[13px] sm:h-9",
+  md: "h-11 px-5 text-sm",
+  lg: "h-13 px-7 text-[15px]",
+};
 
 export function Button({variant = "primary", size = "md", className, ...props}: ButtonProps) {
   return (
@@ -126,8 +131,13 @@ export function Field({
   );
 }
 
+/**
+ * iOS Safari는 16px 미만 입력창을 탭하면 페이지를 확대한다. 확대된 뒤에는
+ * 스스로 돌아오지 않아서 레이아웃이 깨진 채로 남는다.
+ * 좁은 화면에서만 16px로 올리고, 넓어지면 원래 크기로 되돌린다.
+ */
 const INPUT =
-  "w-full rounded-xl border border-line bg-surface px-4 py-3 text-sm text-fg outline-none transition-colors focus:border-fg/40";
+  "w-full rounded-xl border border-line bg-surface px-4 py-3 text-base text-fg outline-none transition-colors focus:border-fg/40 sm:text-sm";
 
 export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input {...props} className={cx(INPUT, props.className)} />;

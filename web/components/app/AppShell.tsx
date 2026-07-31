@@ -71,7 +71,7 @@ export default function AppShell({
             })}
           </nav>
 
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-2 sm:gap-3">
             {CHAIN_ENABLED ? (
               <a href={addressUrl(ESCROW_ADDRESS)} target="_blank" rel="noreferrer">
                 <Tag tone="chain">{shortHash(ESCROW_ADDRESS)} ↗</Tag>
@@ -92,6 +92,30 @@ export default function AppShell({
             </Button>
           </div>
         </div>
+
+        {/*
+          좁은 화면 내비.
+          한 줄에 다 넣으면 로고와 버튼이 서로 밀어낸다. 두 번째 줄로 내리고
+          가로 스크롤을 허용한다. 이게 없으면 640px 아래에서 정산·설정으로
+          갈 방법이 아예 없다 — 인플루언서 쪽엔 하단 탭이 있는데 여기만 빠져 있었다.
+        */}
+        <nav className="flex gap-1 overflow-x-auto border-t border-line px-5 pb-2 sm:hidden">
+          {NAV.map((item) => {
+            const on = item.exact ? router.pathname === item.href : router.pathname.startsWith(item.href);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={cx(
+                  "shrink-0 rounded-md px-3 py-2 text-[13px] font-medium transition-colors",
+                  on ? "bg-fg/6 text-fg" : "text-muted",
+                )}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
       </header>
 
       <main className="mx-auto max-w-6xl px-5 py-8">

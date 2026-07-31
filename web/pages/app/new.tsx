@@ -576,7 +576,7 @@ function BasicsStep({
                 value={draft.tokenAddress ?? ""}
                 onChange={(e) => setDraft({...draft, tokenAddress: e.target.value})}
                 placeholder="0x…"
-                className="h-11 font-mono text-[12px]"
+                className="h-11 font-mono text-base sm:text-[12px]"
               />
             </Field>
             <Field label="기준값" hint="1 토큰 = ?원">

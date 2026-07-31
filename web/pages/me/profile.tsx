@@ -77,7 +77,8 @@ export default function ProfilePage() {
         </p>
       </Card>
 
-      <div className="mt-3 grid grid-cols-3 gap-3">
+      {/* 금액이 들어가는 칸이라 3단이면 좁다. 좁은 화면에서는 2단 */}
+      <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
         {[
           {k: "완주", v: `${me.completed + records.length}건`},
           {k: "게시물 유지율", v: `${me.retentionRate}%`},

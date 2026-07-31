@@ -322,7 +322,8 @@ export default function CampaignDetailPage() {
               <TxBadge hash={campaign.txHash} />
             </div>
 
-            <div className="mt-6 grid grid-cols-3 gap-5">
+            {/* 360px에서 3단이면 칸당 77px인데 ₩2,130,000은 108px를 먹는다 */}
+            <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5">
               {[
                 {k: "예치", v: campaign.funded, tone: "text-fg"},
                 {k: "집행", v: campaign.released, tone: "text-tide"},
@@ -330,7 +331,7 @@ export default function CampaignDetailPage() {
               ].map((s) => (
                 <div key={s.k}>
                   <div className="text-[12px] text-dim">{s.k}</div>
-                  <div className={cx("tnum mt-0.5 text-[20px] font-bold", s.tone)}>{won(s.v)}</div>
+                  <div className={cx("tnum mt-0.5 text-[18px] font-bold sm:text-[20px]", s.tone)}>{won(s.v)}</div>
                 </div>
               ))}
             </div>
