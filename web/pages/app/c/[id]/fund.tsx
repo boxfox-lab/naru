@@ -1,9 +1,9 @@
 import {useRouter} from "next/router";
-import {useEffect, useState} from "react";
+import {useCallback, useEffect, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Tag, cx} from "@/components/ui";
 import {CHAIN_ENABLED, getInjectedProvider, shortHash} from "@/lib/chain";
-import {fundCampaign} from "@/lib/fund";
+import {fundCampaign, mintTestTokens, readTokenBalance} from "@/lib/fund";
 import {useApp, won} from "@/lib/demo/store";
 import {formatUnits, isVolatile, resolveToken} from "@/lib/demo/tokens";
 import {useWallet} from "@/lib/useWallet";
@@ -16,6 +16,9 @@ export default function FundPage() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [step, setStep] = useState(0);
+  /** 지갑의 테스트 토큰 잔액. null이면 조회 불가(체인 꺼짐 등) */
+  const [tokenBal, setTokenBal] = useState<number | null>(null);
+  const [minting, setMinting] = useState(false);
 
   const campaign = campaignById(id);
 
@@ -45,6 +48,23 @@ export default function FundPage() {
 
   const total = campaign.terms.reduce((s, t) => s + t.budget, 0);
   const token = resolveToken(campaign.token, campaign.tokenRate);
+
+  const refreshBalance = useCallback(async () => {
+    setTokenBal(await readTokenBalance(getInjectedProvider(), wallet.account));
+  }, [wallet.account]);
+
+  useEffect(() => {
+    void refreshBalance();
+  }, [refreshBalance]);
+
+  const getTokens = async () => {
+    setMinting(true);
+    setNote(null);
+    const r = await mintTestTokens(getInjectedProvider(), wallet.account);
+    if (r.error) setNote(r.error);
+    await refreshBalance();
+    setMinting(false);
+  };
 
   const deposit = async () => {
     setBusy(true);
@@ -132,6 +152,39 @@ export default function FundPage() {
                 <div className="mt-0.5 font-mono text-[12px] text-fg">{shortHash(wallet.account, 10, 6)}</div>
                 {!wallet.onGiwa ? (
                   <p className="mt-2 text-[11px] text-alert">GIWA Sepolia로 전환이 필요합니다</p>
+                ) : null}
+
+                {/* 잔액이 모자라면 예치가 InsufficientBalance로 죽는다. 여기서 바로 받게 한다 */}
+                {tokenBal !== null ? (
+                  <div className="mt-3 border-t border-line pt-3">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-[11px] text-dim">보유 {token.symbol}</span>
+                      <span
+                        className={cx(
+                          "tnum text-[12px] font-semibold",
+                          tokenBal < total ? "text-alert" : "text-fg",
+                        )}
+                      >
+                        {won(tokenBal)}
+                      </span>
+                    </div>
+                    {tokenBal < total ? (
+                      <>
+                        <p className="mt-1.5 text-[11px] leading-relaxed text-alert">
+                          {won(total - tokenBal)} 모자랍니다. 예치가 실패합니다.
+                        </p>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="mt-2 w-full"
+                          onClick={getTokens}
+                          disabled={minting}
+                        >
+                          {minting ? "받는 중…" : "테스트 mKRW 받기"}
+                        </Button>
+                      </>
+                    ) : null}
+                  </div>
                 ) : null}
               </div>
             ) : (

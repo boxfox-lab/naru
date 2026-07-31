@@ -6,7 +6,32 @@ import type {Campaign} from "./demo/types";
 
 const TOKEN_ADDRESS = (process.env.NEXT_PUBLIC_TOKEN_ADDRESS ?? "").trim();
 
-const ERC20 = parseAbi(["function approve(address spender, uint256 amount) returns (bool)"]);
+const ERC20 = parseAbi([
+  "function approve(address spender, uint256 amount) returns (bool)",
+  "function allowance(address owner, address spender) view returns (uint256)",
+]);
+
+/**
+ * 트랜잭션이 블록에 들어갈 때까지 기다린다.
+ *
+ * `eth_sendTransaction`은 제출 시점에 resolve한다. 승인이 아직 채굴되지 않은 채로
+ * createCampaign을 보내면 가스 추정이 옛 상태를 보고 InsufficientAllowance로 죽는다.
+ * 로컬 anvil은 즉시 채굴이라 이 문제가 드러나지 않는다.
+ */
+async function waitMined(provider: EthereumProvider, txHash: string, tries = 60) {
+  for (let i = 0; i < tries; i++) {
+    const r = (await provider.request({
+      method: "eth_getTransactionReceipt",
+      params: [txHash],
+    })) as {status?: string} | null;
+    if (r) {
+      if (r.status === "0x0") throw new Error("승인 트랜잭션이 실패했습니다");
+      return;
+    }
+    await new Promise((f) => setTimeout(f, 1500));
+  }
+  throw new Error("승인 트랜잭션이 확정되지 않았습니다");
+}
 
 /** 문자열을 bytes32로 (스키마 이름·카테고리 등) */
 function b32(value: string) {
@@ -54,17 +79,40 @@ export async function fundCampaign(
   const amount = BigInt(total) * 10n ** 18n;
 
   try {
-    // 1) 에스크로에 토큰 사용 승인
-    await provider!.request({
-      method: "eth_sendTransaction",
+    // 1) 이미 승인돼 있으면 건너뛴다 — 서명 한 번과 가스를 아낀다
+    const allowanceRaw = (await provider!.request({
+      method: "eth_call",
       params: [
         {
-          from: account,
           to: hex(TOKEN_ADDRESS),
-          data: encodeFunctionData({abi: ERC20, functionName: "approve", args: [hex(ESCROW_ADDRESS), amount]}),
+          data: encodeFunctionData({
+            abi: ERC20,
+            functionName: "allowance",
+            args: [hex(account!), hex(ESCROW_ADDRESS)],
+          }),
         },
+        "latest",
       ],
-    });
+    })) as string;
+
+    if (BigInt(allowanceRaw || "0x0") < amount) {
+      const approveTx = (await provider!.request({
+        method: "eth_sendTransaction",
+        params: [
+          {
+            from: account,
+            to: hex(TOKEN_ADDRESS),
+            data: encodeFunctionData({
+              abi: ERC20,
+              functionName: "approve",
+              args: [hex(ESCROW_ADDRESS), amount],
+            }),
+          },
+        ],
+      })) as string;
+      // 승인이 확정돼야 다음 호출의 가스 추정이 통과한다
+      await waitMined(provider!, approveTx);
+    }
 
     // 2) 캠페인 생성 (예치가 함께 일어난다)
     const el = campaign.eligibility;
@@ -122,3 +170,66 @@ export async function fundCampaign(
 }
 
 export {toHex};
+
+
+/* ─────────────────────── 테스트 토큰 ───────────────────────
+ * MockKRW는 누구나 mint할 수 있다 (테스트넷 전용).
+ * 광고주 지갑에 잔액이 없으면 예치가 InsufficientBalance로 죽으므로,
+ * 화면에서 직접 받아갈 수 있게 열어 둔다.
+ * ────────────────────────────────────────────────────────── */
+
+const MOCK = parseAbi([
+  "function mint(address to, uint256 amount)",
+  "function balanceOf(address owner) view returns (uint256)",
+]);
+
+/** 원 단위 잔액. 토큰이 없거나 체인이 꺼져 있으면 null */
+export async function readTokenBalance(
+  provider: EthereumProvider | null,
+  account: string | null,
+): Promise<number | null> {
+  if (!CHAIN_ENABLED || !provider || !account || !/^0x[0-9a-fA-F]{40}$/.test(TOKEN_ADDRESS)) return null;
+  try {
+    const raw = (await provider.request({
+      method: "eth_call",
+      params: [
+        {
+          to: hex(TOKEN_ADDRESS),
+          data: encodeFunctionData({abi: MOCK, functionName: "balanceOf", args: [hex(account)]}),
+        },
+        "latest",
+      ],
+    })) as string;
+    return Number(BigInt(raw || "0x0") / 10n ** 18n);
+  } catch {
+    return null;
+  }
+}
+
+/** 테스트 mKRW 1억 원어치를 받는다 */
+export async function mintTestTokens(
+  provider: EthereumProvider | null,
+  account: string | null,
+): Promise<{txHash?: string; error?: string}> {
+  if (!CHAIN_ENABLED || !provider || !account) return {error: "지갑을 먼저 연결해 주세요"};
+  try {
+    const txHash = (await provider.request({
+      method: "eth_sendTransaction",
+      params: [
+        {
+          from: account,
+          to: hex(TOKEN_ADDRESS),
+          data: encodeFunctionData({
+            abi: MOCK,
+            functionName: "mint",
+            args: [hex(account), 100_000_000n * 10n ** 18n],
+          }),
+        },
+      ],
+    })) as string;
+    await waitMined(provider, txHash);
+    return {txHash};
+  } catch (err) {
+    return {error: ((err as {message?: string})?.message ?? "발행에 실패했습니다").slice(0, 140)};
+  }
+}

@@ -73,7 +73,7 @@ function Card({c}: {c: (typeof CAMPAIGNS)[number]}) {
             <p className="tnum text-[12px] text-dim">
               {c.channel}
               <span className="mx-1.5">·</span>
-              예산 {won(c.budget)} 잠김
+              예산 {won(c.budget)}
             </p>
           </div>
         </div>
@@ -117,7 +117,9 @@ export default function CampaignGrid() {
       </div>
 
       <p className="mt-8 text-[14px] leading-[1.75] text-muted">
-        표시된 예산은 약속이 아니라 <strong className="text-fg">이미 잠긴 돈</strong>입니다. 조건을 채우면
+        {/* 이 목록의 예산이 "지금 잠겨 있다"고는 쓰지 않는다 — 아직 온체인에 올라간 광고가 아니다.
+            대신 규칙을 말한다. 규칙은 컨트랙트에 실제로 그렇게 적혀 있다 */}
+        광고는 <strong className="text-fg">대금을 컨트랙트에 넣어야</strong> 열립니다. 조건을 채우면
         브랜드의 결심과 무관하게 컨트랙트가 지급합니다.
       </p>
     </div>
