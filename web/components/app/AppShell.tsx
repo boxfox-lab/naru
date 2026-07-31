@@ -75,13 +75,17 @@ export default function AppShell({
               <a href={addressUrl(ESCROW_ADDRESS)} target="_blank" rel="noreferrer">
                 <Tag tone="chain">{shortHash(ESCROW_ADDRESS)} ↗</Tag>
               </a>
-            ) : (
-              <Tag tone="proto">테스트 환경</Tag>
-            )}
+            ) : null}
             <div className="hidden text-right sm:block">
               <div className="text-[12px] font-medium text-fg">{brand.brandName}</div>
               <div className="text-[11px] text-dim">{brand.email}</div>
             </div>
+            {/* 반복 시연용 — 승인·지급을 한 번 누르면 되돌릴 방법이 없다 (UX.md §3.4) */}
+            {state.campaigns.some((c) => c.id === "cmp_seed") ? (
+              <Button size="sm" variant="ghost" onClick={() => dispatch({type: "SEED"})}>
+                데모 리셋
+              </Button>
+            ) : null}
             <Button size="sm" variant="ghost" onClick={() => dispatch({type: "SIGN_OUT"})}>
               로그아웃
             </Button>

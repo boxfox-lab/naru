@@ -2,6 +2,7 @@
 pragma solidity 0.8.28;
 
 import {Test} from "forge-std/Test.sol";
+import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
 import {CampaignEscrow} from "../contracts/CampaignEscrow.sol";
 import {MockERC20, MockEAS, MockDojang} from "./mocks/Mocks.sol";
 
@@ -32,7 +33,7 @@ contract CampaignEscrowTest is Test {
         token = new MockERC20();
         eas = new MockEAS();
         dojang = new MockDojang();
-        escrow = new CampaignEscrow(address(eas), address(dojang), DOJANG_ATTESTER_ID, owner);
+        escrow = _deployProxy(owner);
 
         vm.startPrank(owner);
         escrow.setCredentialConfig(CRED_SCHEMA, attestor);
@@ -48,6 +49,14 @@ contract CampaignEscrowTest is Test {
     /*//////////////////////////////////////////////////////////////
                                 HELPERS
     //////////////////////////////////////////////////////////////*/
+
+    /// @dev 프로덕션과 동일하게 ERC-1967 프록시 뒤에 구현체를 놓는다.
+    function _deployProxy(address owner_) internal returns (CampaignEscrow) {
+        CampaignEscrow impl = new CampaignEscrow();
+        bytes memory data =
+            abi.encodeCall(CampaignEscrow.initialize, (address(eas), address(dojang), DOJANG_ATTESTER_ID, owner_));
+        return CampaignEscrow(address(new ERC1967Proxy(address(impl), data)));
+    }
 
     function _term(bytes32 schema, uint128 price, uint120 maxUnits, uint128 budget)
         internal
@@ -196,7 +205,9 @@ contract CampaignEscrowTest is Test {
         ts[0] = _term(POST_SCHEMA, 500 ether, 1, 5_000 ether);
         uint256 id = _createOpen(ts);
 
-        bytes32 uid = eas.push(POST_SCHEMA, alice, address(0xBAD), abi.encode(id, uint256(0), uint256(1), bytes32(0)), bytes32(0), 0);
+        bytes32 uid = eas.push(
+            POST_SCHEMA, alice, address(0xBAD), abi.encode(id, uint256(0), uint256(1), bytes32(0)), bytes32(0), 0
+        );
 
         vm.expectRevert(CampaignEscrow.UntrustedAttester.selector);
         escrow.pay(id, 0, uid);
@@ -257,7 +268,12 @@ contract CampaignEscrowTest is Test {
     function test_Revert_BriefMismatch() public {
         uint256 id = _createWithBrief();
         bytes32 wrongApproval = eas.push(
-            PREAPP_SCHEMA, alice, attestor, abi.encode(keccak256("other-brief"), keccak256("draft"), alice), bytes32(0), 0
+            PREAPP_SCHEMA,
+            alice,
+            attestor,
+            abi.encode(keccak256("other-brief"), keccak256("draft"), alice),
+            bytes32(0),
+            0
         );
         bytes32 uid = _proof(POST_SCHEMA, alice, id, 0, 1, wrongApproval);
 
@@ -326,8 +342,7 @@ contract CampaignEscrowTest is Test {
     }
 
     function test_Revert_ScoreTooLow() public {
-        CampaignEscrow.Eligibility memory e =
-            CampaignEscrow.Eligibility(38_000, 0, 0, 0, bytes32(0), bytes32(0));
+        CampaignEscrow.Eligibility memory e = CampaignEscrow.Eligibility(38_000, 0, 0, 0, bytes32(0), bytes32(0));
         uint256 id = _createReputation(e);
 
         bytes32 cred = _credential(alice, 36_500, bytes32(0), 0, 0, bytes32(0));
@@ -336,8 +351,7 @@ contract CampaignEscrowTest is Test {
     }
 
     function test_Revert_FollowersTooLow() public {
-        CampaignEscrow.Eligibility memory e =
-            CampaignEscrow.Eligibility(0, 0, 100_000, 0, bytes32(0), bytes32(0));
+        CampaignEscrow.Eligibility memory e = CampaignEscrow.Eligibility(0, 0, 100_000, 0, bytes32(0), bytes32(0));
         uint256 id = _createReputation(e);
 
         bytes32 cred = _credential(alice, 40_000, bytes32(0), 0, 9_000, bytes32(0));
@@ -355,8 +369,7 @@ contract CampaignEscrowTest is Test {
     }
 
     function test_Revert_CredentialStale() public {
-        CampaignEscrow.Eligibility memory e =
-            CampaignEscrow.Eligibility(0, 0, 0, 1 days, bytes32(0), bytes32(0));
+        CampaignEscrow.Eligibility memory e = CampaignEscrow.Eligibility(0, 0, 0, 1 days, bytes32(0), bytes32(0));
         uint256 id = _createReputation(e);
 
         bytes32 cred = _credential(alice, 40_000, bytes32(0), 0, 0, bytes32(0));
@@ -510,8 +523,16 @@ contract CampaignEscrowTest is Test {
         vm.prank(brand);
         vm.expectRevert(CampaignEscrow.Paused.selector);
         escrow.createCampaign(
-            address(token), attestor, keccak256("r"), uint64(block.timestamp) + DEADLINE,
-            GRACE, 3 days, CampaignEscrow.Access.Open, _emptyElig(), ts, none
+            address(token),
+            attestor,
+            keccak256("r"),
+            uint64(block.timestamp) + DEADLINE,
+            GRACE,
+            3 days,
+            CampaignEscrow.Access.Open,
+            _emptyElig(),
+            ts,
+            none
         );
 
         // 기존 캠페인 지급은 계속 동작
@@ -625,5 +646,118 @@ contract CampaignEscrowTest is Test {
         dojang.setVerified(brand, DOJANG_ATTESTER_ID, true);
         uint256 id = _createOpen(ts);
         assertEq(id, 0);
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                        참여 자격 회수 (크리덴셜 revoke)
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice 참여 근거 크리덴셜이 revoke되면 자격이 사라지고 이후 지급이 막힌다
+    function test_RevokeJoin_AfterCredentialRevoked() public {
+        CampaignEscrow.Eligibility memory e = CampaignEscrow.Eligibility(38_000, 0, 0, 0, bytes32(0), bytes32(0));
+        uint256 id = _createReputation(e);
+
+        bytes32 cred = _credential(alice, 39_000, bytes32(0), 0, 0, bytes32(0));
+        escrow.joinCampaign(id, cred);
+        assertTrue(escrow.joined(id, alice));
+        assertEq(escrow.joinCredential(id, alice), cred);
+
+        // 크리덴셜이 유효한 동안에는 축출할 수 없다 (임의 축출 방지)
+        vm.expectRevert(CampaignEscrow.CredentialStillValid.selector);
+        escrow.revokeJoin(id, alice);
+
+        // 사후 사기 발견 → 평판 엔진이 크리덴셜을 revoke
+        eas.revoke(cred);
+        escrow.revokeJoin(id, alice); // permissionless
+        assertFalse(escrow.joined(id, alice), "join revoked");
+
+        bytes32 uid = _proof(POST_SCHEMA, alice, id, 0, 1, bytes32(0));
+        vm.expectRevert(CampaignEscrow.NotEligible.selector);
+        escrow.pay(id, 0, uid);
+    }
+
+    /*//////////////////////////////////////////////////////////////
+                              설정 검증 · 방어
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice 사전승인은 EAS refUID 체인 위에서만 성립한다. 커스텀 verifier와의 조합은 거부된다
+    function test_Revert_PreApprovalWithCustomVerifier() public {
+        CampaignEscrow.Term[] memory ts = new CampaignEscrow.Term[](1);
+        ts[0] = _term(POST_SCHEMA, 500 ether, 1, 5_000 ether);
+        ts[0].requirePreApproval = true;
+        ts[0].verifier = address(0xDEAD);
+
+        address[] memory none = new address[](0);
+        vm.prank(brand);
+        vm.expectRevert(CampaignEscrow.IncompatibleTermConfig.selector);
+        escrow.createCampaign(
+            address(token),
+            attestor,
+            keccak256("rules"),
+            uint64(block.timestamp) + DEADLINE,
+            GRACE,
+            3 days,
+            CampaignEscrow.Access.Open,
+            _emptyElig(),
+            ts,
+            none
+        );
+    }
+
+    /// @notice 프리픽스보다 짧은 data는 거부한다 — mload가 배열 경계를 넘어 읽는 것을 막는다
+    function test_Revert_MalformedAttestation() public {
+        CampaignEscrow.Term[] memory ts = new CampaignEscrow.Term[](1);
+        ts[0] = _term(POST_SCHEMA, 500 ether, 1, 5_000 ether);
+        uint256 id = _createOpen(ts);
+
+        // campaignId, termId 만 담아 units 워드가 없다 (64바이트)
+        bytes32 uid = eas.push(POST_SCHEMA, alice, attestor, abi.encode(id, uint256(0)), bytes32(0), 0);
+
+        vm.expectRevert(CampaignEscrow.MalformedAttestation.selector);
+        escrow.pay(id, 0, uid);
+    }
+
+    function test_Revert_UnknownTerm() public {
+        CampaignEscrow.Term[] memory ts = new CampaignEscrow.Term[](1);
+        ts[0] = _term(POST_SCHEMA, 500 ether, 1, 5_000 ether);
+        uint256 id = _createOpen(ts);
+
+        bytes32 uid = _proof(POST_SCHEMA, alice, id, 1, 1, bytes32(0));
+        vm.expectRevert(CampaignEscrow.UnknownTerm.selector);
+        escrow.pay(id, 1, uid);
+
+        vm.prank(brand);
+        vm.expectRevert(CampaignEscrow.UnknownTerm.selector);
+        escrow.topUp(id, 1, 100 ether);
+    }
+
+    /// @notice 브랜드의 동결 권한은 무기한이 아니다 — deadline + disputeWindow까지만
+    function test_Revert_DisputeAfterWindow() public {
+        CampaignEscrow.Term[] memory ts = new CampaignEscrow.Term[](1);
+        ts[0] = _term(POST_SCHEMA, 500 ether, 1, 5_000 ether);
+        uint256 id = _createOpen(ts); // disputeWindow = 3 days
+
+        vm.warp(block.timestamp + DEADLINE + 3 days + 1);
+
+        vm.prank(brand);
+        vm.expectRevert(CampaignEscrow.DisputeWindowClosed.selector);
+        escrow.dispute(id, alice);
+    }
+
+    /// @notice 예산 절삭 시 지급액과 수량이 정확히 대응해야 한다 (나머지를 얹지 않는다)
+    function test_TermBudget_TruncationKeepsUnitAccountingExact() public {
+        CampaignEscrow.Term[] memory ts = new CampaignEscrow.Term[](1);
+        // 예산 25가 단가 10의 배수가 아니다
+        ts[0] = _term(CONV_SCHEMA, 10 ether, 0, 25 ether);
+        uint256 id = _createOpen(ts);
+
+        escrow.pay(id, 0, _proof(CONV_SCHEMA, alice, id, 0, 10, bytes32(0)));
+
+        // 2건분(20)만 지급되고 5는 남는다. 나머지를 얹으면 units 회계가 어긋난다
+        assertEq(token.balanceOf(alice), 20 ether, "amount == units x unitPrice");
+        assertEq(escrow.unitsClaimed(id, 0, alice), 2, "units match amount exactly");
+
+        (,,,,,, uint128 spent,,) = escrow.terms(id, 0);
+        assertEq(spent, 20 ether, "spent matches paid amount");
     }
 }

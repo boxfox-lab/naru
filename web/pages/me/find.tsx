@@ -1,0 +1,403 @@
+import Link from "next/link";
+import {useRouter} from "next/router";
+import {useMemo, useState} from "react";
+import MeShell from "@/components/me/MeShell";
+import {Button, Card, Meter, Tag, cx} from "@/components/ui";
+import {useApp, useMe, won} from "@/lib/demo/store";
+import type {AppState, Campaign, Influencer, TermKind} from "@/lib/demo/types";
+
+/**
+ * 참여할 수 있는 광고.
+ *
+ * 여기 올라온 광고는 전부 대금이 이미 예치돼 있다. 그게 이 목록의 존재 이유다.
+ *
+ * 조건에 맞는 것과 안 맞는 것을 섞지 않는다. 섞어 놓고 흐리게만 하면
+ * 스크롤하다가 계속 헛걸음한다. 안 맞는 건 아래에 접어 두고, 열면
+ * 무엇이 얼마나 모자란지 적어 준다 — 그래야 다음에 채울 수 있다.
+ *
+ * 카드에 붙는 "지난 광고에서 얼마 받았다"는 지어낸 추정이 아니라
+ * 실제 지급 내역(state.payouts)이다. 없으면 아예 쓰지 않는다.
+ */
+
+type SortKey = "deadline" | "guaranteed" | "total" | "fresh";
+
+const SORTS: {key: SortKey; label: string}[] = [
+  {key: "deadline", label: "마감 임박"},
+  {key: "guaranteed", label: "확정 대금 높은 순"},
+  {key: "total", label: "전체 대금 큰 순"},
+  {key: "fresh", label: "새로 올라온 순"},
+];
+
+interface Row {
+  campaign: Campaign;
+  /** 확정 대금 — 1인 1건짜리 항목 합계 */
+  guaranteed: number;
+  /** 성과에 따라 더 받을 수 있는, 아직 안 나간 예산 */
+  pool: number;
+  seatsLeft: number;
+  taken: number;
+  daysLeft: number;
+  ok: boolean;
+  /** 모자란 조건 */
+  missing: string[];
+  /**
+   * 같은 종류 광고에서 내가 실제로 낸 실적을, 이 광고 단가로 환산한 것.
+   * 금액을 그대로 옮기면 단가가 다른 광고에도 같은 숫자가 붙는다.
+   */
+  history: {label: string; unitLabel: string; avgUnits: number; est: number} | null;
+}
+
+/** 내가 지금까지 이 종류로 확인받은 건수 — 캠페인 수와 함께 */
+function historyByKind(state: AppState, meId: string) {
+  const map = new Map<TermKind, {units: number; campaigns: Set<string>; label: string}>();
+  for (const p of state.payouts) {
+    if (p.influencerId !== meId) continue;
+    const kind = p.termId.replace("term_", "") as TermKind;
+    const cur = map.get(kind) ?? {units: 0, campaigns: new Set<string>(), label: p.termLabel};
+    cur.units += p.units;
+    cur.campaigns.add(p.campaignId);
+    map.set(kind, cur);
+  }
+  return map;
+}
+
+function build(state: AppState, me: Influencer): Row[] {
+  const joined = new Set(
+    state.participations.filter((p) => p.influencerId === me.id).map((p) => p.campaignId),
+  );
+  const past = historyByKind(state, me.id);
+
+  return state.campaigns
+    .filter((c) => c.status === "active" && !joined.has(c.id))
+    .map((c): Row => {
+      const el = c.eligibility;
+      const missing: string[] = [];
+      if (me.temp < el.minTemp) missing.push(`평판 온도 ${(el.minTemp - me.temp).toFixed(1)}° 부족`);
+      if (me.followers < el.minFollowers)
+        missing.push(`팔로워 ${(el.minFollowers - me.followers).toLocaleString()}명 부족`);
+      if (!me.categories.includes(el.category)) missing.push(`${el.category} 분야가 아님`);
+
+      const taken = state.participations.filter((p) => p.campaignId === c.id).length;
+      const elapsed = Math.floor((Date.now() - c.createdAt) / 86_400_000);
+
+      /* 이 광고의 성과 항목 중, 내가 실제로 해 본 적 있는 것 하나만 고른다 */
+      const hitTerm = c.terms.filter((t) => t.perPerson > 1).find((t) => past.get(t.kind));
+      const hit = hitTerm ? past.get(hitTerm.kind)! : null;
+      const avgUnits = hit ? Math.round(hit.units / hit.campaigns.size) : 0;
+
+      return {
+        campaign: c,
+        guaranteed: c.terms.filter((t) => t.perPerson === 1).reduce((s, t) => s + t.unitPrice, 0),
+        pool: c.terms.filter((t) => t.perPerson > 1).reduce((s, t) => s + (t.budget - t.spent), 0),
+        seatsLeft: Math.max(0, c.seats - taken),
+        taken,
+        daysLeft: Math.max(0, c.deadlineDays - elapsed),
+        ok: missing.length === 0,
+        missing,
+        history:
+          hit && hitTerm && avgUnits > 0
+            ? {
+                label: hit.label,
+                unitLabel: hitTerm.unitLabel,
+                avgUnits,
+                est: avgUnits * hitTerm.unitPrice,
+              }
+            : null,
+      };
+    });
+}
+
+function sortRows(rows: Row[], key: SortKey) {
+  const by: Record<SortKey, (a: Row, b: Row) => number> = {
+    deadline: (a, b) => a.daysLeft - b.daysLeft,
+    guaranteed: (a, b) => b.guaranteed - a.guaranteed,
+    total: (a, b) => b.guaranteed + b.pool - (a.guaranteed + a.pool),
+    fresh: (a, b) => b.campaign.createdAt - a.campaign.createdAt,
+  };
+  return [...rows].sort(by[key]);
+}
+
+/* ─────────────────────────── 카드 ─────────────────────────── */
+
+function AdCard({row}: {row: Row}) {
+  const {dispatch} = useApp();
+  const router = useRouter();
+  const c = row.campaign;
+
+  const join = () => {
+    dispatch({type: "JOIN", campaignId: c.id});
+    void router.push(`/me/c/${c.id}`);
+  };
+
+  const urgent = row.daysLeft <= 5;
+  const almostFull = row.seatsLeft > 0 && row.seatsLeft <= Math.max(2, Math.round(c.seats * 0.2));
+
+  return (
+    <Card className={cx("flex flex-col p-5", !row.ok && "opacity-75")}>
+      <div className="flex items-start gap-3">
+        <span
+          className="grid size-9 shrink-0 place-items-center rounded-xl text-[13px] font-bold text-ink"
+          style={{background: `hsl(${(c.id.length * 47 + c.brand.length * 29) % 360} 45% 58%)`}}
+          aria-hidden
+        >
+          {c.brand[0]}
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[11px] text-dim">{c.brand}</div>
+          <div className="mt-0.5 text-[15px] leading-snug font-bold text-fg">{c.title}</div>
+        </div>
+        {urgent ? <Tag tone="bad">{row.daysLeft}일 남음</Tag> : null}
+      </div>
+
+      {/* 얼마 받는지가 제일 먼저 읽혀야 한다 */}
+      <div className="mt-4 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        {row.guaranteed > 0 ? (
+          <div>
+            <span className="tnum text-[20px] font-bold text-tide">{won(row.guaranteed)}</span>
+            {/* 게시 항목이 없는 광고도 있다(유지만 있는 경우). "올리면"으로 못 박지 않는다 */}
+            <span className="ml-1.5 text-[11px] text-dim">조건 채우면 확정</span>
+          </div>
+        ) : null}
+        {row.pool > 0 ? (
+          <div>
+            <span className="tnum text-[15px] font-semibold text-fg">{won(row.pool)}</span>
+            <span className="ml-1.5 text-[11px] text-dim">성과에 따라</span>
+          </div>
+        ) : null}
+      </div>
+
+      <ul className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-dim">
+        {c.terms.map((t) => (
+          <li key={t.id}>
+            {t.label} {won(t.unitPrice)}/{t.unitLabel}
+          </li>
+        ))}
+      </ul>
+
+      {/* 내 실적을 이 광고 단가로 환산한 것. 실적이 없으면 이 줄 자체가 없다 */}
+      {row.history ? (
+        <p className="mt-3 rounded-lg bg-tide/6 px-3 py-2 text-[11px] leading-relaxed text-tide">
+          지난 {row.history.label} 광고에서 평균 {row.history.avgUnits}
+          {row.history.unitLabel} → 이 단가로 {won(row.history.est)}
+        </p>
+      ) : null}
+
+      {/* 자리 */}
+      <div className="mt-4">
+        <Meter value={row.taken} max={c.seats} tone={almostFull ? "lantern" : "tide"} />
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-dim">
+          <span>
+            {c.eligibility.platform} · {c.eligibility.category}
+          </span>
+          <span className={almostFull ? "font-semibold text-lantern" : undefined}>
+            {row.seatsLeft > 0 ? `${c.seats}자리 중 ${row.seatsLeft}자리 남음` : "자리 마감"}
+            {!urgent ? ` · ${row.daysLeft}일 남음` : ""}
+          </span>
+        </div>
+      </div>
+
+      <div className="mt-auto pt-4">
+        {row.ok ? (
+          <div className="flex gap-2">
+            <Link href={`/me/c/${c.id}`} className="flex-1">
+              <Button size="sm" variant="outline" className="w-full">
+                자세히
+              </Button>
+            </Link>
+            <Button size="sm" className="flex-[2]" disabled={row.seatsLeft === 0} onClick={join}>
+              {row.seatsLeft === 0 ? "자리가 찼어요" : "참여하기"}
+            </Button>
+          </div>
+        ) : (
+          <p className="rounded-lg bg-fg/4 px-3 py-2.5 text-[11px] leading-relaxed text-muted">
+            {row.missing.join(" · ")}
+          </p>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/* ─────────────────────────── 페이지 ─────────────────────────── */
+
+export default function FindPage() {
+  const {state} = useApp();
+  const {me} = useMe();
+  const [cat, setCat] = useState("전체");
+  const [sort, setSort] = useState<SortKey>("deadline");
+  const [q, setQ] = useState("");
+  const [showLocked, setShowLocked] = useState(false);
+
+  const rows = useMemo(() => (me ? build(state, me) : []), [state, me]);
+
+  /* 분야 목록은 실제 데이터에서 뽑는다. 하드코딩하면 광고가 늘 때 목록만 낡는다 */
+  const cats = useMemo(
+    () => ["전체", ...new Set(rows.map((r) => r.campaign.eligibility.category))],
+    [rows],
+  );
+
+  const filtered = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return rows.filter((r) => {
+      const c = r.campaign;
+      if (cat !== "전체" && c.eligibility.category !== cat) return false;
+      if (!needle) return true;
+      return [c.brand, c.title, c.product, c.eligibility.platform, c.eligibility.category]
+        .join(" ")
+        .toLowerCase()
+        .includes(needle);
+    });
+  }, [rows, cat, q]);
+
+  const fit = sortRows(filtered.filter((r) => r.ok), sort);
+  const locked = sortRows(filtered.filter((r) => !r.ok), sort);
+
+  const totalLocked = rows.reduce((s, r) => s + r.guaranteed + r.pool, 0);
+  const fitGuaranteed = rows.filter((r) => r.ok).reduce((s, r) => s + r.guaranteed, 0);
+
+  return (
+    <MeShell title="광고 찾기" wide>
+      {/* 요약 — 여기 돈이 얼마나 걸려 있나 */}
+      <div className="grid gap-px overflow-hidden rounded-2xl bg-line sm:grid-cols-3">
+        {[
+          {k: "예치돼 기다리는 대금", v: won(totalLocked), hint: `모집 중 ${rows.length}건`},
+          {
+            k: "지금 참여할 수 있는 광고",
+            v: `${rows.filter((r) => r.ok).length}건`,
+            hint: `전체 ${rows.length}건 중`,
+          },
+          {
+            k: "다 참여하면 확정으로만",
+            v: won(fitGuaranteed),
+            hint: "성과분은 여기 안 넣었어요",
+            good: true,
+          },
+        ].map((s) => (
+          <div key={s.k} className="bg-surface p-4">
+            <div className="text-[11px] text-dim">{s.k}</div>
+            <div
+              className={cx("tnum mt-1 text-[19px] font-bold", s.good ? "text-tide" : "text-fg")}
+            >
+              {s.v}
+            </div>
+            <div className="mt-0.5 text-[11px] text-dim">{s.hint}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* 찾는 도구 */}
+      <div className="mt-6 space-y-3">
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="브랜드, 제품, 플랫폼으로 찾기"
+          className="w-full rounded-xl border border-line bg-surface px-4 py-3 text-[14px] text-fg outline-none transition-colors focus:border-fg/40"
+        />
+
+        {/* 분야 칩 — 좁은 화면에서는 옆으로 민다 */}
+        <div className="-mx-5 overflow-x-auto px-5">
+          <div className="flex w-max gap-1.5">
+            {cats.map((c) => (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setCat(c)}
+                className={cx(
+                  "rounded-full border px-3.5 py-1.5 text-[12px] whitespace-nowrap transition-colors",
+                  cat === c
+                    ? "border-fg bg-fg text-ink"
+                    : "border-line bg-surface text-muted hover:border-fg/30",
+                )}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[13px] font-semibold text-fg">
+            참여할 수 있는 광고 {fit.length}건
+          </span>
+          <div className="flex flex-wrap gap-1.5">
+            {SORTS.map((s) => (
+              <button
+                key={s.key}
+                type="button"
+                onClick={() => setSort(s.key)}
+                className={cx(
+                  "rounded-full px-3 py-1.5 text-[12px] transition-colors",
+                  sort === s.key ? "bg-fg/8 font-semibold text-fg" : "text-dim hover:text-fg",
+                )}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* 참여 가능 */}
+      {fit.length === 0 ? (
+        <Card className="mt-3 px-6 py-12 text-center">
+          <p className="text-[14px] font-semibold text-fg">
+            {q || cat !== "전체" ? "찾으시는 조건에 맞는 광고가 없어요" : "지금은 참여할 광고가 없어요"}
+          </p>
+          <p className="mx-auto mt-2 max-w-xs text-[12px] leading-relaxed text-muted">
+            {q || cat !== "전체"
+              ? "분야를 바꾸거나 검색어를 지워보세요."
+              : "새 광고가 열리면 여기에 올라옵니다."}
+          </p>
+          {q || cat !== "전체" ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-5"
+              onClick={() => {
+                setQ("");
+                setCat("전체");
+              }}
+            >
+              조건 지우기
+            </Button>
+          ) : null}
+        </Card>
+      ) : (
+        <div className="mt-3 grid gap-3 md:grid-cols-2">
+          {fit.map((row) => (
+            <AdCard key={row.campaign.id} row={row} />
+          ))}
+        </div>
+      )}
+
+      {/* 조건 미달 — 접어 둔다. 스크롤하다 헛걸음하게 두지 않는다 */}
+      {locked.length > 0 ? (
+        <section className="mt-8">
+          <button
+            type="button"
+            onClick={() => setShowLocked((v) => !v)}
+            className="flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-surface px-5 py-4 text-left transition-colors hover:border-fg/25"
+          >
+            <div>
+              <div className="text-[13px] font-semibold text-fg">
+                아직 조건이 안 맞는 광고 {locked.length}건
+              </div>
+              <div className="mt-0.5 text-[11px] text-dim">
+                무엇이 얼마나 모자란지 적어 뒀어요
+              </div>
+            </div>
+            <span className="shrink-0 text-[12px] text-dim">{showLocked ? "접기" : "펼치기"}</span>
+          </button>
+
+          {showLocked ? (
+            <div className="mt-3 grid gap-3 md:grid-cols-2">
+              {locked.map((row) => (
+                <AdCard key={row.campaign.id} row={row} />
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+    </MeShell>
+  );
+}

@@ -3,8 +3,10 @@ pragma solidity 0.8.28;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
-import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
+import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
+import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+import {ReentrancyGuardUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
 
 /// @notice EAS 최소 인터페이스. GIWA(OP Stack) 프리디플로이 0x4200...0021
 struct Attestation {
@@ -64,6 +66,20 @@ interface ITermVerifier {
  *      abi.encode(uint256 campaignId, uint256 termId, uint256 units, bytes32 snapshotHash, ...)
  *
  * ─────────────────────────────────────────────────────────────────────────
+ * 업그레이드 (UUPS)
+ * ─────────────────────────────────────────────────────────────────────────
+ * ERC-1967 프록시 뒤에 배포한다. 검증 방식은 ITermVerifier로 재배포 없이 교체되지만,
+ * 에스크로 회계 자체를 고칠 경로도 필요하므로 UUPS를 함께 둔다.
+ *
+ * ⚠️ 업그레이드 권한은 자금 인출 권한과 동등하다. owner가 악의적 구현으로 교체하면
+ *    예치금을 가져갈 수 있다. **owner는 반드시 멀티시그 또는 타임락이어야 한다.**
+ *    이 절충은 PROTOCOL.md §10 owner 권한 감사표에 명시되어 있다.
+ *
+ * 스토리지 레이아웃 규칙: 이 컨트랙트가 최말단(leaf)이므로 **새 변수는 반드시 맨 뒤에만
+ * 추가**한다. 기존 변수의 순서·타입 변경, 중간 삽입, 삭제는 금지다.
+ * 부모 컨트랙트(OZ v5)는 전부 ERC-7201 네임스페이스 스토리지라 슬롯을 점유하지 않는다.
+ *
+ * ─────────────────────────────────────────────────────────────────────────
  * 원칙
  * ─────────────────────────────────────────────────────────────────────────
  *  1. 인플루언서는 트랜잭션을 보내지 않는다 (push 지급). 주소만 있으면 된다.
@@ -73,7 +89,7 @@ interface ITermVerifier {
  *  5. 평판 데이터는 컨트랙트가 보관하지 않는다. EAS 어테스테이션이 원천이며,
  *     오탐은 revoke로 정정된다. 컨트랙트는 지급 동결만 수행한다.
  */
-contract CampaignEscrow is Ownable, ReentrancyGuard {
+contract CampaignEscrow is Initializable, OwnableUpgradeable, ReentrancyGuardUpgradeable, UUPSUpgradeable {
     using SafeERC20 for IERC20;
 
     /*//////////////////////////////////////////////////////////////
@@ -106,7 +122,7 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
         // slot 1
         address token;
         uint32 claimGrace; // deadline 이후 정산 유예(초). 이 기간엔 지급 가능·회수 불가
-        uint32 disputeWindow;
+        uint32 disputeWindow; // deadline 이후 브랜드가 dispute를 걸 수 있는 기간(초)
         // slot 2
         address attestor;
         // slot 3
@@ -132,18 +148,18 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
         // slot 4
         address verifier; // 0이면 기본 EAS 경로
         uint64 retentionPeriod; // 게시 유지 의무(초). 0=없음, PERMANENT=영구
+        // ⚠️ 컨트랙트는 이 값을 읽지 않는다. 오프체인 PostChecker가 감시 기준으로 쓰는
+        //    선언적 필드이며, 위반 시 freezeForViolation()으로 반영된다 (PROTOCOL §6).
     }
 
     /*//////////////////////////////////////////////////////////////
                                  STORAGE
+        ⚠️ append-only. 순서 변경·중간 삽입·삭제 금지 (업그레이드 안전성)
     //////////////////////////////////////////////////////////////*/
 
-    IEAS public immutable eas;
-    IDojangScroll public immutable dojang;
-    bytes32 public immutable dojangAttesterId;
-
-    /// @notice 영구 게시 의무를 뜻하는 retentionPeriod 값
-    uint64 public constant PERMANENT = type(uint64).max;
+    IEAS public eas;
+    IDojangScroll public dojang;
+    bytes32 public dojangAttesterId;
 
     /// @notice true면 신규 캠페인 생성만 차단한다. 기존 캠페인의 지급·회수는 계속 동작한다.
     bool public paused;
@@ -164,6 +180,26 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
     mapping(uint256 => mapping(address => bool)) public frozen; // 분쟁·유지위반으로 지급 동결
     mapping(bytes32 => bool) public usedAttestation;
 
+    /// @notice 참여 근거가 된 크리덴셜 UID. 해당 크리덴셜이 revoke되면 자격을 회수할 수 있다.
+    mapping(uint256 => mapping(address => bytes32)) public joinCredential;
+
+    /*//////////////////////////////////////////////////////////////
+                                CONSTANTS
+    //////////////////////////////////////////////////////////////*/
+
+    /// @notice 영구 게시 의무를 뜻하는 retentionPeriod 값
+    uint64 public constant PERMANENT = type(uint64).max;
+
+    /// @notice 구현체 버전. 업그레이드 후 프록시에서 조회해 반영 여부를 확인한다.
+    string public constant VERSION = "0.7.0";
+
+    /// @dev 기본 EAS 경로가 요구하는 최소 데이터 길이 (campaignId, termId, units)
+    uint256 private constant PERF_DATA_MIN = 96;
+    /// @dev RetentionViolation이 요구하는 최소 길이 (campaignId, termId)
+    uint256 private constant VIOLATION_DATA_MIN = 64;
+    /// @dev ContentPreApproval이 요구하는 최소 길이 (briefHash)
+    uint256 private constant PREAPPROVAL_DATA_MIN = 32;
+
     /*//////////////////////////////////////////////////////////////
                                  ERRORS
     //////////////////////////////////////////////////////////////*/
@@ -176,6 +212,7 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
     error NotEligible();
     error AlreadyJoined();
     error CredentialStale();
+    error CredentialStillValid();
     error ScoreTooLow();
     error FollowersTooLow();
     error CategoryCountTooLow();
@@ -183,10 +220,13 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
     error PlatformMismatch();
     error NoTerms();
     error TooManyTerms();
+    error UnknownTerm();
     error BudgetMismatch();
+    error IncompatibleTermConfig();
     error UnsupportedToken();
     error DeadlinePassed();
     error ClaimWindowClosed();
+    error DisputeWindowClosed();
     error GraceNotElapsed();
     error CampaignCancelled();
     error Frozen();
@@ -196,6 +236,7 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
     error NothingToPay();
     error NothingToRefund();
     error AttestationNotFound();
+    error MalformedAttestation();
     error WrongSchema();
     error UntrustedAttester();
     error RecipientMismatch();
@@ -217,6 +258,7 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
     event TermConfigured(uint256 indexed campaignId, uint256 indexed termId, bytes32 schema, uint256 budget);
     event Allowlisted(uint256 indexed campaignId, address indexed influencer);
     event Joined(uint256 indexed campaignId, address indexed influencer);
+    event JoinRevoked(uint256 indexed campaignId, address indexed influencer);
     /// @dev units는 의도적으로 제외한다 — 전환 수가 공개되면 브랜드 매출을 역산할 수 있다.
     event Paid(uint256 indexed campaignId, uint256 indexed termId, address indexed influencer, uint256 amount);
     /// @dev 동결 사유는 온체인에 남기지 않는다. 사유는 EAS 어테스테이션에만 존재하며 revoke로 정정된다.
@@ -227,14 +269,26 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
     event PausedSet(bool paused);
 
     /*//////////////////////////////////////////////////////////////
-                               CONSTRUCTOR
+                              INITIALIZATION
     //////////////////////////////////////////////////////////////*/
 
-    constructor(address _eas, address _dojang, bytes32 _dojangAttesterId, address _owner) Ownable(_owner) {
+    /// @custom:oz-upgrades-unsafe-allow constructor
+    constructor() {
+        _disableInitializers();
+    }
+
+    function initialize(address _eas, address _dojang, bytes32 _dojangAttesterId, address _owner) external initializer {
+        __Ownable_init(_owner);
+        __ReentrancyGuard_init();
+        __UUPSUpgradeable_init();
+
         eas = IEAS(_eas);
         dojang = IDojangScroll(_dojang);
         dojangAttesterId = _dojangAttesterId;
     }
+
+    /// @dev ⚠️ 업그레이드 = 자금 인출 권한. owner는 멀티시그·타임락이어야 한다.
+    function _authorizeUpgrade(address) internal override onlyOwner {}
 
     /*//////////////////////////////////////////////////////////////
                                   ADMIN
@@ -271,6 +325,8 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
      * @notice 캠페인 생성 및 자금 예치. 호출 전 token.approve(this, sum(budgets)) 필요.
      * @param claimGrace deadline 이후 정산 유예기간(초). 이 기간엔 지급만 가능하고 회수는 불가하다.
      *                   귀속 윈도우(예: 전환 30일)보다 길게 잡아야 인플루언서가 손해를 보지 않는다.
+     * @param disputeWindow deadline 이후 브랜드가 dispute()를 걸 수 있는 기간(초).
+     *                      0이면 deadline까지만 가능하다. 무기한 동결 권한을 막는 장치다.
      */
     function createCampaign(
         address token,
@@ -297,24 +353,14 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
         uint256 total;
         for (uint256 i; i < termLen;) {
             Term calldata t = newTerms[i];
-            if (t.budget == 0) revert BudgetMismatch();
-            terms[campaignId][i] = Term({
-                schema: t.schema,
-                briefHash: t.briefHash,
-                unitPrice: t.unitPrice,
-                maxUnitsPerInfluencer: t.maxUnitsPerInfluencer,
-                requirePreApproval: t.requirePreApproval,
-                budget: t.budget,
-                spent: 0,
-                verifier: t.verifier,
-                retentionPeriod: t.retentionPeriod
-            });
+            _storeTerm(campaignId, i, t);
             total += t.budget;
             emit TermConfigured(campaignId, i, t.schema, t.budget);
             unchecked {
                 ++i;
             }
         }
+        if (total > type(uint128).max) revert BudgetMismatch();
 
         uint256 allowLen = initialAllowlist.length;
         for (uint256 i; i < allowLen;) {
@@ -358,22 +404,11 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
         if (msg.sender != c.brand) revert NotBrand();
         if (c.cancelled) revert CampaignCancelled();
         if (block.timestamp >= c.deadline) revert DeadlinePassed();
-        if (newTerm.budget == 0) revert BudgetMismatch();
 
         termId = c.termCount;
         if (termId >= 32) revert TooManyTerms();
 
-        terms[campaignId][termId] = Term({
-            schema: newTerm.schema,
-            briefHash: newTerm.briefHash,
-            unitPrice: newTerm.unitPrice,
-            maxUnitsPerInfluencer: newTerm.maxUnitsPerInfluencer,
-            requirePreApproval: newTerm.requirePreApproval,
-            budget: newTerm.budget,
-            spent: 0,
-            verifier: newTerm.verifier,
-            retentionPeriod: newTerm.retentionPeriod
-        });
+        _storeTerm(campaignId, termId, newTerm);
         c.termCount = uint8(termId + 1);
         c.funded += newTerm.budget;
 
@@ -391,7 +426,8 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
         if (msg.sender != c.brand) revert NotBrand();
         if (c.cancelled) revert CampaignCancelled();
         if (block.timestamp > uint256(c.deadline) + c.claimGrace) revert ClaimWindowClosed();
-        if (amount == 0 || termId >= c.termCount) revert BudgetMismatch();
+        if (termId >= c.termCount) revert UnknownTerm();
+        if (amount == 0) revert BudgetMismatch();
 
         terms[campaignId][termId].budget += amount;
         c.funded += amount;
@@ -446,7 +482,29 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
         if (e.platform != bytes32(0) && platform != e.platform) revert PlatformMismatch();
 
         joined[campaignId][influencer] = true;
+        joinCredential[campaignId][influencer] = credentialUid;
         emit Joined(campaignId, influencer);
+    }
+
+    /**
+     * @notice 참여 근거 크리덴셜이 revoke·만료된 경우 참여 자격을 회수한다.
+     * @dev permissionless — 근거가 무효임을 EAS에서 직접 확인하므로 누구나 호출해도 안전하다.
+     *      크리덴셜이 여전히 유효하면 revert하므로 임의 축출은 불가능하다.
+     *      이미 지급된 금액은 회수하지 않는다 (clawback 불가, PROTOCOL §6.1).
+     */
+    function revokeJoin(uint256 campaignId, address influencer) external {
+        if (!joined[campaignId][influencer]) revert NotEligible();
+
+        bytes32 uid = joinCredential[campaignId][influencer];
+        Attestation memory a = eas.getAttestation(uid);
+
+        bool invalid = a.uid == bytes32(0) || a.revocationTime != 0
+            || (a.expirationTime != 0 && a.expirationTime < block.timestamp);
+        if (!invalid) revert CredentialStillValid();
+
+        joined[campaignId][influencer] = false;
+        delete joinCredential[campaignId][influencer];
+        emit JoinRevoked(campaignId, influencer);
     }
 
     /**
@@ -458,15 +516,16 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
         Campaign storage c = campaigns[campaignId];
         if (c.cancelled) revert CampaignCancelled();
         if (block.timestamp > uint256(c.deadline) + c.claimGrace) revert ClaimWindowClosed();
+        if (termId >= c.termCount) revert UnknownTerm();
 
         Term storage t = terms[campaignId][termId];
 
         address influencer;
         uint256 units;
         if (t.verifier != address(0)) {
+            if (usedAttestation[ref]) revert AttestationReused();
             (influencer, units) = ITermVerifier(t.verifier).verify(campaignId, termId, ref);
             if (influencer == address(0)) revert RecipientMismatch();
-            if (usedAttestation[ref]) revert AttestationReused();
         } else {
             bytes32 refUid;
             (influencer, units, refUid) = _verifyAttestation(campaignId, termId, ref, c.attestor);
@@ -481,6 +540,7 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
         uint128 payableUnits = uint128(units);
 
         // 인플루언서별 상한
+        // ⚠️ 프라이버시 모드(unitPrice == 0)에서는 units가 금액이므로 이 상한도 금액 단위다.
         if (t.maxUnitsPerInfluencer != 0) {
             uint128 already = unitsClaimed[campaignId][termId][influencer];
             if (already >= t.maxUnitsPerInfluencer) revert UnitCapReached();
@@ -491,16 +551,22 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
         // unitPrice == 0 이면 units 자체가 금액이다 (단가를 온체인에 노출하지 않는 프라이버시 모드)
         uint256 amount = t.unitPrice == 0 ? uint256(payableUnits) : uint256(payableUnits) * t.unitPrice;
 
-        // 항목 예산 상한
+        // 항목 예산 상한. 초과분은 절삭하되 amount와 payableUnits가 항상 정확히 대응하게 맞춘다
+        // (내림 나머지를 얹어주면 unitsClaimed 회계가 어긋나 인플루언서별 상한을 미세하게 넘길 수 있다).
         uint256 budgetRoom = uint256(t.budget) - t.spent;
         if (budgetRoom == 0) revert TermBudgetExhausted();
         if (amount > budgetRoom) {
-            amount = budgetRoom;
-            payableUnits = t.unitPrice == 0 ? uint128(amount) : uint128(amount / t.unitPrice);
+            if (t.unitPrice == 0) {
+                amount = budgetRoom;
+                payableUnits = uint128(amount);
+            } else {
+                payableUnits = uint128(budgetRoom / t.unitPrice);
+                amount = uint256(payableUnits) * t.unitPrice;
+            }
         }
         if (amount == 0) revert NothingToPay();
 
-        // Effects
+        // Effects — amount <= budgetRoom <= t.budget <= uint128.max 이므로 캐스팅이 안전하다
         unitsClaimed[campaignId][termId][influencer] += payableUnits;
         t.spent += uint128(amount);
         c.released += uint128(amount);
@@ -516,9 +582,15 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
                           FREEZE · DISPUTE · REFUND
     //////////////////////////////////////////////////////////////*/
 
-    /// @notice 브랜드가 특정 인플루언서만 동결 (부분 홀드). 다른 참가자 지급은 계속된다.
+    /**
+     * @notice 브랜드가 특정 인플루언서만 동결 (부분 홀드). 다른 참가자 지급은 계속된다.
+     * @dev deadline + disputeWindow 이후에는 걸 수 없다. 브랜드가 무기한 동결 권한을
+     *      쥐고 있으면 인플루언서 입장에서 에스크로의 이행 보증이 성립하지 않는다.
+     */
     function dispute(uint256 campaignId, address influencer) external {
-        if (msg.sender != campaigns[campaignId].brand) revert NotBrand();
+        Campaign storage c = campaigns[campaignId];
+        if (msg.sender != c.brand) revert NotBrand();
+        if (block.timestamp > uint256(c.deadline) + c.disputeWindow) revert DisputeWindowClosed();
         frozen[campaignId][influencer] = true;
         emit PayoutFrozen(campaignId, influencer);
     }
@@ -541,6 +613,7 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
         if (usedAttestation[violationUid]) revert AttestationReused();
 
         bytes memory d = v.data;
+        if (d.length < VIOLATION_DATA_MIN) revert MalformedAttestation();
         uint256 cid;
         uint256 tid;
         assembly {
@@ -587,6 +660,26 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
                                 INTERNAL
     //////////////////////////////////////////////////////////////*/
 
+    /// @dev Term 저장 + 설정 검증. 생성과 추가가 같은 규칙을 쓰도록 한 곳에 모은다.
+    function _storeTerm(uint256 campaignId, uint256 termId, Term calldata t) private {
+        if (t.budget == 0) revert BudgetMismatch();
+        // 사전승인은 EAS refUID 체인 위에서만 성립한다. 커스텀 verifier는 refUID를 돌려주지
+        // 않으므로 이 조합은 요구사항이 조용히 무시되는 결과가 된다 → 설정 시점에 거부한다.
+        if (t.requirePreApproval && t.verifier != address(0)) revert IncompatibleTermConfig();
+
+        terms[campaignId][termId] = Term({
+            schema: t.schema,
+            briefHash: t.briefHash,
+            unitPrice: t.unitPrice,
+            maxUnitsPerInfluencer: t.maxUnitsPerInfluencer,
+            requirePreApproval: t.requirePreApproval,
+            budget: t.budget,
+            spent: 0,
+            verifier: t.verifier,
+            retentionPeriod: t.retentionPeriod
+        });
+    }
+
     /// @dev fee-on-transfer / rebasing 토큰 방어 — 실수령액이 다르면 거부한다
     function _pullExact(address token, uint256 amount) private {
         uint256 before = IERC20(token).balanceOf(address(this));
@@ -610,6 +703,8 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
         if (a.recipient == address(0)) revert RecipientMismatch();
 
         bytes memory data = a.data;
+        // 길이를 확인하지 않으면 짧은 data에서 mload가 배열 경계를 넘어 인접 메모리를 읽는다.
+        if (data.length < PERF_DATA_MIN) revert MalformedAttestation();
         uint256 cid;
         uint256 tid;
         uint256 u;
@@ -640,6 +735,7 @@ contract CampaignEscrow is Ownable, ReentrancyGuard {
         if (p.revocationTime != 0) revert AttestationRevoked();
 
         bytes memory d = p.data;
+        if (d.length < PREAPPROVAL_DATA_MIN) revert MalformedAttestation();
         bytes32 approvedBrief;
         assembly {
             approvedBrief := mload(add(d, 0x20))

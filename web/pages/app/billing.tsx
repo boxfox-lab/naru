@@ -12,7 +12,11 @@ const EXPORTS = [
 
 export default function BillingPage() {
   const {state} = useApp();
-  const rows = state.payouts;
+  /* 내 브랜드 캠페인에서 나간 것만 — 상태에는 다른 브랜드 캠페인도 들어 있다 */
+  const mine = new Set(
+    state.campaigns.filter((c) => c.brand === state.brand?.brandName).map((c) => c.id),
+  );
+  const rows = state.payouts.filter((p) => mine.has(p.campaignId));
   const total = rows.reduce((s, p) => s + p.amount, 0);
 
   const download = (id: string) => {
@@ -60,7 +64,7 @@ export default function BillingPage() {
           <strong className="text-fg">해외 거주 인플루언서에게 지급한 국외 용역 대가</strong>는 국내
           원천징수와 세금계산서 발행 대상이 아닙니다. 회계 처리에 필요한 거래자료만 정리해 드립니다.
           <span className="mt-2 block text-[12px] text-dim">
-            세무 판단은 담당 세무사와 확인하세요. Naru는 자료를 정리할 뿐 세무 자문은 하지 않습니다.
+            세무 판단은 담당 세무사와 확인하세요. NARU는 자료를 정리할 뿐 세무 자문은 하지 않습니다.
           </span>
         </p>
       </Card>

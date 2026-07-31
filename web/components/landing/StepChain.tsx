@@ -9,10 +9,10 @@ import {cx} from "../ui";
  */
 
 const LINKS = [
-  {text: "국경 넘는 직거래 → 분쟁 시 법적 구제 불가", note: "소송 실익이 없다"},
+  {text: "국경을 넘으면 문제가 생겨도 소송이 안 된다", note: "소송 실익이 없다"},
   {text: "양방향 불신", note: "브랜드: 선금 보냈는데 게시 안 하면? / 인플루언서: 일했는데 대금 안 주면?"},
   {text: "성과형 계약이 성립 불가", note: "성과를 누가 판정하나. 판정해도 안 주면?"},
-  {text: "선불 고정 수수료로 퇴행", note: "IG·TikTok은 paid-first가 지배적"},
+  {text: "결국 선불로 정해진 돈만 주고받는다", note: "인스타·틱톡은 대부분 선불"},
   {text: "가격이 팔로워 수로 결정됨", note: null},
   {text: "가짜 팔로워가 돈이 되는 구조", note: "전체 팔로워의 37.2%가 가짜" },
   {text: "연 $48억 증발", note: "2019년 $13억 → +269%", terminal: true},
@@ -89,7 +89,7 @@ export default function StepChain() {
                     ✂️
                   </span>
                   <span className="rounded-full border border-tide/40 bg-tide/12 px-2.5 py-1 text-[11px] font-semibold text-tide">
-                    Naru가 끊는 지점 · 이행 보증
+                    NARU가 끊는 지점 · 이행 보증
                   </span>
                 </div>
               ) : null}

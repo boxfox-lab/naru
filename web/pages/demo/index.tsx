@@ -13,5 +13,5 @@ export default function DemoPage() {
     void router.replace("/app/c/cmp_seed");
   }, [ready, dispatch, router]);
 
-  return <div className="grid min-h-screen place-items-center text-[13px] text-dim">예시 계정 준비 중…</div>;
+  return <div className="grid min-h-screen place-items-center text-[13px] text-dim">불러오는 중…</div>;
 }

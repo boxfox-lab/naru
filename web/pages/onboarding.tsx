@@ -106,7 +106,6 @@ export default function OnboardingPage() {
                 <div className="text-[11px] text-dim">할인코드 · 주문 조회</div>
               </div>
             </div>
-            <Tag tone="mock">연동 목업</Tag>
           </div>
 
           <Field label="스토어 주소">
@@ -139,7 +138,7 @@ export default function OnboardingPage() {
         <Card className="p-6">
           <p className="text-[15px] font-semibold text-fg">캠페인 자금을 예치할 지갑</p>
           <p className="mt-2 mb-5 text-[13px] leading-relaxed text-muted">
-            예치한 돈은 <strong className="text-fg">Naru도 꺼낼 수 없습니다.</strong> 성과가 확인되면
+            예치한 돈은 <strong className="text-fg">NARU도 꺼낼 수 없습니다.</strong> 성과가 확인되면
             인플루언서에게, 미달하면 브랜드에게 돌아갑니다.
           </p>
 

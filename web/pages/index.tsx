@@ -46,7 +46,7 @@ function Hero() {
       <div className="relative mx-auto max-w-6xl px-6 pt-10 pb-8 md:pt-12 md:pb-10">
         {/* 화면에는 안 보이지만 문서에는 남긴다 — h1 없는 페이지가 되지 않게 */}
         <h1 className="sr-only">
-          Naru · 돈이 먼저 잠긴 캠페인만 모았습니다
+          NARU · 돈이 먼저 잠긴 캠페인만 모았습니다
         </h1>
 
         {/* 설명문 없이 유동성 숫자부터 보여준다 — 지금 참여할 게 있는지가 먼저다 */}
@@ -90,7 +90,7 @@ function Campaigns() {
 
 /* ────────────────────────── 무엇을 하는 곳인가 ────────────────────────── */
 
-/** 금고 — 가운데 칸은 이름을 쓰지 않고 "돈이 잠겨 있다"만 보여준다 */
+/** 금고 — 옆에 금액과 라벨이 붙으므로 그림 자체는 읽어주지 않는다 */
 function VaultIcon({className}: {className?: string}) {
   return (
     <svg
@@ -101,8 +101,7 @@ function VaultIcon({className}: {className?: string}) {
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
-      role="img"
-      aria-label="금고"
+      aria-hidden
     >
       <rect x="2.75" y="4.25" width="18.5" height="15.5" rx="2.5" />
       <circle cx="10.5" cy="12" r="3.75" />
@@ -113,52 +112,213 @@ function VaultIcon({className}: {className?: string}) {
 }
 
 /**
- * 우리 장점을 말하지 않는다. 양쪽이 각자 무엇을 하는 자리인지만 알려준다.
+ * 우리 장점을 말하지 않는다. 양쪽에 누가 서 있는지를 얼굴과 마크로 보여준다.
  * 처음 들어온 사람이 "광고를 주고받는 곳"이라고 이해하면 이 섹션은 성공이다.
+ *
+ * 원은 나열하지 않고 흩뿌린다. 서로 다른 주기로 떠서 물 위에 뜬 것처럼 보이게 한다.
+ * 좌표는 컨테이너 대비 %라 폭이 줄어도 배치가 유지된다.
  */
-const SIDES = [
+interface Orb {
+  src: string;
+  alt: string;
+  /** 브랜드 마크는 흰 원 안에 여백을 두고, 얼굴/픽셀아트는 원을 꽉 채운다 */
+  kind: "mark" | "face" | "pixel";
+  size: number;
+  x: string;
+  y: string;
+  delay: string;
+  dur: string;
+}
+
+interface Side {
+  role: string;
+  /** 실제 제휴가 아님을 밝히는 라벨 (UX.md §8) */
+  note?: string;
+  line: string;
+  href: string;
+  cta: string;
+  orbs: Orb[];
+}
+
+const SIDES: Side[] = [
   {
     role: "광고주",
-    sub: "맡기는 쪽",
-    items: ["캠페인을 열고 조건을 정합니다", "예산을 미리 맡깁니다", "올라온 성과를 봅니다"],
+    note: "예시",
+    line: "예산을 미리 맡기고, 올라온 성과만 봅니다.",
     href: "/brand",
     cta: "광고주 안내",
+    orbs: [
+      // 가장 큰 원을 금고 쪽(오른쪽)에 붙여 시선이 가운데로 흐르게 한다
+      {
+        src: "/brands/dongkook.webp",
+        alt: "동국제약",
+        kind: "mark",
+        size: 104,
+        x: "38%",
+        y: "0%",
+        delay: "0s",
+        dur: "5.2s",
+      },
+      {
+        src: "/brands/bitbake.webp",
+        alt: "BitBake",
+        kind: "mark",
+        size: 76,
+        x: "2%",
+        y: "26%",
+        delay: "-1.7s",
+        dur: "6.1s",
+      },
+      {
+        src: "/brands/giwa.webp",
+        alt: "GIWA",
+        kind: "face",
+        size: 68,
+        x: "62%",
+        y: "40%",
+        delay: "-3.4s",
+        dur: "4.6s",
+      },
+      {
+        src: "/brands/mulgyeol.webp",
+        alt: "물결 MULGYEOL",
+        kind: "mark",
+        size: 56,
+        x: "24%",
+        y: "58%",
+        delay: "-2.2s",
+        dur: "5.8s",
+      },
+      {
+        src: "/brands/deulnyeok.webp",
+        alt: "들녘 비건",
+        kind: "mark",
+        size: 48,
+        x: "66%",
+        y: "76%",
+        delay: "-4.6s",
+        dur: "6.6s",
+      },
+    ],
   },
   {
     role: "인플루언서",
-    sub: "받는 쪽",
-    items: ["조건을 보고 수락합니다", "콘텐츠를 올립니다", "정산을 받습니다"],
+    line: "조건을 보고 수락하고, 올린 만큼 정산받습니다.",
     href: "/influencer",
     cta: "인플루언서 안내",
+    orbs: [
+      // 좌우 대칭 — 큰 원을 금고 쪽(왼쪽)에 붙인다
+      {
+        src: "/people/kr.webp",
+        alt: "국내 라이프스타일 크리에이터",
+        kind: "face",
+        size: 104,
+        x: "12%",
+        y: "0%",
+        delay: "-0.8s",
+        dur: "5.6s",
+      },
+      {
+        src: "/people/web3.webp",
+        alt: "Web3 KOL",
+        kind: "face",
+        size: 76,
+        x: "68%",
+        y: "26%",
+        delay: "-2.6s",
+        dur: "4.9s",
+      },
+      {
+        src: "/people/degen.webp",
+        alt: "디젠 PFP",
+        kind: "face",
+        size: 68,
+        x: "2%",
+        y: "40%",
+        delay: "-4.1s",
+        dur: "6.3s",
+      },
+      {
+        src: "/people/trader.webp",
+        alt: "크립토 트레이더",
+        kind: "face",
+        size: 56,
+        x: "52%",
+        y: "58%",
+        delay: "-1.3s",
+        dur: "5.4s",
+      },
+      {
+        src: "/people/punk.webp",
+        alt: "CryptoPunk PFP",
+        kind: "pixel",
+        size: 60,
+        x: "16%",
+        y: "74%",
+        delay: "-3.8s",
+        dur: "6.9s",
+      },
+    ],
   },
 ];
 
-function SideCard({s}: {s: (typeof SIDES)[number]}) {
+function OrbCluster({side, align}: {side: Side; align: "left" | "right"}) {
   return (
-    <div className="plate flex h-full flex-col p-6">
-      <p className="text-[12px] text-dim">{s.sub}</p>
-      <p className="mt-1 text-[20px] font-bold text-fg">{s.role}</p>
-
-      <ul className="mt-6 space-y-2.5">
-        {s.items.map((it) => (
-          <li key={it} className="text-[14px] leading-snug text-muted">
-            {it}
-          </li>
+    <div className={align === "right" ? "text-right" : ""}>
+      <div className="relative h-[300px]">
+        {side.orbs.map((o) => (
+          <div
+            key={o.src}
+            className="bob orb absolute overflow-hidden"
+            style={{
+              left: o.x,
+              top: o.y,
+              width: o.size,
+              height: o.size,
+              animationDelay: o.delay,
+              animationDuration: o.dur,
+            }}
+          >
+            <img
+              src={o.src}
+              alt={o.alt}
+              width={o.size}
+              height={o.size}
+              loading="lazy"
+              decoding="async"
+              className={cx(
+                "size-full",
+                o.kind === "mark" ? "object-contain p-[22%]" : "object-cover",
+                // 픽셀아트는 브라우저 보간을 끄지 않으면 흐려진다
+                o.kind === "pixel" && "[image-rendering:pixelated]",
+              )}
+            />
+          </div>
         ))}
-      </ul>
+      </div>
 
-      <div className="flex-1" />
+      <p className="text-[20px] font-bold text-fg">
+        {side.role}
+        {side.note && (
+          <span className="ml-2 align-middle text-[11px] font-semibold text-dim">
+            {side.note}
+          </span>
+        )}
+      </p>
+      <p className="mt-2 text-[14px] leading-snug text-muted">{side.line}</p>
       <Link
-        href={s.href}
-        className="mt-6 text-[14px] font-bold text-tide transition-opacity hover:opacity-70"
+        href={side.href}
+        className="mt-4 inline-block text-[14px] font-bold text-tide transition-opacity hover:opacity-70"
       >
-        {s.cta} →
+        {side.cta} →
       </Link>
     </div>
   );
 }
 
 function WhatItIs() {
+  const locked = totalLocked();
+
   return (
     <Section id="how-it-works" className="pt-4 md:pt-6">
       <H2>
@@ -168,16 +328,37 @@ function WhatItIs() {
         KPI가 확인되면 컨트랙트가 바로 정산합니다. 정산 걱정은 접고 캠페인과 콘텐츠에만 집중하세요.
       </p>
 
-      {/* 가운데는 금고 하나. 돈이 양쪽 사이에 잠겨 있다는 것만 보여준다 */}
-      <div className="mt-12 grid items-center gap-8 md:grid-cols-[1fr_auto_1fr] md:gap-10">
-        <SideCard s={SIDES[0]} />
+      {/*
+       * 가운데 금고에 지금 이 순간 잠긴 금액을 박는다. 비유가 아니라 숫자다.
+       * 양쪽 카드와 선으로 이어서 "이 돈이 둘 사이에 있다"를 레이아웃으로 말한다.
+       */}
+      <div className="mt-10 grid items-center gap-0 md:grid-cols-[1fr_auto_1fr]">
+        <OrbCluster side={SIDES[0]} align="left" />
 
-        <div className="flex justify-center" aria-hidden>
-          <VaultIcon className="size-16 text-tide md:size-20" />
+        <div className="flex flex-col items-center py-8 md:py-0">
+          <span className="flow h-16 w-[3px] md:hidden" aria-hidden />
+
+          <div className="flex items-center">
+            <span className="flow hidden md:block md:h-[3px] md:w-28" aria-hidden />
+
+            <div className="plate w-[184px] shrink-0 px-5 py-5 text-center">
+              <VaultIcon className="mx-auto size-6 text-tide" />
+              <p className="mt-3 text-[12px] text-dim">지금 잠겨 있는 돈</p>
+              <p className="tnum display mt-1 text-[19px] font-extrabold text-fg">{won(locked)}</p>
+            </div>
+
+            <span className="flow hidden md:block md:h-[3px] md:w-28" aria-hidden />
+          </div>
+
+          <span className="flow h-16 w-[3px] md:hidden" aria-hidden />
         </div>
 
-        <SideCard s={SIDES[1]} />
+        <OrbCluster side={SIDES[1]} align="right" />
       </div>
+
+      <p className="mt-6 text-center text-[13px] leading-[1.7] text-dim">
+        조건을 채운 만큼만 인플루언서에게 나가고, 못 채운 만큼은 광고주에게 돌아옵니다.
+      </p>
     </Section>
   );
 }
@@ -202,16 +383,30 @@ function Start() {
         <p className="text-[18px] leading-snug font-bold text-fg md:text-[22px]">
           어느 쪽이든 캠페인 한 건으로 시작합니다.
         </p>
+
+        {/*
+         * 페이지 내내 양쪽이 대등했으니 마지막 진입로도 둘이어야 한다.
+         * "어느 쪽이든"이라 해놓고 광고주 버튼만 있으면 말과 화면이 어긋난다.
+         * 인플루언서 가입은 아직 없어서 안내 페이지로 보낸다.
+         */}
         <div className="mt-8 flex flex-wrap items-center gap-3">
           <Link href="/signup">
-            <Button size="lg">광고주로 캠페인 만들기</Button>
+            <Button size="lg">광고주로 캠페인 열기</Button>
           </Link>
-          <Link href="/demo">
+          <Link href="/influencer">
             <Button size="lg" variant="outline">
-              예시 계정으로 둘러보기
+              인플루언서로 참여하기
             </Button>
           </Link>
         </div>
+
+        {/* 데모는 결정이 아니라 확인이다. 버튼에서 빼고 조용한 링크로 내린다 */}
+        <Link
+          href="/demo"
+          className="mt-7 inline-block text-[14px] font-semibold text-muted transition-colors hover:text-tide"
+        >
+          예시 계정으로 먼저 둘러보기 →
+        </Link>
       </div>
     </Section>
   );

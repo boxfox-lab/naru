@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {Button, Card, Field, Input, ProtoTag, Select, Textarea} from "@/components/ui";
+import {Button, Card, Field, Input, Select, Textarea} from "@/components/ui";
 
 /**
  * 리드 폼 — 랜딩의 마지막 전환 지점.
@@ -19,7 +19,7 @@ const ROLE_LABEL: Record<Role, string> = {
 };
 
 const ROLE_HINT: Record<Role, string> = {
-  influencer: "참여 가능한 캠페인이 열릴 때 먼저 알려드립니다.",
+  influencer: "수락 가능한 광고가 열릴 때 먼저 알려드립니다.",
   brand: "캠페인 설계와 예치 구조를 함께 잡아드립니다.",
   agency: "여러 브랜드 캠페인을 한 대시보드에서 운영하는 구성을 논의합니다.",
 };
@@ -65,7 +65,6 @@ export default function LeadForm({defaultRole = "influencer"}: {defaultRole?: Ro
     <Card className="p-6 md:p-7">
       <div className="mb-5 flex flex-wrap items-center gap-2">
         <span className="text-[15px] font-bold text-fg">먼저 연락받기</span>
-        <ProtoTag>프로토타입 · 서버 로그에만 기록</ProtoTag>
       </div>
 
       <form onSubmit={submit} className="grid gap-4">
@@ -104,7 +103,7 @@ export default function LeadForm({defaultRole = "influencer"}: {defaultRole?: Ro
             onChange={(e) => setNote(e.target.value)}
             placeholder={
               role === "influencer"
-                ? "주로 다루는 주제, 팔로워 규모, 받고 싶은 캠페인 유형"
+                ? "주로 다루는 주제, 팔로워 규모, 받고 싶은 광고 유형"
                 : "제품, 목표, 예상 예산"
             }
           />

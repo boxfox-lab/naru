@@ -6,7 +6,7 @@
  * details/summary를 쓰므로 JS 없이 동작하고 검색엔진에도 본문이 노출된다.
  */
 
-interface Qa {
+export interface Qa {
   q: string;
   a: React.ReactNode;
 }
@@ -16,8 +16,8 @@ const FAQS: Qa[] = [
     q: "지갑도 없고 코인도 모릅니다. 쓸 수 있나요?",
     a: (
       <>
-        인플루언서는 이메일 한 줄로 시작합니다. 트랜잭션을 직접 보내지 않으므로 가스비를 낼 일이 없고,
-        수령·제출은 GIWA 월렛 안에서 짧은 탭으로 끝납니다. 광고주는 예치 시 한 번 지갑 서명이 필요합니다.
+        인플루언서는 이메일 한 줄로 시작합니다. 코인을 직접 만질 일이 없어서 수수료를 낼 일도 없고,
+        받는 것도 올리는 것도 GIWA 월렛 안에서 몇 번 누르면 끝납니다. 광고주는 돈을 넣을 때 지갑 서명을 한 번 합니다.
       </>
     ),
   },
@@ -26,7 +26,7 @@ const FAQS: Qa[] = [
     a: (
       <>
         거부할 수 없습니다. 캠페인이 열리는 순간 예산이 컨트랙트에 잠기고, 조건이 충족되면 컨트랙트가
-        지급합니다. 브랜드가 할 수 있는 일은 <strong className="text-fg">미이행분을 환불받는 것</strong>
+        지급합니다. 브랜드가 할 수 있는 일은 <strong className="text-fg">안 한 일에 대한 돈을 돌려받는 것</strong>
         뿐입니다.
       </>
     ),
@@ -35,12 +35,13 @@ const FAQS: Qa[] = [
     q: "성과 판정은 누가 하나요? 그 판정을 믿어야 하나요?",
     a: (
       <>
-        조건 충족 여부는 어테스터가 판정하고, 금액은 컨트랙트가 계산합니다. 그리고{" "}
-        <strong className="text-fg">어테스터가 현재 유일한 신뢰 지점인 것은 사실입니다.</strong> 그래서
-        &ldquo;트러스트리스&rdquo;라고 하지 않고 <strong className="text-fg">검증 가능한 신뢰</strong>라고
-        씁니다. 판정 근거의 원본 해시를 온체인에 남기고, 이의제기를 받고, 다음 단계에서 다중 서명으로
-        분산합니다. 지금의 대안이 &ldquo;계약서 + 이메일 + 국경 넘어 소송 불가&rdquo;라는 점도 함께 보셔야
-        합니다.
+        조건을 채웠는지는 어테스터가 판정하고, 금액은 컨트랙트가 계산합니다. 그리고{" "}
+        <strong className="text-fg">지금은 어테스터 한 곳만 믿어야 하는 게 맞습니다.</strong> 그래서
+        &ldquo;아무도 안 믿어도 된다&rdquo;고 하지 않고{" "}
+        <strong className="text-fg">확인할 수 있는 신뢰</strong>라고 씁니다. 무엇을 보고 그렇게
+        판단했는지를 온체인에 남기고, 이의를 받고, 다음 단계에서는 여러 곳이 나눠서 판정하게 만듭니다.
+        지금 다른 방법이라고는 계약서와 이메일, 그리고 국경을 넘으면 사실상 못 하는 소송뿐이라는 점도
+        같이 보셔야 합니다.
       </>
     ),
   },
@@ -57,10 +58,11 @@ const FAQS: Qa[] = [
     q: "브랜드가 한 번 쓰고 다음부터 직접 송금하면요?",
     a: (
       <>
-        막을 수단이 지금은 없습니다. 정직하게 말하면 초기에는 증빙 자동화와 다건 일괄 정산 같은{" "}
-        <strong className="text-fg">편의성으로 버티는 구간</strong>입니다. 중장기 방어는 공급 측에서
-        나옵니다. 평판 이력이 Naru를 경유해야만 쌓이므로, 인플루언서가 &ldquo;Naru로 해주세요&rdquo;라고
-        요구하게 됩니다.
+        지금은 막을 방법이 없습니다. 솔직히 말하면 초반에는 증빙을 자동으로 만들어 주고 여러 건을 한
+        번에 정산해 주는{" "}
+        <strong className="text-fg">편한 맛으로 버티는 구간</strong>입니다. 오래 버티는 힘은 인플루언서
+        쪽에서 나옵니다. 실적이 NARU를 거쳐야만 쌓이니까, 인플루언서가 먼저
+        &ldquo;NARU로 해주세요&rdquo;라고 말하게 됩니다.
       </>
     ),
   },
@@ -68,19 +70,20 @@ const FAQS: Qa[] = [
     q: "세금계산서·증빙은 어떻게 되나요?",
     a: (
       <>
-        해외 인플루언서는 국내 부가세 과세 대상이 아니라 세금계산서가 애초에 필요하지 않습니다. 대신 거래
-        내역·성과 근거·지급 기록을 일괄 출력해 드립니다.{" "}
-        <strong className="text-fg">세무 서류를 우리가 발행하지는 않습니다</strong>. 발행 주체는 거래
-        당사자입니다.
+        해외 인플루언서는 국내 부가세 대상이 아니라 세금계산서가 애초에 필요 없습니다. 대신 거래 내역과
+        성과 근거, 지급 기록을 한 번에 뽑아 드립니다.{" "}
+        <strong className="text-fg">세무 서류를 저희가 발행하지는 않습니다</strong>. 발행은 거래
+        당사자가 합니다.
       </>
     ),
   },
 ];
 
-export default function Faq() {
+/** 역할별 랜딩은 각자의 질문을 넘긴다. 넘기지 않으면 공통 질문을 쓴다 */
+export default function Faq({items = FAQS}: {items?: Qa[]}) {
   return (
     <div className="mt-14 max-w-3xl">
-      {FAQS.map((f, i) => (
+      {items.map((f, i) => (
         <details key={f.q} className={i > 0 ? "group border-t border-line-soft" : "group"}>
           <summary className="flex cursor-pointer list-none items-start gap-5 py-6 text-[17px] font-semibold text-fg transition-colors hover:text-tide">
             <span className="flex-1 leading-snug">{f.q}</span>

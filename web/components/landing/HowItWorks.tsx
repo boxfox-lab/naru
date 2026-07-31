@@ -3,8 +3,12 @@ import {cx} from "@/components/ui";
 /**
  * 3단계 — "그래서 내가 뭘 하면 되나"에 대한 답.
  *
- * 같은 3단계가 지급자와 수령자에게 다르게 보인다. 두 관점을 나란히 둔다.
- * 표를 그리지 않고 행 구분선만 쓴다.
+ * 같은 사건이 지급자와 수령자에게 다르게 보인다. 두 관점을 좌우에 두고
+ * 가운데에 온체인 레일을 세운다. 위 섹션의 "광고주 → 금고 → 인플루언서"를
+ * 세로로 세 번 반복하는 구조라, 페이지 전체가 한 줄기로 읽힌다.
+ *
+ * 레일 위 노드에 붙는 건 온체인에서 실제로 일어나는 일이다. 이게 이 제품의
+ * 차별점이라 번호보다 크게 다루지는 않되 묻히지도 않게 둔다.
  */
 
 interface Step {
@@ -17,25 +21,25 @@ interface Step {
 const STEPS: Step[] = [
   {
     n: "01",
-    onchain: "예치 · 규칙 봉인",
+    onchain: "예치 · 조건 확정",
     brand: {
-      title: "캠페인을 만들고 예치한다",
+      title: "캠페인을 만들고 예치",
       body: "목표를 고르면 단가와 상한이 채워집니다. 서명 한 번으로 예산이 잠깁니다.",
     },
     influencer: {
-      title: "조건을 보고 수락한다",
+      title: "조건을 보고 수락",
       body: "무엇을 하면 얼마인지 숫자로 봅니다. 돈이 잠겼는지도 같이 봅니다.",
     },
   },
   {
     n: "02",
-    onchain: "성과 어테스테이션",
+    onchain: "성과 기록",
     brand: {
-      title: "초안을 검토하고 승인한다",
+      title: "초안을 검토하고 승인",
       body: "게시 전에 위반을 걸러냅니다. 올라간 뒤 분쟁하는 것보다 쌉니다.",
     },
     influencer: {
-      title: "올리고 링크를 제출한다",
+      title: "올리고 링크를 제출",
       body: "규칙 체크가 즉시 표시됩니다. 통과 못 할 초안에 시간을 쓰지 않습니다.",
     },
   },
@@ -43,29 +47,57 @@ const STEPS: Step[] = [
     n: "03",
     onchain: "조건부 자동 지급",
     brand: {
-      title: "채운 만큼만 빠져나간다",
-      body: "미이행분은 그대로 환불됩니다. 안 한 일에 돈이 나가지 않습니다.",
+      title: "채운 만큼만 지급",
+      body: "안 한 일에 대한 돈은 그대로 돌려받습니다.",
     },
     influencer: {
-      title: "잔액이 오른다",
+      title: "정산금 수령",
       body: "브랜드의 결심을 기다리지 않습니다. 컨트랙트가 지급합니다.",
     },
   },
 ];
 
-function Col({label, tone, step}: {label: string; tone: "brand" | "kol"; step: Step["brand"]}) {
+/** 한쪽 관점. 레일을 향해 정렬한다 — 광고주는 오른쪽 끝, 인플루언서는 왼쪽 끝 */
+function Col({
+  label,
+  step,
+  align,
+}: {
+  label: string;
+  step: Step["brand"];
+  align: "left" | "right";
+}) {
   return (
-    <div>
-      <div
-        className={cx(
-          "mb-3 text-[12px] font-semibold tracking-wide",
-          tone === "kol" ? "text-tide" : "text-dim",
-        )}
-      >
-        {label}
-      </div>
+    <div className={cx(align === "right" ? "md:text-right" : "md:text-left")}>
+      {/* 데스크톱에선 열 헤더가 위에 한 번만 있으므로 여기선 숨긴다 */}
+      <div className="mb-2 text-[12px] font-semibold tracking-wide text-dim md:hidden">{label}</div>
       <p className="text-[17px] leading-snug font-bold text-fg">{step.title}</p>
       <p className="mt-2.5 text-[14px] leading-[1.75] text-muted">{step.body}</p>
+    </div>
+  );
+}
+
+/** 가운데 레일 한 칸. 선은 뒤로 깔고 노드와 라벨이 배경색으로 덮는다 */
+function RailNode({step, first, last}: {step: Step; first: boolean; last: boolean}) {
+  return (
+    <div className="relative hidden w-[132px] shrink-0 flex-col items-center md:flex">
+      <span
+        className={cx(
+          "absolute left-1/2 w-px -translate-x-1/2 bg-line",
+          first ? "top-1/2" : "top-0",
+          last ? "bottom-1/2" : "bottom-0",
+        )}
+        aria-hidden
+      />
+
+      <div className="flex flex-1 flex-col items-center justify-center">
+        <div className="relative flex size-11 items-center justify-center rounded-full border border-line bg-surface">
+          <span className="font-mono text-[13px] font-bold text-tide">{step.n}</span>
+        </div>
+        <p className="relative mt-2.5 bg-ink px-2 text-center text-[11px] leading-tight text-dim">
+          {step.onchain}
+        </p>
+      </div>
     </div>
   );
 }
@@ -73,15 +105,36 @@ function Col({label, tone, step}: {label: string; tone: "brand" | "kol"; step: S
 export default function HowItWorks() {
   return (
     <div className="mt-14">
+      {/* 열 헤더 — 행마다 반복하지 않고 여기서 한 번만. 양쪽 색은 같게 둔다 */}
+      <div className="hidden items-center gap-8 pb-6 md:flex">
+        <p className="flex-1 text-right text-[12px] font-semibold tracking-wide text-dim">광고주</p>
+        <span className="w-[132px] shrink-0" aria-hidden />
+        <p className="flex-1 text-[12px] font-semibold tracking-wide text-dim">인플루언서</p>
+      </div>
+
       {STEPS.map((s, i) => (
-        <div key={s.n} className={cx("py-10", i > 0 && "border-t border-line-soft")}>
-          <div className="grid gap-8 md:grid-cols-[7rem_1fr_1fr] md:gap-10">
-            <div>
-              <div className="font-mono text-[28px] leading-none font-bold text-tide/50">{s.n}</div>
-              <div className="mt-3 text-[12px] leading-tight text-dim">{s.onchain}</div>
-            </div>
-            <Col label="광고주" tone="brand" step={s.brand} />
-            <Col label="인플루언서" tone="kol" step={s.influencer} />
+        <div
+          key={s.n}
+          className={cx(
+            "flex flex-col gap-6 py-8 md:flex-row md:items-stretch md:gap-8 md:py-0",
+            // 모바일에는 레일이 없으니 행 구분선으로 끊는다
+            i > 0 && "border-t border-line-soft md:border-0",
+          )}
+        >
+          {/* 모바일 전용 단계 머리 — 번호와 온체인 이벤트 */}
+          <div className="flex items-baseline gap-3 md:hidden">
+            <span className="font-mono text-[22px] leading-none font-bold text-tide">{s.n}</span>
+            <span className="text-[12px] text-dim">{s.onchain}</span>
+          </div>
+
+          <div className="flex-1 md:self-center md:py-10">
+            <Col label="광고주" step={s.brand} align="right" />
+          </div>
+
+          <RailNode step={s} first={i === 0} last={i === STEPS.length - 1} />
+
+          <div className="flex-1 md:self-center md:py-10">
+            <Col label="인플루언서" step={s.influencer} align="left" />
           </div>
         </div>
       ))}

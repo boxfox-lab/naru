@@ -2,6 +2,7 @@
 pragma solidity 0.8.28;
 
 import {Test} from "forge-std/Test.sol";
+import {ERC1967Proxy} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol";
 import {CampaignEscrow, Attestation, IEAS, IDojangScroll} from "../contracts/CampaignEscrow.sol";
 import {MockERC20} from "./mocks/Mocks.sol";
 
@@ -32,7 +33,15 @@ contract GiwaIntegrationTest is Test {
 
     function setUp() public {
         if (block.chainid != 91342) return;
-        escrow = new CampaignEscrow(EAS, DOJANG_SCROLL, UPBIT_ATTESTER_ID, owner);
+        CampaignEscrow impl = new CampaignEscrow();
+        escrow = CampaignEscrow(
+            address(
+                new ERC1967Proxy(
+                    address(impl),
+                    abi.encodeCall(CampaignEscrow.initialize, (EAS, DOJANG_SCROLL, UPBIT_ATTESTER_ID, owner))
+                )
+            )
+        );
         token = new MockERC20();
         token.mint(brand, 1_000_000 ether);
         vm.prank(brand);

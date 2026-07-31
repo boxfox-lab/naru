@@ -1,58 +1,25 @@
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useReducer} from "react";
-import {HERO_INFLUENCER_ID, initialState, seededState} from "./seed";
-import type {AppState, BrandAccount, Campaign, RuleCheck, Submission} from "./types";
+import type {AuthMethod} from "../auth";
+import {checkBrief} from "./brief";
+import {influencerByEmail, initialState, seededState} from "./seed";
+import type {
+  AppState,
+  BrandAccount,
+  Campaign,
+  Influencer,
+  PayoutAccount,
+  Submission,
+  Term,
+  Withdrawal,
+} from "./types";
 
-/* ─────────────────────────── 브리프 검사기 ───────────────────────────
- * 프로덕션에서는 어테스터가 판정한다. 여기서는 같은 규칙을 클라이언트에서
- * 흉내 내어, 본문을 고치면 체크가 즉시 바뀌는 걸 보여준다.
- * ─────────────────────────────────────────────────────────────────── */
-
-const COMPETITORS = ["설화수", "이니스프리", "라네즈", "sulwhasoo", "innisfree", "laneige"];
-const MEDICAL = ["치료", "완치", "의학적", "cure", "heals"];
-
-export function checkBrief(body: string, campaign: Campaign): RuleCheck[] {
-  const lower = body.toLowerCase();
-  const head = body.split("\n").slice(0, 3).join("\n").toLowerCase();
-  const code = campaign.discountCode.toLowerCase();
-
-  return campaign.rules.map((rule): RuleCheck => {
-    const base = {ruleId: rule.id, text: rule.text};
-    switch (rule.id) {
-      case "r1":
-        return {...base, state: /비건|vegan/i.test(body) ? "pass" : "fail"};
-      case "r2": {
-        if (!code) return {...base, state: "later", note: "할인코드 미설정"};
-        if (head.includes(code)) return {...base, state: "pass"};
-        return {
-          ...base,
-          state: "fail",
-          note: lower.includes(code) ? "코드가 첫 3줄 밖에 있습니다" : undefined,
-        };
-      }
-      case "r3":
-        return {...base, state: /#ad\b|#paidpartnership|#광고/i.test(body) ? "pass" : "fail"};
-      case "r4": {
-        const hit = COMPETITORS.find((c) => lower.includes(c.toLowerCase()));
-        return {...base, state: hit ? "fail" : "pass", note: hit ? `"${hit}" 발견` : undefined};
-      }
-      case "r5": {
-        const hit = MEDICAL.find((c) => lower.includes(c.toLowerCase()));
-        return {...base, state: hit ? "fail" : "pass", note: hit ? `"${hit}" 발견` : undefined};
-      }
-      case "r6":
-        return {...base, state: "later", note: "게시물 확인 시 판정"};
-      case "r7":
-        return {...base, state: "later", note: "게시 30일 후 판정"};
-      default:
-        return {...base, state: "later"};
-    }
-  });
-}
+export {checkBrief};
 
 /* ─────────────────────────────── 리듀서 ─────────────────────────────── */
 
 type Action =
-  | {type: "SIGNUP"; email: string; brandName: string}
+  | {type: "SIGNUP"; email: string; brandName: string; method: AuthMethod; address?: string}
+  | {type: "LINK_WALLET"; address: string}
   | {type: "UPDATE_BRAND"; patch: Partial<BrandAccount>}
   | {type: "SIGN_OUT"}
   | {type: "CREATE_CAMPAIGN"; campaign: Campaign}
@@ -63,9 +30,11 @@ type Action =
   | {type: "SUBMIT_DRAFT"; campaignId: string; body: string}
   | {type: "APPROVE_DRAFT"; submissionId: string}
   | {type: "REJECT_DRAFT"; submissionId: string; reason: string}
-  | {type: "SUBMIT_POST"; url: string}
-  | {type: "PAY"; campaignId: string; termId: string; units: number}
-  | {type: "ADD_CONVERSIONS"; campaignId: string; count: number}
+  | {type: "SUBMIT_POST"; campaignId: string; url: string}
+  | {type: "SET_PAYOUT_ACCOUNT"; account: PayoutAccount}
+  | {type: "WITHDRAW"; amount: number}
+  | {type: "PAY"; campaignId: string; termId: string; units: number; influencerId: string}
+  | {type: "ADD_CONVERSIONS"; campaignId: string; influencerId: string; count: number}
   | {type: "HYDRATE"; state: AppState}
   | {type: "SEED"}
   | {type: "RESET"};
@@ -89,6 +58,8 @@ function reducer(state: AppState, action: Action): AppState {
         brand: {
           email: action.email,
           brandName: action.brandName,
+          authMethod: action.method,
+          address: action.address,
           category: "뷰티",
           country: "대한민국",
           website: "",
@@ -98,6 +69,10 @@ function reducer(state: AppState, action: Action): AppState {
           onboarded: false,
         },
       };
+
+    /* 이메일로 가입한 광고주가 예치 화면에서 지갑을 연결한다 */
+    case "LINK_WALLET":
+      return state.brand ? {...state, brand: {...state.brand, address: action.address}} : state;
 
     case "UPDATE_BRAND":
       return state.brand ? {...state, brand: {...state.brand, ...action.patch}} : state;
@@ -119,7 +94,7 @@ function reducer(state: AppState, action: Action): AppState {
     }
 
     case "LOGIN":
-      return {...state, session: HERO_INFLUENCER_ID, sessionEmail: action.email};
+      return {...state, session: influencerByEmail(action.email), sessionEmail: action.email};
 
     case "JOIN": {
       if (!state.session) return state;
@@ -174,27 +149,82 @@ function reducer(state: AppState, action: Action): AppState {
         ),
       };
 
+    /**
+     * 게시물 주소를 넣는다.
+     * 캠페인을 명시적으로 받는다 — 예전엔 세션과 상태만 보고 골라서, 승인받은
+     * 캠페인이 둘이면 엉뚱한 쪽에 주소가 붙었다.
+     */
     case "SUBMIT_POST":
       return {
         ...state,
         submissions: state.submissions.map((s) =>
-          s.influencerId === state.session && s.status === "draft_approved"
-            ? {...s, status: "posted", postUrl: action.url}
+          s.campaignId === action.campaignId &&
+          s.influencerId === state.session &&
+          s.status === "draft_approved"
+            ? {...s, status: "posted", postUrl: action.url, postedAt: Date.now()}
             : s,
         ),
       };
 
+    case "SET_PAYOUT_ACCOUNT":
+      return {
+        ...state,
+        influencers: state.influencers.map((i) =>
+          i.id === state.session ? {...i, payout: action.account} : i,
+        ),
+      };
+
+    /**
+     * 출금 — 잔액에서 빼고 기록을 남긴다.
+     * 잔액을 넘겨 뺄 수 없다. 계좌가 없으면 아무 일도 일어나지 않는다.
+     */
+    case "WITHDRAW": {
+      const me = state.influencers.find((i) => i.id === state.session);
+      if (!me?.payout) return state;
+      const amount = Math.min(action.amount, state.balances[me.id] ?? 0);
+      if (amount <= 0) return state;
+
+      const w: Withdrawal = {
+        id: `wd_${state.withdrawals.length + 1}`,
+        influencerId: me.id,
+        amount,
+        account: me.payout,
+        at: Date.now(),
+        status: "requested",
+      };
+      return {
+        ...state,
+        withdrawals: [...state.withdrawals, w],
+        balances: {...state.balances, [me.id]: (state.balances[me.id] ?? 0) - amount},
+      };
+    }
+
+    /**
+     * 성과가 확인되어 지급한다.
+     * 받는 사람을 명시적으로 받는다 — 예전엔 `state.session`(폰에 로그인한 사람)에게
+     * 넣어서, 폰이 로그아웃 상태면 광고주가 승인을 눌러도 조용히 아무 일도 없었다.
+     */
     case "PAY": {
       const campaign = state.campaigns.find((c) => c.id === action.campaignId);
       const term = campaign?.terms.find((t) => t.id === action.termId);
-      if (!campaign || !term || !state.session) return state;
+      if (!campaign || !term) return state;
 
+      const who = action.influencerId;
       const paidUnits = term.unitPrice > 0 ? Math.round(term.spent / term.unitPrice) : 0;
-      const units = Math.min(action.units, Math.max(0, term.maxUnits - paidUnits));
+
+      /* 1인당 상한도 같이 본다. 이게 없으면 게시 1건짜리를 같은 사람에게 여러 번 줄 수 있다 */
+      const minePaid = state.payouts
+        .filter((p) => p.campaignId === campaign.id && p.influencerId === who && p.termId === term.id)
+        .reduce((s, p) => s + p.units, 0);
+
+      const units = Math.min(
+        action.units,
+        Math.max(0, term.maxUnits - paidUnits),
+        Math.max(0, term.perPerson - minePaid),
+      );
       const amount = Math.min(units * term.unitPrice, Math.max(0, term.budget - term.spent));
       if (amount <= 0) return state;
 
-      const who = state.session;
       return {
         ...patchCampaign(state, campaign.id, {
           released: campaign.released + amount,
@@ -204,7 +234,7 @@ function reducer(state: AppState, action: Action): AppState {
         payouts: [
           ...state.payouts,
           {
-            id: `pay_${state.payouts.length + 1}`,
+            id: `pay_${campaign.id}_${term.id}_${who}_${state.payouts.length + 1}`,
             campaignId: campaign.id,
             influencerId: who,
             termId: term.id,
@@ -220,14 +250,13 @@ function reducer(state: AppState, action: Action): AppState {
       };
     }
 
-    case "ADD_CONVERSIONS":
+    case "ADD_CONVERSIONS": {
+      const key = convKey(action.campaignId, action.influencerId);
       return {
         ...state,
-        conversions: {
-          ...state.conversions,
-          [action.campaignId]: (state.conversions[action.campaignId] ?? 0) + action.count,
-        },
+        conversions: {...state.conversions, [key]: (state.conversions[key] ?? 0) + action.count},
       };
+    }
 
     default:
       return state;
@@ -236,7 +265,28 @@ function reducer(state: AppState, action: Action): AppState {
 
 /* ─────────────────────────────── 컨텍스트 ─────────────────────────────── */
 
-const STORAGE_KEY = "naru.app.v2";
+/**
+ * 상태 저장소.
+ *
+ * localStorage를 쓴다. 인플루언서는 대부분 텔레그램 인앱 브라우저로 들어오는데,
+ * sessionStorage면 채팅으로 돌아갔다 오는 것만으로 로그인이 풀린다.
+ * 키에 버전을 달아 둔다 — 모델이 바뀌면 예전 상태를 읽다가 화면이 깨진다.
+ */
+const STORAGE_KEY = "naru.app.v3";
+
+/**
+ * 저장된 상태와 같이 넣어 두는 도장.
+ *
+ * 모델이나 시드가 바뀌면 이 값을 올린다. 예전 상태를 들고 있던 사람은
+ * 그때 한 번 새로 받는다 — 이게 없으면 배포할 때마다 "어제 보이던 광고가
+ * 사라졌다"가 된다 (새 캠페인이 저장본에 없어서 상세가 404로 뜬다).
+ */
+const SEED_STAMP = "2026-07-31.find";
+
+interface Saved {
+  stamp: string;
+  state: AppState;
+}
 
 interface Ctx {
   state: AppState;
@@ -253,8 +303,10 @@ export function AppProvider({children}: {children: React.ReactNode}) {
 
   useEffect(() => {
     try {
-      const raw = window.sessionStorage.getItem(STORAGE_KEY);
-      if (raw) dispatch({type: "HYDRATE", state: JSON.parse(raw) as AppState});
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const saved = raw ? (JSON.parse(raw) as Saved) : null;
+      /* 도장이 다르면 버린다. 반쯤 낡은 상태로 켜지는 게 제일 나쁘다 */
+      if (saved?.stamp === SEED_STAMP) dispatch({type: "HYDRATE", state: saved.state});
     } catch {
       /* 저장된 상태가 깨졌으면 처음부터 시작한다 */
     }
@@ -264,7 +316,7 @@ export function AppProvider({children}: {children: React.ReactNode}) {
   useEffect(() => {
     if (!ready) return;
     try {
-      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({stamp: SEED_STAMP, state} as Saved));
     } catch {
       /* 무시 */
     }
@@ -285,42 +337,344 @@ export function useApp() {
   return ctx;
 }
 
-/** 인플루언서 관점 파생값 */
-export function useInfluencerView(campaignId?: string) {
-  const {state} = useApp();
-  const campaign = campaignId
-    ? state.campaigns.find((c) => c.id === campaignId)
-    : state.campaigns.find((c) => c.status === "active");
-  const me = state.influencers.find((i) => i.id === state.session) ?? null;
+/* ─────────────────────── 인플루언서 관점 파생값 ───────────────────────
+ * 광고주 화면과 같은 데이터를 쓰지만 세는 단위가 다르다.
+ * 광고주는 "이 캠페인에서 얼마가 나갔나"를 보고, 인플루언서는
+ * "내가 얼마를 받았고 얼마를 더 받을 수 있나"를 본다. 두 숫자는 달라야 맞다.
+ * ──────────────────────────────────────────────────────────────────── */
 
-  const eligibility = useMemo(() => {
-    if (!me || !campaign) return {ok: false, checks: []};
-    const el = campaign.eligibility;
-    const checks = [
-      {label: "평판 온도", ok: me.temp >= el.minTemp, value: `${me.temp.toFixed(1)}° / ${el.minTemp}° 이상`},
-      {
-        label: "팔로워",
-        ok: me.followers >= el.minFollowers,
-        value: `${me.followers.toLocaleString()} / ${el.minFollowers.toLocaleString()} 이상`,
-      },
-      {label: "분야", ok: me.categories.includes(el.category), value: me.categories.join(" · ")},
-    ];
-    return {ok: checks.every((c) => c.ok), checks};
-  }, [me, campaign]);
+/** 내 차례인지, 기다리는 중인지 */
+export type MyStage =
+  | "open" // 아직 참여 안 함
+  | "joined" // 참여만 함 — 초안을 올릴 차례
+  | "review" // 검수 요청함 — 광고주 차례
+  | "rejected" // 되돌아옴 — 고칠 차례
+  | "approved" // 통과함 — 게시할 차례
+  | "posted" // 올림 — 확인 대기
+  | "earning" // 게시분 받음, 성과가 계속 쌓이는 중
+  | "done"; // 끝난 광고
+
+interface StageInfo {
+  label: string;
+  /** 지금 내가 눌러야 할 것 */
+  todo: string | null;
+}
+
+const MY_STAGE: Record<MyStage, StageInfo> = {
+  open: {label: "참여 전", todo: "참여하기"},
+  joined: {label: "참여함", todo: "초안 검수받기"},
+  review: {label: "검수 중", todo: null},
+  rejected: {label: "고쳐야 함", todo: "고쳐서 다시 보내기"},
+  approved: {label: "검수 통과", todo: "게시하고 주소 넣기"},
+  posted: {label: "확인 중", todo: null},
+  earning: {label: "정산 중", todo: null},
+  done: {label: "끝남", todo: null},
+};
+
+export interface MyTermStat {
+  term: Term;
+  /** 내가 확인받은 건수 */
+  myUnits: number;
+  /** 내가 받은 금액 */
+  myAmount: number;
+  /** 1인 1건짜리 항목 — 조건만 채우면 이 금액은 내 몫이다 */
+  fixed: boolean;
+  /** 내가 더 받을 수 있는 건수. 1인 상한과 캠페인 잔량 중 작은 쪽 */
+  leftUnits: number;
+  /** 유지 항목일 때 경과일 / 필요일 */
+  retention: {passed: number; needed: number} | null;
+}
+
+export interface MyCampaign {
+  campaign: Campaign;
+  joined: boolean;
+  submission: Submission | null;
+  stage: MyStage;
+  stageLabel: string;
+  todo: string | null;
+  myTurn: boolean;
+  /** 이 광고에서 받은 총액 */
+  earned: number;
+  /** 아직 안 받았지만 조건만 채우면 받는 확정분 */
+  guaranteed: number;
+  /** 성과에 따라 나갈 수 있는, 아직 안 나간 예산. 여럿이 나눠 갖는다 */
+  pool: number;
+  terms: MyTermStat[];
+  eligibility: {ok: boolean; checks: {label: string; ok: boolean; value: string}[]};
+  daysLeft: number;
+  /** 함께 참여 중인 사람 수 */
+  peers: number;
+}
+
+function myCampaign(state: AppState, campaign: Campaign, meId: string): MyCampaign {
+  const joined = state.participations.some(
+    (p) => p.influencerId === meId && p.campaignId === campaign.id,
+  );
+  const submission =
+    state.submissions.find((s) => s.influencerId === meId && s.campaignId === campaign.id) ?? null;
+  const mine = state.payouts.filter((p) => p.influencerId === meId && p.campaignId === campaign.id);
+
+  const terms: MyTermStat[] = campaign.terms.map((term) => {
+    const rows = mine.filter((p) => p.termId === term.id);
+    const myUnits = rows.reduce((s, p) => s + p.units, 0);
+    const campaignLeft =
+      term.unitPrice > 0 ? Math.max(0, Math.floor((term.budget - term.spent) / term.unitPrice)) : 0;
+
+    /**
+     * 유지 게이지는 1인 1건짜리에만 붙인다.
+     * `retentionDays`는 신규 지갑 유입(7일)·예치금 유치(14일)처럼 여럿이 나눠 갖는
+     * 항목에도 붙어 있어서, 그것만 보고 그리면 "게시하고 7일 두면 지급"이 되어버린다.
+     */
+    const fixed = term.perPerson === 1;
+    const passed =
+      fixed && term.retentionDays > 0 && submission?.postedAt
+        ? Math.floor((Date.now() - submission.postedAt) / 86_400_000)
+        : 0;
+
+    return {
+      term,
+      myUnits,
+      myAmount: rows.reduce((s, p) => s + p.amount, 0),
+      fixed,
+      leftUnits: Math.min(Math.max(0, term.perPerson - myUnits), campaignLeft),
+      retention: fixed && term.retentionDays > 0 ? {passed, needed: term.retentionDays} : null,
+    };
+  });
+
+  const postTerm = terms.find((t) => t.term.kind === "post");
+  const stage: MyStage = !joined
+    ? "open"
+    : campaign.status === "closed"
+      ? "done"
+      : !submission
+        ? "joined"
+        : submission.status === "draft_pending"
+          ? "review"
+          : submission.status === "draft_rejected"
+            ? "rejected"
+            : submission.status === "draft_approved"
+              ? "approved"
+              : postTerm && postTerm.myUnits > 0
+                ? "earning"
+                : "posted";
+
+  const info = MY_STAGE[stage];
+  const el = campaign.eligibility;
+  const me = state.influencers.find((i) => i.id === meId);
+  const checks = me
+    ? [
+        {
+          label: "평판 온도",
+          ok: me.temp >= el.minTemp,
+          value: `${me.temp.toFixed(1)}° / ${el.minTemp}° 이상`,
+        },
+        {
+          label: "팔로워",
+          ok: me.followers >= el.minFollowers,
+          value: `${me.followers.toLocaleString()} / ${el.minFollowers.toLocaleString()} 이상`,
+        },
+        {label: "분야", ok: me.categories.includes(el.category), value: me.categories.join(" · ")},
+      ]
+    : [];
+
+  const elapsed = Math.floor((Date.now() - campaign.createdAt) / 86_400_000);
 
   return {
     campaign,
-    me,
-    eligibility,
-    balance: state.session ? (state.balances[state.session] ?? 0) : 0,
-    joined: state.participations.some(
-      (p) => p.influencerId === state.session && p.campaignId === campaign?.id,
-    ),
-    submission:
-      state.submissions.find(
-        (s) => s.influencerId === state.session && s.campaignId === campaign?.id,
-      ) ?? null,
+    joined,
+    submission,
+    stage,
+    stageLabel: info.label,
+    todo: info.todo,
+    myTurn: info.todo !== null && joined,
+    earned: mine.reduce((s, p) => s + p.amount, 0),
+    /* 확정분은 1인 1건짜리 중 아직 안 받은 것만. 공유 항목은 남을지 알 수 없다 */
+    guaranteed: terms
+      .filter((t) => t.fixed && t.myUnits === 0 && t.leftUnits > 0)
+      .reduce((s, t) => s + t.term.unitPrice, 0),
+    pool: terms
+      .filter((t) => !t.fixed)
+      .reduce((s, t) => s + Math.max(0, t.term.budget - t.term.spent), 0),
+    terms,
+    eligibility: {ok: checks.every((c) => c.ok), checks},
+    daysLeft: Math.max(0, campaign.deadlineDays - elapsed),
+    peers: state.participations.filter((p) => p.campaignId === campaign.id).length,
   };
+}
+
+/** 로그인한 인플루언서 */
+export function useMe() {
+  const {state} = useApp();
+  return {
+    me: state.influencers.find((i) => i.id === state.session) ?? null,
+    balance: state.session ? (state.balances[state.session] ?? 0) : 0,
+  };
+}
+
+/** 내가 참여한 광고 전부 — 진행 중이 먼저, 그중에서도 내 차례가 맨 위 */
+export function useMyCampaigns() {
+  const {state} = useApp();
+  return useMemo(() => {
+    if (!state.session) return {live: [], done: [], todos: []};
+    const id = state.session;
+
+    const rows = state.participations
+      .filter((p) => p.influencerId === id)
+      .map((p) => state.campaigns.find((c) => c.id === p.campaignId))
+      .filter((c): c is Campaign => Boolean(c))
+      .map((c) => myCampaign(state, c, id));
+
+    const live = rows
+      .filter((r) => r.stage !== "done")
+      .sort((a, b) => Number(b.myTurn) - Number(a.myTurn) || a.daysLeft - b.daysLeft);
+
+    return {
+      live,
+      done: rows.filter((r) => r.stage === "done"),
+      todos: live.filter((r) => r.myTurn),
+    };
+  }, [state]);
+}
+
+/** 광고 한 건을 내 눈으로 본 것 */
+export function useMyCampaign(campaignId: string): MyCampaign | null {
+  const {state} = useApp();
+  return useMemo(() => {
+    const campaign = state.campaigns.find((c) => c.id === campaignId);
+    if (!campaign || !state.session) return null;
+    return myCampaign(state, campaign, state.session);
+  }, [state, campaignId]);
+}
+
+/* ─────────────────────── 광고주 관점 파생값 ─────────────────────── */
+
+/** 전환 집계 키 — 할인코드가 인플루언서별이라 캠페인 단위로 세면 안 된다 */
+export function convKey(campaignId: string, influencerId: string) {
+  return `${campaignId}:${influencerId}`;
+}
+
+/** 참여자 한 명의 진행 상태. 광고주가 지금 뭘 해야 하는지가 여기서 정해진다 */
+export type ParticipantStage =
+  | "joined" // 참여만 함
+  | "review" // 초안 검토 대기 ← 광고주 차례
+  | "rejected" // 수정 요청함, 다시 오길 기다리는 중
+  | "approved" // 승인했고 게시를 기다리는 중
+  | "posted" // 올림 ← 광고주 차례 (확인하고 지급)
+  | "paid"; // 게시분 지급 완료
+
+const STAGE_LABEL: Record<ParticipantStage, string> = {
+  joined: "참여함",
+  review: "검토 요청함",
+  rejected: "수정 요청함",
+  approved: "승인함 · 게시 대기",
+  posted: "게시함",
+  paid: "지급 완료",
+};
+
+export interface ParticipantRow {
+  influencer: Influencer;
+  submission: Submission | null;
+  stage: ParticipantStage;
+  stageLabel: string;
+  /** 이 캠페인에서 받아간 총액 */
+  paid: number;
+  /** 발생한 주문 수 */
+  conversions: number;
+  /** 아직 정산 안 된 주문 수 */
+  unsettled: number;
+  joinedAt: number;
+  /** 광고주가 지금 눌러야 할 것이 있는가 */
+  needsAction: boolean;
+}
+
+export interface TermStat {
+  term: Term;
+  paidUnits: number;
+  remainingUnits: number;
+}
+
+export function useCampaignView(campaignId: string) {
+  const {state} = useApp();
+
+  return useMemo(() => {
+    const campaign = state.campaigns.find((c) => c.id === campaignId) ?? null;
+    if (!campaign) return null;
+
+    const postTerm = campaign.terms.find((t) => t.kind === "post") ?? null;
+    const convTerm = campaign.terms.find((t) => t.kind === "conversion") ?? null;
+
+    const participants: ParticipantRow[] = state.participations
+      .filter((p) => p.campaignId === campaign.id)
+      .map((p) => {
+        const influencer = state.influencers.find((i) => i.id === p.influencerId);
+        if (!influencer) return null;
+
+        const submission =
+          state.submissions.find(
+            (s) => s.campaignId === campaign.id && s.influencerId === p.influencerId,
+          ) ?? null;
+
+        const mine = state.payouts.filter(
+          (x) => x.campaignId === campaign.id && x.influencerId === p.influencerId,
+        );
+        const paid = mine.reduce((s, x) => s + x.amount, 0);
+        const postPaid = postTerm ? mine.some((x) => x.termId === postTerm.id) : false;
+
+        const conversions = state.conversions[convKey(campaign.id, p.influencerId)] ?? 0;
+        const settled = mine
+          .filter((x) => convTerm && x.termId === convTerm.id)
+          .reduce((s, x) => s + x.units, 0);
+
+        const stage: ParticipantStage = !submission
+          ? "joined"
+          : submission.status === "draft_pending"
+            ? "review"
+            : submission.status === "draft_rejected"
+              ? "rejected"
+              : submission.status === "draft_approved"
+                ? "approved"
+                : postPaid
+                  ? "paid"
+                  : "posted";
+
+        return {
+          influencer,
+          submission,
+          stage,
+          stageLabel: STAGE_LABEL[stage],
+          paid,
+          conversions,
+          unsettled: Math.max(0, conversions - settled),
+          joinedAt: p.joinedAt,
+          needsAction: stage === "review" || stage === "posted",
+        };
+      })
+      .filter((r): r is ParticipantRow => r !== null)
+      .sort((a, b) => Number(b.needsAction) - Number(a.needsAction) || a.joinedAt - b.joinedAt);
+
+    const termStats: TermStat[] = campaign.terms.map((term) => {
+      const paidUnits = term.unitPrice > 0 ? Math.round(term.spent / term.unitPrice) : 0;
+      return {term, paidUnits, remainingUnits: Math.max(0, term.maxUnits - paidUnits)};
+    });
+
+    const budget = campaign.terms.reduce((s, t) => s + t.budget, 0);
+    const elapsedDays = Math.floor((Date.now() - campaign.createdAt) / 86_400_000);
+
+    return {
+      campaign,
+      participants,
+      termStats,
+      postTerm,
+      convTerm,
+      budget,
+      /** 예치했으나 아직 안 나간 돈 — 미달분은 모집 종료 후 반환된다 */
+      remaining: Math.max(0, campaign.funded - campaign.released),
+      daysLeft: Math.max(0, campaign.deadlineDays - elapsedDays),
+      pendingReview: participants.filter((p) => p.stage === "review").length,
+      awaitingPayout: participants.filter((p) => p.stage === "posted").length,
+      unsettledConversions: participants.reduce((s, p) => s + p.unsettled, 0),
+    };
+  }, [state, campaignId]);
 }
 
 export function won(n: number) {

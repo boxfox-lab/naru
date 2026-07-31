@@ -33,21 +33,13 @@ export function Tag({tone = "neutral", children, className}: {tone?: Tone; child
   );
 }
 
-/** 프로토타입 라벨 — 온체인이 아닌 모든 동작에 붙인다 */
-export function ProtoTag({children = "프로토타입"}: {children?: React.ReactNode}) {
-  return <Tag tone="proto">{children}</Tag>;
-}
-
-export function MockTag({children = "MOCK · M3 실연동"}: {children?: React.ReactNode}) {
-  return <Tag tone="mock">{children}</Tag>;
-}
-
 /**
  * tx 뱃지 — 실제 해시가 있을 때만 Explorer 링크를 만든다.
  * UX.md §8.1: 존재하지 않는 해시를 절대 띄우지 않는다.
+ * 해시가 없으면 아무것도 그리지 않는다 ("프로토타입" 같은 라벨을 대신 띄우지 않는다).
  */
 export function TxBadge({hash}: {hash?: string}) {
-  if (!hash || !CHAIN_ENABLED) return <ProtoTag />;
+  if (!hash || !CHAIN_ENABLED) return null;
   return (
     <a href={txUrl(hash)} target="_blank" rel="noreferrer" className="group">
       <Tag tone="chain" className="group-hover:bg-tide/20 transition-colors">

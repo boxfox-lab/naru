@@ -1,6 +1,6 @@
 # GIWA 인프라 조사 — 오라클 · 어테스테이션
 
-> Naru 아키텍처 설계용 1차 소스 조사 결과
+> NARU 아키텍처 설계용 1차 소스 조사 결과
 > 조사일 2026-07-30 · 출처: docs.giwa.io 직접 확인 (브라우저)
 
 ---
@@ -44,7 +44,7 @@
 
 ### 2.2 발급 데이터 4종
 
-| 타입 | 내용 | Naru 활용 |
+| 타입 | 내용 | NARU 활용 |
 |---|---|---|
 | **Verified Address** | 발행자로부터 고객확인(KYC)을 받은 지갑 주소 | **브랜드 측 자격 게이팅** |
 | Balance Root | 특정 시점 전체 사용자 잔고의 merkle tree 요약 | — |
@@ -121,7 +121,7 @@ export const publicClient = createPublicClient({
 > **"Dojang 서비스 발행자로 참여하고 싶은가요? buidl@giwa.io 로 문의해주세요."**
 
 **우리가 Dojang attester로 참여 신청할 수 있다.**
-그러면 Naru의 캠페인 성과 어테스테이션이 **GIWA 공식 신뢰 레이어의 일부**가 된다.
+그러면 NARU의 캠페인 성과 어테스테이션이 **GIWA 공식 신뢰 레이어의 일부**가 된다.
 
 - 심사 우대 항목 "GIWA 생태계 이해 기반 네이티브 빌더"에 정면 부합
 - 포지셔닝이 *"GIWA에 배포했습니다"* → *"GIWA의 신뢰 레이어를 확장합니다"* 로 격상
@@ -143,7 +143,7 @@ export const publicClient = createPublicClient({
 
 RedStone은 2025-11-19 GIWA 퍼블릭 테스트넷에 Push 오라클 배포(ETH/USD, BTC/USD 시작).
 
-### Naru에서의 용도
+### NARU에서의 용도
 **성과 검증에는 쓰지 않는다.** 게시·전환은 가격 데이터가 아니다.
 → **KRW/USD 환율**이 필요할 때만 사용 (브랜드는 원화 예치, 인플루언서 단가는 USD 기준 협상인 경우).
 → 이것도 "GIWA 인프라 활용"으로 신청서에 기재 가능.
@@ -157,7 +157,7 @@ RedStone은 2025-11-19 GIWA 퍼블릭 테스트넷에 Push 오라클 배포(ETH/
 뉴스에서 언급된 "원화 스테이블코인만으로 가스 지불" 기능은 **계획 단계 언급**으로 보이며, 현재 가용 여부는 **미확인**.
 
 ### 대응
-Naru 설계는 **인플루언서가 트랜잭션을 한 번도 보내지 않는 구조**라 의존도가 낮다.
+NARU 설계는 **인플루언서가 트랜잭션을 한 번도 보내지 않는 구조**라 의존도가 낮다.
 - 게시 URL 제출 = 오프체인 (웹)
 - 지급 = 백엔드가 **push**로 실행
 - 인플루언서는 **주소만 있으면 됨**, 출금할 때만 트랜잭션 필요
@@ -181,17 +181,17 @@ Naru 설계는 **인플루언서가 트랜잭션을 한 번도 보내지 않는 
 
 ---
 
-## 6. Naru 아키텍처 반영
+## 6. NARU 아키텍처 반영
 
 ```
                     ┌──────────────────────────────────┐
                     │  EAS  0x4200...0021               │
                     │  ├ Dojang 스키마 (업비트 발급)     │
-                    │  └ Naru 스키마 2종 (신규 등록)     │
+                    │  └ NARU 스키마 2종 (신규 등록)     │
                     └───────────▲──────────────────────┘
                                 │ attest()
 ┌───────────────────────────────┴──────────────────────┐
-│  Naru Attestor Service                                │
+│  NARU Attestor Service                                │
 │   PostChecker · ShopifyClient · Snapshotter · Signer  │
 └───────────────────────────────┬──────────────────────┘
                                 │ attestation UID
@@ -205,30 +205,58 @@ Naru 설계는 **인플루언서가 트랜잭션을 한 번도 보내지 않는 
 
 ### 등록할 EAS 스키마 2종 (초안)
 
+> ⚠️ **모든 NARU 성과 스키마는 `PROTOCOL.md` §3.1 공통 프리픽스로 시작해야 한다.**
+> 컨트랙트가 `data`의 **앞 3워드를 `campaignId, termId, units`로 고정 해석**하기 때문이다.
+> 프리픽스를 어기면 `pay()`가 항상 `ScopeMismatch`로 revert한다.
+> `influencer`는 데이터에 넣지 않는다 — 어테스테이션의 `recipient`가 수신자다.
+
 ```
 CampaignPostProof
-  bytes32 campaignId
-  address influencer
+  uint256 campaignId          ┐
+  uint256 termId              ├ 공통 프리픽스 (고정)
+  uint256 units               ┘  게시 = 1
+  bytes32 snapshotHash        // 원본 관측 결과 해시
   bytes32 postUrlHash
   uint64  observedAt
   uint64  heldUntil
+  (recipient = 인플루언서 주소)
 
 CampaignConversionProof
-  bytes32 campaignId
-  address influencer
-  bytes32 discountCodeHash
-  uint256 conversions
+  uint256 campaignId          ┐
+  uint256 termId              ├ 공통 프리픽스 (고정)
+  uint256 units               ┘  전환 수
   bytes32 snapshotHash        // 원본 API 응답 해시
+  bytes32 discountCodeHash
   uint64  windowEnd
-  (refUID → CampaignPostProof 참조)
+  (refUID → CampaignPostProof 참조, recipient = 인플루언서 주소)
 ```
+
+프리픽스 이후 필드는 오프체인 검증·감사용이며 자유롭게 확장할 수 있다. 스키마 등록 시 검증 스크립트로 프리픽스 준수를 반드시 확인한다 (`PROTOCOL.md` §3.1).
 
 ### 자체 EIP-712 대신 EAS를 쓰는 이유
 1. **GIWA 네이티브 패턴** — Dojang이 이미 EAS 기반. 심사 우대 직결
 2. **이식 가능한 성과 이력** — 우리 서비스와 독립적으로 영구 존재 (차별화 2번의 구현체)
-3. **revocation 무료** — 사후 사기 발견 시 취소 가능
-4. **refUID** — 전환 증명이 게시 증명을 참조하는 체인 구성
+3. **revocation 경로 존재** — 사후 사기 발견 시 취소 가능하고 이력이 남는다
+   ⚠️ ~~무료~~ 아니다. `revoke`도 온체인 트랜잭션이라 가스가 든다 (v0.7 정정)
+4. **refUID** — 전환 증명이 게시 증명을 참조하는 체인 구성 (`PROTOCOL.md` §5.3)
 5. 표준이라 인덱싱·검증 도구 생태계 활용 가능
+
+### 그 대가 — 정직하게 적을 것
+
+**어테스테이션 1건 = 온체인 트랜잭션 1건이다.** 조건이 충족될 때마다 `attest` + `pay` 두 번의 트랜잭션이 나간다.
+자체 EIP-712였다면 서명을 `pay()`에 실어 보내 **1건으로 끝났고 가스도 없었다.**
+
+그럼에도 EAS를 택한 건 §11 방어 가능성의 핵심이 *"성과 이력 이식성"*이기 때문이다. 서명 방식은 증명이 우리 컨트랙트 안에만 남지만, EAS 어테스테이션은 **우리 서비스가 사라져도 인플루언서의 자산으로 남는다.**
+
+> **EAS는 신뢰 지점을 줄이는 장치가 아니다.** 신뢰를 *검증 가능하게* 만들고 *이식 가능하게* 만드는 장치다.
+> 신뢰 지점 제거는 `OnchainVerifier`·`ZKVerifier`의 몫이며, `ITermVerifier`로 나중에 붙는다 (`PROTOCOL.md` §3.4).
+
+### ⚠️ permissionless의 양면 — 공격 표면이기도 하다
+
+EAS가 열려 있다는 건 **누구나 우리 스키마로 어테스테이션을 발급할 수 있다**는 뜻이다. 스키마 UID는 정의의 해시라서 등록자와 무관하며, **스키마는 소유물이 아니라 공용 타입이다.**
+
+→ 방어는 `a.attester == campaign.attestor` 한 줄뿐이다. 이 체크가 빠지면 아무나 위조 어테스테이션으로 에스크로를 털 수 있다.
+→ `test_UntrustedAttesterRejected_RealEas`가 **실제 GIWA 체인에서** 공격자가 위조 발급에 성공하지만 `pay()`가 `UntrustedAttester`로 막는 것을 검증한다.
 
 ---
 
@@ -236,11 +264,31 @@ CampaignConversionProof
 
 | # | 항목 | 방법 |
 |---|---|---|
-| 1 | GIWA Sepolia에서 EAS·SchemaRegistry 실제 동작 (스키마 등록 트랜잭션) | 직접 등록 테스트 |
+| ~~1~~ | ~~GIWA Sepolia에서 EAS·SchemaRegistry 실제 동작~~ | ✅ **해소** — 아래 §7.1 |
 | 2 | Dojang 스키마 UID 목록 | buidl@giwa.io 문의 |
 | 3 | **Dojang attester 참여 요건·절차** | buidl@giwa.io 문의 ⭐ |
 | 4 | Paymaster 가용 여부 | buidl@giwa.io 문의 |
 | 5 | GIWA 메인넷 여부 및 원화 스테이블코인 일정 | 공식 채널 |
+
+### 7.1 EAS permissionless 검증 결과 (2026-07-31, 실측)
+
+`test/GiwaEasPermissionless.t.sol` — GIWA Sepolia fork에서 5개 전부 통과.
+
+| 검증 | 결과 |
+|---|---|
+| EAS 버전 | `1.4.1-beta.3` — **표준 EAS**, GIWA 커스텀 아님 |
+| EAS·SchemaRegistry 주소 | OP Stack 프리디플로이 `0x42…21` / `0x42…20`, 둘 다 프록시 |
+| **임의 주소의 스키마 등록** | ✅ 성공 — 허가·화이트리스트 없음 |
+| **임의 주소의 attest** | ✅ 성공 |
+| 스키마 UID 결정성 | 정의의 해시 → 등록자와 무관. **스키마는 소유물이 아니라 공용 타입** |
+| 우리 `Attestation` 구조체 디코딩 | ✅ 필드 순서·프리픽스 3워드 일치 |
+| **실 EAS 어테스테이션 → `pay()` → KOL 입금** | ✅ 전 구간 동작 |
+| 위조 어테스테이션 차단 | ✅ `UntrustedAttester`로 revert |
+
+> **결론: NARU는 GIWA의 허가 없이 EAS 표준만으로 동작한다.**
+> GIWA가 우리에게 권한을 준 것이 아니라, EAS가 원래 permissionless다. 심사 자료에서 *"GIWA가 승인했다"*는 취지로 서술하지 않는다 — 사실이 아니고, 사실이 아닌 편이 오히려 우리 주장에 유리하다(허가 의존성이 없다는 뜻이므로).
+
+⚠️ **아직 안 한 것**: fork가 아닌 **실제 브로드캐스트** 스키마 등록. 배포 시 수행한다.
 
 ---
 

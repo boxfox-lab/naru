@@ -2,11 +2,12 @@ import {useRouter} from "next/router";
 import {useMemo, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Field, Input, Select, Tag, TrustBadge, cx} from "@/components/ui";
-import {GOALS, TERM_PRESETS, draftFromGoal, preset, presetToTerm} from "@/lib/demo/seed";
+import {GOALS, TERM_PRESETS, draftFromGoal, preset, presetToTerm, unitCap} from "@/lib/demo/seed";
+import {PAY_TOKENS, findToken, formatUnits, isVolatile, resolveToken} from "@/lib/demo/tokens";
 import {useApp, won} from "@/lib/demo/store";
-import type {Campaign, Goal, TermKind} from "@/lib/demo/types";
+import type {Access, Campaign, Goal, Term, TermKind} from "@/lib/demo/types";
 
-const STEPS = ["목표", "제품·조건", "요청사항", "검토"];
+const STEPS = ["목표", "조건", "브리프", "검토"];
 
 function Steps({step}: {step: number}) {
   return (
@@ -41,35 +42,51 @@ function Steps({step}: {step: number}) {
 function GoalStep({onPick}: {onPick: (goal: Goal) => void}) {
   return (
     <>
-      <p className="mb-6 text-[15px] text-muted">이번 캠페인으로 무엇을 이루고 싶으세요?</p>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <p className="mb-5 text-[13px] text-muted">
+        목표를 고르시면 KPI가 채워집니다. 단가와 예산은 다음 단계에서 정하십니다.
+      </p>
+
+      <div className="space-y-2.5">
         {GOALS.map((goal) => (
           <button
             key={goal.id}
             onClick={() => onPick(goal)}
-            className="rounded-xl border border-line bg-surface p-5 text-left transition-colors hover:border-tide/50"
+            className="block w-full rounded-xl border border-line bg-surface p-5 text-left transition-colors hover:border-tide/50"
           >
-            <div className="text-[22px]">{goal.emoji}</div>
-            <p className="mt-3 text-[15px] font-bold text-fg">{goal.title}</p>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{goal.desc}</p>
-            <div className="mt-4 flex flex-wrap gap-1.5">
-              {goal.termKinds.map((k) => (
-                <span key={k} className="rounded-md bg-fg/5 px-2 py-1 text-[11px] text-dim">
-                  {preset(k).label}
-                </span>
-              ))}
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="text-[16px] font-bold text-fg">{goal.title}</span>
+              <span className="text-[11px] text-dim">{goal.forWhom}</span>
             </div>
+            <p className="mt-1.5 text-[13px] text-muted">{goal.desc}</p>
+
+            {/* 이 목표가 조립하는 KPI와 각각의 검증 방법 */}
+            <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t border-line-soft pt-3.5">
+              {goal.termKinds.map((kind) => {
+                const p = preset(kind);
+                return (
+                  <div key={kind} className="flex items-baseline gap-2">
+                    <dt className="text-[12px] font-medium text-fg">{p.label}</dt>
+                    <dd className="text-[11px] text-dim">{p.source}</dd>
+                  </div>
+                );
+              })}
+            </dl>
           </button>
         ))}
       </div>
-      <p className="mt-6 text-[12px] text-dim">
-        고르면 지급 항목·예산·요청사항이 미리 채워집니다. 다음 단계에서 전부 바꿀 수 있습니다.
-      </p>
     </>
   );
 }
 
-/* ─────────────────────── 2. 제품 · 참여 조건 ─────────────────────── */
+/* ─────────────────────── 2. 제품 · 타게팅 · 지급 항목 ─────────────────────── */
+
+const ACCESS_ORDER: Access[] = ["open", "reputation", "allowlist"];
+
+const ACCESS: Record<Access, {label: string; desc: string}> = {
+  open: {label: "전체 공개", desc: "조건 없이 누구나 참여"},
+  reputation: {label: "조건 타게팅", desc: "평판 온도 · 팔로워 · 분야로 필터"},
+  allowlist: {label: "직접 지명", desc: "고른 사람에게만 노출"},
+};
 
 function BasicsStep({
   draft,
@@ -86,8 +103,41 @@ function BasicsStep({
     );
   }, [draft.eligibility, state.influencers]);
 
+  /** 이 캠페인이 실제로 도달하는 인원 */
+  const reach =
+    draft.access === "open"
+      ? state.influencers.length
+      : draft.access === "allowlist"
+        ? draft.allowlist.length
+        : matching.length;
+
   const setEl = (patch: Partial<Campaign["eligibility"]>) =>
     setDraft({...draft, eligibility: {...draft.eligibility, ...patch}});
+
+  const togglePick = (id: string) =>
+    setDraft({
+      ...draft,
+      allowlist: draft.allowlist.includes(id)
+        ? draft.allowlist.filter((x) => x !== id)
+        : [...draft.allowlist, id],
+    });
+
+  /** 예산이나 단가가 바뀌면 상한도 같이 움직여야 한다 */
+  const patchTerm = (id: string, patch: Partial<Term>) =>
+    setDraft({
+      ...draft,
+      terms: draft.terms.map((t) => {
+        if (t.id !== id) return t;
+        const next = {...t, ...patch};
+        return {...next, maxUnits: unitCap(next.budget, next.unitPrice)};
+      }),
+    });
+
+  const termTotal = draft.terms.reduce((s, t) => s + t.budget, 0);
+
+  /** 등록 토큰 목록에 없으면 브랜드가 직접 넣는 자체 토큰이다 */
+  const isProject = !findToken(draft.token);
+  const payToken = resolveToken(draft.token, draft.tokenRate);
 
   const toggle = (kind: TermKind) => {
     const has = draft.terms.some((t) => t.kind === kind);
@@ -103,7 +153,7 @@ function BasicsStep({
     <div className="space-y-5">
       <Card className="space-y-4 p-6">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="캠페인 이름" hint="인플루언서에게 보입니다">
+          <Field label="캠페인 이름" hint="인플루언서에게 노출">
             <Input
               value={draft.title}
               onChange={(e) => setDraft({...draft, title: e.target.value})}
@@ -111,7 +161,7 @@ function BasicsStep({
               className="h-11"
             />
           </Field>
-          <Field label="홍보할 제품">
+          <Field label="제품">
             <Input
               value={draft.product}
               onChange={(e) => setDraft({...draft, product: e.target.value})}
@@ -119,7 +169,7 @@ function BasicsStep({
               className="h-11"
             />
           </Field>
-          <Field label="할인코드 접두어" hint="인플루언서별로 다르게 발급됩니다">
+          <Field label="할인코드" hint="인플루언서별로 발급">
             <Input
               value={draft.discountCode}
               onChange={(e) => setDraft({...draft, discountCode: e.target.value.toUpperCase()})}
@@ -138,57 +188,94 @@ function BasicsStep({
         </div>
       </Card>
 
-      {/* 참여 조건 */}
+      {/* 타게팅 */}
       <Card className="p-6">
-        <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[15px] font-bold text-fg">누구를 부를까요</span>
-          <Tag tone={matching.length > 0 ? "good" : "bad"}>지금 조건에 맞는 사람 {matching.length}명</Tag>
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[15px] font-bold text-fg">타겟 인플루언서</span>
+          <Tag tone={reach > 0 ? "good" : "bad"}>{reach}명에게 노출</Tag>
         </div>
-        <p className="mb-5 text-[13px] text-muted">조건을 좁히면 아래 목록이 줄어듭니다.</p>
 
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Field label="평판 온도" hint="36.5°가 기본">
-            <Input
-              type="number"
-              step="0.5"
-              value={draft.eligibility.minTemp}
-              onChange={(e) => setEl({minTemp: +e.target.value})}
-              className="h-11"
-            />
-          </Field>
-          <Field label="최소 팔로워">
-            <Input
-              type="number"
-              step="1000"
-              value={draft.eligibility.minFollowers}
-              onChange={(e) => setEl({minFollowers: +e.target.value})}
-              className="h-11"
-            />
-          </Field>
-          <Field label="분야">
-            <Select
-              value={draft.eligibility.category}
-              onChange={(e) => setEl({category: e.target.value})}
-              className="h-11"
-            >
-              <option>뷰티</option>
-              <option>스킨케어</option>
-              <option>라이프스타일</option>
-            </Select>
-          </Field>
+        {/* 모집 방식 */}
+        <div className="grid gap-2 sm:grid-cols-3">
+          {ACCESS_ORDER.map((mode) => {
+            const on = draft.access === mode;
+            return (
+              <button
+                key={mode}
+                onClick={() => setDraft({...draft, access: mode})}
+                className={cx(
+                  "rounded-xl border p-4 text-left transition-colors",
+                  on ? "border-tide bg-tide/6" : "border-line bg-surface hover:border-tide/40",
+                )}
+              >
+                <div className="flex items-center gap-2">
+                  <span
+                    className={cx(
+                      "grid size-4 shrink-0 place-items-center rounded-full border",
+                      on ? "border-tide bg-tide" : "border-line",
+                    )}
+                  >
+                    {on ? <span className="size-1.5 rounded-full bg-ink" /> : null}
+                  </span>
+                  <span className={cx("text-[13px] font-semibold", on ? "text-tide" : "text-fg")}>
+                    {ACCESS[mode].label}
+                  </span>
+                </div>
+                <p className="mt-2 text-[11px] leading-relaxed text-dim">{ACCESS[mode].desc}</p>
+              </button>
+            );
+          })}
         </div>
+
+        {/* 조건 — reputation일 때만 */}
+        {draft.access === "reputation" ? (
+          <div className="mt-5 grid gap-4 border-t border-line pt-5 sm:grid-cols-3">
+            <Field label="최소 평판 온도" hint="기본 36.5°">
+              <Input
+                type="number"
+                step="0.5"
+                value={draft.eligibility.minTemp}
+                onChange={(e) => setEl({minTemp: +e.target.value})}
+                className="h-11"
+              />
+            </Field>
+            <Field label="최소 팔로워">
+              <Input
+                type="number"
+                step="1000"
+                value={draft.eligibility.minFollowers}
+                onChange={(e) => setEl({minFollowers: +e.target.value})}
+                className="h-11"
+              />
+            </Field>
+            <Field label="분야">
+              <Select
+                value={draft.eligibility.category}
+                onChange={(e) => setEl({category: e.target.value})}
+                className="h-11"
+              >
+                <option>뷰티</option>
+                <option>스킨케어</option>
+                <option>라이프스타일</option>
+              </Select>
+            </Field>
+          </div>
+        ) : null}
 
         <div className="mt-5 space-y-2 border-t border-line pt-5">
           {state.influencers.map((i) => {
-            const ok = matching.some((m) => m.id === i.id);
-            return (
-              <div
-                key={i.id}
-                className={cx(
-                  "flex items-center gap-3 rounded-lg border px-3 py-2.5 transition-opacity",
-                  ok ? "border-tide/30 bg-tide/6" : "border-line opacity-40",
-                )}
-              >
+            const picked = draft.allowlist.includes(i.id);
+            // 아무나 = 전원 대상 / 조건 = 필터 통과자 / 지명 = 고른 사람
+            const ok =
+              draft.access === "open"
+                ? true
+                : draft.access === "allowlist"
+                  ? picked
+                  : matching.some((m) => m.id === i.id);
+            const pickable = draft.access === "allowlist";
+
+            const body = (
+              <>
                 <span
                   className="grid size-8 shrink-0 place-items-center rounded-full text-[12px] font-bold text-ink"
                   style={{background: `hsl(${i.hue} 60% 62%)`}}
@@ -200,24 +287,149 @@ function BasicsStep({
                     {i.countryFlag} {i.handle}
                   </div>
                   <div className="text-[11px] text-dim">
-                    {i.city} · 팔로워 {i.followers.toLocaleString()} · 완료 {i.completed}건
+                    {i.city} · 팔로워 {i.followers.toLocaleString()} · 완료 {i.completed}건 ·{" "}
+                    {i.categories.join("·")}
                   </div>
                 </div>
                 <span className={cx("tnum text-[13px] font-semibold", ok ? "text-tide" : "text-dim")}>
                   {i.temp.toFixed(1)}°
                 </span>
+              </>
+            );
+
+            const cls = cx(
+              "flex w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-all",
+              ok ? "border-tide/30 bg-tide/6" : "border-line opacity-40",
+              pickable && "hover:opacity-100 hover:border-tide/50",
+            );
+
+            return pickable ? (
+              <button key={i.id} onClick={() => togglePick(i.id)} className={cls}>
+                <span
+                  className={cx(
+                    "grid size-4 shrink-0 place-items-center rounded border text-[10px] font-bold",
+                    picked ? "border-tide bg-tide text-ink" : "border-line",
+                  )}
+                >
+                  {picked ? "✓" : ""}
+                </span>
+                {body}
+              </button>
+            ) : (
+              <div key={i.id} className={cls}>
+                {body}
               </div>
             );
           })}
         </div>
+
+        {draft.access === "allowlist" && draft.allowlist.length === 0 ? (
+          <p className="mt-3 text-[12px] text-alert">한 명 이상 골라주세요.</p>
+        ) : null}
       </Card>
 
-      {/* 지급 항목 */}
+      {/* 정산 수단 */}
       <Card className="p-6">
-        <p className="text-[15px] font-bold text-fg">무엇에 얼마를 지급할까요</p>
-        <p className="mt-1 mb-5 text-[13px] leading-relaxed text-muted">
-          여기 적힌 조건이 충족돼야만 돈이 나갑니다. 미달분은 돌려받습니다.
+        <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+          <span className="text-[15px] font-bold text-fg">정산 수단</span>
+          <span className="text-[11px] text-dim">예치와 지급에 쓰이는 토큰</span>
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          {PAY_TOKENS.map((t) => {
+            const on = draft.token === t.symbol;
+            return (
+              <button
+                key={t.symbol}
+                onClick={() => setDraft({...draft, token: t.symbol, tokenRate: t.krw, tokenAddress: undefined})}
+                className={cx(
+                  "rounded-xl border p-3 text-left transition-colors",
+                  on ? "border-tide bg-tide/6" : "border-line bg-surface hover:border-tide/40",
+                )}
+              >
+                <div className={cx("text-[13px] font-bold", on ? "text-tide" : "text-fg")}>
+                  {t.symbol}
+                </div>
+                <div className="mt-0.5 text-[11px] text-dim">{t.name}</div>
+              </button>
+            );
+          })}
+
+          <button
+            onClick={() =>
+              setDraft({...draft, token: isProject ? "KRWx" : "", tokenRate: isProject ? 1 : 0})
+            }
+            className={cx(
+              "rounded-xl border p-3 text-left transition-colors",
+              isProject ? "border-tide bg-tide/6" : "border-line bg-surface hover:border-tide/40",
+            )}
+          >
+            <div className={cx("text-[13px] font-bold", isProject ? "text-tide" : "text-fg")}>
+              자체 토큰
+            </div>
+            <div className="mt-0.5 text-[11px] text-dim">직접 등록</div>
+          </button>
+        </div>
+
+        {/* 자체 토큰은 시세가 없다. 심볼·주소·기준값을 직접 받는다 */}
+        {isProject ? (
+          <div className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-3">
+            <Field label="심볼">
+              <Input
+                value={draft.token}
+                onChange={(e) => setDraft({...draft, token: e.target.value.toUpperCase()})}
+                placeholder="MGYL"
+                className="h-11"
+              />
+            </Field>
+            <Field label="컨트랙트 주소" hint="GIWA">
+              <Input
+                value={draft.tokenAddress ?? ""}
+                onChange={(e) => setDraft({...draft, tokenAddress: e.target.value})}
+                placeholder="0x…"
+                className="h-11 font-mono text-[12px]"
+              />
+            </Field>
+            <Field label="기준값" hint="1 토큰 = ?원">
+              <Input
+                type="number"
+                value={draft.tokenRate || ""}
+                onChange={(e) => setDraft({...draft, tokenRate: +e.target.value})}
+                placeholder="120"
+                className="tnum h-11"
+              />
+            </Field>
+          </div>
+        ) : null}
+
+        <p className="mt-4 text-[12px] leading-relaxed text-muted">
+          {payToken.desc}
+          {isVolatile(payToken) ? (
+            <span className="mt-1.5 block text-dim">
+              예치하는 순간 <strong className="text-fg">토큰 수량</strong>이 잠깁니다. 이후 시세가
+              내리면 원화로 환산한 지급액도 같이 내려갑니다.
+            </span>
+          ) : null}
+          {isProject ? (
+            <span className="mt-1.5 block text-dim">
+              전송할 때 수수료가 붙는 토큰은 예치가 거부됩니다. 컨트랙트가 입금 전후 잔액을
+              대조합니다.
+            </span>
+          ) : null}
         </p>
+      </Card>
+
+      {/* KPI */}
+      <Card className="p-6">
+        <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
+          <span className="text-[15px] font-bold text-fg">KPI 설정</span>
+          <span className="tnum text-[13px] text-muted">
+            예치 예정 <strong className="text-fg">{won(termTotal)}</strong>
+            {payToken.kind !== "krw" ? (
+              <span className="text-dim"> · {formatUnits(termTotal, payToken)}</span>
+            ) : null}
+          </span>
+        </div>
 
         <div className="space-y-3">
           {draft.terms.map((t) => (
@@ -229,7 +441,7 @@ function BasicsStep({
                     <TrustBadge trust={t.trust} />
                   </div>
                   <div className="mt-1 text-[11px] text-dim">
-                    확인 방법: {t.source}
+                    검증: {t.source}
                     {t.retentionDays > 0 ? ` · ${t.retentionDays}일 유지 조건` : ""}
                   </div>
                 </div>
@@ -241,33 +453,21 @@ function BasicsStep({
                 </button>
               </div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <Field label={`${t.unitLabel}당 지급액`}>
+                <Field label={`${t.unitLabel}당 단가`}>
                   <Input
                     type="number"
                     step="1000"
                     value={t.unitPrice}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        terms: draft.terms.map((x) =>
-                          x.id === t.id ? {...x, unitPrice: +e.target.value} : x,
-                        ),
-                      })
-                    }
+                    onChange={(e) => patchTerm(t.id, {unitPrice: +e.target.value})}
                     className="tnum h-10"
                   />
                 </Field>
-                <Field label="이 항목 예산 한도">
+                <Field label="예산 한도" hint={`최대 ${t.maxUnits}${t.unitLabel}`}>
                   <Input
                     type="number"
                     step="100000"
                     value={t.budget}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        terms: draft.terms.map((x) => (x.id === t.id ? {...x, budget: +e.target.value} : x)),
-                      })
-                    }
+                    onChange={(e) => patchTerm(t.id, {budget: +e.target.value})}
                     className="tnum h-10"
                   />
                 </Field>
@@ -278,7 +478,7 @@ function BasicsStep({
 
         <details className="mt-4 group">
           <summary className="cursor-pointer list-none text-[13px] text-muted hover:text-tide">
-            + 다른 지급 항목 추가
+            + KPI 추가
           </summary>
           <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {TERM_PRESETS.filter((p) => !draft.terms.some((t) => t.kind === p.kind)).map((p) => (
@@ -305,7 +505,7 @@ const RULE_LABEL = {must: "꼭 넣어주세요", forbid: "쓰면 안 돼요", to
 function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) => void}) {
   return (
     <Card className="p-6">
-      <p className="text-[15px] font-bold text-fg">인플루언서에게 요청할 내용</p>
+      <p className="text-[15px] font-bold text-fg">브리프</p>
       <p className="mt-1 mb-5 text-[13px] leading-relaxed text-muted">
         이 요청사항은 <strong className="text-fg">잠깁니다.</strong> 나중에 조건을 바꿔서 지급을 거부할 수
         없습니다. 인플루언서는 올리기 전에 미리 검토받을 수 있습니다.
@@ -348,7 +548,7 @@ function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) 
           })
         }
       >
-        + 요청사항 추가
+        + 항목 추가
       </Button>
     </Card>
   );
@@ -367,10 +567,19 @@ function ReviewStep({draft}: {draft: Campaign}) {
 
         <dl className="mt-6 grid gap-4 border-t border-line pt-5 sm:grid-cols-2">
           {[
-            ["참여 조건", `${draft.eligibility.minTemp}° 이상 · 팔로워 ${draft.eligibility.minFollowers.toLocaleString()}+ · ${draft.eligibility.category}`],
+            ["모집 방식", ACCESS[draft.access].label],
+            [
+              "참여 조건",
+              draft.access === "reputation"
+                ? `${draft.eligibility.minTemp}° 이상 · 팔로워 ${draft.eligibility.minFollowers.toLocaleString()}+ · ${draft.eligibility.category}`
+                : draft.access === "allowlist"
+                  ? `지명 ${draft.allowlist.length}명`
+                  : "조건 없음",
+            ],
             ["모집 기간", `${draft.deadlineDays}일`],
             ["할인코드", draft.discountCode || "미설정"],
-            ["요청사항", `${draft.rules.length}개 (잠김)`],
+            ["브리프", `${draft.rules.length}개 · 잠김`],
+            ["정산 수단", `${draft.token || "미지정"}${draft.tokenAddress ? " · 자체 토큰" : ""}`],
           ].map(([k, v]) => (
             <div key={k}>
               <dt className="text-[12px] text-dim">{k}</dt>
@@ -387,14 +596,15 @@ function ReviewStep({draft}: {draft: Campaign}) {
             <div>
               <div className="text-[13px] text-fg">{t.label}</div>
               <div className="text-[11px] text-dim">
-                {won(t.unitPrice)} / {t.unitLabel} · {t.source}
+                {won(t.unitPrice)} / {t.unitLabel} · 최대 {t.maxUnits}
+                {t.unitLabel} · {t.source}
               </div>
             </div>
             <div className="tnum text-[14px] font-semibold text-fg">{won(t.budget)}</div>
           </div>
         ))}
         <div className="flex items-center justify-between bg-surface-2 px-5 py-4">
-          <span className="text-[13px] font-semibold text-fg">예치할 금액</span>
+          <span className="text-[13px] font-semibold text-fg">예치 금액</span>
           <span className="tnum text-[22px] font-bold text-tide">{won(total)}</span>
         </div>
       </Card>
@@ -426,7 +636,13 @@ export default function NewCampaignPage() {
     void router.push(`/app/c/${draft.id}/fund`);
   };
 
-  const canNext = step === 1 ? !!draft?.title.trim() && draft.terms.length > 0 : true;
+  // 지명 모집인데 아무도 안 골랐으면 아무에게도 안 보이는 캠페인이 된다
+  const canNext =
+    step === 1
+      ? !!draft?.title.trim() &&
+        draft.terms.length > 0 &&
+        (draft.access !== "allowlist" || draft.allowlist.length > 0)
+      : true;
 
   return (
     <AppShell title="새 캠페인" back={{href: "/app", label: "캠페인 목록"}}>

@@ -12,17 +12,18 @@ const NAV = [
 export function Logo({className}: {className?: string}) {
   return (
     <span className={cx("inline-flex items-baseline gap-2", className)}>
-      <span className="text-[17px] font-bold tracking-tight text-fg">Naru</span>
+      <span className="text-[17px] font-bold tracking-tight text-fg">NARU</span>
       <span className="text-[13px] font-medium text-dim">나루</span>
     </span>
   );
 }
 
-/** 컨트랙트 뱃지는 어느 화면에서든 1클릭 거리에 있어야 한다 (UX.md §2) */
+/**
+ * 컨트랙트 뱃지는 어느 화면에서든 1클릭 거리에 있어야 한다 (UX.md §2).
+ * 아직 배포 전이면 아무것도 띄우지 않는다 — 상태 라벨은 방문자에게 값이 없다.
+ */
 function ContractBadge() {
-  if (!CHAIN_ENABLED) {
-    return <Tag tone="proto">컨트랙트 배포 대기</Tag>;
-  }
+  if (!CHAIN_ENABLED) return null;
   return (
     <a href={addressUrl(ESCROW_ADDRESS)} target="_blank" rel="noreferrer">
       <Tag tone="chain" className="hover:bg-tide/20 transition-colors">
@@ -56,8 +57,8 @@ export default function Header() {
             </Link>
           ))}
         </nav>
+        {/* 체인 이름·체인 ID는 방문자에게 아무 의미가 없다. 배포 후 컨트랙트 링크만 남긴다 */}
         <div className="ml-auto flex items-center gap-3">
-          <span className="hidden text-[11px] text-dim sm:inline">GIWA Sepolia · 91342</span>
           <ContractBadge />
         </div>
       </div>

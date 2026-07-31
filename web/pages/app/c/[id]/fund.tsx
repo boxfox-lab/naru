@@ -1,16 +1,17 @@
 import {useRouter} from "next/router";
-import {useState} from "react";
+import {useEffect, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Tag, cx} from "@/components/ui";
 import {CHAIN_ENABLED, getInjectedProvider, shortHash} from "@/lib/chain";
 import {fundCampaign} from "@/lib/fund";
 import {useApp, won} from "@/lib/demo/store";
+import {formatUnits, isVolatile, resolveToken} from "@/lib/demo/tokens";
 import {useWallet} from "@/lib/useWallet";
 
 export default function FundPage() {
   const router = useRouter();
   const id = typeof router.query.id === "string" ? router.query.id : "";
-  const {campaignById, dispatch, ready} = useApp();
+  const {state, campaignById, dispatch, ready} = useApp();
   const wallet = useWallet();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -28,6 +29,14 @@ export default function FundPage() {
   }
 
   const total = campaign.terms.reduce((s, t) => s + t.budget, 0);
+  const token = resolveToken(campaign.token, campaign.tokenRate);
+
+  /* 예치하려면 서명할 주소가 필요하다. 이메일로 가입했으면 여기서 붙는다 */
+  useEffect(() => {
+    if (wallet.account && state.brand && state.brand.address !== wallet.account) {
+      dispatch({type: "LINK_WALLET", address: wallet.account});
+    }
+  }, [wallet.account, state.brand, dispatch]);
 
   const deposit = async () => {
     setBusy(true);
@@ -61,18 +70,29 @@ export default function FundPage() {
               ))}
             </div>
 
-            <div className="mt-5 flex items-baseline justify-between border-t border-line pt-5">
+            <div className="mt-5 flex flex-wrap items-baseline justify-between gap-2 border-t border-line pt-5">
               <span className="text-[14px] font-semibold text-fg">예치 금액</span>
-              <span className="tnum text-[28px] font-bold text-tide">{won(total)}</span>
+              <div className="text-right">
+                <div className="tnum text-[28px] font-bold text-tide">{won(total)}</div>
+                {/* 컨트랙트가 잠그는 건 토큰 수량이다. 원화는 환산 표시일 뿐 */}
+                <div className="tnum mt-0.5 text-[13px] text-muted">{formatUnits(total, token)}</div>
+              </div>
             </div>
+
+            {isVolatile(token) ? (
+              <p className="mt-4 rounded-lg border border-lantern/30 bg-lantern/6 p-3 text-[12px] leading-relaxed text-muted">
+                예치하는 순간 <strong className="text-fg">{formatUnits(total, token)}</strong>이
+                잠깁니다. 이후 시세가 움직이면 원화로 환산한 값도 같이 움직입니다.
+              </p>
+            ) : null}
           </Card>
 
           <Card className="p-6">
             <p className="mb-4 text-[14px] font-semibold text-fg">예치하면 이렇게 됩니다</p>
             <ul className="space-y-3 text-[13px] leading-relaxed">
               {[
-                ["돈이 잠깁니다", "Naru도 브랜드도 마음대로 꺼낼 수 없습니다. 조건이 정합니다."],
-                ["요청사항이 봉인됩니다", "나중에 조건을 바꿔 지급을 거부할 수 없습니다."],
+                ["돈이 잠깁니다", "NARU도 브랜드도 마음대로 꺼낼 수 없습니다. 조건이 정합니다."],
+                ["조건을 바꿀 수 없습니다", "나중에 말을 바꿔서 지급을 거부할 수 없습니다."],
                 ["성과가 확인되면 자동 지급", "인플루언서가 따로 청구하지 않아도 됩니다."],
                 ["미달분은 돌려받습니다", "모집 기간과 청구 유예가 끝나면 잔액이 반환됩니다."],
               ].map(([t, d]) => (
@@ -91,8 +111,8 @@ export default function FundPage() {
         <div>
           <Card className={cx("p-6", CHAIN_ENABLED && "border-tide/30")}>
             <div className="mb-4 flex items-center justify-between">
-              <span className="text-[13px] font-semibold text-fg">결제 수단</span>
-              {CHAIN_ENABLED ? <Tag tone="chain">실제 트랜잭션</Tag> : <Tag tone="proto">테스트</Tag>}
+              <span className="text-[13px] font-semibold text-fg">{token.symbol} 예치</span>
+              {CHAIN_ENABLED ? <Tag tone="chain">실제 트랜잭션</Tag> : null}
             </div>
 
             {wallet.account ? (
@@ -121,7 +141,7 @@ export default function FundPage() {
             ) : null}
 
             <Button size="lg" className="mt-4 w-full" onClick={deposit} disabled={busy}>
-              {busy ? "처리 중…" : `${won(total)} 예치하기`}
+              {busy ? "처리 중…" : `${formatUnits(total, token)} 예치하기`}
             </Button>
 
             {!CHAIN_ENABLED ? (

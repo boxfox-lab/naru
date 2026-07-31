@@ -33,18 +33,31 @@ export interface Term extends Omit<TermPreset, "desc"> {
   id: string;
   budget: number;
   spent: number;
+  /**
+   * 1인당 상한 건수.
+   *
+   * `maxUnits`는 캠페인 전체 상한(예산 ÷ 단가)이라 인플루언서 화면에 쓸 수 없다.
+   * 게시·유지처럼 1인 1건인 항목은 여기가 1이고, 그 금액은 조건만 채우면 내 몫이다.
+   * 구매·설치처럼 여럿이 나눠 갖는 항목은 상한이 커서 사실상 예산이 먼저 마른다.
+   */
+  perPerson: number;
 }
 
 /** 캠페인 목표 — 생성 첫 화면. 고르면 Term·예산·브리프가 채워진다 */
 export interface Goal {
   id: string;
-  emoji: string;
   title: string;
   desc: string;
   forWhom: string;
   termKinds: TermKind[];
 }
 
+/**
+ * 누구를 부를지 정하는 방식.
+ * - open: 아무나. 조건 없이 선착순
+ * - reputation: 조건에 맞는 사람이면 누구나 (기본)
+ * - allowlist: 지명한 사람만
+ */
 export type Access = "open" | "allowlist" | "reputation";
 
 export interface Eligibility {
@@ -68,12 +81,27 @@ export interface Campaign {
   brand: string;
   title: string;
   product: string;
+  /**
+   * 정산 토큰 심볼. CampaignEscrow는 캠페인마다 `address token` 하나를 들고
+   * IERC20으로만 주고받으므로 어떤 ERC-20이든 올 수 있다 (자체 토큰 포함).
+   */
   token: string;
+  /** 자체 토큰일 때 컨트랙트 주소 */
+  tokenAddress?: string;
+  /**
+   * 1 토큰 = 몇 원. 예치 시점에 고정된다.
+   * 컨트랙트가 잠그는 건 토큰 수량이라, 화면의 원화 금액은 이 값으로 환산한 표시다.
+   */
+  tokenRate: number;
+  /** 모집 인원 */
+  seats: number;
   deadlineDays: number;
   claimGraceDays: number;
   disputeWindowDays: number;
   access: Access;
   eligibility: Eligibility;
+  /** access === "allowlist"일 때 지명한 인플루언서 id */
+  allowlist: string[];
   terms: Term[];
   rules: BriefRule[];
   briefHash: string;
@@ -84,6 +112,13 @@ export interface Campaign {
   createdAt: number;
   /** 실제 온체인 예치 tx (없으면 프로토타입) */
   txHash?: string;
+}
+
+/** 대금을 받을 계좌. 번호는 뒤 네 자리만 들고 있는다 */
+export interface PayoutAccount {
+  bank: string;
+  last4: string;
+  holder: string;
 }
 
 export interface Influencer {
@@ -100,6 +135,9 @@ export interface Influencer {
   completed: number;
   retentionRate: number;
   hue: number;
+  /** 로그인에 쓰는 이메일 */
+  email: string;
+  payout?: PayoutAccount;
 }
 
 export type SubmissionStatus = "draft_pending" | "draft_approved" | "draft_rejected" | "posted";
@@ -126,6 +164,8 @@ export interface Submission {
   status: SubmissionStatus;
   checks: RuleCheck[];
   postUrl?: string;
+  /** 게시물을 올린 시각. 유지 기간은 여기서부터 센다 */
+  postedAt?: number;
   rejectReason?: string;
 }
 
@@ -146,10 +186,32 @@ export interface Participation {
   joinedAt: number;
 }
 
+/**
+ * 출금 — 정산받은 대금을 내 계좌로 빼는 것.
+ *
+ * `sent`가 되기까지 얼마나 걸리는지는 아직 정해지지 않았다.
+ * 화면에 소요 시간을 쓰지 않는다 (지키지 못할 약속이 된다).
+ */
+export interface Withdrawal {
+  id: string;
+  influencerId: string;
+  amount: number;
+  account: PayoutAccount;
+  at: number;
+  status: "requested" | "sent";
+}
+
 /** 광고주 계정 */
 export interface BrandAccount {
   email: string;
   brandName: string;
+  /** 어떤 방식으로 들어왔나 (lib/auth.ts) */
+  authMethod: "wallet" | "email" | "sso";
+  /**
+   * 예치 트랜잭션에 서명할 주소.
+   * 이메일로 가입하면 아직 없다 — 예치 화면에서 연결한다.
+   */
+  address?: string;
   category: string;
   country: string;
   website: string;
@@ -170,6 +232,12 @@ export interface AppState {
   participations: Participation[];
   submissions: Submission[];
   payouts: Payout[];
+  withdrawals: Withdrawal[];
+  /**
+   * 할인코드로 발생한 주문 수. 코드는 인플루언서별로 다르게 발급되므로
+   * 키도 `캠페인:인플루언서`다 (convKey). 캠페인 단위로 세면 누구에게
+   * 지급할지 알 수 없다.
+   */
   conversions: Record<string, number>;
   balances: Record<string, number>;
 }

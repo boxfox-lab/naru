@@ -3,6 +3,7 @@ import Header, {Logo} from "@/components/Header";
 import Faq from "@/components/landing/Faq";
 import HowItWorks from "@/components/landing/HowItWorks";
 import LeadForm from "@/components/landing/LeadForm";
+import BriefChecker from "@/components/landing/BriefChecker";
 import Pricing from "@/components/landing/Pricing";
 import {Button, Tag, cx} from "@/components/ui";
 import {DOJANG_SCROLL_ADDRESS, EAS_ADDRESS, GIWA_SEPOLIA, shortHash} from "@/lib/chain";
@@ -67,7 +68,7 @@ function Hero() {
         </h1>
 
         <p className="mt-7 max-w-2xl text-[17px] leading-[1.6] text-muted md:text-[21px]">
-          예산을 온체인에 예치하고, 성과 조건이 충족된 만큼만 자동 지급합니다. 미이행분은 그대로
+          예산을 미리 넣어두고, 성과가 확인된 만큼만 자동으로 지급합니다. 안 한 일에 대한 돈은 그대로
           환불됩니다.
         </p>
 
@@ -77,7 +78,7 @@ function Hero() {
           </Link>
           <Link href="/demo">
             <Button size="lg" variant="outline">
-              예시 계정으로 둘러보기
+              둘러보기
             </Button>
           </Link>
         </div>
@@ -86,7 +87,7 @@ function Hero() {
           {[
             {k: "선불 리스크", v: "0", s: "자금이 컨트랙트에 잠긴다"},
             {k: "설치할 SDK", v: "없음", s: "할인코드와 링크로 시작"},
-            {k: "미이행분", v: "환불", s: "안 쓴 예산은 돌아온다"},
+            {k: "안 한 일", v: "환불", s: "안 쓴 예산은 돌아온다"},
           ].map((x) => (
             <div key={x.k}>
               <p className="text-[12px] text-dim">{x.k}</p>
@@ -163,6 +164,53 @@ function Steps() {
   );
 }
 
+/* ──────────────────────────── 사전 검수 ──────────────────────────── */
+
+/**
+ * 같은 검수 기능을 지급자 관점에서 다시 말한다.
+ * 인플루언서에게는 "만들고도 못 받는 일이 없다"이고,
+ * 광고주에게는 "올라간 뒤에 고쳐달라고 할 일이 없다"이다.
+ */
+function Review() {
+  return (
+    <Section id="review">
+      <Label>사전 검수</Label>
+      <H2>올라간 뒤에 고쳐달라고 하지 않습니다.</H2>
+      <Lead>
+        요구사항을 캠페인에 등록하면 인플루언서가 쓰는 동안 자동으로 검사합니다. 규칙을 어긴 원고는 애초에
+        검토 목록에 올라오지 않습니다.
+      </Lead>
+
+      <BriefChecker variant="brand" />
+
+      <div className="mt-14 grid max-w-4xl gap-10 border-t border-line-soft pt-10 md:grid-cols-3">
+        <div>
+          <p className="text-[16px] leading-snug font-bold text-fg">검토 시간이 줄어듭니다</p>
+          <p className="mt-2.5 text-[14px] leading-[1.75] text-muted">
+            광고 표기 누락, 할인코드 위치, 금지 표현은 기계가 걸러냅니다. 사람은 톤만 봅니다. 같은 피드백을
+            열 명에게 반복하지 않습니다.
+          </p>
+        </div>
+        <div>
+          <p className="text-[16px] leading-snug font-bold text-fg">분쟁이 게시 전으로 당겨집니다</p>
+          <p className="mt-2.5 text-[14px] leading-[1.75] text-muted">
+            게시 후 수정 요청은 비용이 큽니다. 이미 노출됐고, 상대는 이미 일했습니다. 판단을 앞으로 옮기면
+            그 비용이 사라집니다.
+          </p>
+        </div>
+        <div>
+          <p className="text-[16px] leading-snug font-bold text-fg">승인이 지급 조건에 묶입니다</p>
+          <p className="mt-2.5 text-[14px] leading-[1.75] text-muted">
+            승인한 원고와 요구사항이 같은 해시로 묶입니다. 다른 원고로 바꿔치기한 뒤 지급을 요구할 수
+            없습니다.
+          </p>
+          <p className="mt-2.5 font-mono text-[12px] text-dim">CampaignEscrow.sol · BriefMismatch()</p>
+        </div>
+      </div>
+    </Section>
+  );
+}
+
 /* ──────────────────────────── 지급 구조 ──────────────────────────── */
 
 function TermModel() {
@@ -213,7 +261,7 @@ function Scope() {
   return (
     <Section id="scope">
       <Label>포지셔닝</Label>
-      <H2>추적 레이어를 만들지 않습니다. 그 위의 정산 신뢰 레이어입니다.</H2>
+      <H2>성과를 추적하는 도구는 만들지 않습니다. 그 위에서 돈이 약속대로 나가게 만듭니다.</H2>
 
       <div className="mt-16 grid gap-16 lg:grid-cols-2 lg:gap-20">
         <div>
@@ -241,7 +289,7 @@ function Scope() {
             <li>
               <p className="text-[19px] font-bold text-fg">이식 가능한 성과 이력</p>
               <p className="mt-2 text-[15px] leading-[1.75] text-muted">
-                쿠팡파트너스는 계정이 정지되면 실적도 사라집니다. EAS 어테스테이션은 우리 서비스와
+                쿠팡파트너스는 계정이 정지되면 실적도 같이 사라집니다. 여기 남는 기록은 우리 서비스와
                 무관하게 남습니다.
               </p>
             </li>
@@ -257,7 +305,7 @@ function Scope() {
 const STACK = [
   {k: "체인", v: `${GIWA_SEPOLIA.name} · ${GIWA_SEPOLIA.id}`},
   {k: "EAS", v: shortHash(EAS_ADDRESS, 10, 6), note: "OP Stack predeploy"},
-  {k: "Dojang", v: shortHash(DOJANG_SCROLL_ADDRESS, 10, 6), note: "업비트 신원 어테스테이션"},
+  {k: "Dojang", v: shortHash(DOJANG_SCROLL_ADDRESS, 10, 6), note: "업비트 신원 확인 기록"},
   {k: "컨트랙트", v: "CampaignEscrow.sol", note: "Foundry · 테스트 40개 통과"},
 ];
 
@@ -359,7 +407,7 @@ function FinalCta() {
 
           <ul className="mt-12 space-y-6">
             <li className="text-[16px] leading-[1.7] text-muted">
-              <strong className="text-fg">예치한 예산은 돌아옵니다.</strong> 미이행분은 환불됩니다.
+              <strong className="text-fg">예치한 예산은 돌아옵니다.</strong> 안 한 일에 대한 돈은 돌아옵니다.
             </li>
             <li className="text-[16px] leading-[1.7] text-muted">
               <strong className="text-fg">증빙이 자동으로 쌓입니다.</strong> 거래·성과·지급 기록을 일괄
@@ -423,6 +471,7 @@ export default function BrandLanding() {
         <Hero />
         <Numbers />
         <Steps />
+        <Review />
         <TermModel />
         <Scope />
         <Stack />

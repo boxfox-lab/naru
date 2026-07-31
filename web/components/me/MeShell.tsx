@@ -1,0 +1,175 @@
+import Link from "next/link";
+import {useRouter} from "next/router";
+import {useEffect} from "react";
+import {cx} from "../ui";
+import {useApp, useMe, won} from "@/lib/demo/store";
+
+/**
+ * 인플루언서 전용 레이아웃.
+ *
+ * 대부분 텔레그램 인앱 브라우저로 들어온다. 그래서 모바일이 기본이고,
+ * 넓은 화면은 그 위에 얹는다 (반대로 하면 폭 380px에서 다 깨진다).
+ * 하단 탭은 엄지로 닿는 자리에 고정하고, iOS 홈 인디케이터를 피해 여백을 준다.
+ */
+
+interface Tab {
+  href: string;
+  label: string;
+  icon: React.ReactNode;
+  exact?: boolean;
+}
+
+const S = {
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 1.6,
+  strokeLinecap: "round",
+  strokeLinejoin: "round",
+} as const;
+
+const TABS: Tab[] = [
+  {
+    href: "/me",
+    label: "내 광고",
+    exact: true,
+    icon: (
+      <svg viewBox="0 0 20 20" className="size-[21px]" {...S}>
+        <path d="M3 7.5 10 2.5l7 5V16a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 16z" />
+        <path d="M7.5 17.5v-6h5v6" />
+      </svg>
+    ),
+  },
+  {
+    href: "/me/find",
+    label: "광고 찾기",
+    icon: (
+      <svg viewBox="0 0 20 20" className="size-[21px]" {...S}>
+        <circle cx="9" cy="9" r="5.5" />
+        <path d="m13.5 13.5 3.5 3.5" />
+      </svg>
+    ),
+  },
+  {
+    href: "/me/earnings",
+    label: "대금",
+    icon: (
+      <svg viewBox="0 0 20 20" className="size-[21px]" {...S}>
+        <rect x="2.5" y="5" width="15" height="11" rx="2" />
+        <path d="M2.5 9h15" />
+      </svg>
+    ),
+  },
+  {
+    href: "/me/profile",
+    label: "내 기록",
+    icon: (
+      <svg viewBox="0 0 20 20" className="size-[21px]" {...S}>
+        <circle cx="10" cy="7" r="3.2" />
+        <path d="M4 17c0-3 2.7-4.8 6-4.8s6 1.8 6 4.8" />
+      </svg>
+    ),
+  },
+];
+
+export default function MeShell({
+  children,
+  title,
+  back,
+  /** 목록처럼 2열이 필요한 화면만 넓게 쓴다 */
+  wide,
+}: {
+  children: React.ReactNode;
+  title?: string;
+  back?: {href: string; label: string};
+  wide?: boolean;
+}) {
+  const {state, ready} = useApp();
+  const {me, balance} = useMe();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (ready && !state.session) void router.replace("/me/login");
+  }, [ready, state.session, router]);
+
+  if (!ready || !me) {
+    return <div className="grid min-h-screen place-items-center text-[13px] text-dim">불러오는 중…</div>;
+  }
+
+  return (
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-40 border-b border-line bg-ink/90 backdrop-blur-md">
+        <div className={cx("mx-auto flex h-14 items-center gap-4 px-5", wide ? "max-w-5xl" : "max-w-3xl")}>
+          <Link href="/me" className="text-[15px] font-bold tracking-tight">
+            NARU
+          </Link>
+
+          {/* 넓은 화면에서는 하단 탭 대신 여기로 올린다 */}
+          <nav className="ml-2 hidden items-center gap-1 sm:flex">
+            {TABS.map((t) => {
+              const on = t.exact ? router.pathname === t.href : router.pathname.startsWith(t.href);
+              return (
+                <Link
+                  key={t.href}
+                  href={t.href}
+                  className={cx(
+                    "rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors",
+                    on ? "bg-fg/6 text-fg" : "text-muted hover:text-fg",
+                  )}
+                >
+                  {t.label}
+                </Link>
+              );
+            })}
+          </nav>
+
+          {/* 홈에서는 큰 숫자가 바로 아래 있다. 같은 금액을 두 번 쓰지 않는다 */}
+          {router.pathname === "/me" ? (
+            <span className="ml-auto" />
+          ) : (
+            <Link href="/me/earnings" className="ml-auto text-right">
+              <div className="text-[10px] text-dim">내 대금</div>
+              <div className="tnum text-[14px] leading-tight font-bold text-tide">{won(balance)}</div>
+            </Link>
+          )}
+        </div>
+      </header>
+
+      <main
+        className={cx(
+          "mx-auto px-5 pt-5 pb-[calc(76px+env(safe-area-inset-bottom))] sm:pb-12",
+          wide ? "max-w-5xl" : "max-w-3xl",
+        )}
+      >
+        {back ? (
+          <Link href={back.href} className="mb-3 inline-block text-[13px] text-muted hover:text-tide">
+            ← {back.label}
+          </Link>
+        ) : null}
+        {title ? <h1 className="mb-5 text-[24px] font-bold tracking-tight">{title}</h1> : null}
+        {children}
+      </main>
+
+      {/* 하단 탭 — 엄지가 닿는 자리 */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden">
+        <div className={cx("mx-auto flex", wide ? "max-w-5xl" : "max-w-3xl")}>
+          {TABS.map((t) => {
+            const on = t.exact ? router.pathname === t.href : router.pathname.startsWith(t.href);
+            return (
+              <Link
+                key={t.href}
+                href={t.href}
+                className={cx(
+                  "flex flex-1 flex-col items-center gap-1 py-2.5 transition-colors",
+                  on ? "text-tide" : "text-dim",
+                )}
+              >
+                {t.icon}
+                <span className="text-[10px] font-medium">{t.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}

@@ -112,6 +112,28 @@ textarea::placeholder {
   font-variant-numeric: tabular-nums;
 }
 
+/* 타이핑 커서 — 깜빡임은 계단식이어야 커서처럼 보인다 */
+@keyframes caretBlink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+.caret {
+  animation: caretBlink 1.05s step-end infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caret {
+    animation: none;
+  }
+}
+
 @keyframes riseIn {
   from {
     opacity: 0;
@@ -125,4 +147,86 @@ textarea::placeholder {
 
 .rise {
   animation: riseIn 0.34s ease-out both;
+}
+
+/* ── 광고주 → 금고 → 인플루언서로 흐르는 점선 ──────────────────────
+   방향은 항상 한 쪽. 돈이 지나가는 길이라 되돌아오면 안 된다.
+   세로(모바일)를 기본으로 정의하고 md 이상에서 가로로 바꾼다. */
+@keyframes flowDown {
+  to {
+    background-position: 0 18px;
+  }
+}
+@keyframes flowRight {
+  to {
+    background-position: 18px 0;
+  }
+}
+
+.flow {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    var(--color-tide-dim) 0 9px,
+    transparent 9px 18px
+  );
+  background-size: 3px 18px;
+  background-repeat: repeat-y;
+  animation: flowDown 1.1s linear infinite;
+}
+
+@media (min-width: 768px) {
+  .flow {
+    background-image: repeating-linear-gradient(
+      to right,
+      var(--color-tide-dim) 0 9px,
+      transparent 9px 18px
+    );
+    background-size: 18px 3px;
+    background-repeat: repeat-x;
+    animation-name: flowRight;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow {
+    animation: none;
+  }
+}
+
+/* ── 떠다니는 원형 프로필 ─────────────────────────────────────────
+   진폭은 작게. 여러 개가 서로 다른 주기로 떠야 물 위 느낌이 난다. */
+@keyframes bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-9px);
+  }
+}
+
+.bob {
+  animation: bob 5.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* 누를 수 있는 원은 손이 닿으면 멈춘다 — 움직이는 과녁을 쫓게 하지 않는다 */
+button.bob:hover,
+button.bob:focus-visible {
+  animation-play-state: paused;
+}
+
+/* 원형 프로필 — 배경 위에 옅게 띄운다 */
+.orb {
+  border-radius: 9999px;
+  background: var(--color-surface);
+  box-shadow:
+    0 1px 2px rgba(13, 40, 24, 0.05),
+    0 14px 30px -14px rgba(13, 40, 24, 0.28);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bob {
+    animation: none;
+  }
 }

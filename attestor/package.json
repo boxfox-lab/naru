@@ -1,0 +1,24 @@
+{
+  "name": "attestor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Naru 어테스터 — 소셜 관측 → 조건 판정 → EAS 어테스테이션 → 지급",
+  "scripts": {
+    "observe": "tsx src/cli.ts observe",
+    "attest": "tsx src/cli.ts attest",
+    "campaign": "tsx src/cli.ts campaign",
+    "precheck": "tsx src/cli.ts precheck",
+    "approve": "tsx src/cli.ts approve",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "viem": "^2.55.10"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "tsx": "^4.19.2",
+    "typescript": "^5"
+  }
+}
