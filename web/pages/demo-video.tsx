@@ -8,10 +8,11 @@ import {DEMO_VIDEO, embedUrl} from "@/lib/demoVideo";
  * 데모 영상.
  *
  * 영상은 `lib/demoVideo.ts`의 `DEMO_VIDEO` 한 곳에서 정한다.
- * 아직 없으면 플레이어 자리를 만들지 않고, 없다고 그대로 쓴다.
  *
- * 로딩 스피너나 오류처럼 보이게 하지 않는다 — 새로고침해도 계속 도니까
- * 오히려 고장 난 사이트로 읽힌다. 없는 건 없다고 쓰는 게 낫다 (UX.md §8.1).
+ * 아직 없으면 플레이어가 들어올 자리를 그대로 두고 준비 중임을 알린다.
+ * 스피너만 두면 새로고침해도 계속 도니까 고장 난 사이트로 읽힌다 —
+ * "준비하고 있습니다"를 같이 적어서, 도는 표시가 무엇을 뜻하는지 밝힌다.
+ * 없는 걸 있는 척하지 않는다는 규칙(UX.md §8.1)은 그대로 지킨다.
  */
 
 /** 영상에서 무엇을 보는지 */
@@ -24,6 +25,21 @@ const CHAPTERS = [
   {at: "1:05", who: "광고주 → 인플루언서", what: "지급을 누르면 대금이 오릅니다", why: "성과가 확인된 만큼만 나갑니다"},
   {at: "1:18", who: "인플루언서", what: "출금하고, 쌓인 기록을 봅니다", why: "이 기록은 다음 광고의 협상 근거가 됩니다"},
 ];
+
+/**
+ * 영상 자리 표시.
+ * `prefers-reduced-motion`을 켠 사람에게는 돌리지 않는다 — 계속 도는 요소는
+ * 어지럼을 유발하고, 여기서는 정보를 더 주지도 않는다.
+ */
+function Spinner() {
+  return (
+    <span
+      role="status"
+      aria-label="영상 준비 중"
+      className="mx-auto block size-8 rounded-full border-2 border-line border-t-tide motion-safe:animate-spin"
+    />
+  );
+}
 
 export default function DemoVideoPage() {
   const frame = DEMO_VIDEO ? embedUrl(DEMO_VIDEO) : null;
@@ -71,16 +87,21 @@ export default function DemoVideoPage() {
             </div>
           </div>
         ) : (
-          <Card className="mt-8 px-6 py-12 text-center">
-            <p className="text-[15px] font-semibold text-fg">영상은 아직 올리지 않았습니다</p>
-            <p className="mx-auto mt-2 max-w-md text-[13px] leading-relaxed text-muted">
-              아래에 무엇을 담을지 적어 뒀습니다. 그동안 직접 눌러보셔도 됩니다 —
-              가입 없이 광고주·인플루언서 화면을 둘 다 볼 수 있어요.
-            </p>
-            <Link href="/demo" className="mt-6 inline-block">
-              <Button>둘러보기</Button>
-            </Link>
-          </Card>
+          <div className="card mt-8 overflow-hidden">
+            {/* 실제 플레이어와 같은 16:9 자리. 영상이 붙어도 화면이 안 흔들린다 */}
+            <div className="relative grid aspect-video w-full place-items-center bg-fg/5 px-6 text-center">
+              <div>
+                <Spinner />
+                <p className="mt-4 text-[15px] font-semibold text-fg">영상을 준비하고 있습니다</p>
+                <p className="mx-auto mt-2 max-w-sm text-[13px] leading-relaxed text-muted">
+                  담을 내용은 아래에 적어 뒀습니다. 그동안 직접 눌러보셔도 됩니다.
+                </p>
+                <Link href="/demo" className="mt-5 inline-block">
+                  <Button size="sm">둘러보기</Button>
+                </Link>
+              </div>
+            </div>
+          </div>
         )}
 
         <section className="mt-14">
