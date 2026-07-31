@@ -5,10 +5,17 @@
  * `NEXT_PUBLIC_ESCROW_ADDRESS` 하나로 동작과 라벨이 함께 바뀐다.
  */
 
+/**
+ * RPC는 바꿀 수 있어야 한다.
+ * 로컬 포크(`anvil --fork-url`)도 chainId가 같은 91342라, 이 값만 바꾸면
+ * 배포 전에도 실제 서명 흐름을 그대로 돌려볼 수 있다.
+ */
+const RPC = (process.env.NEXT_PUBLIC_GIWA_RPC ?? "").trim() || "https://sepolia-rpc.giwa.io";
+
 export const GIWA_SEPOLIA = {
   id: 91342,
   name: "GIWA Sepolia",
-  rpc: "https://sepolia-rpc.giwa.io",
+  rpc: RPC,
   explorer: "https://sepolia-explorer.giwa.io",
   currency: {name: "Ether", symbol: "ETH", decimals: 18},
 } as const;
