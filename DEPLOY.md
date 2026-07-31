@@ -90,6 +90,45 @@ curl -s -X PUT "$PORTMAN_API_URL/nginx/sites/naru.compounding.co.kr" \
 
 익스플로러: https://sepolia-explorer.giwa.io/address/0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251
 
+### 소스 verify (2026-07-31 완료)
+
+세 컨트랙트 모두 Blockscout에 소스가 올라가 있다. 심사위원이 익스플로러에서
+바로 읽고 Read/Write as Proxy로 호출까지 할 수 있다.
+
+```bash
+# 구현체
+forge verify-contract 0x717aa995aEAe48f0bd70650aA078b8a8E3e2cc0b \
+  contracts/CampaignEscrow.sol:CampaignEscrow \
+  --chain-id 91342 --verifier blockscout \
+  --verifier-url https://sepolia-explorer.giwa.io/api/ --watch
+
+# MockKRW
+forge verify-contract 0xdB2d41665926CE5Ca1E6d6F6e912Bbc4461F9F3f \
+  contracts/MockKRW.sol:MockKRW \
+  --chain-id 91342 --verifier blockscout \
+  --verifier-url https://sepolia-explorer.giwa.io/api/ --watch
+
+# 프록시 — 생성자 인자가 필요하다
+INIT=$(cast calldata "initialize(address,address,bytes32,address)" \
+  0x4200000000000000000000000000000000000021 \
+  0xd5077b67dcb56caC8b270C7788FC3E6ee03F17B9 \
+  0xd99b42e778498aa3c9c1f6a012359130252780511687a35982e8e52735453034 \
+  0x0E260345BAACF04437775dD407DD63e05772f4a1)
+ARGS=$(cast abi-encode "constructor(address,bytes)" \
+  0x717aa995aEAe48f0bd70650aA078b8a8E3e2cc0b "$INIT")
+forge verify-contract 0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 \
+  lib/openzeppelin-contracts/contracts/proxy/ERC1967/ERC1967Proxy.sol:ERC1967Proxy \
+  --constructor-args "$ARGS" --skip-is-verified-check \
+  --chain-id 91342 --verifier blockscout \
+  --verifier-url https://sepolia-explorer.giwa.io/api/ --watch
+```
+
+**주의**: 프록시는 forge가 "이미 verified"라고 잘못 판단하고 건너뛴다.
+Blockscout이 eip1967 프록시로 인식해 구현체를 먼저 연결하기 때문이다.
+`--skip-is-verified-check`를 붙여야 실제로 올라간다.
+
+verify는 가스를 쓰지 않는다.
+
 첫 배포(`0x123222…`)는 claimGrace 하한이 없던 판이다. 쓰지 않는다.
 
 EAS 스키마는 한 번 등록되면 재사용된다. `DeployDemo`가 `getSchema`로 먼저

@@ -46,6 +46,7 @@ export default function DemoVideoPage() {
         </h1>
         <p className="mt-4 text-[16px] leading-[1.7] text-muted md:text-[18px]">
           광고주가 대금을 넣는 것부터 인플루언서가 정산받는 것까지, 실제 화면으로 이어서 보여줍니다.
+          {DEMO_VIDEO ? null : " 아래 순서대로 직접 눌러보실 수 있습니다."}
         </p>
 
         {DEMO_VIDEO ? (
@@ -70,21 +71,12 @@ export default function DemoVideoPage() {
               )}
             </div>
           </div>
-        ) : (
-          <Card className="mt-8 px-6 py-12 text-center">
-            <p className="text-[15px] font-semibold text-fg">영상은 아직 올리지 않았습니다</p>
-            <p className="mx-auto mt-2 max-w-md text-[13px] leading-relaxed text-muted">
-              아래에 무엇을 담을지 적어 뒀습니다. 그동안 직접 눌러보셔도 됩니다 —
-              가입 없이 광고주·인플루언서 화면을 둘 다 볼 수 있어요.
-            </p>
-            <Link href="/demo" className="mt-6 inline-block">
-              <Button>둘러보기</Button>
-            </Link>
-          </Card>
-        )}
+        ) : null}
 
-        <section className="mt-14">
-          <h2 className="text-[20px] font-bold tracking-tight">영상에서 보는 것</h2>
+        <section className={DEMO_VIDEO ? "mt-14" : "mt-10"}>
+          <h2 className="text-[20px] font-bold tracking-tight">
+            {DEMO_VIDEO ? "영상에서 보는 것" : "이런 순서로 돌아갑니다"}
+          </h2>
           <ol className="mt-6 space-y-5">
             {CHAPTERS.map((c) => (
               <li key={c.at} className="flex gap-4 border-b border-line pb-5 last:border-0">
