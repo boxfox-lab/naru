@@ -25,15 +25,45 @@ const PLANS = [
     who: "광고주 (상용)",
     price: "1.5~2.5%",
     sub: "실제 지급액 기준",
-    body: "환불된 금액에는 0원입니다. 성사되지 않으면 우리도 받지 않습니다.",
+    body: "환불된 금액에는 0원입니다. 성사되지 않으면 저희도 받지 않습니다.",
   },
 ];
 
+/**
+ * 비교는 요율만으로 하지 않는다. 요율만 적으면 "Stripe는 0.5%인데?"가 즉시 나온다.
+ * 받기까지 걸리는 시간과 시작 절차, 그리고 지급을 보증하는지까지 같이 놓아야
+ * 우리가 결제가 아니라 다른 칸에 있다는 게 보인다 (덱 `11 — 수익 모델` 장과 같은 표).
+ */
 const COMPARE = [
-  {label: "결제 (Stripe · PayPal USDC)", rate: "0.5~1%", note: "다른 상품", us: false},
-  {label: "에스크로 서비스", rate: "2~5%", note: "우리가 있는 곳", us: true},
-  {label: "어필리에이트 네트워크", rate: "커미션의 20~30%", note: "우리가 있는 곳", us: true},
-  {label: "마케팅 에이전시 대행", rate: "15~20%", note: "우리가 대체하는 것", us: false},
+  {
+    label: "어필리에이트 네트워크",
+    rate: "커미션의 20~30%",
+    when: "월말 정산 후 익월 지급",
+    guarantee: false,
+    start: "네트워크 가입 · 심사",
+  },
+  {
+    label: "마케팅 에이전시 대행",
+    rate: "15~20%",
+    when: "계약 조건마다 다름",
+    guarantee: false,
+    start: "계약서 작성 및 서류 제출",
+  },
+  {
+    label: "해외 송금 (PayPal)",
+    rate: "7~8%",
+    when: "수 영업일",
+    guarantee: false,
+    start: "계정 개설 및 본인 확인",
+  },
+  {
+    label: "NARU",
+    rate: "1.5~2.5%",
+    when: "조건 달성 즉시",
+    guarantee: true,
+    start: "지갑 주소 연결",
+    us: true,
+  },
 ];
 
 export default function Pricing() {
@@ -57,33 +87,66 @@ export default function Pricing() {
         ))}
       </div>
 
-      <div className="mt-20 max-w-2xl border-t border-line-soft pt-10">
+      <div className="mt-20 border-t border-line-soft pt-10">
         <p className="text-[17px] leading-snug font-bold text-fg">
           &ldquo;Stripe가 0.5%인데 왜 2%인가&rdquo;
         </p>
-        <p className="mt-3 text-[15px] leading-[1.75] text-muted">
-          비교군이 다릅니다. 우리가 파는 건 결제가 아니라 이행 보증입니다.
+        <p className="mt-3 max-w-2xl text-[15px] leading-[1.75] text-muted">
+          비교군이 다릅니다. 결제 서비스는 보내라고 하면 보내 줍니다. 보내야 하는지는 판단해 주지 않습니다.
+          그래서 요율만 놓지 않고 받기까지 걸리는 시간과 시작 절차를 같이 놓았습니다.
         </p>
 
-        <dl className="mt-8 space-y-2.5">
-          {COMPARE.map((c) => (
-            <div
-              key={c.label}
-              className={cx(
-                "flex flex-wrap items-baseline gap-x-4 gap-y-1 rounded-[14px] px-5 py-4",
-                c.us ? "bg-lime/45" : "bg-surface-2",
-              )}
-            >
-              <dt className={cx("text-[14px]", c.us ? "font-semibold text-fg" : "text-muted")}>
-                {c.label}
-              </dt>
-              <dd className={cx("tnum ml-auto text-[14px] font-semibold", c.us ? "text-fg" : "text-muted")}>
-                {c.rate}
-              </dd>
-              <dd className="w-full text-[12px] text-dim">{c.note}</dd>
-            </div>
-          ))}
-        </dl>
+        {/* 열이 4개라 좁은 화면에서는 표가 깨진다. 스크롤은 표에만 준다 */}
+        <div className="mt-8 -mx-6 overflow-x-auto px-6">
+          <table className="w-full min-w-[640px] border-collapse text-left">
+            <thead>
+              <tr className="border-b border-line">
+                {["방법", "수수료", "정산까지", "지급 보증", "시작 절차"].map((h) => (
+                  <th key={h} className="pb-3 text-[12px] font-semibold tracking-wide text-dim">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {COMPARE.map((c) => (
+                <tr
+                  key={c.label}
+                  className={cx("border-b border-line-soft last:border-0", c.us && "bg-lime/45")}
+                >
+                  <td className={cx("py-4 pr-4 text-[14px]", c.us ? "font-bold text-fg" : "text-muted")}>
+                    {c.label}
+                  </td>
+                  <td
+                    className={cx(
+                      "tnum py-4 pr-4 text-[14px]",
+                      c.us ? "font-semibold text-fg" : "text-muted",
+                    )}
+                  >
+                    {c.rate}
+                  </td>
+                  <td className={cx("py-4 pr-4 text-[14px]", c.us ? "text-fg" : "text-muted")}>
+                    {c.when}
+                  </td>
+                  <td
+                    className={cx(
+                      "py-4 pr-4 text-[14px] font-semibold",
+                      c.guarantee ? "text-tide" : "text-dim",
+                    )}
+                  >
+                    {c.guarantee ? "있음" : "없음"}
+                  </td>
+                  <td className={cx("py-4 text-[14px]", c.us ? "text-fg" : "text-muted")}>{c.start}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <p className="mt-6 max-w-2xl text-[14px] leading-[1.8] text-dim">
+          위 세 가지는 중개를 해 줄 뿐 지급을 보증하지 않습니다. 대금을 못 받으면 결국 광고주에게 직접
+          연락해야 합니다.
+        </p>
       </div>
     </div>
   );
