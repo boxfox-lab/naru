@@ -330,6 +330,15 @@ function BasicsStep({
               className="h-11"
             />
           </Field>
+          <Field label="모집 인원" hint="명">
+            <Input
+              type="number"
+              min={1}
+              value={draft.seats}
+              onChange={(e) => setDraft({...draft, seats: Math.max(1, +e.target.value)})}
+              className="tnum h-11"
+            />
+          </Field>
         </div>
       </Card>
 
@@ -413,7 +422,7 @@ function BasicsStep({
             <Faces people={state.influencers} />
             <p className="text-[13px] text-muted">
               등록된 <strong className="text-fg">{state.influencers.length}명</strong> 전원에게
-              보입니다. 먼저 수락한 사람이 자리를 가져갑니다.
+              보입니다. <strong className="text-fg">{draft.seats}명</strong> 선착순으로 마감됩니다.
             </p>
           </div>
         ) : null}
@@ -430,7 +439,8 @@ function BasicsStep({
                 <div className="mb-3 flex flex-wrap items-center gap-3">
                   <Faces people={targets} />
                   <p className="text-[13px] text-muted">
-                    조건에 맞는 <strong className="text-fg">{targets.length}명</strong>
+                    조건에 맞는 <strong className="text-fg">{targets.length}명</strong> 중{" "}
+                    <strong className="text-fg">{draft.seats}명</strong> 선착순
                     {others.length > 0 ? (
                       <span className="text-dim"> · {others.length}명은 조건에 못 미칩니다</span>
                     ) : null}
@@ -757,7 +767,7 @@ function ReviewStep({draft}: {draft: Campaign}) {
                   ? `지명 ${draft.allowlist.length}명`
                   : "조건 없음",
             ],
-            ["모집 기간", `${draft.deadlineDays}일`],
+            ["모집", `${draft.deadlineDays}일 · ${draft.seats}명`],
             ["할인코드", draft.discountCode || "미설정"],
             ["브리프", `${draft.rules.length}개 · 확정`],
             ["정산 수단", `${draft.token || "미지정"}${draft.tokenAddress ? " · 자체 토큰" : ""}`],
@@ -798,7 +808,7 @@ function ReviewStep({draft}: {draft: Campaign}) {
         </div>
         <ol className="space-y-2.5">
           {[
-            ["1", `${draft.token} 사용 승인`, "에스크로가 예치금을 가져갈 수 있게 허용합니다"],
+            ["1", `${draft.token} 사용 승인`, "예치금을 에스크로로 옮길 수 있게 승인합니다"],
             ["2", "캠페인 생성 · 예치", "조건과 예산이 컨트랙트에 확정됩니다"],
           ].map(([n, t, d]) => (
             <li key={n} className="flex gap-3">
