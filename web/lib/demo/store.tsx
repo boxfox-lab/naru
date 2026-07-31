@@ -331,6 +331,30 @@ export function AppProvider({children}: {children: React.ReactNode}) {
     }
   }, [state, ready]);
 
+  /**
+   * 다른 창에서 바뀐 상태를 따라간다.
+   *
+   * 시연은 광고주 콘솔과 인플루언서 화면을 나란히 놓고 한다 (UX.md §3.2).
+   * 승인 버튼을 누르는 바로 그 순간 옆 창의 잔액이 올라야 "조건 충족 → 자동 지급"이
+   * 한 프레임에서 보인다. 이게 없으면 새로고침해야 반영돼서 인과가 끊긴다.
+   *
+   * localStorage의 storage 이벤트는 *다른* 탭에서만 발생하므로 자기 자신과 순환하지 않는다.
+   */
+  useEffect(() => {
+    if (!ready) return;
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      try {
+        const saved = JSON.parse(e.newValue) as Saved;
+        if (saved?.stamp === SEED_STAMP) dispatch({type: "HYDRATE", state: saved.state});
+      } catch {
+        /* 다른 창이 깨진 값을 썼으면 무시한다 */
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [ready]);
+
   const campaignById = useCallback(
     (id: string) => state.campaigns.find((c) => c.id === id),
     [state.campaigns],

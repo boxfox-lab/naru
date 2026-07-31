@@ -124,13 +124,14 @@ interface Orb {
   alt: string;
   /**
    * 브랜드 마크는 흰 원 안에 여백을 두고, 얼굴/픽셀아트는 원을 꽉 채운다.
-   * "letter"는 이니셜 원 — 로고 이미지가 없는 브랜드에 쓴다.
+   * "word"는 워드마크 원 — 로고 이미지가 없는 브랜드에 쓴다.
+   * 색을 채우지 않는다. BitBake처럼 흰 원에 이름만 얹어야 다른 원들과 한 벌로 보인다.
    * 실존 기업 로고를 광고주 자리에 두면 그 회사가 우리 고객인 것처럼 읽힌다.
    * 여기 브랜드는 전부 우리가 지어낸 것이고, 시드(`lib/demo/seed.ts`)에도 같은 이름으로 있다.
    */
-  kind: "mark" | "face" | "pixel" | "letter";
-  /** letter 원의 배경색 */
-  hue?: number;
+  kind: "mark" | "face" | "pixel" | "word";
+  /** 워드마크에 넣을 짧은 이름. 없으면 alt를 쓴다 */
+  word?: string;
   size: number;
   x: string;
   y: string;
@@ -157,9 +158,9 @@ const SIDES: Side[] = [
     orbs: [
       // 가장 큰 원을 금고 쪽(오른쪽)에 붙여 시선이 가운데로 흐르게 한다
       {
-        alt: "루민 더마",
-        kind: "letter",
-        hue: 212,
+        alt: "SEOUL LOOP",
+        kind: "word",
+        word: "SEOUL LOOP",
         size: 104,
         x: "38%",
         y: "0%",
@@ -177,9 +178,9 @@ const SIDES: Side[] = [
         dur: "6.1s",
       },
       {
-        alt: "한끼밀",
-        kind: "letter",
-        hue: 28,
+        alt: "연남 로스터리",
+        kind: "word",
+        word: "연남 로스터리",
         size: 68,
         x: "62%",
         y: "40%",
@@ -286,16 +287,14 @@ function OrbCluster({side, align}: {side: Side; align: "left" | "right"}) {
               animationDuration: o.dur,
             }}
           >
-            {o.kind === "letter" ? (
+            {o.kind === "word" ? (
+              /* 흰 원 안에 이름만. 마크 로고와 같은 여백(p-[22%])을 써서 크기감을 맞춘다 */
               <span
-                className="grid size-full place-items-center font-bold text-ink"
-                style={{
-                  background: `hsl(${o.hue ?? 200} 45% 58%)`,
-                  fontSize: Math.round(o.size * 0.34),
-                }}
+                className="grid size-full place-items-center px-[11%] text-center leading-[1.15] font-bold tracking-tight text-fg"
+                style={{fontSize: Math.round(o.size * 0.19)}}
                 aria-label={o.alt}
               >
-                {o.alt[0]}
+                {o.word ?? o.alt}
               </span>
             ) : (
             <img
