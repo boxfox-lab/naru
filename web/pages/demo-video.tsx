@@ -1,18 +1,17 @@
 import Head from "next/head";
 import Link from "next/link";
-import {useRouter} from "next/router";
-import {useEffect} from "react";
 import Header from "@/components/Header";
-import {Button} from "@/components/ui";
+import {Button, Card} from "@/components/ui";
 import {DEMO_VIDEO, embedUrl} from "@/lib/demoVideo";
 
 /**
  * 데모 영상.
  *
  * 영상은 `lib/demoVideo.ts`의 `DEMO_VIDEO` 한 곳에서 정한다.
- * **없으면 이 페이지는 존재하지 않는다** — 헤더 링크도 안 생기고, 주소로 직접 들어와도
- * 둘러보기로 보낸다. 빈 플레이어나 "곧 올라옵니다"를 띄우지 않는다.
- * 아직 없는 걸 로딩 중인 것처럼 보이게 하는 건 더더욱 하지 않는다 (UX.md §8.1).
+ * 아직 없으면 플레이어 자리를 만들지 않고, 없다고 그대로 쓴다.
+ *
+ * 로딩 스피너나 오류처럼 보이게 하지 않는다 — 새로고침해도 계속 도니까
+ * 오히려 고장 난 사이트로 읽힌다. 없는 건 없다고 쓰는 게 낫다 (UX.md §8.1).
  */
 
 /** 영상에서 무엇을 보는지 */
@@ -27,16 +26,7 @@ const CHAPTERS = [
 ];
 
 export default function DemoVideoPage() {
-  const router = useRouter();
-
-  /* 영상이 없으면 이 페이지는 없는 것이다. 주소로 들어와도 둘러보기로 보낸다 */
-  useEffect(() => {
-    if (!DEMO_VIDEO) void router.replace("/demo");
-  }, [router]);
-
-  if (!DEMO_VIDEO) return null;
-
-  const frame = embedUrl(DEMO_VIDEO);
+  const frame = DEMO_VIDEO ? embedUrl(DEMO_VIDEO) : null;
 
   return (
     <>
@@ -58,27 +48,40 @@ export default function DemoVideoPage() {
           광고주가 대금을 넣는 것부터 인플루언서가 정산받는 것까지, 실제 화면으로 이어서 보여줍니다.
         </p>
 
-        <div className="card mt-8 overflow-hidden">
-          {/* 16:9 고정 — 어느 폭에서도 비율이 안 깨진다 */}
-          <div className="relative aspect-video w-full bg-fg/5">
-            {frame ? (
-              <iframe
-                src={frame}
-                title="NARU 데모 영상"
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture"
-                allowFullScreen
-                className="absolute inset-0 size-full"
-              />
-            ) : (
-              <video
-                src={DEMO_VIDEO.kind === "file" ? DEMO_VIDEO.src : undefined}
-                controls
-                playsInline
-                className="absolute inset-0 size-full"
-              />
-            )}
+        {DEMO_VIDEO ? (
+          <div className="card mt-8 overflow-hidden">
+            {/* 16:9 고정 — 어느 폭에서도 비율이 안 깨진다 */}
+            <div className="relative aspect-video w-full bg-fg/5">
+              {frame ? (
+                <iframe
+                  src={frame}
+                  title="NARU 데모 영상"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture"
+                  allowFullScreen
+                  className="absolute inset-0 size-full"
+                />
+              ) : (
+                <video
+                  src={DEMO_VIDEO.kind === "file" ? DEMO_VIDEO.src : undefined}
+                  controls
+                  playsInline
+                  className="absolute inset-0 size-full"
+                />
+              )}
+            </div>
           </div>
-        </div>
+        ) : (
+          <Card className="mt-8 px-6 py-12 text-center">
+            <p className="text-[15px] font-semibold text-fg">영상은 아직 올리지 않았습니다</p>
+            <p className="mx-auto mt-2 max-w-md text-[13px] leading-relaxed text-muted">
+              아래에 무엇을 담을지 적어 뒀습니다. 그동안 직접 눌러보셔도 됩니다 —
+              가입 없이 광고주·인플루언서 화면을 둘 다 볼 수 있어요.
+            </p>
+            <Link href="/demo" className="mt-6 inline-block">
+              <Button>둘러보기</Button>
+            </Link>
+          </Card>
+        )}
 
         <section className="mt-14">
           <h2 className="text-[20px] font-bold tracking-tight">영상에서 보는 것</h2>
