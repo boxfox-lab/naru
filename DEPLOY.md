@@ -1,5 +1,20 @@
 # 배포
 
+## 실배포 (GIWA Sepolia, 2026-07-31)
+
+| | |
+|---|---|
+| CampaignEscrow (프록시) | `0x123222a0040A43fc7cddC11eaB568969A2bDd108` |
+| implementation | `0x3edA008B4c281A92EAF46966E4b87D831578D1b8` |
+| MockKRW | `0x3AB6dbdc72BfFAd2beaa1CAF6aDD34d16adA8CFc` |
+| SOCIAL_SCHEMA_UID | `0xf0ca456e54eaa1c6ed15c2b6967fa5a60c1c47d1718532bfc20f46fc489591df` |
+| PREAPPROVAL_SCHEMA_UID | `0xfe0041e27d455cce62db1360aa46a29acf372389c468d6aa86d4033e9627ede5` |
+| owner | `0x0E260345BAACF04437775dD407DD63e05772f4a1` (EOA — 메인넷 전에 멀티시그로) |
+
+배포에 든 가스 **0.000005289 ETH**. `web/.env.local`이 이 주소를 가리킨다.
+
+익스플로러: https://sepolia-explorer.giwa.io/address/0x123222a0040A43fc7cddC11eaB568969A2bDd108
+
 ## 배포 키
 
 `.env`에 있다. **커밋하지 않는다** (`.gitignore` 15줄).

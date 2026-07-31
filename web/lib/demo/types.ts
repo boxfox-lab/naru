@@ -22,6 +22,14 @@ export interface TermPreset {
   schema: string;
   unitLabel: string;
   source: string;
+  /**
+   * 어테스터가 지금 실제로 판정할 수 있는가.
+   *
+   * MVP 관측 대상은 X 게시 여부 하나다 (attestor/src/observe/x).
+   * false인 항목에 예산을 걸면 그 돈은 나가지 못하고 마감 후 반환된다.
+   * 광고주가 그걸 모르고 잠그지 않게 화면에서 밝힌다.
+   */
+  live: boolean;
   trust: Trust;
   unitPrice: number;
   maxUnits: number;
