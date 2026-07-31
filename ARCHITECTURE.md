@@ -105,7 +105,7 @@ NARU의 접근은 하나다. **자금을 미리 잠그고, 조건이 충족되�
 
 | 구성요소 | 위치 | 역할 | 상태 |
 |---|---|---|---|
-| `CampaignEscrow` | 온체인 | 자금 보관·검증·지급. 745줄 | ✅ 구현 |
+| `CampaignEscrow` | 온체인 | 자금 보관·검증·지급. 763줄 | ✅ 구현 |
 | `EAS` | 온체인 | 어테스테이션 저장소. OP Stack 프리디플로이 | ✅ 기존 |
 | `SchemaRegistry` | 온체인 | 스키마 등록. `0x4200…0020` | ✅ 기존 |
 | `DojangScroll` | 온체인 | 업비트 KYC 기반 브랜드 게이팅 | ✅ 기존 |
@@ -577,11 +577,11 @@ _verifyPreApproval(refUid, influencer, briefHash, attestor)
 
 ## 11. 검증 현황
 
-### 11.1 테스트 69개 (2026-07-31)
+### 11.1 테스트 73개 (2026-08-01)
 
 | 스위트 | 개수 | 대상 |
 |---|---|---|
-| `CampaignEscrow.t.sol` | 39 | 코어 — 예치·지급·상한·동결·환불·사전승인·평판 |
+| `CampaignEscrow.t.sol` | 43 | 코어 — 예치·지급·상한·동결·환불·사전승인·평판 |
 | `SocialCampaign.t.sol` | 12 | X/TG 조건형 시나리오 — 4개 조건이 Term 조합으로 표현되는가 |
 | `GiwaIntegration.t.sol` | 7 | GIWA 실체인 — 주소·인터페이스·구조체 필드 순서 |
 | `UpgradeSafety.t.sol` | 6 | UUPS — 초기화 봉인·권한·스토리지 보존 |
@@ -671,15 +671,15 @@ pnpm campaign --payout 500000 --seats 10
 pnpm attest <URL> --campaign 0 --term 0 --kol 0x…
 ```
 
-배포 가스는 약 0.0000046 ETH다.
+배포 가스는 약 0.0000040 ETH다 (`broadcast/DeployDemo.s.sol/91342/run-latest.json` 영수증 합계).
 
 ### 13.3 코드 규모
 
 | | 줄 수 |
 |---|---|
-| `CampaignEscrow.sol` | 745 |
+| `CampaignEscrow.sol` | 763 |
 | 어테스터 (TypeScript) | 1,491 |
-| 커스텀 에러 | 43개 |
+| 커스텀 에러 | 45개 |
 | 이벤트 | 11개 |
 
 ---
