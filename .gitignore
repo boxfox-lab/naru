@@ -24,3 +24,6 @@ next-env.d.ts
 .gstack/
 broadcast/
 cache/
+
+# PM2 로그 (배포 서버에서 생성)
+web/logs/
