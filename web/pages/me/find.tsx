@@ -2,7 +2,7 @@ import Link from "next/link";
 import {useRouter} from "next/router";
 import {useMemo, useState} from "react";
 import MeShell from "@/components/me/MeShell";
-import {Button, Card, Meter, Tag, cx} from "@/components/ui";
+import {Button, Card, Input, Meter, Tag, cx} from "@/components/ui";
 import {useApp, useMe, won} from "@/lib/demo/store";
 import type {AppState, Campaign, Influencer, TermKind} from "@/lib/demo/types";
 
@@ -257,8 +257,19 @@ export default function FindPage() {
 
   return (
     <MeShell title="광고 찾기" wide>
-      {/* 요약 — 여기 돈이 얼마나 걸려 있나 */}
-      <div className="grid gap-px overflow-hidden rounded-2xl bg-line sm:grid-cols-3">
+      {/* 요약 — 여기 돈이 얼마나 걸려 있나.
+          좁은 화면에서 3단으로 쌓으면 그것만 210px를 먹고 광고가 안 보인다.
+          한 문장으로 줄이고, 넓어지면 숫자를 펼친다 */}
+      <Card className="p-4 sm:hidden">
+        <p className="text-[13px] leading-relaxed text-muted">
+          모집 중 {rows.length}건 · 지금 참여할 수 있는 건{" "}
+          <strong className="text-fg">{rows.filter((r) => r.ok).length}건</strong>이에요.
+          <br />
+          예치된 채로 기다리는 대금 <strong className="text-fg">{won(totalLocked)}</strong>.
+        </p>
+      </Card>
+
+      <div className="hidden gap-px overflow-hidden rounded-2xl bg-line sm:grid sm:grid-cols-3">
         {[
           {k: "예치돼 기다리는 대금", v: won(totalLocked), hint: `모집 중 ${rows.length}건`},
           {
@@ -287,11 +298,11 @@ export default function FindPage() {
 
       {/* 찾는 도구 */}
       <div className="mt-6 space-y-3">
-        <input
+        <Input
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="브랜드, 제품, 플랫폼으로 찾기"
-          className="w-full rounded-xl border border-line bg-surface px-4 py-3 text-[14px] text-fg outline-none transition-colors focus:border-fg/40"
+          type="search"
         />
 
         {/* 분야 칩 — 좁은 화면에서는 옆으로 민다 */}
@@ -315,24 +326,27 @@ export default function FindPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <span className="text-[13px] font-semibold text-fg">
             참여할 수 있는 광고 {fit.length}건
           </span>
-          <div className="flex flex-wrap gap-1.5">
-            {SORTS.map((s) => (
-              <button
-                key={s.key}
-                type="button"
-                onClick={() => setSort(s.key)}
-                className={cx(
-                  "rounded-full px-3 py-1.5 text-[12px] transition-colors",
-                  sort === s.key ? "bg-fg/8 font-semibold text-fg" : "text-dim hover:text-fg",
-                )}
-              >
-                {s.label}
-              </button>
-            ))}
+          {/* 정렬도 줄바꿈 대신 옆으로 민다 */}
+          <div className="-mx-5 overflow-x-auto px-5 sm:mx-0 sm:overflow-visible sm:px-0">
+            <div className="flex w-max gap-1.5">
+              {SORTS.map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => setSort(s.key)}
+                  className={cx(
+                    "rounded-full px-3 py-1.5 text-[12px] whitespace-nowrap transition-colors",
+                    sort === s.key ? "bg-fg/8 font-semibold text-fg" : "text-dim hover:text-fg",
+                  )}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
       </div>

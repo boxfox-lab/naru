@@ -94,7 +94,7 @@ export default function OnboardingPage() {
         <Card className="p-6">
           <p className="text-[15px] font-semibold text-fg">스토어를 연결하면 성과를 자동으로 셉니다</p>
           <p className="mt-2 mb-5 text-[13px] leading-relaxed text-muted">
-            인플루언서마다 다른 할인코드를 발급하고, 그 코드로 발생한 주문만 성과로 인정합니다.
+            인플루언서마다 다른 할인코드를 발급하고, 그 코드로 들어온 주문만 성과로 인정합니다.
             추적 코드를 사이트에 심을 필요가 없습니다.
           </p>
 

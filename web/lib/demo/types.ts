@@ -47,6 +47,8 @@ export interface Term extends Omit<TermPreset, "desc"> {
 export interface Goal {
   id: string;
   title: string;
+  /** 가장 많이 고르는 목표. 처음 오는 사람이 헤매지 않게 표시한다 */
+  popular?: boolean;
   desc: string;
   forWhom: string;
   termKinds: TermKind[];

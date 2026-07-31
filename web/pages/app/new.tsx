@@ -43,7 +43,7 @@ function GoalStep({onPick}: {onPick: (goal: Goal) => void}) {
   return (
     <>
       <p className="mb-5 text-[13px] text-muted">
-        목표를 고르시면 KPI가 채워집니다. 단가와 예산은 다음 단계에서 정하십니다.
+        목표만 고르시면 KPI가 자동으로 채워집니다. 단가와 예산은 다음 단계에서 정합니다.
       </p>
 
       <div className="space-y-2.5">
@@ -51,13 +51,25 @@ function GoalStep({onPick}: {onPick: (goal: Goal) => void}) {
           <button
             key={goal.id}
             onClick={() => onPick(goal)}
-            className="block w-full rounded-xl border border-line bg-surface p-5 text-left transition-colors hover:border-tide/50"
+            className="group block w-full rounded-xl border border-line bg-surface p-5 text-left transition-colors hover:border-tide/50"
           >
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="text-[16px] font-bold text-fg">{goal.title}</span>
-              <span className="text-[11px] text-dim">{goal.forWhom}</span>
+            <div className="flex items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                  <span className="text-[16px] font-bold text-fg">{goal.title}</span>
+                  <span className="text-[11px] text-dim">{goal.forWhom}</span>
+                  {goal.popular ? <Tag tone="good">많이 선택</Tag> : null}
+                </div>
+                <p className="mt-1.5 text-[13px] text-muted">{goal.desc}</p>
+              </div>
+              {/* 눌리는 줄이라는 표시. 한국 서비스 목록은 화살표가 관습이다 */}
+              <span
+                className="mt-1 shrink-0 text-[15px] text-dim transition-transform group-hover:translate-x-0.5 group-hover:text-tide"
+                aria-hidden
+              >
+                ›
+              </span>
             </div>
-            <p className="mt-1.5 text-[13px] text-muted">{goal.desc}</p>
 
             {/* 이 목표가 조립하는 KPI와 각각의 검증 방법 */}
             <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t border-line-soft pt-3.5">

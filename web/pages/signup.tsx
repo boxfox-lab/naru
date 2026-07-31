@@ -163,10 +163,15 @@ export default function SignupPage() {
           <p>✓ 해외 송금 서류·환전 절차가 없습니다</p>
         </div>
 
-        <p className="mt-8 text-center text-[12px] text-dim">
+        <p className="mt-8 text-center text-[12px] leading-relaxed text-dim">
           둘러보기만 하시겠어요?{" "}
           <Link href="/demo" className="text-tide hover:underline">
             바로 둘러보기
+          </Link>
+          <br />
+          인플루언서 쪽이신가요?{" "}
+          <Link href="/me/login" className="text-tide hover:underline">
+            인플루언서로 시작하기
           </Link>
         </p>
       </div>
