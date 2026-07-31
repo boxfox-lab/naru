@@ -48,7 +48,7 @@ const STEPS: Step[] = [
     onchain: "조건부 자동 지급",
     brand: {
       title: "채운 만큼만 지급",
-      body: "안 한 일에 대한 돈은 그대로 돌려받습니다.",
+      body: "달성하지 못한 조건의 몫은 그대로 돌려받습니다.",
     },
     influencer: {
       title: "정산금 수령",
