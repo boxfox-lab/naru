@@ -4,6 +4,7 @@ import {useEffect, useState} from "react";
 import {Logo} from "@/components/Header";
 import {Divider, SsoPending} from "@/components/auth";
 import {Button, Card, Field, Input} from "@/components/ui";
+import {SAMPLE_INFLUENCER_EMAIL} from "@/lib/demo/seed";
 import {useApp} from "@/lib/demo/store";
 
 /**
@@ -24,8 +25,7 @@ const PENDING = [
   {id: "apple" as const, label: "Apple로 계속"},
 ];
 
-/** 둘러보기용 계정 — 광고주 쪽 `/demo`와 같은 자리 */
-const SAMPLE_EMAIL = "ana.luiza@example.com";
+
 
 export default function MeLoginPage() {
   const {state, dispatch, ready} = useApp();
@@ -109,7 +109,7 @@ export default function MeLoginPage() {
           둘러보기만 하시겠어요?{" "}
           <button
             type="button"
-            onClick={() => start(SAMPLE_EMAIL)}
+            onClick={() => start(SAMPLE_INFLUENCER_EMAIL)}
             className="text-tide hover:underline"
           >
             바로 둘러보기

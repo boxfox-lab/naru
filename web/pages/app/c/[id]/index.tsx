@@ -273,11 +273,11 @@ export default function CampaignDetailPage() {
     if (openId && !stillPending) setOpenId(null);
   }, [openId, stillPending]);
 
-  if (!ready) return <AppShell wide>{null}</AppShell>;
+  if (!ready) return <AppShell>{null}</AppShell>;
   /* 남의 브랜드 캠페인은 주소를 알아도 열리지 않는다 */
   if (!view || view.campaign.brand !== state.brand?.brandName) {
     return (
-      <AppShell title="캠페인을 찾을 수 없습니다" back={{href: "/app", label: "캠페인 목록"}} wide>
+      <AppShell title="캠페인을 찾을 수 없습니다" back={{href: "/app", label: "캠페인 목록"}}>
         <Card className="p-8 text-center text-[14px] text-muted">주소를 확인해 주세요.</Card>
       </AppShell>
     );
@@ -289,7 +289,7 @@ export default function CampaignDetailPage() {
   const token = resolveToken(campaign.token, campaign.tokenRate);
 
   return (
-    <AppShell title={campaign.title} back={{href: "/app", label: "캠페인 목록"}} wide>
+    <AppShell title={campaign.title} back={{href: "/app", label: "캠페인 목록"}}>
       <div className="grid gap-8">
         <div className="min-w-0 space-y-5">
           {/* 아직 예치 전이면 다른 건 아무 의미가 없다. 이것부터 띄운다 */}

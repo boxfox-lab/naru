@@ -256,7 +256,7 @@ export default function FindPage() {
   const fitGuaranteed = rows.filter((r) => r.ok).reduce((s, r) => s + r.guaranteed, 0);
 
   return (
-    <MeShell title="광고 찾기" wide>
+    <MeShell title="광고 찾기">
       {/* 요약 — 여기 돈이 얼마나 걸려 있나.
           좁은 화면에서 3단으로 쌓으면 그것만 210px를 먹고 광고가 안 보인다.
           한 문장으로 줄이고, 넓어지면 숫자를 펼친다 */}

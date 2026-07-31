@@ -6,6 +6,7 @@ import type {
   CampaignStatus,
   Eligibility,
   Goal,
+  GoalSegment,
   Influencer,
   Participation,
   Payout,
@@ -174,37 +175,91 @@ export function presetToTerm(p: TermPreset, budget: number): Term {
  * 캠페인 목표 — 생성 첫 화면.
  * 필드를 처음부터 채우게 하지 않는다. 목표를 고르면 나머지가 채워진다.
  */
+/**
+ * 캠페인 목표.
+ *
+ * 초기 고객은 Web3 마케팅과 KOL이다. 그래서 Web3 목표를 먼저 두고,
+ * 커머스는 뒤에 붙인다. 목표마다 잠기는 KPI가 다르고, 검증 소스도 다르다 —
+ * Web3 쪽은 전부 온체인에서 직접 읽으므로 신뢰도가 최상이다.
+ */
+/**
+ * 참여 조건의 분야 선택지.
+ * Web3 셋이 앞에 온다 — 초기 고객이 그쪽이다.
+ */
+export const CATEGORIES = [
+  "Web3",
+  "디파이",
+  "트레이딩",
+  "뷰티",
+  "스킨케어",
+  "라이프스타일",
+  "식품",
+  "패션",
+  "앱",
+] as const;
+
 export const GOALS: Goal[] = [
   {
-    id: "launch",
-    title: "신제품 런칭",
+    id: "token_launch",
+    segment: "web3",
+    title: "토큰 런칭 · TGE",
     popular: true,
+    desc: "KOL이 알리고, 실제로 들어온 지갑까지 셉니다",
+    forWhom: "신규 토큰 · 메인넷 오픈",
+    category: "Web3",
+    termKinds: ["post", "referral", "retention"],
+  },
+  {
+    id: "onchain_users",
+    segment: "web3",
+    title: "온체인 사용자 유입",
+    desc: "지갑 유입과 예치금을 온체인에서 직접 확인합니다",
+    forWhom: "디파이 · 스테이킹 · 브릿지",
+    category: "디파이",
+    termKinds: ["referral", "tvl"],
+  },
+  {
+    id: "trading_volume",
+    segment: "web3",
+    title: "거래량 · 유동성",
+    desc: "데려온 사용자가 실제로 거래한 양만큼 지급합니다",
+    forWhom: "DEX · 퍼프 · 런치패드",
+    category: "트레이딩",
+    termKinds: ["volume", "tvl"],
+  },
+  {
+    id: "launch",
+    segment: "commerce",
+    title: "신제품 런칭",
     desc: "게시부터 실제 주문까지 한 번에 묶습니다",
     forWhom: "신제품 · 리뉴얼",
+    category: "뷰티",
     termKinds: ["post", "conversion", "retention"],
   },
   {
     id: "sales",
+    segment: "commerce",
     title: "매출 확대",
     desc: "주문이 들어온 만큼만 지급합니다",
     forWhom: "재구매 · 시즌 프로모션",
+    category: "뷰티",
     termKinds: ["conversion"],
   },
   {
     id: "install",
+    segment: "commerce",
     title: "앱 설치",
     desc: "설치가 확인된 수만큼 지급합니다",
     forWhom: "앱 서비스",
+    category: "앱",
     termKinds: ["post", "install"],
   },
-  {
-    id: "web3",
-    title: "온체인 사용자 유입",
-    desc: "지갑 유입과 예치금을 온체인에서 직접 확인합니다",
-    forWhom: "Web3 프로젝트",
-    termKinds: ["referral", "tvl"],
-  },
 ];
+
+export const SEGMENT_LABEL: Record<GoalSegment, string> = {
+  web3: "Web3 프로젝트",
+  commerce: "커머스 · 앱",
+};
 
 const BASE_RULES: BriefRule[] = [
   {id: "r1", kind: "must", text: '"비건 인증" 문구를 본문에 포함'},
@@ -233,6 +288,21 @@ const GOAL_BUDGET: Record<TermKind, number> = {
   engagement: 500_000,
 };
 
+/**
+ * Web3 캠페인 브리프.
+ * 할인코드·비건 같은 커머스 규칙이 들어갈 자리가 아니다.
+ * 미등록 증권 표현과 수익 보장은 규제 위험이라 금지 항목으로 못박는다.
+ */
+const WEB3_RULES: BriefRule[] = [
+  {id: "r1", kind: "must", text: "레퍼럴 링크를 본문 첫 3줄 안에 노출"},
+  {id: "r2", kind: "must", text: "컨트랙트 주소 원문 그대로 표기"},
+  {id: "r3", kind: "must", text: "광고 표기(#ad 또는 #광고) 필수"},
+  {id: "r4", kind: "forbid", text: "수익률·가격 상승 보장 표현 금지"},
+  {id: "r5", kind: "forbid", text: "경쟁 프로토콜 비방 금지"},
+  {id: "r6", kind: "tone", text: "직접 써 본 후기 톤. 시세 선동 지양"},
+  {id: "r7", kind: "retain", text: "게시물 30일 이상 유지"},
+];
+
 export function draftFromGoal(goal: Goal, brandName: string): Campaign {
   return {
     id: `cmp_${Date.now().toString(36)}`,
@@ -247,10 +317,16 @@ export function draftFromGoal(goal: Goal, brandName: string): Campaign {
     claimGraceDays: 14,
     disputeWindowDays: 3,
     access: "reputation",
-    eligibility: {minTemp: 38, minFollowers: 10_000, category: "뷰티", platform: "Instagram"},
+    /* Web3 KOL은 X(트위터)가 주 무대다. 목표에 따라 기본 조건이 갈린다 */
+    eligibility: {
+      minTemp: 38,
+      minFollowers: 10_000,
+      category: goal.category,
+      platform: goal.segment === "web3" ? "X" : "Instagram",
+    },
     allowlist: [],
     terms: goal.termKinds.map((k) => presetToTerm(preset(k), GOAL_BUDGET[k])),
-    rules: BASE_RULES,
+    rules: goal.segment === "web3" ? WEB3_RULES : BASE_RULES,
     briefHash: "0x7c1e0a…",
     discountCode: "",
     status: "draft",
@@ -286,7 +362,7 @@ export const SEED_INFLUENCERS: Influencer[] = [
     city: "쿠알라룸푸르",
     followers: 41_800,
     temp: 44.6,
-    categories: ["뷰티", "라이프스타일"],
+    categories: ["뷰티", "라이프스타일", "앱"],
     completed: 12,
     retentionRate: 100,
     hue: 36,
@@ -301,7 +377,7 @@ export const SEED_INFLUENCERS: Influencer[] = [
     city: "뭄바이",
     followers: 61_200,
     temp: 42.9,
-    categories: ["뷰티", "라이프스타일"],
+    categories: ["뷰티", "라이프스타일", "앱"],
     completed: 15,
     retentionRate: 93,
     hue: 12,
@@ -336,6 +412,68 @@ export const SEED_INFLUENCERS: Influencer[] = [
     retentionRate: 100,
     hue: 268,
     email: "dewi@example.com",
+  },
+  /* ── Web3 KOL ── 초기 고객이 Web3라 이쪽이 실제 공급이다.
+     팔로워는 커머스보다 작지만 지갑을 실제로 움직이는 층이다 */
+  {
+    id: "inf_kaito",
+    handle: "@kaito_onchain",
+    name: "Kaito",
+    country: "싱가포르",
+    countryFlag: "🇸🇬",
+    city: "싱가포르",
+    followers: 38_400,
+    temp: 45.1,
+    categories: ["Web3", "디파이", "트레이딩"],
+    completed: 18,
+    retentionRate: 100,
+    hue: 210,
+    email: "kaito@example.com",
+  },
+  {
+    id: "inf_zeta",
+    handle: "@zeta.eth",
+    name: "Zeta",
+    country: "미국",
+    countryFlag: "🇺🇸",
+    city: "뉴욕",
+    followers: 72_500,
+    temp: 43.4,
+    categories: ["Web3", "디파이"],
+    completed: 21,
+    retentionRate: 95,
+    hue: 280,
+    email: "zeta@example.com",
+  },
+  {
+    id: "inf_minjun",
+    handle: "@minjun_defi",
+    name: "김민준",
+    country: "대한민국",
+    countryFlag: "🇰🇷",
+    city: "서울",
+    followers: 21_700,
+    temp: 40.6,
+    categories: ["Web3", "트레이딩"],
+    completed: 11,
+    retentionRate: 100,
+    hue: 150,
+    email: "minjun@example.com",
+  },
+  {
+    id: "inf_degen",
+    handle: "@degen_maxi",
+    name: "0xDegen",
+    country: "포르투갈",
+    countryFlag: "🇵🇹",
+    city: "리스본",
+    followers: 14_200,
+    temp: 37.8,
+    categories: ["트레이딩"],
+    completed: 5,
+    retentionRate: 60,
+    hue: 24,
+    email: "degen@example.com",
   },
   {
     id: "inf_sofia",
@@ -388,7 +526,7 @@ export const CROWD_INFLUENCERS: Influencer[] = CROWD_NAMES.map(
     city,
     followers: 6_000 + ((i * 7_300) % 52_000),
     temp: +(37.4 + ((i * 13) % 9)).toFixed(1),
-    categories: [["뷰티", "스킨케어", "라이프스타일", "식품", "패션", "앱", "Web3"][i % 7]],
+    categories: [CATEGORIES[i % CATEGORIES.length]],
     completed: 1 + (i % 9),
     retentionRate: 100 - (i % 3) * 7,
     hue: (i * 47) % 360,
@@ -397,6 +535,9 @@ export const CROWD_INFLUENCERS: Influencer[] = CROWD_NAMES.map(
 );
 
 export const HERO_INFLUENCER_ID = "inf_ana";
+
+/** 둘러보기로 들어올 때 쓰는 계정 */
+export const SAMPLE_INFLUENCER_EMAIL = "ana.luiza@example.com";
 
 /**
  * 이메일로 들어온 사람을 찾는다.
@@ -766,7 +907,7 @@ export function seededState(): AppState {
       seats: 12,
       discountCode: "LUMIN15",
       budgets: {post: 750_000, conversion: 960_000, retention: 400_000},
-      rules: BASE_RULES,
+      rules: goal.segment === "web3" ? WEB3_RULES : BASE_RULES,
       eligibility: {minTemp: 40, minFollowers: 20_000, category: "스킨케어", platform: "Instagram"},
       status: "active",
       createdAt: now - 4 * DAY,
@@ -783,7 +924,13 @@ export function seededState(): AppState {
       discountCode: "GYULDAM10",
       budgets: {post: 600_000, conversion: 600_000},
       rules: SNACK_RULES,
-      eligibility: {minTemp: 38, minFollowers: 10_000, category: "뷰티", platform: "Instagram"},
+      /* Web3 KOL은 X(트위터)가 주 무대다. 목표에 따라 기본 조건이 갈린다 */
+    eligibility: {
+      minTemp: 38,
+      minFollowers: 10_000,
+      category: goal.category,
+      platform: goal.segment === "web3" ? "X" : "Instagram",
+    },
       status: "active",
       createdAt: now - 24 * DAY,
       deadlineDays: 30,

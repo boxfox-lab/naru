@@ -10,6 +10,10 @@ import {useApp, useMe, won} from "@/lib/demo/store";
  * 대부분 텔레그램 인앱 브라우저로 들어온다. 그래서 모바일이 기본이고,
  * 넓은 화면은 그 위에 얹는다 (반대로 하면 폭 380px에서 다 깨진다).
  * 하단 탭은 엄지로 닿는 자리에 고정하고, iOS 홈 인디케이터를 피해 여백을 준다.
+ *
+ * 폭은 모든 화면이 같은 값(max-w-3xl)을 쓴다. 목록 화면만 넓혀 봤더니
+ * 페이지를 옮길 때마다 로고와 탭이 좌우로 튀어서 다른 사이트처럼 보였다.
+ * 2열이 필요하면 이 폭 안에서 grid로 나눈다.
  */
 
 interface Tab {
@@ -75,15 +79,12 @@ export default function MeShell({
   children,
   title,
   back,
-  /** 목록처럼 2열이 필요한 화면만 넓게 쓴다 */
-  wide,
 }: {
   children: React.ReactNode;
   title?: string;
   back?: {href: string; label: string};
-  wide?: boolean;
 }) {
-  const {state, ready} = useApp();
+  const {state, ready, dispatch} = useApp();
   const {me, balance} = useMe();
   const router = useRouter();
 
@@ -98,7 +99,7 @@ export default function MeShell({
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-40 border-b border-line bg-ink/90 backdrop-blur-md">
-        <div className={cx("mx-auto flex h-14 items-center gap-4 px-5", wide ? "max-w-5xl" : "max-w-3xl")}>
+        <div className="mx-auto flex h-14 max-w-3xl items-center gap-4 px-5">
           <Link href="/me" className="text-[15px] font-bold tracking-tight">
             NARU
           </Link>
@@ -122,24 +123,33 @@ export default function MeShell({
             })}
           </nav>
 
-          {/* 홈에서는 큰 숫자가 바로 아래 있다. 같은 금액을 두 번 쓰지 않는다 */}
-          {router.pathname === "/me" ? (
-            <span className="ml-auto" />
-          ) : (
-            <Link href="/me/earnings" className="ml-auto text-right">
-              <div className="text-[10px] text-dim">내 대금</div>
-              <div className="tnum text-[14px] leading-tight font-bold text-tide">{won(balance)}</div>
-            </Link>
-          )}
+          <div className="ml-auto flex items-center gap-3">
+            {/* 반복 시연용 — 승인·지급·출금을 한 번 누르면 되돌릴 방법이 없다 (UX.md §3.4).
+                광고주 쪽에는 있는데 여기만 없어서 촬영할 때마다 스토리지를 비워야 했다 */}
+            {state.campaigns.some((c) => c.id === "cmp_seed") ? (
+              <button
+                type="button"
+                onClick={() => dispatch({type: "SEED"})}
+                className="text-[12px] text-dim transition-colors hover:text-fg"
+              >
+                데모 리셋
+              </button>
+            ) : null}
+
+            {/* 홈에서는 큰 숫자가 바로 아래 있다. 같은 금액을 두 번 쓰지 않는다 */}
+            {router.pathname === "/me" ? null : (
+              <Link href="/me/earnings" className="text-right">
+                <div className="text-[10px] text-dim">내 대금</div>
+                <div className="tnum text-[14px] leading-tight font-bold text-tide">
+                  {won(balance)}
+                </div>
+              </Link>
+            )}
+          </div>
         </div>
       </header>
 
-      <main
-        className={cx(
-          "mx-auto px-5 pt-5 pb-[calc(76px+env(safe-area-inset-bottom))] sm:pb-12",
-          wide ? "max-w-5xl" : "max-w-3xl",
-        )}
-      >
+      <main className="mx-auto max-w-3xl px-5 pt-5 pb-[calc(76px+env(safe-area-inset-bottom))] sm:pb-12">
         {back ? (
           <Link href={back.href} className="mb-3 inline-block text-[13px] text-muted hover:text-tide">
             ← {back.label}
@@ -151,7 +161,7 @@ export default function MeShell({
 
       {/* 하단 탭 — 엄지가 닿는 자리 */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md sm:hidden">
-        <div className={cx("mx-auto flex", wide ? "max-w-5xl" : "max-w-3xl")}>
+        <div className="mx-auto flex max-w-3xl">
           {TABS.map((t) => {
             const on = t.exact ? router.pathname === t.href : router.pathname.startsWith(t.href);
             return (

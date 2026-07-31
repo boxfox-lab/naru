@@ -1,8 +1,18 @@
 import {useRouter} from "next/router";
-import {useMemo, useState} from "react";
+import {useEffect, useMemo, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Field, Input, Select, Tag, TrustBadge, cx} from "@/components/ui";
-import {GOALS, TERM_PRESETS, draftFromGoal, preset, presetToTerm, unitCap} from "@/lib/demo/seed";
+import {
+  CATEGORIES,
+  GOALS,
+  SEGMENT_LABEL,
+  TERM_PRESETS,
+  draftFromGoal,
+  preset,
+  presetToTerm,
+  unitCap,
+} from "@/lib/demo/seed";
+import {CHAIN_ENABLED} from "@/lib/chain";
 import {PAY_TOKENS, findToken, formatUnits, isVolatile, resolveToken} from "@/lib/demo/tokens";
 import {useApp, won} from "@/lib/demo/store";
 import type {Access, Campaign, Goal, Term, TermKind} from "@/lib/demo/types";
@@ -46,8 +56,11 @@ function GoalStep({onPick}: {onPick: (goal: Goal) => void}) {
         목표만 고르시면 KPI가 자동으로 채워집니다. 단가와 예산은 다음 단계에서 정합니다.
       </p>
 
-      <div className="space-y-2.5">
-        {GOALS.map((goal) => (
+      {(["web3", "commerce"] as const).map((seg) => (
+        <section key={seg} className="mb-7 last:mb-0">
+          <h2 className="mb-2.5 text-[12px] font-semibold text-dim">{SEGMENT_LABEL[seg]}</h2>
+          <div className="space-y-2.5">
+        {GOALS.filter((g) => g.segment === seg).map((goal) => (
           <button
             key={goal.id}
             onClick={() => onPick(goal)}
@@ -85,7 +98,9 @@ function GoalStep({onPick}: {onPick: (goal: Goal) => void}) {
             </dl>
           </button>
         ))}
-      </div>
+          </div>
+        </section>
+      ))}
     </>
   );
 }
@@ -266,9 +281,9 @@ function BasicsStep({
                 onChange={(e) => setEl({category: e.target.value})}
                 className="h-11"
               >
-                <option>뷰티</option>
-                <option>스킨케어</option>
-                <option>라이프스타일</option>
+                {CATEGORIES.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
               </Select>
             </Field>
           </div>
@@ -621,9 +636,37 @@ function ReviewStep({draft}: {draft: Campaign}) {
         </div>
       </Card>
 
+      {/* 서명이 몇 번 일어나는지 미리 알린다. 지갑 팝업이 두 번 뜨면 놀란다 */}
+      <Card className="p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[14px] font-semibold text-fg">다음 화면에서 서명 2회</span>
+          {CHAIN_ENABLED ? <Tag tone="chain">GIWA Sepolia</Tag> : null}
+        </div>
+        <ol className="space-y-2.5">
+          {[
+            ["1", `${draft.token} 사용 승인`, "에스크로가 예치금을 가져갈 수 있게 허용합니다"],
+            ["2", "캠페인 생성 · 예치", "조건과 예산이 컨트랙트에 잠깁니다"],
+          ].map(([n, t, d]) => (
+            <li key={n} className="flex gap-3">
+              <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border border-tide font-mono text-[10px] font-bold text-tide">
+                {n}
+              </span>
+              <span className="text-[13px] leading-snug">
+                <strong className="text-fg">{t}</strong>
+                <span className="mt-0.5 block text-[12px] text-muted">{d}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-4 border-t border-line pt-3 text-[12px] leading-relaxed text-dim">
+          {CHAIN_ENABLED
+            ? "서명하면 실제 트랜잭션이 나갑니다. 가스는 GIWA ETH로 냅니다."
+            : "컨트랙트가 아직 배포되지 않아 이번 예치는 화면에서만 처리됩니다. 배포 후 실제 서명으로 바뀝니다."}
+        </p>
+      </Card>
+
       <p className="text-[12px] leading-relaxed text-dim">
-        다음 화면에서 예치합니다. 예치 전까지 비용이 청구되지 않고, 성과 미달분은 모집 기간이 끝나면
-        돌려받습니다.
+        예치 전까지 비용이 청구되지 않고, 성과 미달분은 모집 기간이 끝나면 돌려받습니다.
       </p>
     </div>
   );
@@ -636,16 +679,38 @@ export default function NewCampaignPage() {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState<Campaign | null>(null);
+  /** 저장하고 예치로 넘어갈 캠페인. 이동은 아래 effect가 맡는다 */
+  const [going, setGoing] = useState<string | null>(null);
 
   const pickGoal = (goal: Goal) => {
     setDraft(draftFromGoal(goal, state.brand?.brandName ?? "브랜드"));
     setStep(1);
   };
 
+  /*
+   * 검토 단계에 오면 예치 화면을 미리 받아 둔다.
+   * 예치 화면은 viem을 끌어와서 청크가 무겁다. 누른 다음에 받기 시작하면
+   * 그 사이 아무 일도 안 일어나는 것처럼 보인다.
+   */
+  useEffect(() => {
+    if (step === 3 && draft) void router.prefetch(`/app/c/${draft.id}/fund`);
+  }, [step, draft, router]);
+
+  /*
+   * 저장과 이동을 같은 틱에 하지 않는다.
+   * dispatch 직후엔 캠페인이 아직 상태에 없어서, 예치 화면이 "없는 캠페인"으로
+   * 한 번 렌더된다. 상태에 들어온 걸 확인하고 나서 옮긴다.
+   */
+  useEffect(() => {
+    if (!going) return;
+    if (!state.campaigns.some((c) => c.id === going)) return;
+    void router.push(`/app/c/${going}/fund`);
+  }, [going, state.campaigns, router]);
+
   const save = () => {
     if (!draft) return;
     dispatch({type: "CREATE_CAMPAIGN", campaign: {...draft, status: "funding"}});
-    void router.push(`/app/c/${draft.id}/fund`);
+    setGoing(draft.id);
   };
 
   // 지명 모집인데 아무도 안 골랐으면 아무에게도 안 보이는 캠페인이 된다

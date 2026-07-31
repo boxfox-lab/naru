@@ -15,9 +15,24 @@ export default function FundPage() {
   const wallet = useWallet();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [step, setStep] = useState(0);
 
   const campaign = campaignById(id);
-  if (!ready) return <AppShell>{null}</AppShell>;
+
+  /*
+   * 훅은 전부 조기 return 위에 둔다.
+   * 아래에 두면 "못 찾음"으로 한 번 빠졌다가 캠페인이 잡히는 순간 훅 개수가 달라져
+   * React가 던진다. 그 예외를 router.push의 rejection이 삼켜서, 캠페인은 만들어지는데
+   * 예치 화면으로는 못 넘어가는 상태가 됐었다 (콘솔에도 안 남는다).
+   */
+  useEffect(() => {
+    if (wallet.account && state.brand && state.brand.address !== wallet.account) {
+      dispatch({type: "LINK_WALLET", address: wallet.account});
+    }
+  }, [wallet.account, state.brand, dispatch]);
+
+  /* router.query는 첫 페인트에 비어 있다. 그때 "없는 캠페인"을 띄우면 안 된다 */
+  if (!ready || !router.isReady) return <AppShell>{null}</AppShell>;
   if (!campaign) {
     return (
       <AppShell title="캠페인을 찾을 수 없습니다" back={{href: "/app", label: "캠페인 목록"}}>
@@ -31,17 +46,13 @@ export default function FundPage() {
   const total = campaign.terms.reduce((s, t) => s + t.budget, 0);
   const token = resolveToken(campaign.token, campaign.tokenRate);
 
-  /* 예치하려면 서명할 주소가 필요하다. 이메일로 가입했으면 여기서 붙는다 */
-  useEffect(() => {
-    if (wallet.account && state.brand && state.brand.address !== wallet.account) {
-      dispatch({type: "LINK_WALLET", address: wallet.account});
-    }
-  }, [wallet.account, state.brand, dispatch]);
-
   const deposit = async () => {
     setBusy(true);
     setNote(null);
+    /* 지갑 팝업이 두 번 뜬다. 지금 몇 번째인지 화면에 남긴다 */
+    setStep(CHAIN_ENABLED && wallet.account ? 1 : 0);
     const result = await fundCampaign(getInjectedProvider(), wallet.account, campaign);
+    setStep(0);
     if (result.error) setNote(result.error);
     dispatch({type: "FUND", id: campaign.id, txHash: result.txHash});
     setBusy(false);
@@ -141,7 +152,11 @@ export default function FundPage() {
             ) : null}
 
             <Button size="lg" className="mt-4 w-full" onClick={deposit} disabled={busy}>
-              {busy ? "처리 중…" : `${formatUnits(total, token)} 예치하기`}
+              {busy
+                ? step === 1
+                  ? `1/2 · ${token.symbol} 사용 승인 서명`
+                  : "처리 중…"
+                : `${formatUnits(total, token)} 예치하기`}
             </Button>
 
             {!CHAIN_ENABLED ? (

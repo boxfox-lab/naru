@@ -15,19 +15,20 @@ const NAV = [
 /**
  * 로그인한 광고주 전용 레이아웃.
  * 미로그인이면 가입으로, 온보딩 미완료면 온보딩으로 돌려보낸다.
+ *
+ * 폭은 모든 화면이 같다. 캠페인 상세만 넓게 쓰던 건 오른쪽 폰 프레임 때문이었는데
+ * 그게 없어졌다 (UX.md §3.2). 페이지마다 폭이 다르면 로고와 탭이 좌우로 튄다.
  */
 export default function AppShell({
   children,
   title,
   back,
   action,
-  wide,
 }: {
   children: React.ReactNode;
   title?: string;
   back?: {href: string; label: string};
   action?: React.ReactNode;
-  wide?: boolean;
 }) {
   const {state, ready, dispatch} = useApp();
   const router = useRouter();
@@ -48,7 +49,7 @@ export default function AppShell({
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-40 border-b border-line bg-ink/90 backdrop-blur-md">
-        <div className={cx("mx-auto flex h-14 items-center gap-6 px-5", wide ? "max-w-[1500px]" : "max-w-6xl")}>
+        <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-5">
           <Link href="/app">
             <Logo />
           </Link>
@@ -93,7 +94,7 @@ export default function AppShell({
         </div>
       </header>
 
-      <main className={cx("mx-auto px-5 py-8", wide ? "max-w-[1500px]" : "max-w-6xl")}>
+      <main className="mx-auto max-w-6xl px-5 py-8">
         {back ? (
           <Link href={back.href} className="mb-4 inline-block text-[13px] text-muted hover:text-tide">
             ← {back.label}

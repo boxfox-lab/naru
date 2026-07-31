@@ -44,9 +44,15 @@ export interface Term extends Omit<TermPreset, "desc"> {
 }
 
 /** 캠페인 목표 — 생성 첫 화면. 고르면 Term·예산·브리프가 채워진다 */
+/** 목표가 속한 시장. 초기 고객이 Web3라 두 갈래를 나눠 보여준다 */
+export type GoalSegment = "web3" | "commerce";
+
 export interface Goal {
   id: string;
+  segment: GoalSegment;
   title: string;
+  /** 이 목표를 고르면 참여 조건의 기본 분야가 된다 */
+  category: string;
   /** 가장 많이 고르는 목표. 처음 오는 사람이 헤매지 않게 표시한다 */
   popular?: boolean;
   desc: string;
