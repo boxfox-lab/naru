@@ -40,21 +40,29 @@ NEXT_PUBLIC_TOKEN_ADDRESS=0x…
 주소가 채워지면 `CHAIN_ENABLED`가 켜지고 예치가 실제 서명 2회로 바뀐다.
 비어 있으면 화면에서만 처리된다 — 거짓 tx 해시를 만들지 않는다 (UX.md §8.1).
 
-## 로컬 포크로 먼저 확인하기
+## 로컬 포크로 먼저 확인하기 (권장)
 
-faucet 없이도 전체 흐름을 돌려볼 수 있다. anvil이 GIWA를 포크하면 chainId가
-똑같은 91342라 지갑 설정을 그대로 쓴다.
+faucet 없이 전체 흐름이 돈다. **명령 하나면 된다.**
 
 ```bash
-anvil --fork-url https://sepolia-rpc.giwa.io --port 8545
-source .env
-cast rpc anvil_setBalance $DEPLOYER_ADDRESS 0xde0b6b3a7640000 --rpc-url http://localhost:8545
-PRIVATE_KEY=$PRIVATE_KEY forge script script/DeployDemo.s.sol:DeployDemo \
-  --rpc-url http://localhost:8545 --broadcast
+./script/dev-chain.sh              # 띄우고 배포
+./script/dev-chain.sh 0xYourAddr   # 그 주소에 테스트 mKRW도 넣는다
 ```
 
-`web/.env.local`에 `NEXT_PUBLIC_GIWA_RPC=http://localhost:8545`와 출력된 주소를 넣는다.
-MockKRW는 누구나 `mint`할 수 있으니 브랜드 지갑에 넣어두면 예치가 된다.
+anvil이 GIWA를 포크하고, 컨트랙트를 배포하고, 테스트 토큰을 넣고,
+`web/.env.local`까지 써 준다. 그다음 `pnpm --dir web dev`.
+
+지갑에서 GIWA Sepolia의 RPC만 `http://localhost:8545`로 바꾸면 연결된다.
+chainId가 91342로 같아서 나머지 설정은 그대로다.
+
+포크는 흉내가 아니다. EAS 예치주소·Dojang 같은 GIWA 온체인 상태를 그대로 들고
+오고, 지갑 서명도 트랜잭션도 영수증도 진짜다. 다른 건 노드가 어디를 보느냐뿐이다.
+
+### 알아둘 것
+
+- `--state`로 상태를 저장하면 nightly anvil이 `do_mine_block`에서 죽는다.
+  그래서 매번 새로 배포한다. 스크립트 한 번이면 되니 문제되지 않는다.
+- MockKRW는 누구나 `mint`할 수 있다. **테스트넷 전용이다.**
 
 ### 검증 결과 (2026-07-31, 포크)
 

@@ -24,7 +24,7 @@ type Action =
   | {type: "SIGN_OUT"}
   | {type: "CREATE_CAMPAIGN"; campaign: Campaign}
   | {type: "UPDATE_CAMPAIGN"; id: string; patch: Partial<Campaign>}
-  | {type: "FUND"; id: string; txHash?: string}
+  | {type: "FUND"; id: string; txHash?: string; onchainId?: number}
   | {type: "LOGIN"; email: string}
   | {type: "JOIN"; campaignId: string}
   | {type: "SUBMIT_DRAFT"; campaignId: string; body: string}
@@ -90,7 +90,12 @@ function reducer(state: AppState, action: Action): AppState {
       const campaign = state.campaigns.find((c) => c.id === action.id);
       if (!campaign) return state;
       const funded = campaign.terms.reduce((sum, t) => sum + t.budget, 0);
-      return patchCampaign(state, action.id, {funded, status: "active", txHash: action.txHash});
+      return patchCampaign(state, action.id, {
+        funded,
+        status: "active",
+        txHash: action.txHash,
+        onchainId: action.onchainId,
+      });
     }
 
     case "LOGIN":

@@ -2,8 +2,9 @@ import {useRouter} from "next/router";
 import {useMemo, useState} from "react";
 import MeShell from "@/components/me/MeShell";
 import StageSteps from "@/components/me/StageSteps";
+import OnchainPanel from "@/components/me/OnchainPanel";
 import {Button, Card, Input, Meter, Tag, Textarea, cx} from "@/components/ui";
-import {checkBrief, useApp, useMyCampaign, won} from "@/lib/demo/store";
+import {checkBrief, useApp, useMe, useMyCampaign, won} from "@/lib/demo/store";
 import type {MyCampaign, MyTermStat} from "@/lib/demo/store";
 import type {Campaign, RuleCheck, TermKind} from "@/lib/demo/types";
 
@@ -11,7 +12,11 @@ import type {Campaign, RuleCheck, TermKind} from "@/lib/demo/types";
  * 광고 한 건을 인플루언서 눈으로 본 화면.
  *
  * 순서가 곧 설계다: 얼마 받나 → 지금 뭘 해야 하나 → 무엇으로 세나 → 무엇을 지켜야 하나.
- * 컨트랙트·스키마·지갑 같은 말은 한 번도 쓰지 않는다. 그걸 몰라도 돈은 들어온다.
+ * 스키마 문자열·가스·서명은 쓰지 않는다. 그걸 몰라도 돈은 들어온다.
+ *
+ * 예외가 하나 있다: `OnchainPanel`. 배포된 캠페인일 때만 붙고, 앱이 아니라
+ * 컨트랙트에서 읽은 숫자라는 걸 밝힌다. 남이 검증할 수 있다는 게 이 서비스의
+ * 핵심 주장이라, 그 근거는 인플루언서에게도 보여준다.
  */
 
 /** 무엇으로 세는지 — 데이터 소스를 사람 말로 옮긴다 */
@@ -293,6 +298,7 @@ export default function MyCampaignPage() {
   const router = useRouter();
   const id = typeof router.query.id === "string" ? router.query.id : "";
   const {ready} = useApp();
+  const {me} = useMe();
   const row = useMyCampaign(id);
 
   /* router.query는 첫 페인트에 비어 있다. 그때 "없는 광고"를 띄우면 안 된다 */
@@ -367,6 +373,9 @@ export default function MyCampaignPage() {
       <div className="mt-4">
         <Action row={row} />
       </div>
+
+      {/* 체인에 적힌 것 — 다리(onchainId)가 있을 때만 그린다 */}
+      <OnchainPanel campaign={c} me={me} />
 
       {/* 지급 항목 */}
       <Card className="mt-4 divide-y divide-line">

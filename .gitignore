@@ -22,3 +22,5 @@ next-env.d.ts
 .vscode/
 *.log
 .gstack/
+broadcast/
+cache/

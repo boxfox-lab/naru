@@ -120,6 +120,12 @@ export interface Campaign {
   createdAt: number;
   /** 실제 온체인 예치 tx (없으면 프로토타입) */
   txHash?: string;
+  /**
+   * 체인이 부여한 campaignId. 예치 영수증에서 얻는다.
+   * 앱의 문자열 id(`cmp_seed`)와 체인의 uint256를 잇는 유일한 다리다.
+   * 없으면 이 캠페인은 온체인 정보를 보여주지 않는다.
+   */
+  onchainId?: number;
 }
 
 /** 대금을 받을 계좌. 번호는 뒤 네 자리만 들고 있는다 */
@@ -145,6 +151,8 @@ export interface Influencer {
   hue: number;
   /** 로그인에 쓰는 이메일 */
   email: string;
+  /** 대금을 받을 온체인 주소. 임베디드 지갑이 붙으면 여기 들어온다 */
+  address?: string;
   payout?: PayoutAccount;
 }
 

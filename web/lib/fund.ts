@@ -1,6 +1,7 @@
 import {encodeFunctionData, parseAbi, stringToHex, toHex} from "viem";
 import abi from "./escrowAbi.json";
 import {CHAIN_ENABLED, ESCROW_ADDRESS, type EthereumProvider} from "./chain";
+import {readCampaignId} from "./onchain";
 import type {Campaign} from "./demo/types";
 
 const TOKEN_ADDRESS = (process.env.NEXT_PUBLIC_TOKEN_ADDRESS ?? "").trim();
@@ -24,6 +25,12 @@ export interface FundResult {
   txHash?: string;
   onChain: boolean;
   error?: string;
+  /**
+   * 체인이 부여한 campaignId.
+   * 이게 있어야 이후에 예치액·집행액·내 지급 내역을 컨트랙트에서 읽어올 수 있다.
+   * 영수증을 기다려야 나오므로 예치 화면이 그만큼 더 걸린다 — 대신 다리가 생긴다.
+   */
+  onchainId?: number;
 }
 
 /**
@@ -104,7 +111,9 @@ export async function fundCampaign(
       params: [{from: account, to: hex(ESCROW_ADDRESS), data}],
     })) as string;
 
-    return {txHash, onChain: true};
+    /* 영수증에서 campaignId를 뽑는다. 실패해도 예치 자체는 끝난 것이라 막지 않는다 */
+    const onchainId = (await readCampaignId(txHash)) ?? undefined;
+    return {txHash, onChain: true, onchainId};
   } catch (err) {
     const message = (err as {message?: string})?.message ?? "트랜잭션이 실패했습니다";
     return {onChain: false, error: message.slice(0, 140)};

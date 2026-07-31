@@ -54,7 +54,7 @@ export default function FundPage() {
     const result = await fundCampaign(getInjectedProvider(), wallet.account, campaign);
     setStep(0);
     if (result.error) setNote(result.error);
-    dispatch({type: "FUND", id: campaign.id, txHash: result.txHash});
+    dispatch({type: "FUND", id: campaign.id, txHash: result.txHash, onchainId: result.onchainId});
     setBusy(false);
     void router.push(`/app/c/${campaign.id}`);
   };
