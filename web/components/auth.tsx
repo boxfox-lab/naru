@@ -1,10 +1,19 @@
 /**
- * 로그인 화면 공용 조각.
+ * 로그인 · 가입 화면 공용 조각.
+ *
+ * 광고주(`/signup`)와 인플루언서(`/me/login`)는 **같은 틀에 다른 내용**을 넣는다.
+ * 틀을 여기 모아 두는 이유는 두 화면이 따로 흘러가지 않게 하려는 것이다 —
+ * 예전에 광고주 화면에 인플루언서용 문구("인플루언서는 수수료 없이 참여합니다")가
+ * 섞여 있었다. 가입하는 사람에게 남의 혜택을 읽히는 화면이었다.
  *
  * 아직 붙일 provider가 없다. 비활성 상태로 자리만 잡아 둔다 —
  * 눌리는데 아무 일도 안 일어나는 버튼보다 낫다 (UX.md §8.1).
  * provider를 고르면 `lib/auth.ts`의 AuthResult.address만 채우면 된다.
  */
+
+import Link from "next/link";
+import {Logo} from "@/components/Header";
+import {Card} from "@/components/ui";
 
 export type SsoId = "telegram" | "google" | "apple" | "email";
 
@@ -66,6 +75,57 @@ export function Divider({children}: {children: React.ReactNode}) {
       <span className="h-px flex-1 bg-line" />
       <span className="text-[11px] whitespace-nowrap text-dim">{children}</span>
       <span className="h-px flex-1 bg-line" />
+    </div>
+  );
+}
+
+/**
+ * 카드 아래 확인 문구. **읽는 사람 본인에게 해당하는 것만** 적는다.
+ * 상대편 혜택은 여기가 아니라 랜딩(`/brand`, `/influencer`)에서 말한다.
+ */
+export function AuthPoints({items}: {items: React.ReactNode[]}) {
+  return (
+    <ul className="mt-6 space-y-2 text-[12px] leading-relaxed text-dim">
+      {items.map((item, i) => (
+        <li key={i} className="flex gap-1.5">
+          <span aria-hidden>✓</span>
+          <span>{item}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** 두 화면이 쓰는 뼈대. 로고 → 제목 → 설명 → 카드 → 확인 문구 → 다른 쪽으로 가는 길 */
+export function AuthLayout({
+  title,
+  lead,
+  points,
+  children,
+  footer,
+}: {
+  title: string;
+  lead: React.ReactNode;
+  points: React.ReactNode[];
+  children: React.ReactNode;
+  footer: React.ReactNode;
+}) {
+  return (
+    <div className="tide-bg grid min-h-screen place-items-center px-5 py-12">
+      <div className="w-full max-w-[420px]">
+        <Link href="/" className="mb-8 inline-block">
+          <Logo />
+        </Link>
+
+        <h1 className="text-[28px] leading-tight font-bold tracking-tight">{title}</h1>
+        <p className="mt-3 text-[14px] leading-relaxed text-muted">{lead}</p>
+
+        <Card className="mt-7 p-6">{children}</Card>
+
+        <AuthPoints items={points} />
+
+        <p className="mt-8 text-center text-[12px] leading-relaxed text-dim">{footer}</p>
+      </div>
     </div>
   );
 }

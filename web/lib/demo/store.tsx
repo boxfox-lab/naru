@@ -22,6 +22,8 @@ export type Action =
   | {type: "LINK_WALLET"; address: string}
   | {type: "UPDATE_BRAND"; patch: Partial<BrandAccount>}
   | {type: "SIGN_OUT"}
+  | {type: "SET_DRAFT"; draft: Campaign}
+  | {type: "CLEAR_DRAFT"}
   | {type: "CREATE_CAMPAIGN"; campaign: Campaign}
   | {type: "UPDATE_CAMPAIGN"; id: string; patch: Partial<Campaign>}
   | {type: "FUND"; id: string; txHash?: string; onchainId?: number}
@@ -49,8 +51,9 @@ function patchCampaign(state: AppState, id: string, patch: Partial<Campaign>): A
  */
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
+    /* draft는 나중에 생긴 필드다. 그전에 저장된 상태에는 없어서 채워 준다 */
     case "HYDRATE":
-      return action.state;
+      return {...action.state, draft: action.state.draft ?? null};
     case "RESET":
       return initialState();
     case "SEED":
@@ -83,6 +86,12 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case "SIGN_OUT":
       return initialState();
+
+    case "SET_DRAFT":
+      return {...state, draft: action.draft};
+
+    case "CLEAR_DRAFT":
+      return {...state, draft: null};
 
     case "CREATE_CAMPAIGN":
       return {...state, campaigns: [...state.campaigns, action.campaign]};

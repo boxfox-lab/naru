@@ -173,7 +173,7 @@ export default function OnboardingPage() {
 
           {!CHAIN_ENABLED ? (
             <p className="mt-4 rounded-lg border border-line bg-ink/40 p-3 text-[11px] leading-relaxed text-dim">
-              현재 테스트 환경이라 예치가 실제 트랜잭션으로 나가지 않습니다. 컨트랙트 배포 후 전환됩니다.
+              현재 테스트 환경이라 예치가 실제 트랜잭션으로 실행되지 않습니다. 컨트랙트 배포 후 전환됩니다.
             </p>
           ) : null}
 

@@ -265,4 +265,12 @@ export interface AppState {
    */
   conversions: Record<string, number>;
   balances: Record<string, number>;
+  /**
+   * 작성 중인 캠페인.
+   *
+   * 컴포넌트가 아니라 여기 두는 이유는 뒤로가기 때문이다. 단계를 주소로 올려도
+   * 초안이 `useState`에 있으면 `/app/new`를 벗어나는 순간 사라진다 — 예치 화면까지
+   * 갔다가 돌아오는 것조차 못 한다. 저장소에 있으면 새로고침도 견딘다.
+   */
+  draft: Campaign | null;
 }

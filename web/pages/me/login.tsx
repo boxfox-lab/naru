@@ -1,14 +1,13 @@
 import Link from "next/link";
 import {useRouter} from "next/router";
 import {useEffect, useState} from "react";
-import {Logo} from "@/components/Header";
-import {Divider, SsoPending} from "@/components/auth";
-import {Button, Card, Field, Input} from "@/components/ui";
+import {AuthLayout, Divider, SsoPending} from "@/components/auth";
+import {Button, Field, Input} from "@/components/ui";
 import {SAMPLE_INFLUENCER_EMAIL} from "@/lib/demo/seed";
 import {useApp} from "@/lib/demo/store";
 
 /**
- * 인플루언서 로그인 — 광고주(`/signup`)와 같은 뼈대.
+ * 인플루언서 로그인 — 광고주(`/signup`)와 같은 뼈대(`components/auth`)를 쓴다.
  *
  * 다른 건 살아 있는 방법이 반대라는 것뿐이다. 광고주는 지갑으로 들어오고
  * 나머지가 대기 중이지만, 인플루언서는 이메일이 유일하게 동작한다.
@@ -24,8 +23,6 @@ const PENDING = [
   {id: "google" as const, label: "Google로 계속"},
   {id: "apple" as const, label: "Apple로 계속"},
 ];
-
-
 
 export default function MeLoginPage() {
   const {state, dispatch, ready} = useApp();
@@ -56,56 +53,23 @@ export default function MeLoginPage() {
   };
 
   return (
-    <div className="tide-bg grid min-h-screen place-items-center px-5 py-12">
-      <div className="w-full max-w-[420px]">
-        <Link href="/" className="mb-8 inline-block">
-          <Logo />
-        </Link>
-
-        <h1 className="text-[28px] leading-tight font-bold tracking-tight">인플루언서로 시작하기</h1>
-        <p className="mt-3 text-[14px] leading-relaxed text-muted">
-          광고주가 미리 예치해놓은 대금을 조회수, 방문, 앱설치, 구매 등{" "}
-          <strong className="text-fg">제시된 목표를 달성하는 즉시</strong> 정산받아요.
-        </p>
-
-        <Card className="mt-7 p-6">
-          <form onSubmit={submit}>
-            <Field label="이메일 주소">
-              <Input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="hello@example.com"
-                className="h-11"
-                autoComplete="email"
-                required
-              />
-            </Field>
-
-            <Button type="submit" size="lg" className="mt-4 w-full" disabled={busy}>
-              {busy ? "들어가는 중…" : "이메일로 시작"}
-            </Button>
-          </form>
-          <p className="mt-2 text-center text-[11px] leading-relaxed text-dim">
-            앱 설치나 복잡한 설정이 필요하지 않습니다
-          </p>
-
-          <Divider>곧 열립니다</Divider>
-          <SsoPending items={PENDING} />
-          <p className="mt-3 text-center text-[11px] leading-relaxed text-dim">
-            쓰시던 계정으로 바로 들어오는 방법을 준비하고 있습니다
-          </p>
-        </Card>
-
-        <div className="mt-6 space-y-2 text-[12px] leading-relaxed text-dim">
-          <p>
-            ✓ 참여 <strong className="text-muted">수수료가 없습니다</strong>
-          </p>
-          <p>✓ 대금은 광고가 열릴 때 이미 예치돼 있습니다</p>
-          <p>✓ 목표를 달성하면 승인이나 대기 없이 바로 정산됩니다</p>
-        </div>
-
-        <p className="mt-8 text-center text-[12px] leading-relaxed text-dim">
+    <AuthLayout
+      title="인플루언서로 시작하기"
+      lead={
+        <>
+          광고주가 미리 예치해 둔 대금을 조회수·방문·앱 설치·구매 등{" "}
+          <strong className="text-fg">제시된 목표를 채운 만큼</strong> 정산받습니다.
+        </>
+      }
+      points={[
+        <>
+          참여 <strong className="text-muted">수수료가 없습니다</strong>
+        </>,
+        "대금은 광고가 열릴 때 이미 예치돼 있습니다",
+        "목표가 확인되면 승인을 기다리지 않고 정산됩니다",
+      ]}
+      footer={
+        <>
           둘러보기만 하시겠어요?{" "}
           <button
             type="button"
@@ -119,8 +83,35 @@ export default function MeLoginPage() {
           <Link href="/signup" className="text-tide hover:underline">
             광고주로 시작하기
           </Link>
-        </p>
-      </div>
-    </div>
+        </>
+      }
+    >
+      <form onSubmit={submit}>
+        <Field label="이메일 주소">
+          <Input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="hello@example.com"
+            className="h-11"
+            autoComplete="email"
+            required
+          />
+        </Field>
+
+        <Button type="submit" size="lg" className="mt-4 w-full" disabled={busy}>
+          {busy ? "들어가는 중…" : "이메일로 시작"}
+        </Button>
+      </form>
+      <p className="mt-2 text-center text-[11px] leading-relaxed text-dim">
+        앱 설치나 복잡한 설정이 필요하지 않습니다
+      </p>
+
+      <Divider>곧 열립니다</Divider>
+      <SsoPending items={PENDING} />
+      <p className="mt-3 text-center text-[11px] leading-relaxed text-dim">
+        쓰시던 계정으로 바로 들어오는 방법을 준비하고 있습니다
+      </p>
+    </AuthLayout>
   );
 }

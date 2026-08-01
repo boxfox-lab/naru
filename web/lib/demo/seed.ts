@@ -596,6 +596,7 @@ export function initialState(): AppState {
     withdrawals: [],
     conversions: {},
     balances: {},
+    draft: null,
   };
 }
 
