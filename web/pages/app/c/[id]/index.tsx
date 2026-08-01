@@ -250,7 +250,7 @@ function ParticipantCard({
             <p className="mt-3 text-[11px] leading-relaxed text-dim">
               {blocking > 0
                 ? "충족하지 못한 항목이 있어 승인할 수 없습니다."
-                : "승인해도 아직 돈은 나가지 않습니다. 게시물이 확인돼야 지급됩니다."}
+                : "승인만으로는 지급되지 않습니다. 게시물이 확인돼야 지급됩니다."}
             </p>
           </div>
         </div>
@@ -364,7 +364,7 @@ export default function CampaignDetailPage() {
             {funded ? (
               <p className="mt-4 text-[11px] leading-relaxed text-dim">
                 남은 {won(view.remaining)}은 모집 마감과 청구 유예가 끝나면 그대로 돌아옵니다.
-                채운 만큼만 나갑니다.
+                채운 만큼만 지급됩니다.
               </p>
             ) : null}
           </Card>

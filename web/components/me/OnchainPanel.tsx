@@ -93,7 +93,7 @@ export default function OnchainPanel({
           <dd className="tnum mt-0.5 text-[16px] font-bold text-fg">{won(c.funded)}</dd>
         </div>
         <div>
-          <dt className="text-[11px] text-dim">이미 나간 대금</dt>
+          <dt className="text-[11px] text-dim">이미 지급된 대금</dt>
           <dd className="tnum mt-0.5 text-[16px] font-bold text-tide">{won(c.released)}</dd>
         </div>
       </dl>

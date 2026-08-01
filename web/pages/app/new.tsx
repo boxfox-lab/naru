@@ -1,5 +1,5 @@
 import {useRouter} from "next/router";
-import {useEffect, useMemo, useState} from "react";
+import {useCallback, useEffect, useMemo, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Field, Input, Select, Tag, TrustBadge, cx} from "@/components/ui";
 import {
@@ -18,7 +18,28 @@ import {PAY_TOKENS, findToken, formatUnits, isVolatile, resolveToken} from "@/li
 import {useApp, won} from "@/lib/demo/store";
 import type {Access, Campaign, Goal, Influencer, Term, TermKind} from "@/lib/demo/types";
 
-const STEPS = ["목표", "조건", "브리프", "검토"];
+/**
+ * 단계는 주소에 있다.
+ *
+ * `useState`로 들고 있으면 주소가 `/app/new`에서 멈춰 있어서, 뒤로가기가
+ * 단계를 되돌리는 게 아니라 페이지를 통째로 떠난다. 작성하던 게 다 사라진다.
+ * 슬러그를 쓰는 건 `?step=2`보다 읽히기도 하고, 나중에 단계 순서를 바꿔도
+ * 남이 열어 둔 주소가 엉뚱한 화면을 가리키지 않기 때문이다.
+ */
+const STEPS = [
+  {slug: "goal", label: "목표"},
+  {slug: "terms", label: "조건"},
+  {slug: "brief", label: "브리프"},
+  {slug: "review", label: "검토"},
+] as const;
+
+const LAST = STEPS.length - 1;
+
+/** 주소의 step 값 → 단계 번호. 모르는 값이면 처음으로 */
+function stepIndex(slug: unknown): number {
+  const i = STEPS.findIndex((s) => s.slug === slug);
+  return i < 0 ? 0 : i;
+}
 
 /**
  * 단계 표시.
@@ -30,11 +51,11 @@ function Steps({step, onJump}: {step: number; onJump: (i: number) => void}) {
   return (
     <nav className="md:sticky md:top-20">
       <ol className="flex gap-x-4 gap-y-2 overflow-x-auto md:block md:space-y-1 md:overflow-visible">
-        {STEPS.map((label, i) => {
+        {STEPS.map(({slug, label}, i) => {
           const done = i < step;
           const now = i === step;
           return (
-            <li key={label} className="shrink-0">
+            <li key={slug} className="shrink-0">
               <button
                 type="button"
                 /* 지나온 단계로만 돌아간다. 앞질러 가면 빈 값으로 다음 화면이 뜬다 */
@@ -825,7 +846,7 @@ function ReviewStep({draft}: {draft: Campaign}) {
         </ol>
         <p className="mt-4 border-t border-line pt-3 text-[12px] leading-relaxed text-dim">
           {CHAIN_ENABLED
-            ? "서명하면 실제 트랜잭션이 나갑니다. 가스는 GIWA ETH로 냅니다."
+            ? "서명하면 실제 트랜잭션이 실행됩니다. 가스는 GIWA ETH로 냅니다."
             : "컨트랙트가 아직 배포되지 않아 이번 예치는 화면에서만 처리됩니다. 배포 후 실제 서명으로 바뀝니다."}
         </p>
       </Card>
@@ -840,16 +861,59 @@ function ReviewStep({draft}: {draft: Campaign}) {
 /* ─────────────────────────────── 페이지 ─────────────────────────────── */
 
 export default function NewCampaignPage() {
-  const {state, dispatch} = useApp();
+  const {state, dispatch, ready} = useApp();
   const router = useRouter();
-  const [step, setStep] = useState(0);
-  const [draft, setDraft] = useState<Campaign | null>(null);
+  /** 초안은 저장소에 있다. 이 화면을 떠났다 와도, 새로고침해도 남는다 */
+  const draft = state.draft;
+  const step = stepIndex(router.query.step);
   /** 저장하고 예치로 넘어갈 캠페인. 이동은 아래 effect가 맡는다 */
   const [going, setGoing] = useState<string | null>(null);
 
+  const setDraft = useCallback(
+    (next: Campaign) => dispatch({type: "SET_DRAFT", draft: next}),
+    [dispatch],
+  );
+
+  /** 앞으로도 뒤로도 push로 옮긴다. 그래야 브라우저 뒤로가기가 지나온 단계를 되짚는다 */
+  const goStep = useCallback(
+    (i: number) => {
+      void router.push(
+        {pathname: "/app/new", query: {step: STEPS[i].slug}},
+        undefined,
+        {shallow: true},
+      );
+    },
+    [router],
+  );
+
+  /*
+   * 주소를 상태에 맞춘다.
+   *
+   * 초안 없이 뒷 단계 주소로 들어오면 빈 화면이 뜬다 — 남이 보낸 링크나
+   * 데모 리셋 직후가 그렇다. 목표 고르기로 되돌린다.
+   * 반대로 초안이 있는데 주소에 단계가 없으면(목록에서 "새 캠페인"을 다시 누른 경우)
+   * 목표 화면으로 보내지 않는다. 거기서 목표를 다시 고르면 쓰던 게 날아간다.
+   */
+  useEffect(() => {
+    if (!ready || !router.isReady || going) return;
+    const slug = router.query.step;
+    const known = STEPS.some((s) => s.slug === slug);
+    const want = !known ? (draft ? "terms" : "goal") : !draft && slug !== "goal" ? "goal" : null;
+    if (want) {
+      void router.replace({pathname: "/app/new", query: {step: want}}, undefined, {shallow: true});
+    }
+  }, [ready, router, draft, going]);
+
+  /*
+   * 같은 목표를 다시 고르면 쓰던 초안을 유지한다.
+   * 목표 단계로 되돌아가 확인만 하고 나오는 경우가 있는데, 매번 새로 만들면
+   * 조건·브리프가 통째로 초기화된다.
+   */
   const pickGoal = (goal: Goal) => {
-    setDraft(draftFromGoal(goal, state.brand?.brandName ?? "브랜드"));
-    setStep(1);
+    if (!draft || draft.goalId !== goal.id) {
+      setDraft(draftFromGoal(goal, state.brand?.brandName ?? "브랜드"));
+    }
+    goStep(1);
   };
 
   /*
@@ -858,19 +922,23 @@ export default function NewCampaignPage() {
    * 그 사이 아무 일도 안 일어나는 것처럼 보인다.
    */
   useEffect(() => {
-    if (step === 3 && draft) void router.prefetch(`/app/c/${draft.id}/fund`);
+    if (step === LAST && draft) void router.prefetch(`/app/c/${draft.id}/fund`);
   }, [step, draft, router]);
 
   /*
    * 저장과 이동을 같은 틱에 하지 않는다.
    * dispatch 직후엔 캠페인이 아직 상태에 없어서, 예치 화면이 "없는 캠페인"으로
    * 한 번 렌더된다. 상태에 들어온 걸 확인하고 나서 옮긴다.
+   *
+   * 초안은 캠페인이 된 걸 확인한 다음에 지운다. 먼저 지우면 위 effect가
+   * "초안 없는 검토 단계"로 보고 목표 화면으로 되돌린다.
    */
   useEffect(() => {
     if (!going) return;
     if (!state.campaigns.some((c) => c.id === going)) return;
+    dispatch({type: "CLEAR_DRAFT"});
     void router.push(`/app/c/${going}/fund`);
-  }, [going, state.campaigns, router]);
+  }, [going, state.campaigns, router, dispatch]);
 
   const save = () => {
     if (!draft) return;
@@ -889,7 +957,7 @@ export default function NewCampaignPage() {
   return (
     <AppShell title="새 캠페인" back={{href: "/app", label: "캠페인 목록"}}>
       <div className="grid gap-6 md:grid-cols-[168px_minmax(0,1fr)] md:gap-10">
-        <Steps step={step} onJump={setStep} />
+        <Steps step={step} onJump={goStep} />
 
         <div className="min-w-0">
           {step === 0 || !draft ? <GoalStep onPick={pickGoal} /> : null}
@@ -899,11 +967,11 @@ export default function NewCampaignPage() {
 
           {draft && step > 0 ? (
             <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-6">
-              <Button variant="ghost" onClick={() => setStep((s) => s - 1)}>
+              <Button variant="ghost" onClick={() => goStep(step - 1)}>
                 이전
               </Button>
-              {step < 3 ? (
-                <Button onClick={() => setStep((s) => s + 1)} disabled={!canNext}>
+              {step < LAST ? (
+                <Button onClick={() => goStep(step + 1)} disabled={!canNext}>
                   다음
                 </Button>
               ) : (
@@ -911,7 +979,7 @@ export default function NewCampaignPage() {
                   예치하기
                 </Button>
               )}
-        </div>
+            </div>
           ) : null}
         </div>
       </div>

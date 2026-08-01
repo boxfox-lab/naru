@@ -95,7 +95,7 @@ function DraftPanel({row}: {row: MyCampaign}) {
         </Tag>
       </div>
       <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
-        여기서 통과한 내용대로 올리면 대금이 나갑니다. 올린 뒤에 말이 바뀌는 일이 없습니다.
+        여기서 통과한 내용대로 올리면 대금을 받으십니다. 올린 뒤에 말이 바뀌는 일이 없습니다.
       </p>
 
       {row.submission?.rejectReason ? (
