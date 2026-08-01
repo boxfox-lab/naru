@@ -326,7 +326,7 @@ function WhatItIs() {
       </div>
 
       <p className="mt-6 text-center text-[13px] leading-[1.7] text-dim">
-        조건을 채운 만큼만 인플루언서에게 나가고, 못 채운 만큼은 광고주에게 돌아옵니다.
+        조건을 채운 만큼만 인플루언서에게 지급되고, 못 채운 만큼은 광고주에게 돌아옵니다.
       </p>
     </Section>
   );

@@ -3,31 +3,10 @@ import {cx} from "@/components/ui";
 /**
  * 수수료 — 숨기지 않고 먼저 밝힌다 (PLANNING §5).
  *
- * 요율만 적으면 "Stripe는 0.5%인데?"가 즉시 나온다. 그래서 비교군을 함께 둔다.
- * 우리는 결제 수수료가 아니라 에스크로·대행 카테고리에 있다 (§5.3).
+ * 비교표의 프레임은 "왜 우리가 비싸지 않은가"가 아니라 "지금 쓰는 방법과 어떻게 다른가"다.
+ * 광고주는 Stripe 요율을 궁금해하지 않는다 — 그 반론은 심사·투자 검토에서 나오므로
+ * 덱이 맡는다. 랜딩에서 먼저 꺼내면 없던 의심을 만든다.
  */
-
-const PLANS = [
-  {
-    who: "인플루언서 · KOL",
-    price: "0원",
-    sub: "언제나 무료",
-    body: "받는 사람한테 떼면 앞뒤가 안 맞습니다. 그리고 부담이 없어야 사람이 모입니다.",
-    highlight: true,
-  },
-  {
-    who: "광고주 (파일럿)",
-    price: "무료",
-    sub: "현재 단계",
-    body: "먼저 써 보시는 분들께는 받지 않습니다. 지금은 실제 캠페인 기록이 저희에게 더 필요합니다.",
-  },
-  {
-    who: "광고주 (상용)",
-    price: "1.5~2.5%",
-    sub: "실제 지급액 기준",
-    body: "환불된 금액에는 0원입니다. 성사되지 않으면 저희도 받지 않습니다.",
-  },
-];
 
 /**
  * 비교는 요율만으로 하지 않는다. 요율만 적으면 "Stripe는 0.5%인데?"가 즉시 나온다.
@@ -69,35 +48,9 @@ const COMPARE = [
 export default function Pricing() {
   return (
     <div className="mt-14">
-      <div className="grid gap-12 sm:grid-cols-3 lg:gap-16">
-        {PLANS.map((p) => (
-          <div key={p.who}>
-            <div className="text-[13px] font-semibold text-dim">{p.who}</div>
-            <div
-              className={cx(
-                "tnum display mt-4 text-[34px] md:text-[40px]",
-                p.highlight ? "text-tide" : "text-fg",
-              )}
-            >
-              {p.price}
-            </div>
-            <div className="mt-2 text-[13px] text-dim">{p.sub}</div>
-            <p className="mt-4 text-[14px] leading-[1.75] text-muted">{p.body}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="mt-20 border-t border-line-soft pt-10">
-        <p className="text-[17px] leading-snug font-bold text-fg">
-          &ldquo;Stripe가 0.5%인데 왜 2%인가&rdquo;
-        </p>
-        <p className="mt-3 max-w-2xl text-[15px] leading-[1.75] text-muted">
-          비교군이 다릅니다. 결제 서비스는 보내라고 하면 보내 줍니다. 보내야 하는지는 판단해 주지 않습니다.
-          그래서 요율만 놓지 않고 받기까지 걸리는 시간과 시작 절차를 같이 놓았습니다.
-        </p>
-
+      <div>
         {/* 열이 4개라 좁은 화면에서는 표가 깨진다. 스크롤은 표에만 준다 */}
-        <div className="mt-8 -mx-6 overflow-x-auto px-6">
+        <div className="-mx-6 overflow-x-auto px-6">
           <table className="w-full min-w-[640px] border-collapse text-left">
             <thead>
               <tr className="border-b border-line">
@@ -144,8 +97,8 @@ export default function Pricing() {
         </div>
 
         <p className="mt-6 max-w-2xl text-[14px] leading-[1.8] text-dim">
-          위 세 가지는 중개를 해 줄 뿐 지급을 보증하지 않습니다. 대금을 못 받으면 결국 광고주에게 직접
-          연락해야 합니다.
+          지급 보증 칸을 눈여겨보세요. 대금이 이미 잠겨 있는 걸 직접 확인할 수 있어야 인플루언서가 성과형
+          조건을 받아들입니다. 위 세 가지는 그 칸이 비어 있어서, 결국 팔로워 수로 계약하게 됩니다.
         </p>
       </div>
     </div>

@@ -245,7 +245,7 @@ function Growth() {
   return (
     <Section id="growth">
       <Label>하실수록</Label>
-      <H2>다음 광고 단가는 팔로워가 아니라 실적으로 정해집니다.</H2>
+      <H2>팔로워가 낮아도, 높은 단가를 받을 수 있어요.</H2>
       <Lead>
         지금은 매번 처음부터 증명해야 합니다. DM 캡처와 인사이트 스크린샷으로요. 여기서는 한 건 끝낼
         때마다 증명이 대신 쌓입니다.
@@ -296,7 +296,11 @@ function Review() {
   return (
     <Section id="review">
       <Label>검수</Label>
-      <H2>게시하기 전에 미리 검수받으세요.</H2>
+      <H2>
+        콘텐츠 게시후 광고주의 컴플레인,
+        <br />
+        이제 걱정하지 마세요
+      </H2>
       <Lead>
         대시보드에서 원고를 먼저 확인해 드립니다. 어디를 어떻게 고쳐야 하는지 알려드리고, 검수를 통과한
         원고는 게시하신 뒤에 번복되지 않습니다.
@@ -324,40 +328,6 @@ function Review() {
   );
 }
 
-/* ──────────────────────── 6. 수수료 · 남는 것 ──────────────────────── */
-
-function Zero() {
-  return (
-    <Section id="pricing">
-      <Label>수수료</Label>
-      <H2>인플루언서 수수료는 0원입니다.</H2>
-
-      <div className="mt-14 grid gap-14 lg:grid-cols-2 lg:gap-20">
-        <div>
-          <p className="display tnum text-[56px] text-tide md:text-[72px]">0원</p>
-          <p className="mt-6 max-w-md text-[15px] leading-[1.75] text-muted">
-            가입비도, 이용료도, 정산 수수료도 없습니다. 받으신 금액이 그대로 받으신 금액입니다.
-          </p>
-        </div>
-
-        <div>
-          <p className="text-[19px] leading-snug font-bold text-fg md:text-[23px]">
-            대신 <span className="text-tide">광고주에게 받습니다.</span>
-          </p>
-          <p className="mt-5 text-[15px] leading-[1.75] text-muted">
-            실제로 정산된 금액에만 1.5~2.5%를 받고, 미달해서 환불된 금액에는 받지 않습니다. 성사되지 않으면
-            저희도 받지 않는 구조입니다.
-          </p>
-          <p className="mt-5 text-[15px] leading-[1.75] text-muted">
-            받으시는 쪽에서 떼면 앞뒤가 맞지 않습니다. 인플루언서분들이 오지 않으면 이 구조 자체가 돌아가지
-            않으니까요.
-          </p>
-        </div>
-      </div>
-    </Section>
-  );
-}
-
 /* ─────────────────────────────── 6. FAQ ─────────────────────────────── */
 
 const INFLUENCER_FAQS: Qa[] = [
@@ -365,7 +335,7 @@ const INFLUENCER_FAQS: Qa[] = [
     q: "대금을 못 받는 일이 정말 없나요?",
     a: (
       <>
-        광고가 열릴 때 대금이 별도 계좌로 옮겨지고, 목표를 채우시면 그 계좌에서 자동으로 나갑니다. 광고주는{" "}
+        광고가 열릴 때 대금이 별도 계좌로 옮겨지고, 목표를 채우시면 그 계좌에서 자동으로 지급됩니다. 광고주는{" "}
         <strong className="text-fg">채워지지 않은 몫만 환불받을 수 있습니다.</strong> 다만 기준은 언제나
         하신 만큼입니다. 하지 않은 부분까지 보장해 드리지는 않습니다.
       </>
@@ -426,7 +396,7 @@ const INFLUENCER_FAQS: Qa[] = [
     q: "게시물을 나중에 지우면 어떻게 되나요?",
     a: (
       <>
-        게시 유지 조건이 붙은 광고는 정해진 기간을 지키셔야 잔금이 나갑니다. 며칠인지는 수락하시기 전에
+        게시 유지 조건이 붙은 광고는 정해진 기간을 지키셔야 잔금을 받으십니다. 며칠인지는 수락하시기 전에
         단가와 함께 적혀 있고, 그 기간이 지나면 지우셔도 정산에 영향이 없습니다.
       </>
     ),
@@ -436,8 +406,7 @@ const INFLUENCER_FAQS: Qa[] = [
 function Questions() {
   return (
     <Section id="faq">
-      <Label>자주 묻는 질문</Label>
-      <H2>불리한 질문도 그대로 답합니다.</H2>
+      <H2>자주 묻는 질문</H2>
       <Faq items={INFLUENCER_FAQS} />
     </Section>
   );
@@ -530,7 +499,6 @@ export default function InfluencerLanding() {
         <Kpis />
         <Growth />
         <Review />
-        <Zero />
         <Questions />
         <FinalCta />
       </main>

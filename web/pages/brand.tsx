@@ -1,7 +1,6 @@
 import Link from "next/link";
 import Header, {Logo} from "@/components/Header";
 import Faq from "@/components/landing/Faq";
-import HowItWorks from "@/components/landing/HowItWorks";
 import LeadForm from "@/components/landing/LeadForm";
 import BriefChecker from "@/components/landing/BriefChecker";
 import Pricing from "@/components/landing/Pricing";
@@ -66,35 +65,40 @@ function Hero() {
       <div className="relative mx-auto max-w-5xl px-6 pt-20 pb-20 md:pt-28 md:pb-28">
         <div className="flex flex-wrap items-center gap-2">
           <Tag tone="chain">광고주</Tag>
+          {/* 서술형 문장보다 칩 하나가 눈에 박힌다. 헤드라인이 이득을 말하니 여기서 통증을 짚는다 */}
+          <span className="pill-row px-3.5 py-1.5 text-[13px] text-muted">
+            돈은 썼는데 성과는 안 보이던 인플루언서 마케팅
+          </span>
         </div>
 
         <h1 className="display mt-8 max-w-3xl text-[40px] text-fg md:text-[64px]">
-          퀄리티가 담보된
+          검증된 성과에만
           <br />
-          결과에만 지불합니다.
+          마케팅 예산을 집행하세요.
         </h1>
 
         <p className="mt-7 max-w-2xl text-[17px] leading-[1.6] text-muted md:text-[21px]">
-          예산을 컨트랙트에 예치하면 캠페인이 열립니다. 조건이 확인되면 컨트랙트가 지급하고, 달성하지 못한
-          몫은 그대로 돌아옵니다.
+          원고를 올리기 전에 검수하고, 게시·판매·유지가 확인된 만큼만 지급합니다. 달성되지 않은 예산은
+          캠페인이 끝나면 그대로 돌려받으실 수 있습니다.
         </p>
 
         <div className="mt-10 flex flex-wrap gap-3">
           <Link href="/signup">
-            <Button size="lg">캠페인 만들기</Button>
+            <Button size="lg">첫 캠페인 만들기</Button>
           </Link>
           <Link href="/demo">
             <Button size="lg" variant="outline">
-              둘러보기
+              데모 먼저 보기
             </Button>
           </Link>
         </div>
 
         <div className="mt-14 grid max-w-3xl gap-6 sm:grid-cols-3">
           {[
-            {k: "수수료", v: "1.5~2.5%", s: "실제로 지급된 금액에만 붙습니다"},
-            {k: "정산까지", v: "즉시", s: "조건이 확인되면 바로 나갑니다"},
-            {k: "미달성분", v: "환불", s: "예치한 그대로 돌아옵니다"},
+            {k: "수수료", v: "1.5~2.5%", s: "정산된 대금에만 붙습니다"},
+            {k: "정산까지", v: "즉시", s: "조건이 확인되면 바로 지급됩니다"},
+            /* 회수는 광고주가 직접 호출한다 (`refundUnreleased`). "자동 환불"로 쓰면 거짓이 된다 */
+            {k: "미달성분", v: "전액", s: "캠페인이 끝나면 돌려받으실 수 있습니다"},
           ].map((x) => (
             <div key={x.k}>
               <p className="text-[12px] text-dim">{x.k}</p>
@@ -116,26 +120,26 @@ function Hero() {
  */
 const PAIN = [
   {
-    t: "성과형으로 걸고 싶은데 인플루언서가 받지 않습니다",
-    b: "전환 데이터는 광고주만 봅니다. 줄여서 보고해도 상대는 확인할 방법이 없습니다. 인플루언서 87%가 지연 지급·금액 오류·미지급 중 하나를 겪어 봤으니, 성과형 제안을 받으면 먼저 의심합니다.",
-    to: "#model",
-    toLabel: "조건과 지급 보기",
+    t: "인플루언서도 광고주를 고릅니다",
+    b: "인플루언서 87%가 지연 지급·금액 오류·미지급 중 하나를 겪어 봤습니다. 그래서 처음 일하는 브랜드라면 대금이 제때 들어오는지, 떼일 위험은 없는지부터 확인합니다. 그 확인이 안 되면 협의가 길어지거나 그대로 접힙니다.",
+    to: "#how",
+    toLabel: "대금 예치 보기",
   },
   {
-    t: "담당자 한 명이 원고를 전부 보고 전부 답합니다",
-    b: "검수를 포기하고 그대로 내보내거나, 수정 요청을 주고받다 일정이 밀립니다. 이미 올라간 뒤에 고쳐 달라고 하면 상대는 이미 일한 뒤입니다.",
+    t: "마케터 한 명이 수십 명의 원고 검수에 묶입니다",
+    b: "필수 문구가 빠졌는지, 금지 표현이 들어갔는지를 사람이 하나씩 확인합니다. 검수를 포기하고 그대로 내보내거나, 수정 요청을 주고받다 일정이 밀립니다.",
     to: "#review",
-    toLabel: "사전 검수 보기",
+    toLabel: "자동 검수 보기",
   },
   {
-    t: "캠페인이 끝나면 증빙을 손으로 모읍니다",
-    b: "메신저 캡처, 인보이스 사진, 송금 확인증, 조회수 스크린샷을 캠페인마다 다시 모읍니다. 국내 건은 세금계산서를 언제 받았는지도 따로 챙겨야 합니다.",
+    t: "캠페인이 끝날 때마다 증빙을 손으로 다시 모읍니다",
+    b: "해외 인플루언서와 거래할 때는 메신저 캡처, 인보이스 사진, 송금 확인증 등 증빙자료를 국내의 경우에는 세금계산서를 손수 챙기고 정리해야 합니다.",
     to: "#proof",
     toLabel: "증빙 · 세금 보기",
   },
   {
-    t: "해외 인플루언서는 보내는 것부터 비쌉니다",
-    b: "$30짜리 한 건을 보내는 데 11%가 수수료로 빠집니다. 문제가 생겨도 국경을 넘으면 소송 비용이 정산금보다 큽니다.",
+    t: "해외 인플루언서는 소액일수록 수수료가 커집니다",
+    b: "해외 송금 시 기본으로 수천 원~11%에 달하는 송금 수수료가 발생해 낮은 단가의 거래는 집행하기 어렵습니다. 또 분쟁이 발생해도 소송 비용이 예산보다 커 포기하게 됩니다.",
     to: "#cross",
     toLabel: "해외 정산 보기",
   },
@@ -145,8 +149,12 @@ function Problem() {
   return (
     <Section id="problem">
       <Label>지금 겪고 계신 것</Label>
-      <H2>인플루언서 마케팅은 아직 신뢰로 굴러갑니다.</H2>
-      <Lead>계약은 대부분 DM으로 오가고, 이행은 서로의 선의에 맡겨집니다.</Lead>
+      <H2>
+        아직 계약부터 송금, 퀄리티 관리까지
+        <br />
+        손수 챙기고 계신가요?
+      </H2>
+      <Lead>계약은 DM으로 오가고, 성과 판정도 대금 지급도 서로의 선의에 맡겨집니다.</Lead>
 
       <div className="mt-16 grid gap-12 md:grid-cols-2 md:gap-x-16">
         {PAIN.map((p) => (
@@ -159,71 +167,206 @@ function Problem() {
           </div>
         ))}
       </div>
-
-      <div className="mt-20 grid max-w-3xl gap-8 border-t border-line-soft pt-10 md:grid-cols-[1fr_270px] md:gap-16">
-        <p className="text-[15px] leading-[1.75] text-muted">
-          그래서 성과형 계약이 잘 성사되지 않고, 다시 팔로워 수를 기준으로 집행하게 됩니다. 매출을 성과
-          지표로 삼은 캠페인은 넷 중 하나입니다.
-        </p>
-        <div className="md:text-right">
-          <div className="tnum display text-[34px] text-fg md:text-[44px]">25%</div>
-          <p className="mt-3 text-[13px] leading-snug text-muted">매출을 성과 지표로 삼은 캠페인</p>
-          <p className="mt-1.5 text-[12px] text-dim">같은 조사에서 브랜드 인지도는 89%였습니다</p>
-        </div>
-      </div>
     </Section>
   );
 }
 
 /* ────────────────────────────── 진행 방식 ────────────────────────────── */
 
+/**
+ * 덱 `07 — 해결 · 검수` 장을 그대로 옮긴 것이다.
+ *
+ * 다섯 단계 중 광고주가 직접 판단하는 자리는 03 하나뿐이라는 게 이 장의 논지다.
+ * 그래서 03만 채운 칸으로 두고 나머지는 비워 둔다 — 색으로 강조하는 게 아니라
+ * 개입하는 자리가 하나뿐이라는 사실 자체를 보이게 한다.
+ */
+const FLOW = [
+  {
+    n: "01",
+    t: "대금 예치",
+    adv: null,
+    inf: "대금이 잠겨 있어 미정산 리스크가 없습니다",
+  },
+  {
+    n: "02",
+    t: "퀄리티 사전 검사",
+    adv: "필수 문구 누락·금지어를 기계가 잡아냅니다",
+    inf: null,
+  },
+  {
+    n: "03",
+    t: "광고주 승인",
+    adv: "게시 전에 초안을 직접 승인하거나 거부합니다 (선택)",
+    inf: "승인 후 광고주의 변심으로 정산 거부가 불가능합니다",
+    key: true,
+  },
+  {
+    n: "04",
+    t: "퀄리티 사후 검수",
+    adv: "승인본과 다르면 대금이 지급되지 않습니다",
+    inf: null,
+  },
+  {
+    n: "05",
+    t: "자동 정산",
+    adv: null,
+    inf: "광고주의 자금 집행을 기다리지 않고 지갑으로 들어옵니다",
+  },
+];
+
 function Steps() {
   return (
     <Section id="how">
       <Label>진행 방식</Label>
-      <H2>예치부터 정산까지 세 단계로 진행됩니다.</H2>
-      <Lead>같은 세 단계가 광고주와 인플루언서에게 어떻게 보이는지 나란히 놓았습니다.</Lead>
+      <H2>광고주는 퀄리티를, 인플루언서는 정산을 보장받아요</H2>
+      <Lead>
+        프로세스 전 단계에 걸쳐 광고주의 위험과 인플루언서의 미지급 불안을 동시에 제거합니다.
+      </Lead>
 
-      <HowItWorks />
+      {/* 데스크톱 — 위 보장 · 단계 · 아래 보장 세 줄로 덱 배치를 그대로 쓴다 */}
+      <div className="mt-16 hidden grid-cols-[96px_repeat(5,minmax(0,1fr))] gap-x-3 gap-y-4 md:grid">
+        <p className="self-end pb-1 text-[12px] leading-snug text-dim">
+          광고주가
+          <br />
+          받는 보장
+        </p>
+        {FLOW.map((f) => (
+          <div key={`a${f.n}`} className="self-end">
+            {f.adv ? (
+              <p className="rounded-xl border border-line bg-surface p-4 text-[12.5px] leading-[1.6] text-muted">
+                {f.adv}
+              </p>
+            ) : null}
+          </div>
+        ))}
+
+        <div />
+        {FLOW.map((f) => (
+          <div
+            key={`s${f.n}`}
+            className={cx(
+              "rounded-xl border p-4 text-center",
+              f.key ? "border-fg bg-fg" : "border-line bg-surface",
+            )}
+          >
+            <div className={cx("tnum text-[11px]", f.key ? "text-ink/60" : "text-dim")}>{f.n}</div>
+            <div
+              className={cx(
+                "mt-1 text-[14px] leading-snug font-bold",
+                f.key ? "text-ink" : "text-fg",
+              )}
+            >
+              {f.t}
+            </div>
+          </div>
+        ))}
+
+        <p className="pt-1 text-[12px] leading-snug text-dim">
+          인플루언서가
+          <br />
+          받는 보장
+        </p>
+        {FLOW.map((f) => (
+          <div key={`i${f.n}`}>
+            {f.inf ? (
+              <p className="rounded-xl bg-surface-2 p-4 text-[12.5px] leading-[1.6] text-muted">
+                {f.inf}
+              </p>
+            ) : null}
+          </div>
+        ))}
+      </div>
+
+      {/* 모바일 — 다섯 칸을 가로로 두면 글자가 깨진다. 단계별로 세운다 */}
+      <div className="mt-10 space-y-4 md:hidden">
+        {FLOW.map((f) => (
+          <div
+            key={f.n}
+            className={cx(
+              "rounded-2xl border p-5",
+              f.key ? "border-fg/30 bg-surface" : "border-line bg-surface",
+            )}
+          >
+            <div className="flex items-baseline gap-2">
+              <span className="tnum text-[11px] text-dim">{f.n}</span>
+              <span className="text-[15px] font-bold text-fg">{f.t}</span>
+            </div>
+            {f.adv ? (
+              <p className="mt-3 text-[13px] leading-[1.7] text-muted">
+                <span className="text-dim">광고주 </span>
+                {f.adv}
+              </p>
+            ) : null}
+            {f.inf ? (
+              <p className="mt-2 text-[13px] leading-[1.7] text-muted">
+                <span className="text-dim">인플루언서 </span>
+                {f.inf}
+              </p>
+            ) : null}
+          </div>
+        ))}
+      </div>
+
+      <p className="mt-14 max-w-3xl text-[15px] leading-[1.75] text-muted">
+        선호에 따라 인플루언서가 콘텐츠를 게시하기 전 콘텐츠를 리뷰하고 승인하는 도구가 있어요
+      </p>
     </Section>
   );
 }
 
 /* ──────────────────────────── 조건과 지급 ──────────────────────────── */
 
+/**
+ * 조건을 그냥 나열하면 광고주가 자기 캠페인을 떠올리지 못한다. 목적별로 묶으면
+ * "우리는 전환 쪽이네" 하고 바로 고른다.
+ */
+const TERM_GROUPS: {label: string; kinds: readonly string[]}[] = [
+  {label: "콘텐츠 · 인지도", kinds: ["post", "retention", "engagement", "follower"]},
+  {label: "전환 · 매출", kinds: ["conversion", "install", "visitors"]},
+  {label: "온체인", kinds: ["referral", "tvl", "volume"]},
+];
+
 function TermModel() {
   return (
     <Section id="model">
       <Label>조건과 지급</Label>
-      <H2>무엇을 하면 얼마인지 미리 정해 두시면 됩니다.</H2>
+      <H2>
+        원하는 성과 지표를 설정하면
+        <br />
+        자동으로 평가하고 정산돼요.
+      </H2>
       <Lead>
-        조건 하나하나에 예산이 따로 잠깁니다. 게시가 확인되면 게시 몫이 나가고, 구매 전환이 확인되면 전환
-        몫이 나갑니다. 30일 유지처럼 달성하지 못한 조건의 몫은 광고주에게 돌아옵니다.
+        인플루언서가 조건을 달성했는지 자동으로 추적하고, 설정된 조건당 단가, 예산만큼 정산돼요.
       </Lead>
 
+      {/* min() 표기는 개발자 문법이라 광고주가 멈춘다. 같은 계산을 말로 편다 */}
       <div className="mt-14 overflow-x-auto">
         <code className="font-mono text-[16px] whitespace-nowrap text-fg md:text-[24px]">
-          지급액 = <span className="text-tide">min</span>(확인된 수량, 남은 상한) ×{" "}
-          <span className="text-tide">단가</span>
+          정산액 = <span className="text-tide">확인된 수량</span>
+          <span className="text-dim"> (예산 상한 내) </span>× <span className="text-tide">건당 단가</span>
         </code>
       </div>
-
-      <p className="mt-14 text-[13px] font-semibold tracking-wide text-dim">지금 거실 수 있는 조건</p>
-      <div className="mt-5 flex flex-wrap gap-x-6 gap-y-3">
-        {TERM_PRESETS.map((p) => (
-          <span key={p.kind} className="text-[15px] text-muted">
-            {p.label}
-          </span>
-        ))}
-      </div>
-      <p className="mt-5 max-w-2xl text-[14px] leading-[1.8] text-dim">
-        조건을 새로 만드는 데 개발이 필요하지 않습니다. 걸고 싶은 지표가 목록에 없으면 말씀해 주세요.
+      <p className="tnum mt-4 text-[14px] text-dim">
+        건당 12,000원 × 확인된 구매 전환 30건 = 360,000원
       </p>
 
+      <p className="mt-14 text-[13px] font-semibold tracking-wide text-dim">걸 수 있는 조건</p>
+      <div className="mt-6 grid gap-8 sm:grid-cols-3">
+        {TERM_GROUPS.map((g) => (
+          <div key={g.label}>
+            <p className="text-[13px] font-semibold text-fg">{g.label}</p>
+            <ul className="mt-3 space-y-2">
+              {TERM_PRESETS.filter((p) => g.kinds.includes(p.kind)).map((p) => (
+                <li key={p.kind} className="flex items-baseline gap-2 text-[15px] text-muted">
+                  {p.label}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
       <p className="mt-14 max-w-2xl border-t border-line-soft pt-10 text-[15px] leading-[1.75] text-muted">
-        <strong className="text-fg">신뢰도가 낮은 소스에는 돈을 적게 겁니다.</strong> 공개 URL과 온체인
-        데이터는 아무도 조작할 수 없으니 예산을 크게 걸고, 저희가 직접 운영하는 링크 서버의 클릭 수에는{" "}
-        <strong className="text-alert">걸지 않습니다</strong>. 저희가 조작할 수 있기 때문입니다.
+        <strong className="text-fg">조작할 수 없는 데이터만 정산 기준으로 씁니다.</strong>
       </p>
 
       {CHAIN_ENABLED ? (
@@ -250,42 +393,30 @@ function Review() {
   return (
     <Section id="review">
       <Label>사전 검수</Label>
-      <H2>올라간 뒤에 고쳐달라고 하지 않으셔도 됩니다.</H2>
+      <H2>인플루언서도, 광고주도 콘텐츠 퀄리티로 스트레스 받지 않아도 돼요</H2>
       <Lead>
-        요구사항을 캠페인에 등록해 두시면 인플루언서가 쓰는 동안 기계가 검사합니다. 규칙을 어긴 원고는
-        애초에 검토 목록에 올라오지 않습니다.
+        캠페인에 설정하면 인플루언서가 콘텐츠를 올리기 전 AI가 검수합니다. 퀄리티에 미달된 콘텐츠에는
+        정산이 되지 않아요.
       </Lead>
 
       <BriefChecker variant="brand" />
 
-      <div className="mt-14 grid max-w-4xl gap-10 border-t border-line-soft pt-10 md:grid-cols-3">
+      <div className="mt-14 grid max-w-3xl gap-10 border-t border-line-soft pt-10 md:grid-cols-2">
         <div>
           <p className="text-[16px] leading-snug font-bold text-fg">검토 시간이 줄어듭니다</p>
           <p className="mt-2.5 text-[14px] leading-[1.75] text-muted">
-            광고 표기 누락, 할인코드 위치, 금지 표현은 기계가 걸러냅니다. 사람은 톤만 봅니다. 같은 피드백을
-            열 명에게 반복하지 않으셔도 됩니다.
+            광고 표기 누락, 할인코드 위치, 금지 표현은 기계가 걸러냅니다. 사람은 톤만 보시면 됩니다. 같은
+            피드백을 열 명에게 반복하지 않으셔도 됩니다.
           </p>
         </div>
         <div>
           <p className="text-[16px] leading-snug font-bold text-fg">분쟁이 게시 전으로 당겨집니다</p>
           <p className="mt-2.5 text-[14px] leading-[1.75] text-muted">
-            게시 후 수정 요청은 비용이 큽니다. 이미 노출됐고, 상대는 이미 일했습니다. 판단을 앞으로 옮기면
+            게시 후 수정 요청은 비용이 큽니다. 이미 노출됐고, 상대는 일을 마쳤습니다. 판단을 앞으로 옮기면
             그 비용이 사라집니다.
           </p>
         </div>
-        <div>
-          <p className="text-[16px] leading-snug font-bold text-fg">승인이 지급 조건에 묶입니다</p>
-          <p className="mt-2.5 text-[14px] leading-[1.75] text-muted">
-            승인하신 원고와 요구사항이 같은 해시로 묶입니다. 다른 원고로 바꿔치기한 뒤 지급을 요구할 수
-            없습니다.
-          </p>
-        </div>
       </div>
-
-      <p className="mt-10 max-w-2xl text-[15px] leading-[1.75] text-muted">
-        광고주가 직접 판단하는 자리는 <strong className="text-fg">게시 전 승인 한 번</strong>입니다. 승인한
-        뒤에는 지급을 막을 수 없고, 승인본과 다르게 올라가면 대금이 나가지 않습니다.
-      </p>
     </Section>
   );
 }
@@ -318,47 +449,55 @@ function Proof() {
   return (
     <Section id="proof">
       <Label>증빙 · 세금</Label>
-      <H2>정산 증빙은 클릭 한 번으로 받으실 수 있습니다.</H2>
+      <H2>정산 증빙은 클릭 한 번으로 받으실 수 있어요.</H2>
       <Lead>
         해외 인플루언서와의 거래는 내역 파일 하나로 끝나고, 국내 인플루언서와의 거래는 세금계산서 수취까지
         확인합니다.
       </Lead>
 
-      <div className="mt-16 grid gap-12 lg:grid-cols-2 lg:gap-16">
-        <div>
+      {/* 흩어진 것과 파일 하나를 나란히 두는 게 이 섹션의 논지다.
+          lg 에서만 나누면 노트북 폭에서 위아래로 늘어져 대비가 사라진다 */}
+      <div className="mt-12 grid items-start gap-6 md:grid-cols-2">
+        <div className="card p-7">
           <p className="text-[13px] font-semibold tracking-wide text-dim">
             지금 · 담당자가 캠페인마다 모읍니다
           </p>
-          <ul className="mt-6 space-y-3">
+          <ul className="mt-4">
             {SCATTERED.map((s) => (
-              <li key={s.what} className="flex items-baseline gap-4 border-b border-line-soft pb-3">
-                <span className="text-[15px] text-muted line-through decoration-line">{s.what}</span>
-                <span className="ml-auto font-mono text-[12px] text-dim">{s.how}</span>
+              <li
+                key={s.what}
+                className="flex items-baseline gap-4 border-b border-line-soft py-2.5"
+              >
+                <span className="text-[14px] text-muted line-through decoration-line">{s.what}</span>
+                <span className="ml-auto font-mono text-[11px] text-dim">{s.how}</span>
               </li>
             ))}
           </ul>
         </div>
 
-        <div>
+        <div className="card p-7">
           <p className="text-[13px] font-semibold tracking-wide text-tide">NARU · 파일 하나로 나옵니다</p>
-          <p className="mt-6 font-mono text-[14px] text-fg">2026_캠페인_거래명세.csv</p>
-          <p className="mt-1.5 font-mono text-[11px] text-dim">sha256 3f9a71c4 … c21b</p>
-          <dl className="mt-6 space-y-2.5">
+          <p className="mt-4 font-mono text-[14px] text-fg">2026_캠페인_거래명세.csv</p>
+          <p className="mt-1 font-mono text-[11px] text-dim">sha256 3f9a71c4 … c21b</p>
+          <dl className="mt-4 space-y-1.5">
             {PACKAGED.map((row) => (
-              <div key={row.k} className="pill-row flex flex-wrap items-baseline gap-x-4 gap-y-1 px-5 py-4">
+              <div
+                key={row.k}
+                className="pill-row flex flex-wrap items-baseline gap-x-4 gap-y-0.5 px-4 py-2.5"
+              >
                 <dt className="text-[13px] text-dim">{row.k}</dt>
-                <dd className="ml-auto text-[14px] text-fg">{row.v}</dd>
+                <dd className="ml-auto text-[13px] text-fg">{row.v}</dd>
               </div>
             ))}
           </dl>
         </div>
       </div>
 
-      <div className="mt-16 border-t border-line-soft pt-10">
+      <div className="mt-12 border-t border-line-soft pt-8">
         <p className="text-[16px] leading-snug font-bold text-fg">
-          국내 거래는 세금계산서가 발행되어야 대금이 나갑니다
+          국내 거래는 세금계산서를 받아야 대금이 지급됩니다
         </p>
-        <div className="mt-8 grid gap-10 md:grid-cols-3">
+        <div className="mt-6 grid gap-8 md:grid-cols-3">
           {DOMESTIC.map((d) => (
             <div key={d.n}>
               <p className="font-mono text-[13px] font-bold text-tide">{d.n}</p>
@@ -394,40 +533,55 @@ const REMIT = [
 function CrossBorder() {
   return (
     <Section id="cross">
-      <Label>해외 정산</Label>
-      <H2>해외 인플루언서에게는 보내는 것부터 비쌉니다.</H2>
-      <Lead>건당 금액이 작을수록 더 나빠집니다. 마이크로 인플루언서에게 쓸수록 손해가 커집니다.</Lead>
+      <Label>해외 인플루언서</Label>
+      <H2>보내는 데만 며칠, 문제가 생기면 방법이 없습니다.</H2>
+      <Lead>해외 인플루언서와 처음 일해 보시면 대부분 여기서 막히십니다.</Lead>
 
-      <div className="mt-16 grid gap-12 lg:grid-cols-2 lg:gap-16">
-        <div>
-          <p className="text-[13px] font-semibold tracking-wide text-dim">보낼 때</p>
-          <p className="mt-5 text-[19px] leading-snug font-bold text-fg">
-            보낸 돈의 상당수가 수수료로 빠집니다
+      {/* 지금과 NARU를 카드로 갈라 둔다. 한 판에 이어 두면 어디까지가 현행인지 안 보인다 */}
+      <div className="mt-12 grid items-start gap-6 md:grid-cols-2">
+        <div className="card p-7">
+          <p className="text-[13px] font-semibold tracking-wide text-dim">지금</p>
+
+          <p className="mt-5 text-[16px] leading-snug font-bold text-fg">
+            계정을 만들고, 본인 확인을 하고, 며칠을 기다립니다
           </p>
-          <dl className="mt-5 space-y-2">
-            {REMIT.map((r) => (
-              <div key={r.k} className="flex items-baseline gap-4 border-b border-line-soft pb-2">
-                <dt className="text-[14px] text-muted">{r.k}</dt>
-                <dd className="tnum ml-auto text-[14px] text-fg">{r.v}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="tnum display mt-8 text-[34px] text-alert md:text-[44px]">11.1%</p>
-          <p className="mt-2 text-[13px] text-dim">$30 한 건을 보낼 때 총비용 $3.34</p>
+          <p className="mt-2.5 text-[14px] leading-[1.75] text-muted">
+            $30 한 건을 보내면 <strong className="text-alert">$3.34가 수수료로 빠집니다</strong>. 건당
+            금액이 작을수록 비율이 커지니, 마이크로 인플루언서에게 쓸수록 손해가 커집니다.
+          </p>
+          <p className="mt-3 text-[12px] leading-[1.7] text-dim">
+            {REMIT.map((r) => `${r.k} ${r.v}`).join(" · ")}
+          </p>
+
+          <p className="mt-7 border-t border-line-soft pt-6 text-[16px] leading-snug font-bold text-fg">
+            문제가 생기면 준거법부터 다툽니다
+          </p>
+          <p className="mt-2.5 text-[14px] leading-[1.75] text-muted">
+            이겨도 비용이 정산금보다 커서 실제로는 아무도 소송하지 않습니다. 결국 받은 만큼만 인정하고
+            넘어가게 됩니다.
+          </p>
         </div>
 
-        <div>
-          <p className="text-[13px] font-semibold tracking-wide text-dim">문제가 생겼을 때</p>
-          <p className="mt-5 text-[19px] leading-snug font-bold text-fg">
-            분쟁 해결 비용이 정산 대금보다 큽니다
+        <div className="card p-7">
+          <p className="text-[13px] font-semibold tracking-wide text-tide">NARU</p>
+
+          <p className="mt-5 text-[16px] leading-snug font-bold text-fg">지갑 주소만 받으시면 됩니다</p>
+          <p className="mt-2.5 text-[14px] leading-[1.75] text-muted">
+            계정을 만들거나 본인 확인을 거치는 절차가 없습니다. 인플루언서는 이메일 한 줄로 시작합니다.
           </p>
-          <p className="mt-3 text-[15px] leading-[1.75] text-muted">
-            국경을 넘으면 준거법과 관할권부터 다툽니다. 이겨도 비용이 정산금보다 커서 실제로는 아무도
-            소송하지 않습니다. 결국 받은 만큼만 인정하고 넘어가게 됩니다.
+
+          <p className="mt-7 border-t border-line-soft pt-6 text-[16px] leading-snug font-bold text-fg">
+            조건이 확인되면 그 자리에서 들어갑니다
           </p>
-          <p className="mt-8 text-[15px] leading-[1.75] text-muted">
-            NARU는 국경을 따지지 않습니다. 조건이 확인되면 컨트랙트가 지급하고, 확인되지 않으면 대금이
-            광고주에게 돌아옵니다. 다툴 자리가 생기지 않습니다.
+          <p className="mt-2.5 text-[14px] leading-[1.75] text-muted">
+            상대가 서울에 있든 상파울루에 있든 절차가 같습니다. 영업일을 기다리지 않으셔도 됩니다.
+          </p>
+
+          <p className="mt-7 border-t border-line-soft pt-6 text-[16px] leading-snug font-bold text-fg">
+            달성되지 않으면 대금이 돌아옵니다
+          </p>
+          <p className="mt-2.5 text-[14px] leading-[1.75] text-muted">
+            대금이 이미 컨트랙트에 있으니 상대에게 독촉받을 일도, 상대와 다투실 일도 없습니다.
           </p>
         </div>
       </div>
@@ -445,9 +599,9 @@ function Fees() {
   return (
     <Section id="pricing">
       <Label>수수료</Label>
-      <H2>성사된 거래에서만 받습니다.</H2>
+      <H2>지급된 대금에만 붙습니다.</H2>
       <Lead>
-        달성하지 못해 환불된 금액에는 수수료가 붙지 않습니다. 인플루언서는 언제나 0원입니다.
+        달성되지 않아 돌려받으신 금액에는 수수료가 없습니다. 인플루언서는 언제나 0원입니다.
       </Lead>
 
       <Pricing />
@@ -513,7 +667,7 @@ function Questions() {
   return (
     <Section id="faq">
       <Label>자주 묻는 질문</Label>
-      <H2>불리한 질문도 그대로 답합니다.</H2>
+      <H2>먼저 확인하고 싶으신 것들을 모았습니다.</H2>
       <Faq />
     </Section>
   );
@@ -525,9 +679,9 @@ function FinalCta() {
       <div className="grid gap-16 lg:grid-cols-[1fr_380px] lg:gap-20">
         <div>
           <H2>
-            첫 캠페인은 무료입니다.
+            브랜드에 맞는 조건부터
             <br />
-            <span className="text-tide">파일럿으로 시작해 보세요.</span>
+            <span className="text-tide">같이 잡아 드립니다.</span>
           </H2>
 
           <ul className="mt-12 space-y-6">

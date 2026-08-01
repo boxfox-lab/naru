@@ -63,8 +63,10 @@ export default function LeadForm({defaultRole = "influencer"}: {defaultRole?: Ro
 
   return (
     <Card className="p-6 md:p-7">
-      <div className="mb-5 flex flex-wrap items-center gap-2">
+      <div className="mb-5">
         <span className="text-[15px] font-bold text-fg">먼저 연락받기</span>
+        {/* 무엇이 돌아오는지 미리 보여야 연락처를 남긴다 — 제출 후에만 띄우면 늦다 */}
+        <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{ROLE_HINT[role]}</p>
       </div>
 
       <form onSubmit={submit} className="grid gap-4">
