@@ -1,2 +1,6 @@
+# esbuild — tsx(demo:check)가 쓴다. 빌드 스크립트를 막으면 네이티브 바이너리가
+#           안 깔려서 `pnpm demo:check` 가 통째로 죽는다.
+# sharp   — next/image 가 쓴다.
 allowBuilds:
+  esbuild: true
   sharp: true
