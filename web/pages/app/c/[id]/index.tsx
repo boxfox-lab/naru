@@ -150,6 +150,8 @@ function ParticipantCard({
             {sub.observation.text}
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-3">
+            {/* 실제로 돈이 나갔으면 그 트랜잭션이 곧 증거다 */}
+            <TxBadge hash={sub.payTx} />
             <span className="font-mono text-[10px] text-dim">
               snapshot {shortHash(sub.observation.snapshotHash, 10, 6)}
             </span>

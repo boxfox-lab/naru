@@ -33,7 +33,9 @@ export type Action =
   | {type: "SUBMIT_DRAFT"; campaignId: string; body: string}
   | {type: "APPROVE_DRAFT"; submissionId: string}
   | {type: "REJECT_DRAFT"; submissionId: string; reason: string}
-  | {type: "SUBMIT_POST"; campaignId: string; url: string; observation?: PostObservation}
+  | {type: "SUBMIT_POST"; campaignId: string; url: string; observation?: PostObservation; payTx?: string}
+  | {type: "LINK_X"; handle: string}
+  | {type: "SET_CREATOR_ADDRESS"; address: string}
   | {type: "SET_PAYOUT_ACCOUNT"; account: PayoutAccount}
   | {type: "WITHDRAW"; amount: number}
   | {type: "PAY"; campaignId: string; termId: string; units: number; influencerId: string}
@@ -267,6 +269,7 @@ export function reducer(state: AppState, action: Action): AppState {
                 postUrl: action.url,
                 postedAt: Date.now(),
                 observation: action.observation,
+                payTx: action.payTx,
               }
             : s,
         ),
@@ -281,6 +284,31 @@ export function reducer(state: AppState, action: Action): AppState {
 
       return payTerm(posted, action.campaignId, postTerm.id, mine.influencerId, 1);
     }
+
+    /**
+     * X 계정을 연결한다.
+     *
+     * 우리가 준 코드를 그 계정으로 올린 걸 읽어서 확인한 뒤에만 온다 (`/me/profile`).
+     * 이 값이 있어야 게시물 제출에서 작성자를 대조할 수 있다.
+     */
+    case "LINK_X":
+      return {
+        ...state,
+        influencers: state.influencers.map((i) =>
+          i.id === state.session
+            ? {...i, xHandle: action.handle.replace(/^@/, ""), xVerifiedAt: Date.now()}
+            : i,
+        ),
+      };
+
+    /** 대금을 받을 주소. 브라우저에서 만든 데모 커스터디 지갑이다 (lib/demo/wallet.ts) */
+    case "SET_CREATOR_ADDRESS":
+      return {
+        ...state,
+        influencers: state.influencers.map((i) =>
+          i.id === state.session ? {...i, address: action.address} : i,
+        ),
+      };
 
     case "SET_PAYOUT_ACCOUNT":
       return {

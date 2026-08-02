@@ -1,9 +1,106 @@
 import {useRouter} from "next/router";
-import {useMemo} from "react";
+import {useMemo, useState} from "react";
 import MeShell from "@/components/me/MeShell";
 import TempGauge from "@/components/TempGauge";
-import {Button, Card} from "@/components/ui";
+import {Button, Card, Input} from "@/components/ui";
 import {useApp, useMe, useMyCampaigns, won} from "@/lib/demo/store";
+import {hasLinkCode, xLinkCode} from "@/lib/demo/xLink";
+import type {Influencer} from "@/lib/demo/types";
+
+/**
+ * X 계정 연결.
+ *
+ * 우리가 준 코드를 그 계정으로 한 번 올리게 하고, 그 게시물을 읽어 작성자를 묶는다.
+ * 이게 없으면 게시물 제출에서 "이 사람이 올렸다"를 말할 수 없다 (UX.md §8.2).
+ */
+function XLinkPanel({me}: {me: Influencer}) {
+  const {dispatch} = useApp();
+  const [open, setOpen] = useState(false);
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const code = xLinkCode(me.id);
+
+  const verify = async () => {
+    setBusy(true);
+    setNote(null);
+    try {
+      const res = await fetch("/api/observe", {
+        method: "POST",
+        headers: {"content-type": "application/json"},
+        body: JSON.stringify({url: url.trim()}),
+      });
+      const data = await res.json();
+      if (data.error) return setNote(data.error);
+      if (data.status === "deleted") return setNote("그 주소에 게시물이 없어요.");
+      if (data.status !== "ok") return setNote("지금은 X에서 읽지 못했어요. 잠시 뒤 다시 해주세요.");
+      if (!hasLinkCode(data.observation.restored, me.id)) {
+        return setNote(`그 게시물에 ${code} 가 없어요. 코드를 넣어서 올린 글의 주소를 넣어주세요.`);
+      }
+      dispatch({type: "LINK_X", handle: data.observation.authorHandle});
+      setOpen(false);
+    } catch {
+      setNote("확인 서버에 연결하지 못했어요.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (me.xHandle) {
+    return (
+      <div className="flex items-center justify-between gap-3 px-5 py-3.5">
+        <span className="text-[12px] text-dim">X 계정</span>
+        <span className="text-[13px] text-tide">@{me.xHandle} · 연결됨</span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="px-5 py-3.5">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[12px] text-dim">X 계정</span>
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="text-[13px] text-tide underline-offset-2 hover:underline"
+        >
+          {open ? "접기" : "연결하기"}
+        </button>
+      </div>
+
+      {open ? (
+        <div className="mt-3 rounded-lg border border-line bg-ink/40 p-3">
+          <p className="text-[12px] leading-relaxed text-muted">
+            아래 코드를 넣은 글을 내 X 계정으로 올리고, 그 글 주소를 넣어주세요. 그 계정에
+            글을 쓸 수 있는 사람만 올릴 수 있으니, 이걸로 내 계정인 게 확인돼요.
+          </p>
+          <div className="mt-2 rounded-md border border-line bg-surface px-3 py-2 font-mono text-[13px] text-fg">
+            {code}
+          </div>
+          <Input
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="https://x.com/…"
+            className="mt-2"
+            inputMode="url"
+          />
+          {note ? <p className="mt-2 text-[11px] text-alert">{note}</p> : null}
+          <Button
+            size="sm"
+            className="mt-2 w-full"
+            disabled={!url.trim() || busy}
+            onClick={verify}
+          >
+            {busy ? "확인 중…" : "연결하기"}
+          </Button>
+          <p className="mt-2 text-[11px] leading-relaxed text-dim">
+            연결한 뒤에는 그 글을 지워도 돼요.
+          </p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * 내 기록.
@@ -72,7 +169,7 @@ export default function ProfilePage() {
           <TempGauge temp={me.temp} />
         </div>
         <p className="mt-3 text-[11px] leading-relaxed text-dim">
-          광고를 끝까지 마치면 오르고, 게시물을 약속보다 일찍 지우면 내려갑니다.
+          광고를 끝까지 마치면 오르고, 게시물을 약속보다 일찍 지우면 내려가요.
           온도가 높을수록 조건이 좋은 광고에 들어갈 수 있어요.
         </p>
       </Card>
@@ -115,7 +212,7 @@ export default function ProfilePage() {
           </Card>
         )}
         <p className="mt-3 text-[11px] leading-relaxed text-dim">
-          이 기록은 NARU를 떠나도 계속 내 것으로 남습니다. 다음 브랜드에게 그대로 보여줄 수 있어요.
+          이 기록은 NARU를 떠나도 계속 내 것으로 남아요. 다음 광고주에게 그대로 보여줄 수 있어요.
         </p>
       </section>
 
@@ -126,6 +223,7 @@ export default function ProfilePage() {
             <span className="text-[12px] text-dim">이메일</span>
             <span className="truncate text-[13px] text-fg">{state.sessionEmail ?? me.email}</span>
           </div>
+          <XLinkPanel me={me} />
           <div className="flex items-center justify-between gap-3 px-5 py-3.5">
             <span className="text-[12px] text-dim">받는 계좌</span>
             <span className="text-[13px] text-fg">

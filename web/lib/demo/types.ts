@@ -160,6 +160,14 @@ export interface Influencer {
   hue: number;
   /** 로그인에 쓰는 이메일 */
   email: string;
+  /**
+   * 연결된 X 계정 (@ 없이).
+   *
+   * 우리가 준 코드를 그 계정으로 올린 걸 읽어서 확인한 값이다. 이게 있어야
+   * "이 사람이 올렸다"를 말할 수 있다 — 없으면 글의 존재와 내용까지만 확인된다.
+   */
+  xHandle?: string;
+  xVerifiedAt?: number;
   /** 대금을 받을 온체인 주소. 임베디드 지갑이 붙으면 여기 들어온다 */
   address?: string;
   payout?: PayoutAccount;
@@ -217,6 +225,8 @@ export interface Submission {
   postedAt?: number;
   /** 게시물을 실제로 읽어 본 결과. 관측이 안 됐으면 없다 */
   observation?: PostObservation;
+  /** 온체인 지급 트랜잭션. 실제로 돈이 나간 캠페인에만 있다 */
+  payTx?: string;
   rejectReason?: string;
 }
 

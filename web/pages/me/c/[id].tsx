@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {useRouter} from "next/router";
 import {useMemo, useState} from "react";
 import MeShell from "@/components/me/MeShell";
@@ -5,6 +6,7 @@ import StageSteps from "@/components/me/StageSteps";
 import OnchainPanel from "@/components/me/OnchainPanel";
 import {Button, Card, Input, Meter, Tag, Textarea, cx} from "@/components/ui";
 import {checkBrief, useApp, useMe, useMyCampaign, won} from "@/lib/demo/store";
+import {ensureWallet} from "@/lib/demo/wallet";
 import type {MyCampaign, MyTermStat} from "@/lib/demo/store";
 import type {Campaign, RuleCheck, TermKind} from "@/lib/demo/types";
 
@@ -148,6 +150,7 @@ const PLACEHOLDER: Record<string, string> = {
  */
 function PostPanel({campaign}: {campaign: Campaign}) {
   const {dispatch} = useApp();
+  const {me} = useMe();
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   /** 관측 결과. 통과면 바로 정산되므로 여기 남아 있는 건 실패·보류뿐이다 */
@@ -193,17 +196,69 @@ function PostPanel({campaign}: {campaign: Campaign}) {
       return setResult({kind: "pending", reason: data.reason ?? "지금은 확인할 수 없어요"});
     }
 
-    /* 초안 검수에 쓴 그 함수를 게시본에 다시 돌린다. 사전·사후가 같아야 말이 맞는다 */
     const o = data.observation;
+
+    /*
+     * 연결한 계정이 올린 글인가.
+     * 이게 없으면 남의 글 주소를 넣어도 규칙만 맞으면 통과한다.
+     */
+    if (me?.xHandle && o.authorHandle.toLowerCase() !== me.xHandle.toLowerCase()) {
+      return setResult({
+        kind: "error",
+        message: `@${o.authorHandle} 이 올린 글이에요. 연결한 계정(@${me.xHandle})으로 올린 글의 주소를 넣어주세요.`,
+      });
+    }
+
+    /* 초안 검수에 쓴 그 함수를 게시본에 다시 돌린다. 사전·사후가 같아야 말이 맞는다 */
     const checks = checkBrief(o.restored, campaign);
     const verified = checks.every((c) => c.state !== "fail");
 
     if (!verified) return setResult({kind: "failed", checks, author: o.authorHandle});
 
+    /*
+     * 온체인 캠페인이면 진짜로 지급한다.
+     * 서버가 주소를 다시 관측하고, 어테스테이션을 발급하고, `pay()`를 부른다.
+     * 크리에이터는 서명하지 않는다 — 지갑을 모르는 채로 돈을 받는 게 §6 철칙이다.
+     * 실패해도 화면 정산은 그대로 간다. 이유는 광고주 화면에 남는다.
+     */
+    let payTx: string | undefined;
+    if (campaign.onchainId != null && me) {
+      const address = me.address ?? ensureWallet(me.id);
+      if (!me.address) dispatch({type: "SET_CREATOR_ADDRESS", address});
+      setBusy(true);
+      try {
+        const res = await fetch("/api/payout", {
+          method: "POST",
+          headers: {"content-type": "application/json"},
+          body: JSON.stringify({
+            url: url.trim(),
+            campaignId: campaign.onchainId,
+            termId: campaign.terms.findIndex((t) => t.kind === "post"),
+            recipient: address,
+            units: 1,
+            handle: me.xHandle,
+            credential: {
+              score: me.temp,
+              followers: me.followers,
+              category: campaign.eligibility.category,
+              platform: campaign.eligibility.platform,
+            },
+          }),
+        });
+        const paid = await res.json();
+        if (paid.status === "paid") payTx = paid.payTx;
+        else if (paid.status === "failed") setResult({kind: "error", message: paid.reason});
+      } catch {
+        /* 온체인이 안 됐다고 화면 정산까지 막지 않는다 */
+      }
+      setBusy(false);
+    }
+
     dispatch({
       type: "SUBMIT_POST",
       campaignId: campaign.id,
       url: url.trim(),
+      payTx,
       observation: {
         postId: o.postId,
         authorHandle: o.authorHandle,
@@ -225,6 +280,19 @@ function PostPanel({campaign}: {campaign: Campaign}) {
         검수받은 그대로 올린 다음, 게시물 주소를 넣어주세요.
         {observable ? " 주소를 넣으면 바로 확인하고, 통과하면 게시 대금이 들어옵니다." : null}
       </p>
+      {/* 계정을 안 묶으면 "이 사람이 올렸다"를 말할 수 없다. 한 번만 하면 된다 */}
+      {observable && !me?.xHandle ? (
+        <div className="mt-4 rounded-lg border border-lantern/30 bg-lantern/6 p-3">
+          <div className="text-[12px] font-semibold text-fg">X 계정을 먼저 연결해 주세요</div>
+          <p className="mt-1 text-[11px] leading-relaxed text-muted">
+            내 계정으로 올린 글이라는 걸 확인해야 대금이 나갑니다. 한 번만 하면 됩니다.
+          </p>
+          <Link href="/me/profile" className="mt-2 inline-block text-[12px] text-tide underline-offset-2 hover:underline">
+            내 기록 → 계정에서 연결하기
+          </Link>
+        </div>
+      ) : null}
+
       <Input
         value={url}
         onChange={(e) => {

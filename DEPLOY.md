@@ -40,6 +40,38 @@ npx pm2 delete naru; npx pm2 start ecosystem.config.js; npx pm2 save
 잡 설정(`/job/naru-frontend/configure`)을 같이 고쳐야 한다. `NEXT_PUBLIC_*`은
 런타임이 아니라 **빌드 시점**에 번들로 들어가므로, 서버에 파일만 두면 반영되지 않는다.
 
+### ⚠️ 어테스터 환경변수 — Jenkins 잡에 넣어야 온체인 지급이 돈다 (2026-08-02)
+
+게시물이 확인되면 서버가 어테스테이션을 발급하고 `pay()`를 부른다 (`UX.md` §8.2).
+아래 값이 없으면 그 단계를 조용히 건너뛰고 화면 정산만 한다 — 거짓 해시를 만들지
+않으므로 배포가 깨지지는 않지만, **온체인 지급도 안 일어난다.**
+
+```bash
+ATTESTOR_PRIVATE_KEY=<루트 .env 의 PRIVATE_KEY 와 같은 값>
+SOCIAL_SCHEMA_UID=0xf0ca456e54eaa1c6ed15c2b6967fa5a60c1c47d1718532bfc20f46fc489591df
+CREDENTIAL_SCHEMA_UID=0x5ff3603d2f569ee5324167478fe051361d1b41d64468c580530777098abcabab
+NEXT_PUBLIC_SOCIAL_SCHEMA_UID=0xf0ca456e54eaa1c6ed15c2b6967fa5a60c1c47d1718532bfc20f46fc489591df
+NEXT_PUBLIC_ATTESTOR_ADDRESS=0x0E260345BAACF04437775dD407DD63e05772f4a1
+```
+
+`ATTESTOR_PRIVATE_KEY`에는 **`NEXT_PUBLIC_`을 붙이지 말 것.** 붙이면 번들에 들어가
+브라우저로 나간다. 이 키는 "조건이 충족됐다"고 선언하는 권한이고, 지금은 에스크로
+owner 키와 같다 — 메인넷 전에 어테스터 전용 키로 분리하고 `setCredentialConfig`와
+캠페인 `attestor`를 교체할 것.
+
+### 크레덴셜 스키마 (2026-08-02, 1회 작업 — 이미 끝냈다)
+
+`joinCampaign`은 참여 자격 어테스테이션을 요구하는데, 배포 직후 컨트랙트의
+`credentialSchema`가 0이라 **모든 Reputation 캠페인이 참여 불가**였다. 재배포하면
+다시 해야 한다.
+
+```bash
+DEF='address influencer,uint32 score,bytes32 category,uint32 categoryCount,uint64 followers,bytes32 platform,uint64 issuedAt,bytes32 sourceHash'
+cast send 0x4200000000000000000000000000000000000020 'register(string,address,bool)' "$DEF" \
+  0x0000000000000000000000000000000000000000 true --private-key $PK --rpc-url $RPC
+cast send $ESCROW 'setCredentialConfig(bytes32,address)' $CREDENTIAL_SCHEMA_UID $ATTESTOR --private-key $PK --rpc-url $RPC
+```
+
 ### 확인
 
 ```bash
@@ -86,6 +118,7 @@ curl -s -X PUT "$PORTMAN_API_URL/nginx/sites/naru.compounding.co.kr" \
 | MockKRW | `0xdB2d41665926CE5Ca1E6d6F6e912Bbc4461F9F3f` |
 | SOCIAL_SCHEMA_UID | `0xf0ca456e54eaa1c6ed15c2b6967fa5a60c1c47d1718532bfc20f46fc489591df` |
 | PREAPPROVAL_SCHEMA_UID | `0xfe0041e27d455cce62db1360aa46a29acf372389c468d6aa86d4033e9627ede5` |
+| CREDENTIAL_SCHEMA_UID | `0x5ff3603d2f569ee5324167478fe051361d1b41d64468c580530777098abcabab` (2026-08-02 등록) |
 | owner | `0x0E260345BAACF04437775dD407DD63e05772f4a1` (EOA — 메인넷 전에 멀티시그로) |
 
 익스플로러: https://sepolia-explorer.giwa.io/address/0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251

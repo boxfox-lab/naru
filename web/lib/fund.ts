@@ -46,6 +46,14 @@ function hex(value: string): `0x${string}` {
 
 const ZERO = "0x0000000000000000000000000000000000000000" as const;
 
+/** 성과 어테스테이션의 EAS 스키마. Term.schema가 이 값이어야 pay()가 통과한다 */
+const SOCIAL_SCHEMA_UID = (process.env.NEXT_PUBLIC_SOCIAL_SCHEMA_UID ?? "").trim();
+/** 서버 어테스터 주소. 비어 있으면 광고주가 자기 캠페인의 어테스터가 된다 */
+const ATTESTOR_ADDRESS = (process.env.NEXT_PUBLIC_ATTESTOR_ADDRESS ?? "").trim();
+
+/** 화면의 모집 방식 → 컨트랙트 Access */
+const ACCESS_ONCHAIN: Record<Campaign["access"], number> = {open: 0, allowlist: 1, reputation: 2};
+
 /**
  * 토큰의 소수 자리를 컨트랙트에서 읽는다.
  *
@@ -169,7 +177,13 @@ export async function fundCampaign(
     };
 
     const terms = campaign.terms.map((t, i) => ({
-      schema: b32(t.schema),
+      /*
+       * ⚠️ EAS 스키마 UID다. 조건 이름(`post.published`)을 넣으면 안 된다.
+       * `pay()`가 `a.schema == terms[cid][tid].schema`를 보므로, 이름을 넣어 두면
+       * 어테스테이션이 아무리 맞아도 WrongSchema로 막힌다 — 예치는 되는데
+       * 지급만 영영 안 되는 캠페인이 된다.
+       */
+      schema: hex(SOCIAL_SCHEMA_UID),
       /* 이미 keccak256 결과다. 문자열로 다시 인코딩하면 안 된다 */
       briefHash: hex(campaign.briefHash),
       unitPrice: toRaw(t.unitPrice, rate, decimals),
@@ -186,14 +200,26 @@ export async function fundCampaign(
       functionName: "createCampaign",
       args: [
         hex(target!.address),
-        hex(account),
+        /*
+         * 어테스터 — "조건이 충족됐다"를 선언할 수 있는 주소다.
+         * 광고주 자신을 넣고 있었다. 그러면 광고주가 선언을 안 해 버리면 지급이
+         * 영영 안 나간다 — 우리가 없앴다고 말하는 그 리스크가 그대로 살아난다.
+         * 설정이 없으면 예전처럼 광고주를 넣되, 그 캠페인은 자동 지급이 안 된다.
+         */
+        hex(ATTESTOR_ADDRESS || account),
         hex(campaign.briefHash),
         BigInt(Math.floor(Date.now() / 1000) + campaign.deadlineDays * 86400),
         campaign.claimGraceDays * 86400,
         campaign.disputeWindowDays * 86400,
-        2, // Access.Reputation
+        /* 화면에서 고른 모집 방식을 그대로 올린다. 전부 Reputation으로 박고 있었다 */
+        ACCESS_ONCHAIN[campaign.access],
         eligibility,
         terms,
+        /*
+         * 지명 목록은 비워서 올린다. 화면의 지명은 크리에이터 id인데 컨트랙트는
+         * 주소를 받고, 아직 주소가 없는 사람이 대부분이다. 주소가 생기면
+         * `addToAllowlist`로 나중에 넣는다 (브랜드가 부를 수 있다).
+         */
         [],
       ],
     });
