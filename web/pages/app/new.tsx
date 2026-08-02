@@ -1,5 +1,5 @@
 import {useRouter} from "next/router";
-import {useCallback, useEffect, useMemo, useState} from "react";
+import {useCallback, useEffect, useMemo, useState, type ReactNode} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Field, Input, Select, Tag, TrustBadge, cx} from "@/components/ui";
 import {
@@ -12,7 +12,7 @@ import {
   presetToTerm,
   unitCap,
 } from "@/lib/demo/seed";
-import {CHAIN_ENABLED} from "@/lib/chain";
+import {CHAIN_ENABLED, tokenTarget} from "@/lib/chain";
 import {computeBriefHash, shortBrief} from "@/lib/demo/brief";
 import {PAY_TOKENS, findToken, formatUnits, isVolatile, resolveToken} from "@/lib/demo/tokens";
 import {useApp, won} from "@/lib/demo/store";
@@ -28,10 +28,15 @@ import type {Access, Campaign, Goal, Influencer, Term, TermKind} from "@/lib/dem
  */
 const STEPS = [
   {slug: "goal", label: "목표"},
-  {slug: "terms", label: "조건"},
+  {slug: "basics", label: "캠페인 정보"},
+  {slug: "target", label: "타겟"},
+  {slug: "pay", label: "정산 수단"},
+  {slug: "kpi", label: "KPI"},
   {slug: "brief", label: "브리프"},
   {slug: "review", label: "검토"},
 ] as const;
+
+type Slug = (typeof STEPS)[number]["slug"];
 
 const LAST = STEPS.length - 1;
 
@@ -91,14 +96,34 @@ function Steps({step, onJump}: {step: number; onJump: (i: number) => void}) {
   );
 }
 
+/**
+ * 단계 머리말.
+ *
+ * 한 단계가 한 가지만 물어보게 쪼갠 뒤로는, 카드 제목이 곧 화면 제목이 됐다.
+ * 둘을 겹쳐 두면 같은 말이 두 번 보인다. 제목은 카드 밖으로 꺼내고
+ * 지금 값(노출 인원·예치 예정액)은 그 줄 오른쪽에 붙인다.
+ */
+function Head({title, guide, meter}: {title: string; guide: ReactNode; meter?: ReactNode}) {
+  return (
+    <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5">
+      <div className="min-w-0">
+        <h2 className="text-[17px] font-bold text-fg">{title}</h2>
+        <p className="mt-1 text-[13px] leading-relaxed text-muted">{guide}</p>
+      </div>
+      {meter}
+    </div>
+  );
+}
+
 /* ─────────────────────────── 1. 목표 선택 ─────────────────────────── */
 
 function GoalStep({onPick}: {onPick: (goal: Goal) => void}) {
   return (
     <>
-      <p className="mb-5 text-[13px] text-muted">
-        목표만 고르시면 KPI가 자동으로 채워집니다. 단가와 예산은 다음 단계에서 정합니다.
-      </p>
+      <Head
+        title="목표"
+        guide="목표만 고르시면 KPI가 자동으로 채워집니다. 단가와 예산은 다음 단계에서 정합니다."
+      />
 
       {(["web3", "commerce"] as const).map((seg) => (
         <section key={seg} className="mb-7 last:mb-0">
@@ -149,7 +174,69 @@ function GoalStep({onPick}: {onPick: (goal: Goal) => void}) {
   );
 }
 
-/* ─────────────────────── 2. 제품 · 타게팅 · 지급 항목 ─────────────────────── */
+/* ─────────────────────────── 2. 캠페인 정보 ─────────────────────────── */
+
+function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) => void}) {
+  return (
+    <>
+      <Head
+        title="캠페인 정보"
+        guide="크리에이터가 목록에서 보게 될 내용입니다. 모집 기간과 인원도 여기서 정합니다."
+      />
+      <Card className="p-6">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="캠페인 이름" hint="크리에이터에게 노출">
+            <Input
+              value={draft.title}
+              onChange={(e) => setDraft({...draft, title: e.target.value})}
+              placeholder="예: 딥오션 세럼 글로벌 런칭"
+              className="h-11"
+            />
+          </Field>
+          <Field label="제품">
+            <Input
+              value={draft.product}
+              onChange={(e) => setDraft({...draft, product: e.target.value})}
+              placeholder="예: 딥오션 세럼 30ml"
+              className="h-11"
+            />
+          </Field>
+          <Field label="할인코드" hint="크리에이터별로 발급">
+            <Input
+              value={draft.discountCode}
+              onChange={(e) => setDraft({...draft, discountCode: e.target.value.toUpperCase()})}
+              placeholder="MULGYEOL15"
+              className="h-11"
+            />
+          </Field>
+          <Field label="모집 기간" hint="일">
+            <Input
+              type="number"
+              value={draft.deadlineDays}
+              onChange={(e) => setDraft({...draft, deadlineDays: +e.target.value})}
+              className="h-11"
+            />
+          </Field>
+          <Field label="모집 인원" hint="명">
+            <Input
+              type="number"
+              min={1}
+              value={draft.seats}
+              onChange={(e) => setDraft({...draft, seats: Math.max(1, +e.target.value)})}
+              className="tnum h-11"
+            />
+          </Field>
+        </div>
+      </Card>
+
+      {!draft.title.trim() ? (
+        <p className="mt-3 text-[12px] text-alert">캠페인 이름을 적어주세요.</p>
+      ) : null}
+    </>
+  );
+}
+
+/* ─────────────────────────── 3. 타겟 크리에이터 ─────────────────────────── */
 
 const ACCESS_ORDER: Access[] = ["open", "reputation", "allowlist"];
 
@@ -222,13 +309,7 @@ function Row({inf, onPick}: {inf: Influencer; onPick?: () => void}) {
   );
 }
 
-function BasicsStep({
-  draft,
-  setDraft,
-}: {
-  draft: Campaign;
-  setDraft: (c: Campaign) => void;
-}) {
+function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) => void}) {
   const {state} = useApp();
   const matching = useMemo(() => {
     const el = draft.eligibility;
@@ -288,88 +369,15 @@ function BasicsStep({
         : [...draft.allowlist, id],
     });
 
-  /** 예산이나 단가가 바뀌면 상한도 같이 움직여야 한다 */
-  const patchTerm = (id: string, patch: Partial<Term>) =>
-    setDraft({
-      ...draft,
-      terms: draft.terms.map((t) => {
-        if (t.id !== id) return t;
-        const next = {...t, ...patch};
-        return {...next, maxUnits: unitCap(next.budget, next.unitPrice)};
-      }),
-    });
-
-  const termTotal = draft.terms.reduce((s, t) => s + t.budget, 0);
-
-  /** 등록 토큰 목록에 없으면 브랜드가 직접 넣는 자체 토큰이다 */
-  const isProject = !findToken(draft.token);
-  const payToken = resolveToken(draft.token, draft.tokenRate);
-
-  const toggle = (kind: TermKind) => {
-    const has = draft.terms.some((t) => t.kind === kind);
-    if (has) {
-      setDraft({...draft, terms: draft.terms.filter((t) => t.kind !== kind)});
-      return;
-    }
-    const p = preset(kind);
-    setDraft({...draft, terms: [...draft.terms, presetToTerm(p, p.unitPrice * Math.min(p.maxUnits, 10))]});
-  };
-
   return (
-    <div className="space-y-5">
-      <Card className="space-y-4 p-6">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="캠페인 이름" hint="인플루언서에게 노출">
-            <Input
-              value={draft.title}
-              onChange={(e) => setDraft({...draft, title: e.target.value})}
-              placeholder="예: 딥오션 세럼 글로벌 런칭"
-              className="h-11"
-            />
-          </Field>
-          <Field label="제품">
-            <Input
-              value={draft.product}
-              onChange={(e) => setDraft({...draft, product: e.target.value})}
-              placeholder="예: 딥오션 세럼 30ml"
-              className="h-11"
-            />
-          </Field>
-          <Field label="할인코드" hint="인플루언서별로 발급">
-            <Input
-              value={draft.discountCode}
-              onChange={(e) => setDraft({...draft, discountCode: e.target.value.toUpperCase()})}
-              placeholder="MULGYEOL15"
-              className="h-11"
-            />
-          </Field>
-          <Field label="모집 기간" hint="일">
-            <Input
-              type="number"
-              value={draft.deadlineDays}
-              onChange={(e) => setDraft({...draft, deadlineDays: +e.target.value})}
-              className="h-11"
-            />
-          </Field>
-          <Field label="모집 인원" hint="명">
-            <Input
-              type="number"
-              min={1}
-              value={draft.seats}
-              onChange={(e) => setDraft({...draft, seats: Math.max(1, +e.target.value)})}
-              className="tnum h-11"
-            />
-          </Field>
-        </div>
-      </Card>
+    <>
+      <Head
+        title="타겟 크리에이터"
+        guide="이 캠페인이 누구에게 보일지 정합니다. 조건을 좁히면 노출되는 인원이 줄어듭니다."
+        meter={<Tag tone={reach > 0 ? "good" : "bad"}>{reach}명에게 노출</Tag>}
+      />
 
-      {/* 타게팅 */}
       <Card className="p-6">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[15px] font-bold text-fg">타겟 인플루언서</span>
-          <Tag tone={reach > 0 ? "good" : "bad"}>{reach}명에게 노출</Tag>
-        </div>
-
         {/* 모집 방식 */}
         <div className="grid gap-2 sm:grid-cols-3">
           {ACCESS_ORDER.map((mode) => {
@@ -537,14 +545,25 @@ function BasicsStep({
           </div>
         ) : null}
       </Card>
+    </>
+  );
+}
 
-      {/* 정산 수단 */}
+/* ─────────────────────────── 4. 정산 수단 ─────────────────────────── */
+
+function PayStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) => void}) {
+  /** 등록 토큰 목록에 없으면 브랜드가 직접 넣는 자체 토큰이다 */
+  const isProject = !findToken(draft.token);
+  const payToken = resolveToken(draft.token, draft.tokenRate);
+
+  return (
+    <>
+      <Head
+        title="정산 수단"
+        guide="예치와 지급에 쓰이는 토큰입니다. 예치하는 순간 이 토큰의 수량이 컨트랙트에 묶입니다."
+      />
+
       <Card className="p-6">
-        <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
-          <span className="text-[15px] font-bold text-fg">정산 수단</span>
-          <span className="text-[11px] text-dim">예치와 지급에 쓰이는 토큰</span>
-        </div>
-
         <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
           {PAY_TOKENS.map((t) => {
             const on = draft.token === t.symbol;
@@ -626,21 +645,86 @@ function BasicsStep({
               대조합니다.
             </span>
           ) : null}
+          {/* 고른 토큰이 곧 예치되는 토큰이다. GIWA에 없으면 서명할 대상이 없다 */}
+          {CHAIN_ENABLED && !tokenTarget(draft) ? (
+            <span className="mt-1.5 block text-lantern">
+              {isProject
+                ? "컨트랙트 주소를 넣어야 실제로 예치됩니다. 없으면 예치가 화면에서만 처리됩니다."
+                : "이 토큰은 GIWA Sepolia에 배포돼 있지 않습니다. 예치가 화면에서만 처리됩니다."}
+            </span>
+          ) : null}
         </p>
       </Card>
 
-      {/* KPI */}
-      <Card className="p-6">
-        <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
-          <span className="text-[15px] font-bold text-fg">KPI 설정</span>
-          <span className="tnum text-[13px] text-muted">
+      {/* 자체 토큰은 심볼과 기준값이 있어야 예치 금액을 환산할 수 있다 */}
+      {isProject && !draft.token.trim() ? (
+        <p className="mt-3 text-[12px] text-alert">토큰 심볼을 적어주세요.</p>
+      ) : isProject && draft.tokenRate <= 0 ? (
+        <p className="mt-3 text-[12px] text-alert">1 토큰이 몇 원인지 적어주세요.</p>
+      ) : null}
+    </>
+  );
+}
+
+/* ─────────────────────────── 5. KPI 설정 ─────────────────────────── */
+
+function KpiStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) => void}) {
+  /** 예산이나 단가가 바뀌면 상한도 같이 움직여야 한다 */
+  const patchTerm = (id: string, patch: Partial<Term>) =>
+    setDraft({
+      ...draft,
+      terms: draft.terms.map((t) => {
+        if (t.id !== id) return t;
+        const next = {...t, ...patch};
+        return {...next, maxUnits: unitCap(next.budget, next.unitPrice)};
+      }),
+    });
+
+  const toggle = (kind: TermKind) => {
+    const has = draft.terms.some((t) => t.kind === kind);
+    if (has) {
+      setDraft({...draft, terms: draft.terms.filter((t) => t.kind !== kind)});
+      return;
+    }
+    const p = preset(kind);
+    setDraft({...draft, terms: [...draft.terms, presetToTerm(p, p.unitPrice * Math.min(p.maxUnits, 10))]});
+  };
+
+  const termTotal = draft.terms.reduce((s, t) => s + t.budget, 0);
+  const payToken = resolveToken(draft.token, draft.tokenRate);
+
+  /** 아직 안 넣은 항목들. 비어 있을 때는 펼쳐 두고, 아닐 때는 접어 둔다 */
+  const picker = (
+    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      {TERM_PRESETS.filter((p) => !draft.terms.some((t) => t.kind === p.kind)).map((p) => (
+        <button
+          key={p.kind}
+          onClick={() => toggle(p.kind)}
+          className="rounded-lg border border-line bg-ink/40 p-3 text-left hover:border-tide/40"
+        >
+          <div className="text-[13px] font-semibold text-fg">{p.label}</div>
+          <div className="mt-1 text-[11px] leading-relaxed text-dim">{p.desc}</div>
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <>
+      <Head
+        title="KPI 설정"
+        guide="확인된 성과만큼만 나갑니다. 항목마다 단가와 예산 한도를 정하면, 그 합이 예치 금액이 됩니다."
+        meter={
+          <span className="tnum shrink-0 text-[13px] text-muted">
             예치 예정 <strong className="text-fg">{won(termTotal)}</strong>
             {payToken.kind !== "krw" ? (
               <span className="text-dim"> · {formatUnits(termTotal, payToken)}</span>
             ) : null}
           </span>
-        </div>
+        }
+      />
 
+      <Card className="p-6">
         <div className="space-y-3">
           {draft.terms.map((t) => (
             <div key={t.id} className="rounded-lg border border-line bg-ink/40 p-4">
@@ -686,29 +770,30 @@ function BasicsStep({
           ))}
         </div>
 
-        <details className="mt-4 group">
-          <summary className="cursor-pointer list-none text-[13px] text-muted hover:text-tide">
-            + KPI 추가
-          </summary>
-          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {TERM_PRESETS.filter((p) => !draft.terms.some((t) => t.kind === p.kind)).map((p) => (
-              <button
-                key={p.kind}
-                onClick={() => toggle(p.kind)}
-                className="rounded-lg border border-line bg-ink/40 p-3 text-left hover:border-tide/40"
-              >
-                <div className="text-[13px] font-semibold text-fg">{p.label}</div>
-                <div className="mt-1 text-[11px] leading-relaxed text-dim">{p.desc}</div>
-              </button>
-            ))}
-          </div>
-        </details>
+        {/*
+          하나도 없으면 접어 두지 않는다. 접힌 요약만 남으면 다음으로 못 넘어가는
+          이유가 화면 밖에 있게 된다. `open` 속성으로 여닫으면 하나 고르는 순간
+          도로 닫혀서, 두 개째를 고르려면 다시 펴야 한다.
+        */}
+        {draft.terms.length === 0 ? (
+          <>
+            <p className="mb-3 text-[13px] text-alert">KPI를 하나 이상 고르세요.</p>
+            {picker}
+          </>
+        ) : (
+          <details className="mt-4 group">
+            <summary className="cursor-pointer list-none text-[13px] text-muted hover:text-tide">
+              + KPI 추가
+            </summary>
+            <div className="mt-3">{picker}</div>
+          </details>
+        )}
       </Card>
-    </div>
+    </>
   );
 }
 
-/* ─────────────────────────── 3. 요청사항 ─────────────────────────── */
+/* ─────────────────────────── 6. 요청사항 ─────────────────────────── */
 
 /* 상세 화면과 같은 라벨을 쓴다. 명령형·서술형·명사구가 섞여 있었다 */
 const RULE_LABEL = {must: "필수", forbid: "금지", tone: "톤", retain: "유지"};
@@ -719,60 +804,76 @@ function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) 
     setDraft({...draft, rules, briefHash: computeBriefHash(rules)});
 
   return (
-    <Card className="p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-[15px] font-bold text-fg">브리프</p>
-        {/* 규칙을 고치면 이 값이 즉시 바뀐다. 잠긴다는 말의 근거다 */}
-        <span className="font-mono text-[11px] text-dim">briefHash {shortBrief(draft.briefHash)}</span>
-      </div>
-      <p className="mt-1 mb-5 text-[13px] leading-relaxed text-muted">
-        예치하면 이 요청사항이 <strong className="text-fg">확정됩니다.</strong> 나중에 조건을 바꿔 지급을
-        거부할 수 없습니다. 인플루언서는 올리기 전에 검토받을 수 있습니다.
-      </p>
-
-      <div className="space-y-2">
-        {draft.rules.map((rule) => (
-          <div key={rule.id} className="flex items-start gap-3 rounded-lg border border-line bg-ink/40 p-3">
-            <Tag tone={rule.kind === "forbid" ? "bad" : rule.kind === "must" ? "good" : "neutral"}>
-              {RULE_LABEL[rule.kind]}
-            </Tag>
-            <input
-              value={rule.text}
-              onChange={(e) =>
-                setRules(draft.rules.map((r) => (r.id === rule.id ? {...r, text: e.target.value} : r)))
-              }
-              className="min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none"
-            />
-            <button
-              onClick={() => setRules(draft.rules.filter((r) => r.id !== rule.id))}
-              className="shrink-0 text-[12px] text-dim hover:text-alert"
-            >
-              삭제
-            </button>
-          </div>
-        ))}
-      </div>
-
-      <Button
-        variant="outline"
-        size="sm"
-        className="mt-3"
-        onClick={() =>
-          setRules([...draft.rules, {id: `r${Date.now()}`, kind: "must", text: ""}])
+    <>
+      <Head
+        title="브리프"
+        guide={
+          <>
+            예치하면 이 요청사항이 <strong className="text-fg">확정됩니다.</strong> 나중에 조건을 바꿔
+            지급을 거부할 수 없습니다. 크리에이터는 올리기 전에 검토받을 수 있습니다.
+          </>
         }
-      >
-        + 항목 추가
-      </Button>
-    </Card>
+        /* 규칙을 고치면 이 값이 즉시 바뀐다. 잠긴다는 말의 근거다 */
+        meter={
+          <span className="shrink-0 font-mono text-[11px] text-dim">
+            briefHash {shortBrief(draft.briefHash)}
+          </span>
+        }
+      />
+
+      <Card className="p-6">
+        <div className="space-y-2">
+          {draft.rules.map((rule) => (
+            <div
+              key={rule.id}
+              className="flex items-start gap-3 rounded-lg border border-line bg-ink/40 p-3"
+            >
+              <Tag tone={rule.kind === "forbid" ? "bad" : rule.kind === "must" ? "good" : "neutral"}>
+                {RULE_LABEL[rule.kind]}
+              </Tag>
+              <input
+                value={rule.text}
+                onChange={(e) =>
+                  setRules(draft.rules.map((r) => (r.id === rule.id ? {...r, text: e.target.value} : r)))
+                }
+                className="min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none"
+              />
+              <button
+                onClick={() => setRules(draft.rules.filter((r) => r.id !== rule.id))}
+                className="shrink-0 text-[12px] text-dim hover:text-alert"
+              >
+                삭제
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <Button
+          variant="outline"
+          size="sm"
+          className="mt-3"
+          onClick={() => setRules([...draft.rules, {id: `r${Date.now()}`, kind: "must", text: ""}])}
+        >
+          + 항목 추가
+        </Button>
+      </Card>
+    </>
   );
 }
 
-/* ─────────────────────────── 4. 검토 ─────────────────────────── */
+/* ─────────────────────────── 7. 검토 ─────────────────────────── */
 
 function ReviewStep({draft}: {draft: Campaign}) {
   const total = draft.terms.reduce((s, t) => s + t.budget, 0);
+  /* 고른 정산 수단이 GIWA에 있어야 실제 서명이 일어난다 */
+  const onChain = CHAIN_ENABLED && !!tokenTarget(draft);
   return (
-    <div className="space-y-4">
+    <>
+      <Head
+        title="검토"
+        guide="예치하면 여기 적힌 조건이 컨트랙트에 그대로 들어갑니다. 지금이 고칠 수 있는 마지막입니다."
+      />
+      <div className="space-y-4">
       <Card className="p-6">
         <div className="text-[13px] text-dim">{draft.brand}</div>
         <div className="text-[19px] font-bold text-fg">{draft.title || "제목 없음"}</div>
@@ -825,8 +926,10 @@ function ReviewStep({draft}: {draft: Campaign}) {
       {/* 서명이 몇 번 일어나는지 미리 알린다. 지갑 팝업이 두 번 뜨면 놀란다 */}
       <Card className="p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[14px] font-semibold text-fg">다음 화면에서 서명 2회</span>
-          {CHAIN_ENABLED ? <Tag tone="chain">GIWA Sepolia</Tag> : null}
+          <span className="text-[14px] font-semibold text-fg">
+            {onChain ? "다음 화면에서 서명 2회" : "다음 화면에서 예치"}
+          </span>
+          {onChain ? <Tag tone="chain">GIWA Sepolia</Tag> : null}
         </div>
         <ol className="space-y-2.5">
           {[
@@ -845,16 +948,19 @@ function ReviewStep({draft}: {draft: Campaign}) {
           ))}
         </ol>
         <p className="mt-4 border-t border-line pt-3 text-[12px] leading-relaxed text-dim">
-          {CHAIN_ENABLED
-            ? "서명하면 실제 트랜잭션이 실행됩니다. 가스는 GIWA ETH로 냅니다."
-            : "컨트랙트가 아직 배포되지 않아 이번 예치는 화면에서만 처리됩니다. 배포 후 실제 서명으로 바뀝니다."}
+          {onChain
+            ? "서명하면 실제 트랜잭션이 실행됩니다. 예치금이 에스크로에 잠기고, 가스는 GIWA ETH로 냅니다."
+            : CHAIN_ENABLED
+              ? `고른 정산 수단(${draft.token})이 GIWA Sepolia에 배포돼 있지 않아 이번 예치는 화면에서만 처리됩니다.`
+              : "컨트랙트가 아직 배포되지 않아 이번 예치는 화면에서만 처리됩니다. 배포 후 실제 서명으로 바뀝니다."}
         </p>
       </Card>
 
       <p className="text-[12px] leading-relaxed text-dim">
         예치 전까지 비용이 들지 않고, 성과 미달분은 모집 기간이 끝나면 돌려받습니다.
       </p>
-    </div>
+      </div>
+    </>
   );
 }
 
@@ -868,6 +974,8 @@ export default function NewCampaignPage() {
   const step = stepIndex(router.query.step);
   /** 저장하고 예치로 넘어갈 캠페인. 이동은 아래 effect가 맡는다 */
   const [going, setGoing] = useState<string | null>(null);
+  /** 이 위저드가 만들어 낸 캠페인이 아직 목록에 있는가 (데모 리셋이면 없다) */
+  const justMade = state.campaigns.some((c) => c.id === state.lastCreatedId);
 
   const setDraft = useCallback(
     (next: Campaign) => dispatch({type: "SET_DRAFT", draft: next}),
@@ -898,11 +1006,24 @@ export default function NewCampaignPage() {
     if (!ready || !router.isReady || going) return;
     const slug = router.query.step;
     const known = STEPS.some((s) => s.slug === slug);
-    const want = !known ? (draft ? "terms" : "goal") : !draft && slug !== "goal" ? "goal" : null;
+
+    /*
+     * 방금 만든 캠페인이 있으면 목록으로 보낸다.
+     *
+     * 예치 화면에서 뒤로 오면 여기다. 초안은 캠페인이 되면서 지워졌으니 위저드는
+     * 비어 있고, 목표 고르기로 되돌리면 쓰던 게 날아간 것처럼 보인다. 실제로는
+     * 목록에 "예치 대기"로 서 있다 — 거기로 보내면 예치를 이어서 할 수 있다.
+     */
+    if (known && !draft && slug !== "goal" && justMade) {
+      void router.replace("/app");
+      return;
+    }
+
+    const want = !known ? (draft ? "basics" : "goal") : !draft && slug !== "goal" ? "goal" : null;
     if (want) {
       void router.replace({pathname: "/app/new", query: {step: want}}, undefined, {shallow: true});
     }
-  }, [ready, router, draft, going]);
+  }, [ready, router, draft, going, justMade]);
 
   /*
    * 같은 목표를 다시 고르면 쓰던 초안을 유지한다.
@@ -946,13 +1067,26 @@ export default function NewCampaignPage() {
     setGoing(draft.id);
   };
 
-  // 지명 모집인데 아무도 안 골랐으면 아무에게도 안 보이는 캠페인이 된다
-  const canNext =
-    step === 1
-      ? !!draft?.title.trim() &&
-        draft.terms.length > 0 &&
-        (draft.access !== "allowlist" || draft.allowlist.length > 0)
-      : true;
+  const slug: Slug = STEPS[step].slug;
+
+  /*
+   * 단계마다 못 넘어가는 조건이 따로 있다.
+   * 한 화면에 다 있을 때는 마지막에 한 번 막으면 됐지만, 쪼갠 뒤로는
+   * 빠뜨린 채로 서너 단계를 더 가다가 검토에서 되돌아오게 된다.
+   * 막는 이유는 각 단계 화면에 붉은 글씨로 같이 적혀 있다.
+   */
+  const canNext = !draft
+    ? true
+    : slug === "basics"
+      ? !!draft.title.trim()
+      : slug === "target"
+        ? // 지명 모집인데 아무도 안 골랐으면 아무에게도 안 보이는 캠페인이 된다
+          draft.access !== "allowlist" || draft.allowlist.length > 0
+        : slug === "pay"
+          ? !!draft.token.trim() && (!!findToken(draft.token) || draft.tokenRate > 0)
+          : slug === "kpi"
+            ? draft.terms.length > 0
+            : true;
 
   return (
     <AppShell title="새 캠페인" back={{href: "/app", label: "캠페인 목록"}}>
@@ -960,10 +1094,13 @@ export default function NewCampaignPage() {
         <Steps step={step} onJump={goStep} />
 
         <div className="min-w-0">
-          {step === 0 || !draft ? <GoalStep onPick={pickGoal} /> : null}
-          {step === 1 && draft ? <BasicsStep draft={draft} setDraft={setDraft} /> : null}
-          {step === 2 && draft ? <BriefStep draft={draft} setDraft={setDraft} /> : null}
-          {step === 3 && draft ? <ReviewStep draft={draft} /> : null}
+          {slug === "goal" || !draft ? <GoalStep onPick={pickGoal} /> : null}
+          {slug === "basics" && draft ? <BasicsStep draft={draft} setDraft={setDraft} /> : null}
+          {slug === "target" && draft ? <TargetStep draft={draft} setDraft={setDraft} /> : null}
+          {slug === "pay" && draft ? <PayStep draft={draft} setDraft={setDraft} /> : null}
+          {slug === "kpi" && draft ? <KpiStep draft={draft} setDraft={setDraft} /> : null}
+          {slug === "brief" && draft ? <BriefStep draft={draft} setDraft={setDraft} /> : null}
+          {slug === "review" && draft ? <ReviewStep draft={draft} /> : null}
 
           {draft && step > 0 ? (
             <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-6">

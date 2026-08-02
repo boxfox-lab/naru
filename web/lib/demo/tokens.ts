@@ -100,13 +100,17 @@ export function toUnits(krwAmount: number, token: PayToken) {
   return token.krw > 0 ? krwAmount / token.krw : 0;
 }
 
-/** `1,071.43 USDT` — 자리수는 토큰마다 다르다 */
-export function formatUnits(krwAmount: number, token: PayToken) {
-  const n = toUnits(krwAmount, token);
-  return `${n.toLocaleString("ko-KR", {
+/** `1,071.43 USDT` — 토큰 수량을 그대로 적는다. 자리수는 토큰마다 다르다 */
+export function formatAmount(units: number, token: PayToken) {
+  return `${units.toLocaleString("ko-KR", {
     minimumFractionDigits: token.decimals,
     maximumFractionDigits: token.decimals,
   })} ${token.symbol}`;
+}
+
+/** 원화 금액을 토큰 수량으로 환산해 적는다 */
+export function formatUnits(krwAmount: number, token: PayToken) {
+  return formatAmount(toUnits(krwAmount, token), token);
 }
 
 /** 시세가 움직이는가 — 예치 후 원화 가치가 변한다는 경고를 붙일지 정한다 */

@@ -45,7 +45,7 @@ export interface Term extends Omit<TermPreset, "desc"> {
   /**
    * 1인당 상한 건수.
    *
-   * `maxUnits`는 캠페인 전체 상한(예산 ÷ 단가)이라 인플루언서 화면에 쓸 수 없다.
+   * `maxUnits`는 캠페인 전체 상한(예산 ÷ 단가)이라 크리에이터 화면에 쓸 수 없다.
    * 게시·유지처럼 1인 1건인 항목은 여기가 1이고, 그 금액은 조건만 채우면 내 몫이다.
    * 구매·설치처럼 여럿이 나눠 갖는 항목은 상한이 커서 사실상 예산이 먼저 마른다.
    */
@@ -117,7 +117,7 @@ export interface Campaign {
   disputeWindowDays: number;
   access: Access;
   eligibility: Eligibility;
-  /** access === "allowlist"일 때 지명한 인플루언서 id */
+  /** access === "allowlist"일 때 지명한 크리에이터 id */
   allowlist: string[];
   terms: Term[];
   rules: BriefRule[];
@@ -251,7 +251,7 @@ export interface AppState {
   brand: BrandAccount | null;
   campaigns: Campaign[];
   influencers: Influencer[];
-  /** 인플루언서 세션 (폰 화면) */
+  /** 크리에이터 세션 (폰 화면) */
   session: string | null;
   sessionEmail: string | null;
   participations: Participation[];
@@ -259,8 +259,8 @@ export interface AppState {
   payouts: Payout[];
   withdrawals: Withdrawal[];
   /**
-   * 할인코드로 발생한 주문 수. 코드는 인플루언서별로 다르게 발급되므로
-   * 키도 `캠페인:인플루언서`다 (convKey). 캠페인 단위로 세면 누구에게
+   * 할인코드로 발생한 주문 수. 코드는 크리에이터별로 다르게 발급되므로
+   * 키도 `캠페인:크리에이터`다 (convKey). 캠페인 단위로 세면 누구에게
    * 지급할지 알 수 없다.
    */
   conversions: Record<string, number>;
@@ -273,4 +273,12 @@ export interface AppState {
    * 갔다가 돌아오는 것조차 못 한다. 저장소에 있으면 새로고침도 견딘다.
    */
   draft: Campaign | null;
+  /**
+   * 방금 만든 캠페인.
+   *
+   * 초안은 캠페인이 되는 순간 지워진다. 그 뒤에 예치 화면에서 뒤로 오면 위저드에는
+   * 아무것도 없어서 "쓰던 게 날아갔다"로 보인다 — 실제로는 목록에 예치 대기로 남아 있다.
+   * 이 값이 있으면 목록으로 보낸다.
+   */
+  lastCreatedId: string | null;
 }

@@ -97,23 +97,29 @@ function CampaignCard({campaign}: {campaign: Campaign}) {
               {joined}명
             </p>
           </div>
+          {/* 예치 전에는 집행이 있을 수 없다. 0을 크게 띄우는 대신 예치할 금액을 적는다 */}
           <div className="text-right">
-            <div className="tnum text-[17px] font-bold text-fg">{won(campaign.released)}</div>
+            <div className="tnum text-[17px] font-bold text-fg">
+              {won(needsFunding ? budget : campaign.released)}
+            </div>
             <div className="text-[11px] text-dim">
-              집행 / {won(needsFunding ? budget : campaign.funded)}
+              {needsFunding ? "예치 예정" : `집행 / ${won(campaign.funded)}`}
             </div>
           </div>
         </div>
-        <div className="mt-4">
-          <Meter value={campaign.released} max={campaign.funded || budget} />
-        </div>
+        {/* 채워질 게 없는 막대는 "0% 집행"이 아니라 "아직 시작 안 함"으로 읽혀야 한다 */}
+        {needsFunding ? null : (
+          <div className="mt-4">
+            <Meter value={campaign.released} max={campaign.funded || budget} />
+          </div>
+        )}
       </Link>
 
       {/* 예치 안 된 캠페인은 아무에게도 안 보인다. 목록에서 바로 끝낼 수 있어야 한다 */}
       {needsFunding ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
           <span className="text-[12px] text-muted">
-            예치해야 인플루언서에게 보입니다. 예치 전까지 비용이 들지 않습니다.
+            예치해야 크리에이터에게 보입니다. 예치 전까지 비용이 들지 않습니다.
           </span>
           <Link href={`/app/c/${campaign.id}/fund`}>
             <Button size="sm">{won(budget)} 예치하기</Button>

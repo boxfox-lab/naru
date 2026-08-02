@@ -51,9 +51,13 @@ function patchCampaign(state: AppState, id: string, patch: Partial<Campaign>): A
  */
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
-    /* draft는 나중에 생긴 필드다. 그전에 저장된 상태에는 없어서 채워 준다 */
+    /* draft·lastCreatedId는 나중에 생긴 필드다. 그전에 저장된 상태에는 없어서 채워 준다 */
     case "HYDRATE":
-      return {...action.state, draft: action.state.draft ?? null};
+      return {
+        ...action.state,
+        draft: action.state.draft ?? null,
+        lastCreatedId: action.state.lastCreatedId ?? null,
+      };
     case "RESET":
       return initialState();
     case "SEED":
@@ -93,8 +97,17 @@ export function reducer(state: AppState, action: Action): AppState {
     case "CLEAR_DRAFT":
       return {...state, draft: null};
 
+    /*
+     * 위저드를 끝내면 캠페인이 된다. 아직 예치 전이라 상태는 `funding`이고,
+     * 목록에 "예치 대기"로 선다. 여기서 저장되므로 예치 화면에서 뒤로 오든
+     * 새로고침하든 남아 있다.
+     */
     case "CREATE_CAMPAIGN":
-      return {...state, campaigns: [...state.campaigns, action.campaign]};
+      return {
+        ...state,
+        campaigns: [...state.campaigns, action.campaign],
+        lastCreatedId: action.campaign.id,
+      };
 
     case "UPDATE_CAMPAIGN":
       return patchCampaign(state, action.id, action.patch);
@@ -286,7 +299,7 @@ export function reducer(state: AppState, action: Action): AppState {
 /**
  * 상태 저장소.
  *
- * localStorage를 쓴다. 인플루언서는 대부분 텔레그램 인앱 브라우저로 들어오는데,
+ * localStorage를 쓴다. 크리에이터는 대부분 텔레그램 인앱 브라우저로 들어오는데,
  * sessionStorage면 채팅으로 돌아갔다 오는 것만으로 로그인이 풀린다.
  * 키에 버전을 달아 둔다 — 모델이 바뀌면 예전 상태를 읽다가 화면이 깨진다.
  */
@@ -343,7 +356,7 @@ export function AppProvider({children}: {children: React.ReactNode}) {
   /**
    * 다른 창에서 바뀐 상태를 따라간다.
    *
-   * 시연은 광고주 콘솔과 인플루언서 화면을 나란히 놓고 한다 (UX.md §3.2).
+   * 시연은 광고주 콘솔과 크리에이터 화면을 나란히 놓고 한다 (UX.md §3.2).
    * 승인 버튼을 누르는 바로 그 순간 옆 창의 잔액이 올라야 "조건 충족 → 자동 지급"이
    * 한 프레임에서 보인다. 이게 없으면 새로고침해야 반영돼서 인과가 끊긴다.
    *
@@ -379,9 +392,9 @@ export function useApp() {
   return ctx;
 }
 
-/* ─────────────────────── 인플루언서 관점 파생값 ───────────────────────
+/* ─────────────────────── 크리에이터 관점 파생값 ───────────────────────
  * 광고주 화면과 같은 데이터를 쓰지만 세는 단위가 다르다.
- * 광고주는 "이 캠페인에서 얼마가 나갔나"를 보고, 인플루언서는
+ * 광고주는 "이 캠페인에서 얼마가 나갔나"를 보고, 크리에이터는
  * "내가 얼마를 받았고 얼마를 더 받을 수 있나"를 본다. 두 숫자는 달라야 맞다.
  * ──────────────────────────────────────────────────────────────────── */
 
@@ -544,7 +557,7 @@ function myCampaign(state: AppState, campaign: Campaign, meId: string): MyCampai
   };
 }
 
-/** 로그인한 인플루언서 */
+/** 로그인한 크리에이터 */
 export function useMe() {
   const {state} = useApp();
   return {
@@ -590,7 +603,7 @@ export function useMyCampaign(campaignId: string): MyCampaign | null {
 
 /* ─────────────────────── 광고주 관점 파생값 ─────────────────────── */
 
-/** 전환 집계 키 — 할인코드가 인플루언서별이라 캠페인 단위로 세면 안 된다 */
+/** 전환 집계 키 — 할인코드가 크리에이터별이라 캠페인 단위로 세면 안 된다 */
 export function convKey(campaignId: string, influencerId: string) {
   return `${campaignId}:${influencerId}`;
 }
@@ -723,7 +736,7 @@ export function won(n: number) {
   return `₩${Math.round(n).toLocaleString("ko-KR")}`;
 }
 
-/** 인플루언서에게는 현지 통화를 병기한다 */
+/** 크리에이터에게는 현지 통화를 병기한다 */
 const BRL_PER_KRW = 1 / 184.6;
 export function brl(n: number) {
   return `R$ ${(n * BRL_PER_KRW).toLocaleString("pt-BR", {maximumFractionDigits: 0})}`;

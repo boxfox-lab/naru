@@ -33,6 +33,46 @@ export const ESCROW_ADDRESS = (process.env.NEXT_PUBLIC_ESCROW_ADDRESS ?? "").tri
 /** 예치 트랜잭션을 실제로 보낼 수 있는가 (UX.md §8.2) */
 export const CHAIN_ENABLED = /^0x[0-9a-fA-F]{40}$/.test(ESCROW_ADDRESS);
 
+export function isAddress(value: string) {
+  return /^0x[0-9a-fA-F]{40}$/.test(value);
+}
+
+/* ─────────────────────────── 정산 토큰 ───────────────────────────
+ * CampaignEscrow는 캠페인마다 `address token` 하나를 들고 IERC20으로만
+ * 주고받는다. 그래서 광고주가 고른 정산 수단이 곧 예치되는 토큰이다 —
+ * 어느 캠페인이든 MockKRW를 보내던 걸 여기서 갈랐다.
+ * ──────────────────────────────────────────────────────────────── */
+
+/** MockKRW. 테스트넷에서 누구나 발행할 수 있는 원화 토큰이다 */
+export const MOCK_KRW_ADDRESS = (process.env.NEXT_PUBLIC_TOKEN_ADDRESS ?? "").trim();
+
+/**
+ * 심볼 → GIWA Sepolia 주소.
+ *
+ * 테스트넷에 실제로 배포된 건 MockKRW 하나뿐이다. USDT·USDC·WBTC·WETH는
+ * 메인넷 얘기고 여기엔 없다. 없는 주소로 approve를 보내면 지갑이 알 수 없는
+ * 오류를 뱉으므로, 그런 캠페인은 온체인으로 보내지 않고 화면 예치로 떨어뜨린다.
+ */
+const DEPLOYED: Record<string, string> = {KRWx: MOCK_KRW_ADDRESS};
+
+export interface TokenTarget {
+  address: string;
+  /** 화면에서 테스트 토큰을 받아갈 수 있는가 — MockKRW만 가능하다 */
+  mintable: boolean;
+}
+
+/**
+ * 이 캠페인이 실제로 주고받을 ERC-20.
+ * null이면 고른 정산 수단에 대응하는 컨트랙트가 GIWA에 없다는 뜻이다.
+ */
+export function tokenTarget(campaign: {token: string; tokenAddress?: string}): TokenTarget | null {
+  const listed = DEPLOYED[campaign.token] ?? "";
+  if (isAddress(listed)) return {address: listed, mintable: listed === MOCK_KRW_ADDRESS};
+  /* 자체 토큰은 광고주가 주소를 직접 넣는다. 컨트랙트는 어떤 ERC-20이든 받는다 */
+  const own = (campaign.tokenAddress ?? "").trim();
+  return isAddress(own) ? {address: own, mintable: false} : null;
+}
+
 export function txUrl(hash: string) {
   return `${GIWA_SEPOLIA.explorer}/tx/${hash}`;
 }

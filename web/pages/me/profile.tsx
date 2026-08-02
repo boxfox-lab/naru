@@ -137,6 +137,22 @@ export default function ProfilePage() {
         <Button variant="ghost" size="sm" className="mt-4 w-full" onClick={signOut}>
           로그아웃
         </Button>
+
+        {/*
+          반복 시연용 — 승인·지급·출금은 되돌릴 방법이 없다 (UX.md §3.4).
+          헤더에 있었는데, 매 화면 맨 위에 붙어 있으니 앱 전체가 시연용으로 읽혔다.
+          시드 데이터를 들고 있는 계정에만 보인다.
+        */}
+        {state.campaigns.some((c) => c.id === "cmp_seed") ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="mt-1 w-full text-dim"
+            onClick={() => dispatch({type: "SEED"})}
+          >
+            데모 데이터 초기화
+          </Button>
+        ) : null}
       </section>
     </MeShell>
   );

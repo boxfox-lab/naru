@@ -1,16 +1,125 @@
 import Link from "next/link";
 import {useRouter} from "next/router";
-import {useEffect} from "react";
+import {useEffect, useRef, useState} from "react";
 import {Logo} from "../Header";
-import {Button, Tag, cx} from "../ui";
+import {Tag, cx} from "../ui";
 import {CHAIN_ENABLED, ESCROW_ADDRESS, addressUrl, shortHash} from "@/lib/chain";
 import {useApp} from "@/lib/demo/store";
+import type {BrandAccount} from "@/lib/demo/types";
 
 const NAV = [
   {href: "/app", label: "캠페인", exact: true},
   {href: "/app/billing", label: "정산·증빙"},
   {href: "/app/settings", label: "설정"},
 ];
+
+/**
+ * 계정 메뉴.
+ *
+ * 브랜드명·이메일·로그아웃을 헤더에 늘어놓고 있었다. 쓰는 사람은 하루에 한 번 볼까
+ * 말까 한 것들이 캠페인 탭과 같은 높이에서 자리를 다퉜고, 옆에 `데모 리셋`까지
+ * 붙어 있어서 화면 전체가 시연용으로 읽혔다. 계정에 딸린 것은 계정 안으로 넣는다.
+ */
+function AccountMenu({
+  brand,
+  onSignOut,
+  onResetDemo,
+}: {
+  brand: BrandAccount;
+  onSignOut: () => void;
+  onResetDemo?: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+
+  /* 바깥을 누르거나 Esc를 누르면 닫는다. 열어 둔 채로 다른 걸 누르면 갇힌 느낌이 든다 */
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  const item =
+    "flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-[13px] text-muted transition-colors hover:bg-fg/5 hover:text-fg";
+
+  return (
+    <div className="relative" ref={box}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={cx(
+          "flex items-center gap-2 rounded-full border py-1 pr-2.5 pl-1 transition-colors",
+          open ? "border-fg/20 bg-fg/5" : "border-transparent hover:bg-fg/5",
+        )}
+      >
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-tide/15 text-[12px] font-bold text-tide">
+          {brand.brandName.trim()[0] ?? "?"}
+        </span>
+        <span className="hidden max-w-[140px] truncate text-[13px] font-medium text-fg sm:block">
+          {brand.brandName}
+        </span>
+        <span className={cx("text-[10px] text-dim transition-transform", open && "rotate-180")} aria-hidden>
+          ▾
+        </span>
+      </button>
+
+      {open ? (
+        <div
+          role="menu"
+          className="absolute right-0 z-50 mt-2 w-60 overflow-hidden rounded-xl border border-line bg-surface py-1 shadow-lg shadow-ink/5"
+        >
+          <div className="border-b border-line px-4 py-3">
+            <div className="truncate text-[13px] font-semibold text-fg">{brand.brandName}</div>
+            <div className="truncate text-[12px] text-dim">{brand.email}</div>
+          </div>
+
+          <Link href="/app/settings" role="menuitem" className={item} onClick={() => setOpen(false)}>
+            설정
+          </Link>
+
+          {/*
+            반복 시연용 — 승인·지급을 한 번 누르면 되돌릴 방법이 없다 (UX.md §3.4).
+            시드 캠페인을 들고 있는 계정에만 보인다. 직접 만든 계정에는 없다.
+          */}
+          {onResetDemo ? (
+            <button
+              type="button"
+              role="menuitem"
+              className={cx(item, "border-t border-line")}
+              onClick={() => {
+                onResetDemo();
+                setOpen(false);
+              }}
+            >
+              데모 데이터 초기화
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            role="menuitem"
+            className={cx(item, "border-t border-line")}
+            onClick={onSignOut}
+          >
+            로그아웃
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 /**
  * 로그인한 광고주 전용 레이아웃.
@@ -72,24 +181,31 @@ export default function AppShell({
           </nav>
 
           <div className="ml-auto flex items-center gap-2 sm:gap-3">
+            {/* 에스크로가 실재한다는 증거는 1클릭 거리에 둔다 (UX.md §2) */}
             {CHAIN_ENABLED ? (
-              <a href={addressUrl(ESCROW_ADDRESS)} target="_blank" rel="noreferrer">
-                <Tag tone="chain">{shortHash(ESCROW_ADDRESS)} ↗</Tag>
+              <a
+                href={addressUrl(ESCROW_ADDRESS)}
+                target="_blank"
+                rel="noreferrer"
+                title={`에스크로 컨트랙트 ${ESCROW_ADDRESS}`}
+                className="hidden md:block"
+              >
+                <Tag tone="chain" className="transition-colors hover:bg-tide/20">
+                  <span className="size-1.5 rounded-full bg-tide" />
+                  에스크로 {shortHash(ESCROW_ADDRESS)}
+                  <span className="opacity-50">↗</span>
+                </Tag>
               </a>
             ) : null}
-            <div className="hidden text-right sm:block">
-              <div className="text-[12px] font-medium text-fg">{brand.brandName}</div>
-              <div className="text-[11px] text-dim">{brand.email}</div>
-            </div>
-            {/* 반복 시연용 — 승인·지급을 한 번 누르면 되돌릴 방법이 없다 (UX.md §3.4) */}
-            {state.campaigns.some((c) => c.id === "cmp_seed") ? (
-              <Button size="sm" variant="ghost" onClick={() => dispatch({type: "SEED"})}>
-                데모 리셋
-              </Button>
-            ) : null}
-            <Button size="sm" variant="ghost" onClick={() => dispatch({type: "SIGN_OUT"})}>
-              로그아웃
-            </Button>
+            <AccountMenu
+              brand={brand}
+              onSignOut={() => dispatch({type: "SIGN_OUT"})}
+              onResetDemo={
+                state.campaigns.some((c) => c.id === "cmp_seed")
+                  ? () => dispatch({type: "SEED"})
+                  : undefined
+              }
+            />
           </div>
         </div>
 
@@ -97,7 +213,7 @@ export default function AppShell({
           좁은 화면 내비.
           한 줄에 다 넣으면 로고와 버튼이 서로 밀어낸다. 두 번째 줄로 내리고
           가로 스크롤을 허용한다. 이게 없으면 640px 아래에서 정산·설정으로
-          갈 방법이 아예 없다 — 인플루언서 쪽엔 하단 탭이 있는데 여기만 빠져 있었다.
+          갈 방법이 아예 없다 — 크리에이터 쪽엔 하단 탭이 있는데 여기만 빠져 있었다.
         */}
         <nav className="flex gap-1 overflow-x-auto border-t border-line px-5 pb-2 sm:hidden">
           {NAV.map((item) => {

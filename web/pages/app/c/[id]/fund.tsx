@@ -2,10 +2,10 @@ import {useRouter} from "next/router";
 import {useCallback, useEffect, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Tag, cx} from "@/components/ui";
-import {CHAIN_ENABLED, getInjectedProvider, shortHash} from "@/lib/chain";
+import {CHAIN_ENABLED, getInjectedProvider, shortHash, tokenTarget} from "@/lib/chain";
 import {fundCampaign, mintTestTokens, readTokenBalance} from "@/lib/fund";
 import {useApp, won} from "@/lib/demo/store";
-import {formatUnits, isVolatile, resolveToken} from "@/lib/demo/tokens";
+import {formatAmount, formatUnits, isVolatile, resolveToken, toUnits} from "@/lib/demo/tokens";
 import {useWallet} from "@/lib/useWallet";
 
 export default function FundPage() {
@@ -34,6 +34,22 @@ export default function FundPage() {
     }
   }, [wallet.account, state.brand, dispatch]);
 
+  /*
+   * 잔액 조회도 여기다 — 아래 return 밑에 있었다.
+   * 주소를 직접 열면 첫 렌더가 `ready === false`로 빠져서 이 두 훅을 건너뛰고,
+   * 저장소가 올라온 다음 렌더에서 갑자기 생긴다. 훅 개수가 달라지니 React가
+   * 트리를 통째로 버린다 — 화면이 새하얗게 뜬다. 목록에서 눌러 들어올 때는
+   * 이미 `ready`라서 안 터지고, 새로고침·주소 입력에서만 터졌다.
+   */
+  const refreshBalance = useCallback(async () => {
+    if (!campaign) return;
+    setTokenBal(await readTokenBalance(getInjectedProvider(), wallet.account, campaign));
+  }, [wallet.account, campaign]);
+
+  useEffect(() => {
+    void refreshBalance();
+  }, [refreshBalance]);
+
   /* router.query는 첫 페인트에 비어 있다. 그때 "없는 캠페인"을 띄우면 안 된다 */
   if (!ready || !router.isReady) return <AppShell>{null}</AppShell>;
   if (!campaign) {
@@ -48,19 +64,16 @@ export default function FundPage() {
 
   const total = campaign.terms.reduce((s, t) => s + t.budget, 0);
   const token = resolveToken(campaign.token, campaign.tokenRate);
-
-  const refreshBalance = useCallback(async () => {
-    setTokenBal(await readTokenBalance(getInjectedProvider(), wallet.account));
-  }, [wallet.account]);
-
-  useEffect(() => {
-    void refreshBalance();
-  }, [refreshBalance]);
+  /** 광고주가 고른 정산 수단이 GIWA에 있는가. 없으면 이 캠페인은 화면 예치다 */
+  const target = tokenTarget(campaign);
+  const onChain = CHAIN_ENABLED && !!target;
+  /** 예치에 필요한 토큰 수량 */
+  const need = toUnits(total, token);
 
   const getTokens = async () => {
     setMinting(true);
     setNote(null);
-    const r = await mintTestTokens(getInjectedProvider(), wallet.account);
+    const r = await mintTestTokens(getInjectedProvider(), wallet.account, campaign);
     if (r.error) setNote(r.error);
     await refreshBalance();
     setMinting(false);
@@ -70,12 +83,20 @@ export default function FundPage() {
     setBusy(true);
     setNote(null);
     /* 지갑 팝업이 두 번 뜬다. 지금 몇 번째인지 화면에 남긴다 */
-    setStep(CHAIN_ENABLED && wallet.account ? 1 : 0);
+    setStep(onChain && wallet.account ? 1 : 0);
     const result = await fundCampaign(getInjectedProvider(), wallet.account, campaign);
     setStep(0);
-    if (result.error) setNote(result.error);
-    dispatch({type: "FUND", id: campaign.id, txHash: result.txHash, onchainId: result.onchainId});
     setBusy(false);
+    /*
+     * 서명을 거절했거나 트랜잭션이 죽었으면 예치되지 않은 것이다.
+     * 그래도 FUND를 날리면 목록에서 "진행 중"으로 바뀌어, 아무 돈도 묶이지 않은
+     * 캠페인이 예치된 척한다. 예치 대기로 남기고 이 화면에 이유를 띄운다.
+     */
+    if (result.error) {
+      setNote(result.error);
+      return;
+    }
+    dispatch({type: "FUND", id: campaign.id, txHash: result.txHash, onchainId: result.onchainId});
     void router.push(`/app/c/${campaign.id}`);
   };
 
@@ -124,7 +145,7 @@ export default function FundPage() {
               {[
                 ["돈이 묶입니다", "NARU도 브랜드도 마음대로 꺼낼 수 없습니다. 조건을 채운 만큼만 지급됩니다."],
                 ["조건을 바꿀 수 없습니다", "나중에 말을 바꿔서 지급을 거부할 수 없습니다."],
-                ["성과가 확인되면 자동 지급", "인플루언서가 따로 청구하지 않아도 됩니다."],
+                ["성과가 확인되면 자동 지급", "크리에이터가 따로 청구하지 않아도 됩니다."],
                 ["미달분은 돌려받습니다", "모집 기간과 청구 유예가 끝나면 잔액이 반환됩니다."],
               ].map(([t, d]) => (
                 <li key={t} className="flex gap-3">
@@ -140,10 +161,10 @@ export default function FundPage() {
         </div>
 
         <div>
-          <Card className={cx("p-6", CHAIN_ENABLED && "border-tide/30")}>
+          <Card className={cx("p-6", onChain && "border-tide/30")}>
             <div className="mb-4 flex items-center justify-between">
               <span className="text-[13px] font-semibold text-fg">{token.symbol} 예치</span>
-              {CHAIN_ENABLED ? <Tag tone="chain">실제 트랜잭션</Tag> : null}
+              {onChain ? <Tag tone="chain">실제 트랜잭션</Tag> : null}
             </div>
 
             {wallet.account ? (
@@ -158,30 +179,37 @@ export default function FundPage() {
                 {tokenBal !== null ? (
                   <div className="mt-3 border-t border-line pt-3">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[11px] text-dim">보유 {token.symbol}</span>
+                      <span className="text-[11px] text-dim">보유</span>
                       <span
                         className={cx(
                           "tnum text-[12px] font-semibold",
-                          tokenBal < total ? "text-alert" : "text-fg",
+                          tokenBal < need ? "text-alert" : "text-fg",
                         )}
                       >
-                        {won(tokenBal)}
+                        {formatAmount(tokenBal, token)}
                       </span>
                     </div>
-                    {tokenBal < total ? (
+                    {tokenBal < need ? (
                       <>
                         <p className="mt-1.5 text-[11px] leading-relaxed text-alert">
-                          {won(total - tokenBal)} 모자랍니다. 예치가 실패합니다.
+                          {formatAmount(need - tokenBal, token)} 모자랍니다. 예치가 실패합니다.
                         </p>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="mt-2 w-full"
-                          onClick={getTokens}
-                          disabled={minting}
-                        >
-                          {minting ? "받는 중…" : "테스트 mKRW 받기"}
-                        </Button>
+                        {/* 받아갈 수 있는 건 MockKRW뿐이다. 나머지는 광고주가 직접 채워야 한다 */}
+                        {target?.mintable ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="mt-2 w-full"
+                            onClick={getTokens}
+                            disabled={minting}
+                          >
+                            {minting ? "받는 중…" : "테스트 mKRW 받기"}
+                          </Button>
+                        ) : (
+                          <p className="mt-1.5 text-[11px] leading-relaxed text-dim">
+                            이 토큰은 지갑에 직접 채워야 합니다.
+                          </p>
+                        )}
                       </>
                     ) : null}
                   </div>
@@ -216,6 +244,14 @@ export default function FundPage() {
               <p className="mt-3 text-[11px] leading-relaxed text-dim">
                 컨트랙트가 아직 배포되지 않아 이 예치는 화면에서만 처리됩니다. 배포 후 실제 트랜잭션으로
                 전환되며, 그때까지 거짓 트랜잭션 링크를 만들지 않습니다.
+              </p>
+            ) : !target ? (
+              /* 고른 정산 수단이 GIWA에 없다. 없는 주소로 서명을 시키지 않는다 */
+              <p className="mt-3 text-[11px] leading-relaxed text-dim">
+                {token.kind === "project"
+                  ? `${token.symbol}의 컨트랙트 주소가 없어 이 예치는 화면에서만 처리됩니다.`
+                  : `고른 정산 수단(${token.symbol})이 GIWA Sepolia에 배포돼 있지 않아 이 예치는 화면에서만 처리됩니다.`}{" "}
+                실제 트랜잭션으로 예치하려면 KRWx를 고르거나, 자체 토큰의 컨트랙트 주소를 넣으세요.
               </p>
             ) : null}
           </Card>

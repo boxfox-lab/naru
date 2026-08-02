@@ -5,7 +5,7 @@ import {cx} from "../ui";
 import {useApp, useMe, won} from "@/lib/demo/store";
 
 /**
- * 인플루언서 전용 레이아웃.
+ * 크리에이터 전용 레이아웃.
  *
  * 대부분 텔레그램 인앱 브라우저로 들어온다. 그래서 모바일이 기본이고,
  * 넓은 화면은 그 위에 얹는다 (반대로 하면 폭 380px에서 다 깨진다).
@@ -84,7 +84,7 @@ export default function MeShell({
   title?: string;
   back?: {href: string; label: string};
 }) {
-  const {state, ready, dispatch} = useApp();
+  const {state, ready} = useApp();
   const {me, balance} = useMe();
   const router = useRouter();
 
@@ -124,17 +124,8 @@ export default function MeShell({
           </nav>
 
           <div className="ml-auto flex items-center gap-3">
-            {/* 반복 시연용 — 승인·지급·출금을 한 번 누르면 되돌릴 방법이 없다 (UX.md §3.4).
-                광고주 쪽에는 있는데 여기만 없어서 촬영할 때마다 스토리지를 비워야 했다 */}
-            {state.campaigns.some((c) => c.id === "cmp_seed") ? (
-              <button
-                type="button"
-                onClick={() => dispatch({type: "SEED"})}
-                className="text-[12px] text-dim transition-colors hover:text-fg"
-              >
-                데모 리셋
-              </button>
-            ) : null}
+            {/* 데모 데이터 초기화는 `/me/profile` 계정 칸으로 내렸다 — 헤더에 두면
+                모든 화면 맨 위에 시연 도구가 붙어 있는 앱이 된다 (UX.md §3.4) */}
 
             {/* 홈에서는 큰 숫자가 바로 아래 있다. 같은 금액을 두 번 쓰지 않는다 */}
             {router.pathname === "/me" ? null : (
