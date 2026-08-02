@@ -8,6 +8,7 @@ import type {
   Campaign,
   Influencer,
   PayoutAccount,
+  PostObservation,
   Submission,
   Term,
   Withdrawal,
@@ -32,7 +33,7 @@ export type Action =
   | {type: "SUBMIT_DRAFT"; campaignId: string; body: string}
   | {type: "APPROVE_DRAFT"; submissionId: string}
   | {type: "REJECT_DRAFT"; submissionId: string; reason: string}
-  | {type: "SUBMIT_POST"; campaignId: string; url: string}
+  | {type: "SUBMIT_POST"; campaignId: string; url: string; observation?: PostObservation}
   | {type: "SET_PAYOUT_ACCOUNT"; account: PayoutAccount}
   | {type: "WITHDRAW"; amount: number}
   | {type: "PAY"; campaignId: string; termId: string; units: number; influencerId: string}
@@ -43,6 +44,63 @@ export type Action =
 
 function patchCampaign(state: AppState, id: string, patch: Partial<Campaign>): AppState {
   return {...state, campaigns: state.campaigns.map((c) => (c.id === id ? {...c, ...patch} : c))};
+}
+
+/**
+ * 한 항목에서 한 사람에게 지급한다.
+ *
+ * 광고주가 누르는 `PAY`와, 게시물이 확인돼 자동으로 나가는 정산이 같은 함수를 쓴다.
+ * 두 벌로 두면 상한·잔액 계산이 갈라져서 한쪽에서만 초과 지급이 난다.
+ */
+function payTerm(
+  state: AppState,
+  campaignId: string,
+  termId: string,
+  who: string,
+  wantUnits: number,
+): AppState {
+  const campaign = state.campaigns.find((c) => c.id === campaignId);
+  const term = campaign?.terms.find((t) => t.id === termId);
+  if (!campaign || !term) return state;
+
+  const paidUnits = term.unitPrice > 0 ? Math.round(term.spent / term.unitPrice) : 0;
+
+  /* 1인당 상한도 같이 본다. 이게 없으면 게시 1건짜리를 같은 사람에게 여러 번 줄 수 있다 */
+  const minePaid = state.payouts
+    .filter((p) => p.campaignId === campaign.id && p.influencerId === who && p.termId === term.id)
+    .reduce((s, p) => s + p.units, 0);
+
+  const units = Math.min(
+    wantUnits,
+    Math.max(0, term.maxUnits - paidUnits),
+    Math.max(0, term.perPerson - minePaid),
+  );
+  const amount = Math.min(units * term.unitPrice, Math.max(0, term.budget - term.spent));
+  if (amount <= 0) return state;
+
+  return {
+    ...patchCampaign(state, campaign.id, {
+      released: campaign.released + amount,
+      terms: campaign.terms.map((t) => (t.id === term.id ? {...t, spent: t.spent + amount} : t)),
+    }),
+    balances: {...state.balances, [who]: (state.balances[who] ?? 0) + amount},
+    payouts: [
+      ...state.payouts,
+      {
+        id: `pay_${campaign.id}_${term.id}_${who}_${state.payouts.length + 1}`,
+        campaignId: campaign.id,
+        influencerId: who,
+        termId: term.id,
+        termLabel: term.label,
+        units,
+        amount,
+        at: Date.now(),
+      },
+    ],
+    influencers: state.influencers.map((i) =>
+      i.id === who ? {...i, temp: Math.min(99, +(i.temp + 1.3).toFixed(1))} : i,
+    ),
+  };
 }
 
 /**
@@ -184,18 +242,45 @@ export function reducer(state: AppState, action: Action): AppState {
      * 게시물 주소를 넣는다.
      * 캠페인을 명시적으로 받는다 — 예전엔 세션과 상태만 보고 골라서, 승인받은
      * 캠페인이 둘이면 엉뚱한 쪽에 주소가 붙었다.
+     *
+     * 관측 결과(`observation`)를 같이 받는다. 서버가 게시물을 실제로 읽고 규칙을
+     * 다시 돌린 결과다. 통과했으면 **여기서 바로 정산한다** — 광고주가 눌러 주기를
+     * 기다리지 않는다. 그게 이 제품이 파는 것이다.
+     * 관측이 안 됐으면(`observation` 없음) 예전처럼 광고주 확인을 기다린다.
      */
-    case "SUBMIT_POST":
-      return {
-        ...state,
-        submissions: state.submissions.map((s) =>
+    case "SUBMIT_POST": {
+      const mine = state.submissions.find(
+        (s) =>
           s.campaignId === action.campaignId &&
           s.influencerId === state.session &&
-          s.status === "draft_approved"
-            ? {...s, status: "posted", postUrl: action.url, postedAt: Date.now()}
+          s.status === "draft_approved",
+      );
+      if (!mine) return state;
+
+      const posted: AppState = {
+        ...state,
+        submissions: state.submissions.map((s) =>
+          s.id === mine.id
+            ? {
+                ...s,
+                status: "posted",
+                postUrl: action.url,
+                postedAt: Date.now(),
+                observation: action.observation,
+              }
             : s,
         ),
       };
+
+      if (!action.observation?.verified) return posted;
+
+      const postTerm = state.campaigns
+        .find((c) => c.id === action.campaignId)
+        ?.terms.find((t) => t.kind === "post");
+      if (!postTerm) return posted;
+
+      return payTerm(posted, action.campaignId, postTerm.id, mine.influencerId, 1);
+    }
 
     case "SET_PAYOUT_ACCOUNT":
       return {
@@ -235,51 +320,8 @@ export function reducer(state: AppState, action: Action): AppState {
      * 받는 사람을 명시적으로 받는다 — 예전엔 `state.session`(폰에 로그인한 사람)에게
      * 넣어서, 폰이 로그아웃 상태면 광고주가 승인을 눌러도 조용히 아무 일도 없었다.
      */
-    case "PAY": {
-      const campaign = state.campaigns.find((c) => c.id === action.campaignId);
-      const term = campaign?.terms.find((t) => t.id === action.termId);
-      if (!campaign || !term) return state;
-
-      const who = action.influencerId;
-      const paidUnits = term.unitPrice > 0 ? Math.round(term.spent / term.unitPrice) : 0;
-
-      /* 1인당 상한도 같이 본다. 이게 없으면 게시 1건짜리를 같은 사람에게 여러 번 줄 수 있다 */
-      const minePaid = state.payouts
-        .filter((p) => p.campaignId === campaign.id && p.influencerId === who && p.termId === term.id)
-        .reduce((s, p) => s + p.units, 0);
-
-      const units = Math.min(
-        action.units,
-        Math.max(0, term.maxUnits - paidUnits),
-        Math.max(0, term.perPerson - minePaid),
-      );
-      const amount = Math.min(units * term.unitPrice, Math.max(0, term.budget - term.spent));
-      if (amount <= 0) return state;
-
-      return {
-        ...patchCampaign(state, campaign.id, {
-          released: campaign.released + amount,
-          terms: campaign.terms.map((t) => (t.id === term.id ? {...t, spent: t.spent + amount} : t)),
-        }),
-        balances: {...state.balances, [who]: (state.balances[who] ?? 0) + amount},
-        payouts: [
-          ...state.payouts,
-          {
-            id: `pay_${campaign.id}_${term.id}_${who}_${state.payouts.length + 1}`,
-            campaignId: campaign.id,
-            influencerId: who,
-            termId: term.id,
-            termLabel: term.label,
-            units,
-            amount,
-            at: Date.now(),
-          },
-        ],
-        influencers: state.influencers.map((i) =>
-          i.id === who ? {...i, temp: Math.min(99, +(i.temp + 1.3).toFixed(1))} : i,
-        ),
-      };
-    }
+    case "PAY":
+      return payTerm(state, action.campaignId, action.termId, action.influencerId, action.units);
 
     case "ADD_CONVERSIONS": {
       const key = convKey(action.campaignId, action.influencerId);

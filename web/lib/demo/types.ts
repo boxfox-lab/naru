@@ -181,6 +181,30 @@ export interface RuleCheck {
   note?: string;
 }
 
+/**
+ * 게시물을 우리가 직접 보고 남긴 것.
+ *
+ * 광고주가 "올라온 것 같다"고 눌러 주는 게 아니라, 서버가 X에서 게시물을 읽어
+ * 규칙을 다시 돌린 결과다. `verified`면 그 자리에서 게시 항목이 정산된다.
+ * 관측이 안 될 때는 이 값이 없다 — 그때만 광고주가 손으로 확인한다.
+ */
+export interface PostObservation {
+  postId: string;
+  /** 게시물 작성자. 크리에이터의 X 계정 연결은 아직 없어서 대조는 못 한다 */
+  authorHandle: string;
+  /** t.co를 원본 링크로 되돌린 본문 */
+  text: string;
+  createdAt: number | null;
+  metrics: {like?: number; reply?: number};
+  /** 관측 원문의 해시. 같은 주소를 다시 쳐서 대조할 수 있다 */
+  snapshotHash: string;
+  fetchedAt: number;
+  /** 게시본에 다시 돌린 브리프 판정 */
+  checks: RuleCheck[];
+  /** 결정적 규칙을 전부 통과했는가 — 이 값이 정산을 결정한다 */
+  verified: boolean;
+}
+
 export interface Submission {
   id: string;
   campaignId: string;
@@ -191,6 +215,8 @@ export interface Submission {
   postUrl?: string;
   /** 게시물을 올린 시각. 유지 기간은 여기서부터 센다 */
   postedAt?: number;
+  /** 게시물을 실제로 읽어 본 결과. 관측이 안 됐으면 없다 */
+  observation?: PostObservation;
   rejectReason?: string;
 }
 

@@ -69,5 +69,33 @@ go({type:"SEED"});
 ok("잔액 원복", bal("inf_ana")===anaStart);
 ok("검토 대기 다시 1건", s.submissions.filter((x:any)=>x.campaignId===C&&x.status==="draft_pending").length===1);
 
+/*
+ * 게시물을 우리가 직접 읽은 경우. 광고주가 누르지 않아도 그 자리에서 정산돼야 한다.
+ * 이게 깨지면 "성과가 확인되면 자동 지급"이 화면에서만 참인 말이 된다.
+ */
+console.log("8) 게시물 자동 확인 → 즉시 정산");
+go({type:"LOGIN", email:"ana.luiza@example.com"});
+const p8 = s.submissions.find((x:any)=>x.campaignId===C && x.status==="draft_pending");
+go({type:"APPROVE_DRAFT", submissionId:p8.id});
+const post8 = cam().terms.find((t:any)=>t.kind==="post");
+const b8 = bal("inf_ana");
+const seen = (verified: boolean) => ({
+  postId:"1", authorHandle:"analuiza", text:"…", createdAt:null,
+  metrics:{}, snapshotHash:"0xabc", fetchedAt:0, checks:[], verified,
+});
+
+go({type:"SUBMIT_POST", campaignId:C, url:"https://x.com/analuiza/status/1", observation: seen(true)});
+ok("확인되면 광고주 없이 지급", bal("inf_ana")===b8+post8.unitPrice, `+${post8.unitPrice.toLocaleString()}원`);
+ok("관측 기록 남음", !!s.submissions.find((x:any)=>x.id===p8.id)?.observation?.verified);
+
+go({type:"SEED"});
+go({type:"LOGIN", email:"ana.luiza@example.com"});
+const p9 = s.submissions.find((x:any)=>x.campaignId===C && x.status==="draft_pending");
+go({type:"APPROVE_DRAFT", submissionId:p9.id});
+const b9 = bal("inf_ana");
+go({type:"SUBMIT_POST", campaignId:C, url:"https://x.com/analuiza/status/1"});
+ok("관측이 없으면 지급도 없다", bal("inf_ana")===b9);
+ok("그래도 게시는 접수된다", s.submissions.find((x:any)=>x.id===p9.id)?.status==="posted");
+
 console.log(fail===0 ? "\n전부 통과" : `\n실패 ${fail}건`);
 process.exit(fail===0?0:1);

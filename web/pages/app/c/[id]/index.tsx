@@ -4,6 +4,7 @@ import {useEffect, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Meter, Tag, TrustBadge, TxBadge, cx} from "@/components/ui";
 import {useApp, useCampaignView, won} from "@/lib/demo/store";
+import {shortHash} from "@/lib/chain";
 import {shortBrief} from "@/lib/demo/brief";
 import {ACCESS_LABEL, RULE_LABEL, RULE_TONE} from "@/lib/demo/labels";
 import {formatUnits, resolveToken} from "@/lib/demo/tokens";
@@ -128,6 +129,48 @@ function ParticipantCard({
           <div className="text-[11px] text-dim">지급됨</div>
         </div>
       </div>
+
+      {/*
+        게시물을 우리가 직접 읽은 경우 그 근거를 남긴다.
+        광고주가 "확인했다"고 눌러 준 게 아니라 서버가 본 것이라, 무엇을 봤는지
+        (계정·시각·원문 해시) 적어 두지 않으면 자동 지급이 그냥 마법으로 보인다.
+      */}
+      {sub?.observation ? (
+        <div className="mt-3 ml-12 rounded-lg border border-tide/25 bg-tide/5 p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[12px] font-semibold text-tide">게시물 자동 확인됨</span>
+            <span className="text-[11px] text-dim">
+              @{sub.observation.authorHandle}
+              {sub.observation.createdAt
+                ? ` · ${new Date(sub.observation.createdAt * 1000).toLocaleString("ko-KR")}`
+                : ""}
+            </span>
+          </div>
+          <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-muted">
+            {sub.observation.text}
+          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <span className="font-mono text-[10px] text-dim">
+              snapshot {shortHash(sub.observation.snapshotHash, 10, 6)}
+            </span>
+            {sub.postUrl ? (
+              <a
+                href={sub.postUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[11px] text-dim hover:text-tide"
+              >
+                게시물 열기 ↗
+              </a>
+            ) : null}
+          </div>
+          {/* 계정 연결이 없으면 "이 사람이 올렸다"까지는 말할 수 없다 */}
+          <p className="mt-2 border-t border-tide/15 pt-2 text-[10px] leading-relaxed text-dim">
+            글의 내용과 존재는 확인했습니다. 크리에이터의 X 계정 연결은 아직이라 계정
+            소유까지는 확인하지 못합니다.
+          </p>
+        </div>
+      ) : null}
 
       {/* 이 사람에게 지금 할 수 있는 일 */}
       <div className="mt-3 flex flex-wrap items-center gap-2 pl-12">

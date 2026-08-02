@@ -137,35 +137,163 @@ const PLACEHOLDER: Record<string, string> = {
   YouTube: "https://youtube.com/watch?v=…",
 };
 
-/** 검수를 통과했다. 올리고 주소만 넣으면 된다 */
-function PostPanel({campaignId, platform}: {campaignId: string; platform: string}) {
+/**
+ * 검수를 통과했다. 올리고 주소만 넣으면 된다.
+ *
+ * 주소를 넣으면 서버가 그 게시물을 실제로 읽고 규칙을 다시 돌린다 (`/api/observe`).
+ * 통과하면 광고주를 기다리지 않고 그 자리에서 게시 대금이 들어온다.
+ *
+ * X만 읽을 수 있다. 다른 플랫폼은 아직 관측 경로가 없어서 예전처럼 광고주가
+ * 눈으로 확인한다 — 못 하는 걸 하는 척하지 않는다 (UX.md §8.1).
+ */
+function PostPanel({campaign}: {campaign: Campaign}) {
   const {dispatch} = useApp();
   const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  /** 관측 결과. 통과면 바로 정산되므로 여기 남아 있는 건 실패·보류뿐이다 */
+  const [result, setResult] = useState<
+    | null
+    | {kind: "error"; message: string}
+    | {kind: "failed"; checks: RuleCheck[]; author: string}
+    | {kind: "pending"; reason: string}
+  >(null);
+
+  const platform = campaign.eligibility.platform;
+  const observable = platform === "X";
+
+  /** 관측 없이 넣는다. 광고주가 눈으로 확인하는 예전 경로다 */
+  const submitPlain = () => dispatch({type: "SUBMIT_POST", campaignId: campaign.id, url: url.trim()});
+
+  const submit = async () => {
+    if (!observable) return submitPlain();
+
+    setBusy(true);
+    setResult(null);
+    let data: ObserveResponse;
+    try {
+      const res = await fetch("/api/observe", {
+        method: "POST",
+        headers: {"content-type": "application/json"},
+        body: JSON.stringify({url: url.trim()}),
+      });
+      data = (await res.json()) as ObserveResponse;
+    } catch {
+      /* 우리 서버에 닿지 못한 것이다. 크리에이터 잘못이 아니니 접수는 받는다 */
+      setBusy(false);
+      setResult({kind: "pending", reason: "확인 서버에 연결하지 못했어요"});
+      return;
+    }
+    setBusy(false);
+
+    if ("error" in data && data.error) return setResult({kind: "error", message: data.error});
+    if (data.status === "deleted") {
+      return setResult({kind: "error", message: "그 주소에 게시물이 없어요. 주소를 확인해 주세요."});
+    }
+    if (data.status !== "ok" || !data.observation) {
+      return setResult({kind: "pending", reason: data.reason ?? "지금은 확인할 수 없어요"});
+    }
+
+    /* 초안 검수에 쓴 그 함수를 게시본에 다시 돌린다. 사전·사후가 같아야 말이 맞는다 */
+    const o = data.observation;
+    const checks = checkBrief(o.restored, campaign);
+    const verified = checks.every((c) => c.state !== "fail");
+
+    if (!verified) return setResult({kind: "failed", checks, author: o.authorHandle});
+
+    dispatch({
+      type: "SUBMIT_POST",
+      campaignId: campaign.id,
+      url: url.trim(),
+      observation: {
+        postId: o.postId,
+        authorHandle: o.authorHandle,
+        text: o.restored,
+        createdAt: o.createdAt,
+        metrics: o.metrics,
+        snapshotHash: o.snapshotHash,
+        fetchedAt: o.fetchedAt,
+        checks,
+        verified: true,
+      },
+    });
+  };
 
   return (
     <Card className="border border-tide/25 p-5">
       <div className="text-[14px] font-bold text-tide">검수를 통과했어요</div>
       <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
         검수받은 그대로 올린 다음, 게시물 주소를 넣어주세요.
+        {observable ? " 주소를 넣으면 바로 확인하고, 통과하면 게시 대금이 들어옵니다." : null}
       </p>
       <Input
         value={url}
-        onChange={(e) => setUrl(e.target.value)}
+        onChange={(e) => {
+          setUrl(e.target.value);
+          setResult(null);
+        }}
         placeholder={PLACEHOLDER[platform] ?? "https://…"}
         className="mt-4"
         inputMode="url"
       />
-      <Button
-        size="lg"
-        className="mt-3 w-full"
-        disabled={!url.trim()}
-        onClick={() => dispatch({type: "SUBMIT_POST", campaignId, url: url.trim()})}
-      >
-        주소 보내기
+
+      {result?.kind === "error" ? (
+        <p className="mt-3 text-[12px] text-alert">{result.message}</p>
+      ) : null}
+
+      {/* 규칙이 깨졌다. 무엇이 깨졌는지 보여주고 고칠 기회를 준다 — 반려가 아니다 */}
+      {result?.kind === "failed" ? (
+        <div className="mt-3 rounded-lg border border-alert/30 bg-alert/6 p-3">
+          <div className="text-[12px] font-semibold text-alert">
+            올라온 글이 검수받은 내용과 달라요
+          </div>
+          <ul className="mt-2 space-y-1.5">
+            {result.checks
+              .filter((c) => c.state === "fail")
+              .map((c) => (
+                <CheckRow key={c.ruleId} check={c} />
+              ))}
+          </ul>
+          <p className="mt-2 text-[11px] text-dim">
+            게시물을 고친 뒤 다시 넣어주세요. 확인한 계정은 @{result.author}입니다.
+          </p>
+        </div>
+      ) : null}
+
+      {/* 관측 실패는 미달성이 아니다. 접수는 받고 광고주가 눈으로 확인한다 */}
+      {result?.kind === "pending" ? (
+        <div className="mt-3 rounded-lg border border-line bg-ink/40 p-3">
+          <div className="text-[12px] text-fg">지금은 X에서 게시물을 읽지 못했어요</div>
+          <p className="mt-1 text-[11px] leading-relaxed text-dim">
+            {result.reason} · 올리신 게 잘못된 게 아닙니다. 그대로 접수하면 광고주가 확인합니다.
+          </p>
+          <Button size="sm" variant="outline" className="mt-2 w-full" onClick={submitPlain}>
+            그대로 접수하기
+          </Button>
+        </div>
+      ) : null}
+
+      <Button size="lg" className="mt-3 w-full" disabled={!url.trim() || busy} onClick={submit}>
+        {busy ? "게시물 확인 중…" : observable ? "확인하고 정산받기" : "주소 보내기"}
       </Button>
     </Card>
   );
 }
+
+/** `/api/observe` 응답 */
+type ObserveResponse = {
+  status?: "ok" | "deleted" | "unavailable";
+  reason?: string;
+  error?: string;
+  observation?: {
+    postId: string;
+    authorHandle: string;
+    restored: string;
+    createdAt: number | null;
+    metrics: {like?: number; reply?: number};
+    snapshotHash: string;
+    fetchedAt: number;
+  };
+};
 
 function WaitPanel({title, body}: {title: string; body: string}) {
   return (
@@ -222,7 +350,7 @@ function Action({row}: {row: MyCampaign}) {
         />
       );
     case "approved":
-      return <PostPanel campaignId={row.campaign.id} platform={row.campaign.eligibility.platform} />;
+      return <PostPanel campaign={row.campaign} />;
     case "posted":
       return (
         <WaitPanel

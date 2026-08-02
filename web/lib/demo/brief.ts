@@ -43,8 +43,9 @@ export function checkBrief(body: string, campaign: Campaign): RuleCheck[] {
         const hit = MEDICAL.find((c) => lower.includes(c.toLowerCase()));
         return {...base, state: hit ? "fail" : "pass", note: hit ? `"${hit}" 발견` : undefined};
       }
+      /* 톤은 기계가 못 본다. 광고주가 초안 검수에서 판정하고, 승인하면 거기서 끝난다 */
       case "r6":
-        return {...base, state: "later", note: "게시물 확인 시 판정"};
+        return {...base, state: "later", note: "광고주가 검수에서 판정"};
       case "r7":
         return {...base, state: "later", note: "게시 30일 후 판정"};
       default:
