@@ -2,6 +2,7 @@ import {useMemo, useState} from "react";
 import MeShell from "@/components/me/MeShell";
 import {Button, Card, Field, Input, Tag, cx} from "@/components/ui";
 import {useApp, useMe, won} from "@/lib/demo/store";
+import {localAmount} from "@/lib/demo/currency";
 
 /**
  * 대금과 출금.
@@ -147,6 +148,10 @@ export default function EarningsPage() {
       <Card className="p-6">
         <div className="text-[12px] text-dim">지금 뺄 수 있는 대금</div>
         <div className="tnum display mt-1 text-[34px] text-fg">{won(balance)}</div>
+        {/* 출금은 현지 계좌로 간다. 얼마가 들어오는지는 현지 통화로 봐야 안다 (UX.md §6) */}
+        {localAmount(me, balance) ? (
+          <div className="tnum mt-1 text-[13px] text-muted">≈ {localAmount(me, balance)}</div>
+        ) : null}
 
         <dl className="mt-5 grid grid-cols-2 gap-4 border-t border-line pt-4">
           <div>

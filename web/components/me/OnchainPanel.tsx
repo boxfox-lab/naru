@@ -84,7 +84,7 @@ export default function OnchainPanel({
         <Tag tone="chain">캠페인 #{id}</Tag>
       </div>
       <p className="mt-1.5 text-[11px] leading-relaxed text-dim">
-        아래 숫자는 앱이 아니라 컨트랙트에서 읽었습니다. 누구나 같은 값을 확인할 수 있어요.
+        아래 숫자는 앱이 아니라 컨트랙트에서 읽어 왔어요. 누구나 같은 값을 확인할 수 있어요.
       </p>
 
       <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-4">
@@ -147,7 +147,7 @@ export default function OnchainPanel({
             ))}
           </ul>
         ) : (
-          <p className="mt-1 text-[11px] text-dim">아직 지급 기록이 없습니다</p>
+          <p className="mt-1 text-[11px] text-dim">아직 지급 기록이 없어요</p>
         )}
       </div>
 

@@ -133,7 +133,9 @@ function AdCard({row}: {row: Row}) {
   const almostFull = row.seatsLeft > 0 && row.seatsLeft <= Math.max(2, Math.round(c.seats * 0.2));
 
   return (
-    <Card className={cx("flex flex-col p-5", !row.ok && "opacity-75")}>
+    /* h-full 이 없으면 그리드 칸만 늘어나고 카드는 내용만큼만 커진다.
+       항목 수가 다른 카드끼리 버튼 줄이 어긋나서 두 열을 훑기 어려웠다 */
+    <Card className={cx("flex h-full flex-col p-5", !row.ok && "opacity-75")}>
       <div className="flex items-start gap-3">
         <span
           className="grid size-9 shrink-0 place-items-center rounded-xl text-[13px] font-bold text-ink"
@@ -174,11 +176,19 @@ function AdCard({row}: {row: Row}) {
         ))}
       </ul>
 
-      {/* 내 실적을 이 광고 단가로 환산한 것. 실적이 없으면 이 줄 자체가 없다 */}
+      {/*
+        내 실적을 이 광고 단가로 환산한 것. 실적이 없으면 이 줄 자체가 없다.
+        문장으로 풀어 쓰면 카드마다 같은 서술이 반복돼서 붙박이 문구로 읽힌다.
+        카드에서 다른 건 환산된 금액이므로 그걸 앞에 세우고 근거는 뒤에 붙인다.
+      */}
       {row.history ? (
         <p className="mt-3 rounded-lg bg-tide/6 px-3 py-2 text-[11px] leading-relaxed text-tide">
-          지난 {row.history.label} 광고에서 평균 {row.history.avgUnits}
-          {row.history.unitLabel} → 이 단가로 {won(row.history.est)}
+          <span className="tnum font-semibold">내 실적이면 {won(row.history.est)}</span>
+          <span className="text-tide/70">
+            {" "}
+            · 지난 {row.history.label} 평균 {row.history.avgUnits}
+            {row.history.unitLabel}
+          </span>
         </p>
       ) : null}
 
