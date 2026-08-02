@@ -7,7 +7,7 @@ import {useMe, useMyCampaigns, won} from "@/lib/demo/store";
 import type {MyCampaign} from "@/lib/demo/store";
 
 /**
- * 인플루언서 홈.
+ * 크리에이터 홈.
  *
  * 첫 화면이 답해야 하는 건 두 개다: 지금 내 차례가 뭔가, 얼마 벌었나.
  * 그래서 할 일을 맨 위에 놓고, 그 아래 참여 중인 광고를 깐다.

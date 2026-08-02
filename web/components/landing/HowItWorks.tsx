@@ -4,7 +4,7 @@ import {cx} from "@/components/ui";
  * 3단계 — "그래서 내가 뭘 하면 되나"에 대한 답.
  *
  * 같은 사건이 지급자와 수령자에게 다르게 보인다. 두 관점을 좌우에 두고
- * 가운데에 온체인 레일을 세운다. 위 섹션의 "광고주 → 금고 → 인플루언서"를
+ * 가운데에 온체인 레일을 세운다. 위 섹션의 "광고주 → 금고 → 크리에이터"를
  * 세로로 세 번 반복하는 구조라, 페이지 전체가 한 줄기로 읽힌다.
  *
  * 레일 위 노드에 붙는 건 온체인에서 실제로 일어나는 일이다. 이게 이 제품의
@@ -24,12 +24,12 @@ const STEPS: Step[] = [
     onchain: "예치 · 조건 확정",
     brand: {
       title: "캠페인을 만들고 예산을 예치",
-      body: "목표를 고르면 조건별 단가와 상한이 채워집니다. 서명 한 번으로 예산이 에스크로에 잠깁니다.",
+      body: "목표를 고르면 조건별 단가와 상한이 채워집니다. 서명 한 번으로 예산이 에스크로에 보관됩니다.",
     },
     influencer: {
-      // UX.md §6 — 인플루언서에게 온체인·지갑·서명을 노출하지 않는다. "확인한다"까지만 쓴다
+      // UX.md §6 — 크리에이터에게 온체인·지갑·서명을 노출하지 않는다. "확인한다"까지만 쓴다
       title: "조건과 예치 금액을 확인하고 수락",
-      body: "무엇을 하면 얼마인지, 그 대금이 실제로 잠겨 있는지를 수락 전에 확인합니다.",
+      body: "무엇을 하면 얼마인지, 그 대금이 실제로 보관돼 있는지를 수락 전에 확인합니다.",
     },
   },
   {
@@ -59,7 +59,7 @@ const STEPS: Step[] = [
   },
 ];
 
-/** 한쪽 관점. 레일을 향해 정렬한다 — 광고주는 오른쪽 끝, 인플루언서는 왼쪽 끝 */
+/** 한쪽 관점. 레일을 향해 정렬한다 — 광고주는 오른쪽 끝, 크리에이터는 왼쪽 끝 */
 function Col({
   label,
   step,
@@ -111,7 +111,7 @@ export default function HowItWorks() {
       <div className="hidden items-center gap-8 pb-6 md:flex">
         <p className="flex-1 text-right text-[12px] font-semibold tracking-wide text-dim">광고주</p>
         <span className="w-[132px] shrink-0" aria-hidden />
-        <p className="flex-1 text-[12px] font-semibold tracking-wide text-dim">인플루언서</p>
+        <p className="flex-1 text-[12px] font-semibold tracking-wide text-dim">크리에이터</p>
       </div>
 
       {STEPS.map((s, i) => (
@@ -136,7 +136,7 @@ export default function HowItWorks() {
           <RailNode step={s} first={i === 0} last={i === STEPS.length - 1} />
 
           <div className="flex-1 md:self-center md:py-10">
-            <Col label="인플루언서" step={s.influencer} align="left" />
+            <Col label="크리에이터" step={s.influencer} align="left" />
           </div>
         </div>
       ))}

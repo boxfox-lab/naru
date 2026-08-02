@@ -13,7 +13,7 @@ import {Button, Card, Field, Input, Select, Textarea} from "@/components/ui";
 type Role = "influencer" | "brand" | "agency";
 
 const ROLE_LABEL: Record<Role, string> = {
-  influencer: "인플루언서 · KOL",
+  influencer: "크리에이터 · KOL",
   brand: "광고주 · 브랜드",
   agency: "에이전시",
 };

@@ -299,7 +299,7 @@ export default function CampaignDetailPage() {
               <div>
                 <p className="text-[14px] font-bold text-fg">아직 예치하지 않았습니다</p>
                 <p className="mt-1 text-[12px] leading-relaxed text-muted">
-                  예치해야 인플루언서에게 보이고, 참여를 받을 수 있습니다.
+                  예치해야 크리에이터에게 보이고, 참여를 받을 수 있습니다.
                   <br />
                   예치 전까지 비용이 들지 않습니다.
                 </p>
@@ -397,7 +397,7 @@ export default function CampaignDetailPage() {
               <p className="px-5 py-12 text-center text-[13px] text-dim">
                 {funded
                   ? "아직 참여한 사람이 없습니다"
-                  : "예치하면 조건에 맞는 인플루언서에게 노출됩니다"}
+                  : "예치하면 조건에 맞는 크리에이터에게 노출됩니다"}
               </p>
             ) : (
               participants.map((row) => (
@@ -477,7 +477,7 @@ export default function CampaignDetailPage() {
 
           {/* 참여 조건 */}
           <Card className="p-6">
-            <div className="mb-4 text-[15px] font-bold text-fg">타겟 인플루언서</div>
+            <div className="mb-4 text-[15px] font-bold text-fg">타겟 크리에이터</div>
             <dl className="grid gap-4 sm:grid-cols-4">
               {[
                 ["타게팅", ACCESS_LABEL[campaign.access]],

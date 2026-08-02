@@ -63,7 +63,7 @@ export default function OnboardingPage() {
 
       {step === 0 ? (
         <Card className="space-y-4 p-6">
-          <Field label="주력 분야" hint="인플루언서를 고를 때 씁니다">
+          <Field label="주력 분야" hint="크리에이터를 고를 때 씁니다">
             <Select
               value={brand.category}
               onChange={(e) => dispatch({type: "UPDATE_BRAND", patch: {category: e.target.value}})}
@@ -94,7 +94,7 @@ export default function OnboardingPage() {
         <Card className="p-6">
           <p className="text-[15px] font-semibold text-fg">스토어를 연결하면 주문 수를 자동으로 셉니다</p>
           <p className="mt-2 mb-5 text-[13px] leading-relaxed text-muted">
-            인플루언서마다 다른 할인코드를 발급하고, 그 코드로 들어온 주문만 성과로 인정합니다.
+            크리에이터마다 다른 할인코드를 발급하고, 그 코드로 들어온 주문만 성과로 인정합니다.
             추적 코드를 사이트에 심을 필요가 없습니다.
           </p>
 
@@ -139,7 +139,7 @@ export default function OnboardingPage() {
           <p className="text-[15px] font-semibold text-fg">캠페인 자금을 예치할 지갑</p>
           <p className="mt-2 mb-5 text-[13px] leading-relaxed text-muted">
             예치한 돈은 <strong className="text-fg">NARU도 꺼낼 수 없습니다.</strong> 성과가 확인되면
-            인플루언서에게, 미달하면 브랜드에게 돌아갑니다.
+            크리에이터에게, 미달하면 브랜드에게 돌아갑니다.
           </p>
 
           {wallet.account ? (

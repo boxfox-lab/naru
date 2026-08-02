@@ -1,7 +1,7 @@
 import React from "react";
 import {cx} from "./ui";
 
-/** 인플루언서 뷰 컨테이너 — GIWA 월렛 미니앱을 가정한 폭 */
+/** 크리에이터 뷰 컨테이너 — GIWA 월렛 미니앱을 가정한 폭 */
 export default function PhoneFrame({
   children,
   label = "GIWA 월렛 미니앱",

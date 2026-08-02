@@ -232,8 +232,8 @@ async function send(
  * 캠페인 참여.
  *
  * 참여자는 `credentialUid` 어테스테이션의 recipient로 정해진다 — 보내는 사람이 아니다.
- * 그래서 인플루언서 대신 우리가 대신 내줄 수 있다(§6: 인플루언서 화면에 지갑이 없다).
- * 인플루언서가 직접 서명하게 하려면 그 사람의 지갑을 여기 넘기면 된다.
+ * 그래서 크리에이터 대신 우리가 대신 내줄 수 있다(§6: 크리에이터 화면에 지갑이 없다).
+ * 크리에이터가 직접 서명하게 하려면 그 사람의 지갑을 여기 넘기면 된다.
  */
 export function joinCampaign(
   provider: EthereumProvider,

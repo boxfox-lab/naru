@@ -9,10 +9,10 @@ import {useApp} from "@/lib/demo/store";
 import {useWallet} from "@/lib/useWallet";
 
 /**
- * 광고주 가입 — 인플루언서(`/me/login`)와 같은 뼈대(`components/auth`)를 쓴다.
+ * 광고주 가입 — 크리에이터(`/me/login`)와 같은 뼈대(`components/auth`)를 쓴다.
  *
  * 다른 건 살아 있는 방법이 반대라는 것뿐이다. 광고주는 지갑으로 들어오고
- * 나머지가 대기 중이지만, 인플루언서는 이메일이 유일하게 동작한다.
+ * 나머지가 대기 중이지만, 크리에이터는 이메일이 유일하게 동작한다.
  * 광고주에게 지갑을 먼저 묻는 이유는 예치 트랜잭션에 본인이 서명하기 때문이다.
  */
 
@@ -74,7 +74,7 @@ export default function SignupPage() {
       title="광고주 계정 만들기"
       lead={
         <>
-          해외 인플루언서에게 <strong className="text-fg">성과가 확인된 만큼만</strong> 지급하세요.
+          해외 크리에이터에게 <strong className="text-fg">성과가 확인된 만큼만</strong> 지급하세요.
           예치한 돈은 조건을 충족해야 지급됩니다.
         </>
       }
@@ -92,9 +92,9 @@ export default function SignupPage() {
             바로 둘러보기
           </Link>
           <br />
-          인플루언서 쪽이신가요?{" "}
+          크리에이터 쪽이신가요?{" "}
           <Link href="/me/login" className="text-tide hover:underline">
-            인플루언서로 시작하기
+            크리에이터로 시작하기
           </Link>
         </>
       }

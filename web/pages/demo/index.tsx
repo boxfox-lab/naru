@@ -70,7 +70,7 @@ export default function DemoPage() {
             disabled={!ready || busy !== null}
             onClick={asInfluencer}
           >
-            {busy === "influencer" ? "여는 중…" : "인플루언서로 보기"}
+            {busy === "influencer" ? "여는 중…" : "크리에이터로 보기"}
           </Button>
           <p className="text-center text-[11px] leading-relaxed text-dim">
             광고 찾기 · 검수받기 · 게시 · 대금 받기
@@ -80,7 +80,7 @@ export default function DemoPage() {
         <p className="mt-6 text-center text-[12px] leading-relaxed text-dim">
           두 화면은 같은 데이터를 봅니다. 광고주가 지급을 누르면
           <br />
-          인플루언서 대금이 그대로 오릅니다. 창 두 개로 같이 열어보세요.
+          크리에이터 대금이 그대로 오릅니다. 창 두 개로 같이 열어보세요.
         </p>
       </div>
     </div>

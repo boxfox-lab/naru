@@ -155,7 +155,7 @@ interface Side {
 const SIDES: Side[] = [
   {
     role: "광고주",
-    line: "예산을 미리 맡기고, 올라온 성과만 봅니다.",
+    line: "예산을 미리 맡기고, 확인된 성과만큼만 냅니다.",
     href: "/brand",
     cta: "광고주 안내",
     orbs: [
@@ -169,10 +169,10 @@ const SIDES: Side[] = [
     ],
   },
   {
-    role: "인플루언서",
-    line: "조건을 보고 수락하고, 올린 만큼 정산받습니다.",
+    role: "크리에이터",
+    line: "조건을 보고 수락하고, 달성한 만큼 받습니다.",
     href: "/influencer",
-    cta: "인플루언서 안내",
+    cta: "크리에이터 안내",
     orbs: [
       // 좌우 대칭 — 큰 원을 금고 쪽(왼쪽)에 붙인다
       {
@@ -290,10 +290,19 @@ function WhatItIs() {
   return (
     <Section id="how-it-works" className="pt-4 md:pt-6">
       <H2>
-        <span className="text-tide">나루</span>, 돈과 콘텐츠가 오가는 곳
+        <span className="text-tide">NARU</span>, 돈과 콘텐츠가 오가는 곳을
+        {/* 좁은 화면에서는 자연 줄바꿈에 맡긴다 — 강제하면 3행이 된다 */}
+        <br className="hidden md:block" />{" "}
+        안심할 수 있게
       </H2>
+      {/*
+       * 헤드라인이 "안심"을 주장했으므로 이 문단은 그 근거만 댄다.
+       * 투명하게·정확하게 같은 부사를 쓰면 주장 밑에 주장이 또 붙는다.
+       * 양쪽이 각각 무엇을 안 겪는지를 왼쪽 열(광고주) → 오른쪽 열(크리에이터) 순으로 적는다.
+       */}
       <p className="mt-6 max-w-2xl text-[16px] leading-[1.7] text-muted md:text-[19px]">
-        KPI가 확인되면 컨트랙트가 바로 정산합니다. 정산 걱정은 접고 캠페인과 콘텐츠에만 집중하세요.
+        미리 정한 기준으로 성과를 측정하고, 그만큼만 정산합니다. 성과 없이 나가는 돈도, 달성하고
+        못 받는 일도 없습니다.
       </p>
 
       {/*
@@ -324,10 +333,6 @@ function WhatItIs() {
 
         <OrbCluster side={SIDES[1]} align="right" />
       </div>
-
-      <p className="mt-6 text-center text-[13px] leading-[1.7] text-dim">
-        조건을 채운 만큼만 인플루언서에게 지급되고, 못 채운 만큼은 광고주에게 돌아옵니다.
-      </p>
     </Section>
   );
 }
@@ -337,7 +342,12 @@ function WhatItIs() {
 function Steps() {
   return (
     <Section id="how">
-      <H2>수락부터 지급까지 3단계.</H2>
+      <H2>
+        광고주와 크리에이터 모두
+        {/* 좁은 화면에서는 자연 줄바꿈에 맡긴다 — 위 섹션 H2와 같은 처리 */}
+        <br className="hidden md:block" />{" "}
+        편리하게
+      </H2>
       <HowItWorks />
     </Section>
   );
@@ -356,7 +366,7 @@ function Start() {
         {/*
          * 페이지 내내 양쪽이 대등했으니 마지막 진입로도 둘이어야 한다.
          * "어느 쪽이든"이라 해놓고 광고주 버튼만 있으면 말과 화면이 어긋난다.
-         * 인플루언서 가입은 아직 없어서 안내 페이지로 보낸다.
+         * 크리에이터 가입은 아직 없어서 안내 페이지로 보낸다.
          */}
         <div className="mt-8 flex flex-wrap items-center gap-3">
           <Link href="/signup">
@@ -364,7 +374,7 @@ function Start() {
           </Link>
           <Link href="/influencer">
             <Button size="lg" variant="outline">
-              인플루언서로 참여하기
+              크리에이터로 참여하기
             </Button>
           </Link>
         </div>
@@ -391,7 +401,7 @@ function Footer() {
         <p className="text-[12px] text-dim">GIWA GASOK 2차 지원 · 2026-07</p>
         <div className="ml-auto flex gap-6 text-[13px]">
           <Link href="/influencer" className="text-muted hover:text-tide">
-            인플루언서
+            크리에이터
           </Link>
           <Link href="/brand" className="text-muted hover:text-tide">
             광고주

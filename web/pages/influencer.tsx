@@ -13,9 +13,9 @@ import {CAMPAIGNS, totalLocked, totalSeats} from "@/lib/landing/campaigns";
 import {brl, won} from "@/lib/demo/store";
 
 /**
- * 인플루언서 랜딩 — 받는 쪽 관점.
+ * 크리에이터 랜딩 — 받는 쪽 관점.
  *
- * 인플루언서가 랜딩에서 확인하려는 건 세 가지다.
+ * 크리에이터가 랜딩에서 확인하려는 건 세 가지다.
  *   ① 여기 내가 넣을 만한 돈이 있나  → 캠페인을 설명문보다 먼저 놓는다
  *   ② 나한테 쉬운가                 → 이메일 한 줄, 지갑·가스·코인은 화면에 없다
  *   ③ 지금 겪는 불편이 없어지나       → 미지급·지연·송금 수수료·게시 후 트집을 한 줄씩 대응한다
@@ -24,7 +24,7 @@ import {brl, won} from "@/lib/demo/store";
  * 여기서 "가짜 팔로워가 37%"를 꺼내면, 읽는 사람을 용의자로 만드는 것과 같다.
  *
  * 용어 규칙: 랜딩 카피는 업계 용어를 쓴다 — 성과형 광고 / 대금 / 게시료 · 성과 단가 /
- * 검수 / 수락 / 모집 인원. 반대로 인플루언서가 실제로 보는 앱 화면(아래 WalletPeek)에는
+ * 검수 / 수락 / 모집 인원. 반대로 크리에이터가 실제로 보는 앱 화면(아래 WalletPeek)에는
  * 쉬운 말만 남긴다 (UX.md §6). 파는 말과 쓰는 말은 같을 필요가 없다.
  */
 
@@ -78,7 +78,7 @@ function Hero() {
     <div className="tide-bg relative overflow-hidden">
       <div className="grid-bg absolute inset-0" aria-hidden />
       <div className="relative mx-auto max-w-6xl px-6 pt-16 pb-10 md:pt-20 md:pb-12">
-        <Tag tone="chain">인플루언서</Tag>
+        <Tag tone="chain">크리에이터</Tag>
 
         <RotatingHeadline
           phrases={HEADLINES}
@@ -166,7 +166,7 @@ function Kpis() {
 /* ──────────────────────── 4. 하실수록 오르는 단가 ──────────────────────── */
 
 /**
- * 인플루언서에게 남는 유일한 자산은 실적이다. 그런데 지금은 그게 브랜드 DM과
+ * 크리에이터에게 남는 유일한 자산은 실적이다. 그런데 지금은 그게 브랜드 DM과
  * 인사이트 스크린샷 안에만 있어서, 매번 처음부터 증명해야 하고 단가는 팔로워 수로 깎인다.
  * 여기서 파는 건 "쉬움"이 아니라 그 다음 협상의 근거다.
  */
