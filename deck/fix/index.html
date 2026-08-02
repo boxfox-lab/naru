@@ -1,0 +1,408 @@
+<title>NARU 피치덱 — 검수 반영안 검토</title>
+<style>
+  :root {
+    --bg: #f1f2ee; --card: #fff; --ink: #101310; --gray: #798073; --grayl: #adb3a9;
+    --line: #e4e6e0; --forest: #10261a; --lime: #b8ec6c;
+    --bad: #b4402c; --badbg: #fbeeea; --good: #1f6b3f; --goodbg: #eaf5ee;
+    --warn: #8a6d12; --warnbg: #faf4e2;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14171a; --card: #1c2024; --ink: #e8ebe6; --gray: #9aa196; --grayl: #6f776c;
+      --line: #2c3238; --forest: #cfe9d8;
+      --bad: #ef8f7c; --badbg: #2c1c18; --good: #7fd8a2; --goodbg: #16281d;
+      --warn: #dcc072; --warnbg: #2a2415; }
+  }
+  :root[data-theme="light"] {
+    --bg: #f1f2ee; --card: #fff; --ink: #101310; --gray: #798073; --grayl: #adb3a9;
+    --line: #e4e6e0; --forest: #10261a;
+    --bad: #b4402c; --badbg: #fbeeea; --good: #1f6b3f; --goodbg: #eaf5ee;
+    --warn: #8a6d12; --warnbg: #faf4e2;
+  }
+  :root[data-theme="dark"] {
+    --bg: #14171a; --card: #1c2024; --ink: #e8ebe6; --gray: #9aa196; --grayl: #6f776c;
+    --line: #2c3238; --forest: #cfe9d8;
+    --bad: #ef8f7c; --badbg: #2c1c18; --good: #7fd8a2; --goodbg: #16281d;
+    --warn: #dcc072; --warnbg: #2a2415;
+  }
+
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", sans-serif;
+    line-height: 1.7; font-size: 15px; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 940px; margin: 0 auto; padding: 56px 24px 120px; }
+  code, .mono { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .86em; }
+
+  header { border-bottom: 1px solid var(--line); padding-bottom: 28px; margin-bottom: 40px; }
+  h1 { font-size: 30px; line-height: 1.3; margin: 0 0 10px; letter-spacing: -.02em; }
+  .sub { color: var(--gray); margin: 0; font-size: 14px; }
+  .sub a { color: var(--gray); }
+
+  h2 { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--gray);
+       margin: 56px 0 14px; font-weight: 600; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .scroll { overflow-x: auto; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; letter-spacing: .04em; color: var(--gray); font-weight: 600; white-space: nowrap; }
+  tbody tr:hover { background: color-mix(in srgb, var(--card) 60%, transparent); }
+  td.n { font-variant-numeric: tabular-nums; color: var(--gray); width: 28px; }
+
+  .item { background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+          padding: 28px; margin: 20px 0; }
+  .item > h3 { margin: 0 0 4px; font-size: 21px; letter-spacing: -.01em; line-height: 1.35; }
+  .rank { display: inline-block; font-size: 12px; letter-spacing: .08em; color: var(--gray);
+          margin-bottom: 8px; }
+  .badge { display: inline-block; font-size: 11px; letter-spacing: .06em; padding: 3px 9px;
+           border-radius: 999px; vertical-align: 2px; margin-left: 8px; font-weight: 600; white-space: nowrap; }
+  .b-decide { background: var(--badbg); color: var(--bad); }
+  .b-quick  { background: var(--goodbg); color: var(--good); }
+  .b-check  { background: var(--warnbg); color: var(--warn); }
+
+  figure { margin: 20px 0 8px; }
+  figure img { width: 100%; display: block; border-radius: 10px; border: 1px solid var(--line); }
+  figcaption { font-size: 12px; color: var(--grayl); margin-top: 7px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 640px) { .pair { grid-template-columns: 1fr; } }
+
+  .quote { border-left: 3px solid var(--line); padding: 2px 0 2px 16px; margin: 12px 0; }
+  .quote.now  { border-color: var(--bad); }
+  .quote.next { border-color: var(--good); }
+  .quote .lbl { font-size: 11px; letter-spacing: .1em; font-weight: 700; display: block; margin-bottom: 6px; }
+  .quote.now .lbl { color: var(--bad); }
+  .quote.next .lbl { color: var(--good); }
+  .quote p { margin: 0 0 6px; }
+  .quote .t { font-size: 16px; }
+  .nid { color: var(--grayl); font-size: 11px; }
+
+  ul.opts { list-style: none; padding: 0; margin: 14px 0 0; }
+  ul.opts li { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; margin-bottom: 8px; }
+  ul.opts li.rec { border-color: color-mix(in srgb, var(--good) 45%, var(--line)); }
+  ul.opts .k { font-weight: 600; }
+  ul.opts .rectag { font-size: 11px; color: var(--good); letter-spacing: .06em; margin-left: 6px; font-weight: 600; }
+  ul.opts .d { color: var(--gray); font-size: 14px; display: block; margin-top: 3px; }
+
+  .why { color: var(--gray); font-size: 14.5px; }
+  .why strong { color: var(--ink); }
+  .decision { margin-top: 16px; padding: 12px 14px; border: 1px dashed var(--line);
+              border-radius: 10px; color: var(--grayl); font-size: 13px; }
+  .foot { margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--line);
+          color: var(--gray); font-size: 13.5px; }
+  .foot h2 { margin-top: 0; }
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 18px; margin: 10px 0; }
+  .kv dt { color: var(--grayl); font-size: 13px; }
+  .kv dd { margin: 0; }
+</style>
+
+<div class="wrap">
+
+<header>
+  <h1>피치덱 검수 반영안 — 검토용</h1>
+  <p class="sub">
+    2026-08-02 · 본 덱 <code>ruf7ecaazc1WdYv3iJ7PdK</code> 24장 ·
+    근거 <code>DECK-REVIEW.md</code> §7 우선순위표<br>
+    캡처는 오늘 Figma에서 새로 뜬 것이고, 인용한 문구는 슬라이드의 실제 텍스트 노드에서 그대로 가져왔다.
+    아직 <strong>아무것도 고치지 않았다.</strong>
+  </p>
+</header>
+
+<h2>결정 요약</h2>
+<div class="scroll">
+<table>
+  <thead>
+    <tr><th>순</th><th>항목</th><th>슬라이드</th><th>필요한 것</th><th>작업량</th></tr>
+  </thead>
+  <tbody>
+    <tr><td class="n">3</td><td><a href="#i3">세금 자동화 미구현</a></td><td>9 · 5</td><td><span class="badge b-decide">결정</span></td><td>15분</td></tr>
+    <tr><td class="n">4</td><td><a href="#i4">“NARU만이”</a></td><td>10</td><td><span class="badge b-quick">문구 확인만</span></td><td>5분</td></tr>
+    <tr><td class="n">5</td><td><a href="#i5">신뢰 모델 키 분리 각주</a></td><td>7</td><td><span class="badge b-quick">문구 확인만</span></td><td>5분</td></tr>
+    <tr><td class="n">6</td><td><a href="#i6">Why now 완료형</a></td><td>11</td><td><span class="badge b-quick">문구 확인만</span></td><td>5분</td></tr>
+    <tr><td class="n">7</td><td><a href="#i7">문제 장 수치</a></td><td>2 · 3</td><td><span class="badge b-check">원문 대조</span></td><td>조사 필요</td></tr>
+    <tr><td class="n">8</td><td><a href="#i8">12개월 목표 60건의 산술</a></td><td>15</td><td><span class="badge b-decide">산술 확인</span></td><td>5분</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="why" style="margin-top:14px">
+  4·5·6번은 제안 문구만 확인해 주면 바로 반영한다. 3·8번은 어느 쪽으로 갈지 골라야 한다.
+  7번은 고칠 문구가 아니라 <strong>쓸 수 있는 숫자인지</strong>가 먼저다.<br>
+  <strong>반영이 끝난 항목은 이 문서에서 지운다.</strong> 여기 남아 있는 것이 곧 남은 일이다.
+</p>
+
+<!-- ─────────────────────────── 1 ─────────────────────────── -->
+<!-- ─────────────────────────── 3 ─────────────────────────── -->
+<div class="item" id="i3">
+  <span class="rank">우선순위 3 · DECK-REVIEW §2-2</span>
+  <h3>9번·5번 — 세금계산서·원천징수를 구현된 것처럼 쓴다<span class="badge b-decide">결정</span></h3>
+
+  <figure>
+    <img src="s09.png" alt="9번 슬라이드 — 해결 · 세금">
+    <figcaption>9번 · <code>196:299</code> — 아래쪽 <strong>국내</strong> 밴드의 3단계가 컨트랙트에 없다</figcaption>
+  </figure>
+
+  <div class="quote now">
+    <span class="lbl">지금</span>
+    <p class="t">세금, 정산 증빙 자료도 / 클릭 한 번으로 끝납니다 <span class="nid">196:301</span></p>
+    <p>국내 — <code>01 KYC 통과</code> → <code>02 세금계산서 발행 확인</code> → <code>03 대금 정산</code></p>
+    <p>5번 <code>03 원천징수 및 세무 증빙 패키지 자동 생성</code> <span class="nid">164:17</span></p>
+  </div>
+
+  <p class="why">
+    <strong>코드를 확인했다.</strong> <code>CampaignEscrow.sol</code> 763줄에 원천징수도 세금계산서 연동도 없고,
+    <code>ARCHITECTURE.md</code>에도 세무 모듈이 없다.<br><br>
+    다만 <strong>해외 트랙은 실제로 돌아간다</strong> — <code>web/pages/app/billing.tsx</code>에
+    지급 내역·캠페인별 집행·성과 증빙·거래 원장 CSV 내보내기가 구현돼 있다.
+    9번 오른쪽 <code>해외 · NARU</code> 밴드는 사실이고, 문제는 아래 <code>국내</code> 밴드와 5번 03번 항목이다.<br><br>
+    <code>PLANNING.md</code> §11.1의 원칙은 <em>“Mock 부분은 자막 표기. 숨기면 감점, 밝히면 로드맵 신뢰”</em>다.
+    5번의 다른 두 항목은 실제로 되는데 세 번째만 미구현이면, 하나가 잡히는 순간 나머지 둘도 의심받는다.
+  </p>
+
+  <ul class="opts">
+    <li class="rec">
+      <span class="k">A. 둘 다 손댄다</span><span class="rectag">권함</span>
+      <span class="d">
+        9번 <code>국내</code> 라벨 → <code>국내 · 로드맵</code>(<code>196:338</code>),
+        하단 각주(<code>196:352</code>)에 한 줄 추가 —
+        <em>“국내 트랙(KYC·세금계산서 확인)은 로드맵이며 현재 컨트랙트에는 없습니다.”</em><br>
+        5번 03번 → <em>“정산·성과 증빙 패키지 자동 생성”</em> ·
+        설명 → <em>“온체인 기록으로 정산 내역과 성과 근거가 패키지로 정리됩니다”</em>
+        (구현된 범위로 좁히는 것이라 항목 수는 그대로 3개다)
+      </span>
+    </li>
+    <li>
+      <span class="k">B. 9번에 로드맵 표기만</span>
+      <span class="d">5번 03번의 <code>원천징수</code>는 남는다. 5번만 보고도 같은 질문이 나온다.</span>
+    </li>
+    <li>
+      <span class="k">C. 5번 03번 항목만 뺀다</span>
+      <span class="d">해결 총론이 2항목으로 줄고, 9번 한 장은 여전히 구현된 것처럼 읽힌다.</span>
+    </li>
+  </ul>
+  <div class="decision">결정: </div>
+</div>
+
+<!-- ─────────────────────────── 4 ─────────────────────────── -->
+<div class="item" id="i4">
+  <span class="rank">우선순위 4 · DECK-REVIEW §1-3</span>
+  <h3>10번 — “NARU만이 해결할 수 있습니다”<span class="badge b-quick">문구 확인만</span></h3>
+
+  <figure>
+    <img src="s10.png" alt="10번 슬라이드 — 경쟁력">
+    <figcaption>10번 · <code>232:824</code></figcaption>
+  </figure>
+
+  <div class="quote now">
+    <span class="lbl">지금</span>
+    <p class="t">법적 구제도, 전통 송금도 작동하지 않는 크로스보더 시장,<br>NARU만이 해결할 수 있습니다 <span class="nid">232:826</span></p>
+    <p>전통 금융과 법적 제도가 외면한 소액·크로스보더 정산, NARU 외에 대체재가 없습니다 <span class="nid">232:845</span></p>
+  </div>
+
+  <div class="quote next">
+    <span class="lbl">제안</span>
+    <p class="t">법적 구제도, 전통 송금도 작동하지 않는 크로스보더 시장,<br>돈을 먼저 잠그고 조건으로 푸는 곳은 아직 없습니다</p>
+    <p>전통 금융과 법적 제도가 외면한 소액·크로스보더 정산에 이행 보증을 붙입니다</p>
+  </div>
+
+  <p class="why">
+    <strong>두 번 절대화했고, 반례가 쉽다</strong> — Deel, Stripe Connect, Wise, USDC 직접 송금.
+    게다가 이 장의 논거는 <code>DECK.md</code> 폐기 이력에 있는 것이다 —
+    <em>“Stripe·PayPal이 이미 USDC 0.5~1%라 ‘7~8% → 1~2%’는 바로 반박당한다”</em>.
+    그런데 지금 슬라이드는 <code>11.1%</code> vs <code>1.5~2.5%</code> 수수료 비교를 장의 중심에 놓았다.
+    우리 무기는 송금 단가가 아니라 <strong>이행 보증</strong>이다.
+  </p>
+  <p class="why">
+    <strong>같이 볼 것</strong> — 하단 3지표 중 <code>&gt;$0.49 전통 해외 송금 고정 수수료</code>도 같은 계열의 논거다.
+    헤드라인만 고치면 헤드라인과 지표가 다른 말을 하게 된다. 지표 교체까지 갈지는 별건으로 판단이 필요하다.
+  </p>
+  <div class="decision">결정: </div>
+</div>
+
+<!-- ─────────────────────────── 5 ─────────────────────────── -->
+<div class="item" id="i5">
+  <span class="rank">우선순위 5 · DECK-REVIEW §1-4</span>
+  <h3>신뢰 모델은 나뉘어 있는데 실제 배포는 키 하나다<span class="badge b-quick">문구 확인만</span></h3>
+
+  <p class="why">
+    슬라이드가 아니라 <strong>체인에서 확인한 것</strong>이다. 오늘 다시 조회했다.
+  </p>
+  <dl class="kv mono">
+    <dt>owner</dt><dd>0x0E260345BAACF04437775dD407DD63e05772f4a1</dd>
+    <dt>캠페인 0 어테스터</dt><dd>0x0E260345BAACF04437775dD407DD63e05772f4a1 ← 같음</dd>
+    <dt>캠페인 0 광고주</dt><dd>0x0E260345BAACF04437775dD407DD63e05772f4a1 ← 같음</dd>
+    <dt>배포자</dt><dd>0x0E260345BAACF04437775dD407DD63e05772f4a1 ← 같음</dd>
+  </dl>
+  <p class="why">
+    기술 문서는 <code>ZONE 01 신뢰 불필요 / 02 어테스터 / 03 오너</code>로 나누고 오너 권한이 곧 자금 인출 권한임을 명시한다.
+    <strong>그 셋이 한 키다.</strong> 그리고 우리가 <em>“verify 했으니 직접 읽어보세요”</em>라고 자랑한 바로 그
+    익스플로러에서 5초면 드러난다. 정답은 <em>“테스트넷이라 그렇다”</em>인데, <strong>슬라이드가 먼저 말해야</strong> 방어가 된다.
+  </p>
+
+  <div class="quote next">
+    <span class="lbl">제안 — 7번 하단에 각주 한 줄 신설 (Regular 14 · 그레이 · y1014)</span>
+    <p class="t">현재 테스트넷은 오너·어테스터가 한 키입니다. 메인넷에서는 오너를 멀티시그로, 어테스터를 별도 키로 분리합니다.</p>
+  </div>
+  <p class="why"><code>DEPLOY.md</code>에 이미 분리 계획이 있어 근거도 있다. 7번 하단은 비어 있어 레이아웃 충돌이 없다.</p>
+  <div class="decision">결정: </div>
+</div>
+
+<!-- ─────────────────────────── 6 ─────────────────────────── -->
+<div class="item" id="i6">
+  <span class="rank">우선순위 6 · DECK-REVIEW §3-2 · §4</span>
+  <h3>11번 — Why now 3축 중 2개가 아직 안 일어난 일이다<span class="badge b-quick">문구 확인만</span></h3>
+
+  <figure>
+    <img src="s11.png" alt="11번 슬라이드 — Why now">
+    <figcaption>11번 · <code>243:1225</code></figcaption>
+  </figure>
+
+  <p class="why">
+    디지털자산기본법은 <strong>미통과</strong>다(7/29 금융위가 10개 법안 통합 추진 중). GIWA 메인넷도 아직이다.
+    <code>PLANNING.md</code>는 <em>“GIWA 메인넷 확정일은 없다. <code>연내</code>까지만 쓰고 월을 찍지 말 것”</em>이라고
+    스스로 경고해 뒀는데 슬라이드는 <code>2026 하반기</code>로 반기를 찍었다.
+    완료형을 미래형으로 바꾸는 것만으로 거짓 주장이 예측으로 바뀐다.
+  </p>
+
+  <div class="scroll">
+  <table>
+    <thead><tr><th>노드</th><th>지금</th><th>제안</th></tr></thead>
+    <tbody>
+      <tr><td class="mono">243:1228</td><td>…3가지 핵심 지표가 2026년 동시에 <strong>충족되었습니다</strong>.</td><td>…2026년 동시에 <strong>충족됩니다</strong>.</td></tr>
+      <tr><td class="mono">243:1243</td><td><strong>2026 하반기</strong></td><td><strong>연내</strong></td></tr>
+      <tr><td class="mono">243:1244</td><td>디지털자산기본법 <strong>입법 및</strong><br>GIWA 메인넷 연내 출범</td><td>디지털자산기본법 <strong>입법 논의와</strong><br>GIWA 메인넷 연내 출범</td></tr>
+      <tr><td class="mono">243:1246</td><td>원화 스테이블코인의 제도화와 이를 뒷받침할 고성능 체인이 동시에 열리며 인프라적 제약이 <strong>완전히 해소됩니다</strong>.</td><td>원화 스테이블코인 입법이 논의 단계에 있고, 이를 받을 고성능 체인이 <strong>연내 열립니다</strong>.</td></tr>
+      <tr><td class="mono">243:1247</td><td>…2026년 비로소 <strong>완벽히 맞물렸습니다</strong>.</td><td>…2026년 비로소 <strong>맞물립니다</strong>.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="why" style="margin-top:14px">
+    <strong>심사위원이 GIWA·두나무 쪽이면 이 판을 우리보다 잘 안다.</strong> 계류 중이라는 사실을 먼저 말하면
+    감점이 아니라 실사 점수가 된다.
+  </p>
+  <div class="decision">결정: </div>
+</div>
+
+<!-- ─────────────────────────── 7 ─────────────────────────── -->
+<div class="item" id="i7">
+  <span class="rank">우선순위 7 · DECK-REVIEW §3-1</span>
+  <h3>2번·3번 — 우리가 스스로 “쓰지 말 것”이라 적어 둔 숫자가 올라가 있다<span class="badge b-check">원문 대조</span></h3>
+
+  <div class="pair">
+    <figure><img src="s02.png" alt="2번 슬라이드"><figcaption>2번 · <code>78:2</code></figcaption></figure>
+    <figure><img src="s03.png" alt="3번 슬라이드"><figcaption>3번 · <code>124:34</code></figcaption></figure>
+  </div>
+
+  <p class="why">
+    <code>DECK.md</code> 인용 금지 목록은 <code>37.2%</code> · <code>$48억</code> · <code>12.4%</code> · <code>$214,000</code>을
+    ❌로 찍어 뒀다. 전부 <strong>SociaVault 계열</strong> — 가짜 팔로워 탐지 서비스를 파는 회사가 자사 기준으로 산출한 값이라
+    하나가 흔들리면 넷이 같이 흔들린다. 그리고 <code>DECK.md</code>는 이 장을 콕 집어 경고한다 —
+    <em>“<code>78:2</code> 장의 우측 카드 3개(81%·33%·49%)와 손실 밴드 3개($48억·$128,000·$214,000)가 전부 이 계열이다.”</em>
+  </p>
+  <div class="quote now">
+    <span class="lbl">지금 2번에 올라가 있는 것</span>
+    <p>좌 <code>87%</code> <code>74%</code> <code>56%</code> · 우 <code>81%</code> <code>49%</code> <code>33%</code></p>
+    <p>손실 밴드 <code>$48억</code>(해마다 · 인플루언서 마케팅 예산의 <code>12.4%</code>) · <code>$128,000</code> · <code>$214,000</code></p>
+    <p>출처 표기 <code>WFA (28개국 1,400명) · Business Insider · Tipalti</code></p>
+  </div>
+  <p class="why">
+    3번의 <code>25%</code>(<em>“전체 인플루언서 광고중 75%는 효율 높은 성과형이 아닌 낮은 효율의 마케팅”</em>)도 같은 문제다.
+    우리 조사 노트는 반대를 적어 뒀다 — <strong>성과형 채택률은 오르는 중</strong>(2년 전 23% → 2026년 53%).
+    다만 <code>DECK.md</code>는 받아치는 법까지 적어 뒀다 —
+    <em>“같은 조사가 크리에이터는 오히려 더 거부한다고 말한다 → 수요는 커지는데 공급이 응하지 않는 상태”</em>.
+  </p>
+  <ul class="opts">
+    <li>
+      <span class="k">A. 손실 밴드 3개를 시장 가격표로 교체</span>
+      <span class="d"><code>DECK.md</code>가 대안으로 적어 둔 애드픽 보고서 수치 —
+      <em>좋아요 100개 3,500원 / 팔로워 100명 10,000원</em>. 추정 비율이 아니라 실제 가격표라 방어가 쉽다.
+      대신 밴드 레이아웃을 다시 짜야 한다.</span>
+    </li>
+    <li>
+      <span class="k">B. 원문 대조 후 살릴 것만 남긴다</span>
+      <span class="d">WFA 원문에서 87·74·56·81·49·33을 확인하고, 확인된 것만 남긴다. 조사 시간이 든다.</span>
+    </li>
+    <li>
+      <span class="k">C. 3번 25%에 기준만 병기한다</span>
+      <span class="d">캠페인 수 기준인지 브랜드 수 기준인지를 슬라이드에 적어 53%와 충돌하지 않게 한다. 가장 작은 수선.</span>
+    </li>
+  </ul>
+  <div class="decision">결정: </div>
+</div>
+
+<!-- ─────────────────────────── 8 ─────────────────────────── -->
+<div class="item" id="i8">
+  <span class="rank">우선순위 8 · DECK-REVIEW §2-4</span>
+  <h3>12개월 목표 60건이 어디서 나오는지가 없다<span class="badge b-decide">산술 확인</span></h3>
+
+  <figure>
+    <img src="s15.png" alt="15번 슬라이드 — GTM 1차">
+    <figcaption>15번 · <code>138:20</code> — 서브는 반영 완료. 남은 건 하단 <strong>60건</strong> 카드다</figcaption>
+  </figure>
+
+  <p class="why">
+    <strong>GIWA 메인넷이 아직 안 열렸다.</strong> 슬라이드가
+    <em>“GIWA 그랜트 수혜 및 포트폴리오 프로젝트 중심 1차 타깃팅”</em>이라 적어 둔 건 좋은 방어지만,
+    12개월 목표는 <strong>캠페인 60건 · $300만</strong>이다.
+    <em>“GASOK 선정팀이 몇 개인데 거기서 60건이 나옵니까”</em>는 반드시 나오는 질문인데,
+    답이 될 산술이 화면에 없다.
+  </p>
+
+  <div class="quote next">
+    <span class="lbl">제안 — 60건 카드 라벨에 산술을 붙인다</span>
+    <p>지금 <code>186:5</code> — 누적 정산 완료 캠페인</p>
+    <p class="t">누적 정산 완료 캠페인 · <strong>5개 프로젝트 × 월 1건 × 12개월</strong></p>
+  </div>
+  <p class="why">
+    접근 방식 카드의 <em>“초기 5개 프로젝트 파일럿(수수료 0원) ➔ 온체인 성과 공개 ➔ 순차적 롤아웃”</em>과 맞물린다.
+    <strong>다만 이 산술은 60에서 역산한 것이라 의도한 그림인지 확인이 필요하다.</strong>
+    롤아웃으로 프로젝트 수가 늘어나는 그림이면 다른 문구가 맞다 —
+    예: <em>“파일럿 5곳 → 12개월 내 20곳”</em> 같은 증가 경로를 밝히는 편이 정확하다.
+  </p>
+  <div class="decision">결정: </div>
+</div>
+
+<!-- ─────────────────────────── 부록 ─────────────────────────── -->
+<div class="foot">
+  <h2>부록 · 검수서에서 정정할 것</h2>
+  <p>
+    <strong>1. 2번 슬라이드 출처 표기.</strong> <code>DECK-REVIEW.md</code> §3-1은 출처를
+    <code>AFA (2024年 1,460호)</code>로 적고 <em>“표기 형식이 낯설다”</em>고 했는데,
+    실제 슬라이드는 <code>WFA (28개국 1,400명) · Business Insider · Tipalti</code>다(<code>86:27</code>).
+    검수 당시 캡처 판독 오류다. 다만 <code>$48억</code>이 인용 금지 목록에 있다는 지적은 그대로 유효하다.
+  </p>
+  <p>
+    <strong>2. §1-4의 범위.</strong> 검수서는 오너·어테스터·배포자 셋이 한 키라고 했는데,
+    캠페인 0의 <strong>광고주 주소까지</strong> 같은 키다. 익스플로러에서 더 빨리 눈에 띈다.
+  </p>
+
+  <h2>반영 이력</h2>
+  <p>
+    <strong>2026-08-02 · 13번 (§1-1)</strong> — 숫자만 고치기로 결정. <code>218:620</code> 한 노드 교체,
+    GMV 기준을 15번 12개월 목표에 맞췄다 (100억 → 40억 / 16.4억 → 6.6억 / 8,200만 → 3,300만).
+    잔고 비율 60÷365 = 16.4%, 연이율 5%로 원래 계산식을 그대로 썼다.
+    <em>규제 쟁점과 5번 “누구도 인출할 수 없습니다”와의 충돌은 다루지 않기로 했다.</em>
+  </p>
+  <p>
+    <strong>2026-08-02 · 7번 (§1-2)</strong> — 헤드라인을
+    <em>“신뢰해야 할 주체 없이도”</em> → <em>“사람의 주관 없이”</em>로 교체했다 (<code>232:751</code>).
+    1행 Bold · 2행 Light 혼합은 <code>setRangeFontName</code>으로 복원했다.<br>
+    <em>같이 제안했던 <code>오라클</code> 단독 표기 수정(6번 <code>134:48</code> · 7번 <code>232:789</code>)은
+    반영하지 않기로 했다.</em> 심사에서 <em>“어느 오라클입니까”</em>가 나오면
+    <em>“우리 어테스터이고, 판정 원본은 온체인 해시로 고정된다”</em>로 답해야 한다.
+  </p>
+  <p>
+    <strong>2026-08-02 · 15번 (§2-3)</strong> — 1차 고객을 GIWA 생태계로 <strong>좁히는 것으로 확정</strong>했다.
+    서브를 <em>“Web3 프로젝트와 KOL 간의 마케팅 캠페인은 동일한 문제를 겪고 있으면서도,
+    컨트랙트에 대한 이해도가 높아 첫 고객으로서 최고의 타겟입니다.”</em>로 교체했다 (<code>185:2</code>, 사용자 작성 · 오타 3건 교정).<br>
+    <em>검수서 §2-3의 “문제 01은 Web3에서 방향이 반대다”는 내렸다.</em>
+    에스크로는 양방향이라(5번 <em>“인플루언서는 즉시 정산받고, 광고주는 담보된 결과에만 지불”</em>)
+    선불 50/50 관행에서 누가 떼이든 같은 문제로 덮인다.
+  </p>
+
+  <h2>이 문서가 다루지 않는 것</h2>
+  <p>
+    16~24번(국내 브랜드·K-뷰티·로드맵·팀·파트너·클로징)은 검수 당시 캡처만 하고 논리 대조를 하지 않았다.
+    위 8건을 정리한 뒤 별도로 볼 항목이다.
+    <code>DECK.md</code>가 16장 기준으로 낡아 있는 것도 아직 그대로다.
+  </p>
+</div>
+
+</div>
