@@ -5,9 +5,10 @@ import AppShell from "@/components/app/AppShell";
 import {Button, Card, Meter, Tag, TrustBadge, TxBadge, cx} from "@/components/ui";
 import {useApp, useCampaignView, won} from "@/lib/demo/store";
 import {shortBrief} from "@/lib/demo/brief";
+import {ACCESS_LABEL, RULE_LABEL, RULE_TONE} from "@/lib/demo/labels";
 import {formatUnits, resolveToken} from "@/lib/demo/tokens";
 import type {ParticipantRow, TermStat} from "@/lib/demo/store";
-import type {Access, CampaignStatus, RuleCheck} from "@/lib/demo/types";
+import type {CampaignStatus, RuleCheck} from "@/lib/demo/types";
 
 const STATUS: Record<CampaignStatus, {label: string; tone: "good" | "mock" | "neutral" | "proto"}> = {
   draft: {label: "작성 중", tone: "proto"},
@@ -15,14 +16,6 @@ const STATUS: Record<CampaignStatus, {label: string; tone: "good" | "mock" | "ne
   active: {label: "진행 중", tone: "good"},
   closed: {label: "종료", tone: "neutral"},
 };
-
-const ACCESS_LABEL: Record<Access, string> = {
-  open: "전체 공개",
-  reputation: "조건 타게팅",
-  allowlist: "직접 지명",
-};
-
-const RULE_LABEL = {must: "필수", forbid: "금지", tone: "톤", retain: "유지"} as const;
 
 function CheckList({checks}: {checks: RuleCheck[]}) {
   return (
@@ -466,9 +459,7 @@ export default function CampaignDetailPage() {
             <ul className="space-y-2">
               {campaign.rules.map((r) => (
                 <li key={r.id} className="flex items-start gap-2.5 text-[13px] leading-relaxed">
-                  <Tag tone={r.kind === "forbid" ? "bad" : r.kind === "must" ? "good" : "neutral"}>
-                    {RULE_LABEL[r.kind]}
-                  </Tag>
+                  <Tag tone={RULE_TONE[r.kind]}>{RULE_LABEL[r.kind]}</Tag>
                   <span className="text-muted">{r.text}</span>
                 </li>
               ))}

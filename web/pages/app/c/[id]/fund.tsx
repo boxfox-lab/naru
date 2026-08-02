@@ -4,9 +4,39 @@ import AppShell from "@/components/app/AppShell";
 import {Button, Card, Tag, cx} from "@/components/ui";
 import {CHAIN_ENABLED, getInjectedProvider, shortHash, tokenTarget} from "@/lib/chain";
 import {fundCampaign, mintTestTokens, readTokenBalance} from "@/lib/fund";
+import {shortBrief} from "@/lib/demo/brief";
+import {ACCESS_LABEL, RULE_LABEL, RULE_TONE} from "@/lib/demo/labels";
 import {useApp, won} from "@/lib/demo/store";
 import {formatAmount, formatUnits, isVolatile, resolveToken, toUnits} from "@/lib/demo/tokens";
 import {useWallet} from "@/lib/useWallet";
+
+/** 고정되는 값 한 줄. 라벨을 왼쪽에 두고 값을 오른쪽 끝에 붙여 훑어보게 한다 */
+function Fixed({k, v}: {k: string; v: string}) {
+  return (
+    <div className="flex items-baseline justify-between gap-4">
+      <dt className="shrink-0 text-[12px] text-dim">{k}</dt>
+      <dd className="text-right text-[13px] text-fg">{v}</dd>
+    </div>
+  );
+}
+
+function FixedGroup({
+  title,
+  note,
+  children,
+}: {
+  title: string;
+  note?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="mt-5 border-t border-line pt-5">
+      <div className="mb-3 text-[12px] font-semibold text-fg">{title}</div>
+      <dl className="space-y-2.5">{children}</dl>
+      {note ? <p className="mt-3 text-[12px] leading-relaxed text-muted">{note}</p> : null}
+    </div>
+  );
+}
 
 export default function FundPage() {
   const router = useRouter();
@@ -139,24 +169,65 @@ export default function FundPage() {
             ) : null}
           </Card>
 
+          {/*
+            * 예치는 되돌릴 수 없는 자리다. 여기서 무엇이 고정되는지 일반론으로 적어 두면
+            * ("돈이 묶입니다") 정작 이 캠페인에 무엇을 걸었는지는 만들 때 화면을 떠난 뒤로
+            * 다시 볼 데가 없다. 그래서 약속이 아니라 이 캠페인의 설정값을 그대로 보여준다.
+            */}
           <Card className="p-6">
-            <p className="mb-4 text-[14px] font-semibold text-fg">예치하면 이렇게 됩니다</p>
-            <ul className="space-y-3 text-[13px] leading-relaxed">
-              {[
-                ["돈이 묶입니다", "NARU도 브랜드도 마음대로 꺼낼 수 없습니다. 조건을 채운 만큼만 지급됩니다."],
-                ["조건을 바꿀 수 없습니다", "나중에 말을 바꿔서 지급을 거부할 수 없습니다."],
-                ["성과가 확인되면 자동 지급", "크리에이터가 따로 청구하지 않아도 됩니다."],
-                ["미달분은 돌려받습니다", "모집 기간과 청구 유예가 끝나면 잔액이 반환됩니다."],
-              ].map(([t, d]) => (
-                <li key={t} className="flex gap-3">
-                  <span className="mt-0.5 text-tide">✓</span>
-                  <span>
-                    <strong className="text-fg">{t}</strong>
-                    <span className="mt-0.5 block text-muted">{d}</span>
+            <p className="text-[14px] font-semibold text-fg">예치하면 여기까지 고정됩니다</p>
+            <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
+              아래 값은 예치와 함께 컨트랙트에 들어갑니다. NARU도 광고주도 나중에 바꿔서 지급을
+              거부할 수 없습니다.
+            </p>
+
+            <FixedGroup title="참여 조건">
+              <Fixed k="타게팅" v={ACCESS_LABEL[campaign.access]} />
+              <Fixed k="평판 온도" v={`${campaign.eligibility.minTemp}° 이상`} />
+              <Fixed k="팔로워" v={`${campaign.eligibility.minFollowers.toLocaleString()} 이상`} />
+              <Fixed
+                k="분야 · 플랫폼"
+                v={`${campaign.eligibility.category} · ${campaign.eligibility.platform}`}
+              />
+              <Fixed k="모집 인원" v={`${campaign.seats}명`} />
+              {campaign.access === "allowlist" ? (
+                <Fixed k="지명" v={`${campaign.allowlist.length}명에게만 노출`} />
+              ) : null}
+            </FixedGroup>
+
+            {/*
+              * 회수 시점을 정확히 적는다. 마감 직후가 아니라 청구 유예까지 지나야 한다
+              * (PROTOCOL.md §7.1). 유예가 없으면 마감 직전 성과가 어테스테이션 전에
+              * 회수돼서, 우리가 없앴다고 말하는 리스크가 그대로 살아난다.
+              */}
+            <FixedGroup
+              title="기간"
+              note={`청구 유예가 끝나면 달성되지 않은 예산이 광고주에게 반환됩니다. 마감 +${campaign.claimGraceDays}일 이전에는 회수할 수 없습니다.`}
+            >
+              <Fixed k="모집 마감" v={`${campaign.deadlineDays}일 뒤`} />
+              <Fixed k="청구 유예" v={`마감 +${campaign.claimGraceDays}일`} />
+              <Fixed k="이의 제기" v={`마감 +${campaign.disputeWindowDays}일`} />
+            </FixedGroup>
+
+            {campaign.rules.length > 0 ? (
+              <div className="mt-5 border-t border-line pt-5">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[12px] font-semibold text-fg">원고 규칙</span>
+                  {/* 규칙 한 글자만 달라도 이 값이 바뀐다. "고정된다"는 말의 근거다 */}
+                  <span className="font-mono text-[11px] text-dim">
+                    briefHash {shortBrief(campaign.briefHash)}
                   </span>
-                </li>
-              ))}
-            </ul>
+                </div>
+                <ul className="space-y-2">
+                  {campaign.rules.map((r) => (
+                    <li key={r.id} className="flex items-start gap-2.5 text-[13px] leading-relaxed">
+                      <Tag tone={RULE_TONE[r.kind]}>{RULE_LABEL[r.kind]}</Tag>
+                      <span className="text-muted">{r.text}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </Card>
         </div>
 

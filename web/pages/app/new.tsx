@@ -14,6 +14,7 @@ import {
 } from "@/lib/demo/seed";
 import {CHAIN_ENABLED, tokenTarget} from "@/lib/chain";
 import {computeBriefHash, shortBrief} from "@/lib/demo/brief";
+import {RULE_LABEL, RULE_TONE} from "@/lib/demo/labels";
 import {PAY_TOKENS, findToken, formatUnits, isVolatile, resolveToken} from "@/lib/demo/tokens";
 import {useApp, won} from "@/lib/demo/store";
 import type {Access, Campaign, Goal, Influencer, Term, TermKind} from "@/lib/demo/types";
@@ -795,9 +796,6 @@ function KpiStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) =>
 
 /* ─────────────────────────── 6. 요청사항 ─────────────────────────── */
 
-/* 상세 화면과 같은 라벨을 쓴다. 명령형·서술형·명사구가 섞여 있었다 */
-const RULE_LABEL = {must: "필수", forbid: "금지", tone: "톤", retain: "유지"};
-
 function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) => void}) {
   /* 규칙이 바뀌면 해시도 바뀐다. 이게 안 움직이면 "잠긴다"는 말이 거짓이 된다 */
   const setRules = (rules: Campaign["rules"]) =>
@@ -828,9 +826,7 @@ function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) 
               key={rule.id}
               className="flex items-start gap-3 rounded-lg border border-line bg-ink/40 p-3"
             >
-              <Tag tone={rule.kind === "forbid" ? "bad" : rule.kind === "must" ? "good" : "neutral"}>
-                {RULE_LABEL[rule.kind]}
-              </Tag>
+              <Tag tone={RULE_TONE[rule.kind]}>{RULE_LABEL[rule.kind]}</Tag>
               <input
                 value={rule.text}
                 onChange={(e) =>
