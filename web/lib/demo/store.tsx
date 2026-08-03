@@ -345,7 +345,7 @@ export function reducer(state: AppState, action: Action): AppState {
         ),
       };
 
-    /** 대금을 받을 주소. 브라우저에서 만든 데모 커스터디 지갑이다 (lib/demo/wallet.ts) */
+    /** 대금을 받을 주소. 크리에이터가 연결한 실제 지갑이다 (lib/creatorSession.ts) */
     case "SET_CREATOR_ADDRESS":
       return {
         ...state,

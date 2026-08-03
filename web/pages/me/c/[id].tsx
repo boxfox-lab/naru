@@ -5,7 +5,7 @@ import MeShell from "@/components/me/MeShell";
 import StageSteps from "@/components/me/StageSteps";
 import OnchainPanel from "@/components/me/OnchainPanel";
 import {Button, Card, Input, Meter, Tag, Textarea, cx} from "@/components/ui";
-import {bindPayoutAddress} from "@/lib/creatorSession";
+import {bindPayoutAddress, bindReason} from "@/lib/creatorSession";
 import {checkBrief, useApp, useMe, useMyCampaign} from "@/lib/demo/store";
 import {amountText, resolveToken, won} from "@/lib/demo/tokens";
 import type {MyCampaign, MyTermStat} from "@/lib/demo/store";
@@ -230,8 +230,14 @@ function PostPanel({campaign}: {campaign: Campaign}) {
        * 보내면 아무 주소나 적어서 남의 성과를 가로챌 수 있다 (`/api/payout`).
        * 주소를 세션에 묶는 서명만 여기서 미리 해 둔다.
        */
-      const address = await bindPayoutAddress(me.id);
-      if (!me.address) dispatch({type: "SET_CREATOR_ADDRESS", address});
+      const bound = await bindPayoutAddress(me.id);
+      if (!bound.ok) {
+        setResult({kind: "error", message: bindReason(bound)});
+        return;
+      }
+      if (me.address !== bound.address) {
+        dispatch({type: "SET_CREATOR_ADDRESS", address: bound.address});
+      }
       setBusy(true);
       try {
         const res = await fetch("/api/payout", {
@@ -411,8 +417,16 @@ function JoinPanel({row}: {row: MyCampaign}) {
     setNote(null);
 
     if (c.onchainId != null) {
-      const address = await bindPayoutAddress(me.id);
-      if (!me.address) dispatch({type: "SET_CREATOR_ADDRESS", address});
+      /* 대금 받을 지갑이 없으면 참여를 체인에 기록할 수 없다. 이유를 적고 멈춘다 */
+      const bound = await bindPayoutAddress(me.id);
+      if (!bound.ok) {
+        setBusy(false);
+        setNote(bindReason(bound));
+        return;
+      }
+      if (me.address !== bound.address) {
+        dispatch({type: "SET_CREATOR_ADDRESS", address: bound.address});
+      }
       try {
         const res = await fetch("/api/join", {
           method: "POST",

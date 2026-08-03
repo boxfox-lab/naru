@@ -1,9 +1,10 @@
 import {useRouter} from "next/router";
-import {useMemo, useState} from "react";
+import {useEffect, useMemo, useState} from "react";
 import MeShell from "@/components/me/MeShell";
 import TempGauge from "@/components/TempGauge";
 import {Button, Card, Input} from "@/components/ui";
-import {linkX} from "@/lib/creatorSession";
+import {shortHash} from "@/lib/chain";
+import {bindPayoutAddress, bindReason, currentSession, linkX} from "@/lib/creatorSession";
 import {useApp, useMe, useMyCampaigns} from "@/lib/demo/store";
 import {amountText, resolveToken, won} from "@/lib/demo/tokens";
 import {xLinkCode} from "@/lib/demo/xLink";
@@ -103,6 +104,65 @@ function XLinkPanel({me}: {me: Influencer}) {
             연결한 뒤에는 그 글을 지워도 돼요.
           </p>
         </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * 대금 받을 지갑.
+ *
+ * ⚠️ 예전에는 브라우저에서 키를 만들어 localStorage 에 넣었다. 저장소를 비우면
+ * 그 주소로 받은 돈을 영영 못 꺼낸다 — 실제 대금에는 쓸 수 없는 방식이었다.
+ * 이제 크리에이터 본인 지갑을 연결한다.
+ *
+ * 서명은 묶을 때 한 번뿐이다. 지급은 서버가 대신 부르므로 매번 서명하지 않는다.
+ * 정산하는 순간에 처음 지갑을 마주치면 당황하니까 여기서 미리 연결하게 둔다.
+ */
+function PayoutWallet({me}: {me: Influencer}) {
+  const {dispatch} = useApp();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [bound, setBound] = useState<string | null>(null);
+
+  useEffect(() => {
+    void currentSession().then((s) => setBound(s?.address ?? null));
+  }, []);
+
+  const connect = async () => {
+    setBusy(true);
+    setNote(null);
+    const r = await bindPayoutAddress(me.id);
+    setBusy(false);
+    if (!r.ok) return setNote(bindReason(r));
+    setBound(r.address);
+    if (me.address !== r.address) dispatch({type: "SET_CREATOR_ADDRESS", address: r.address});
+  };
+
+  const linked = bound ?? me.address;
+
+  return (
+    <div className="px-5 py-3.5">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[12px] text-dim">대금 받을 지갑</span>
+        {linked ? (
+          <span className="font-mono text-[12px] text-tide">{shortHash(linked, 8, 6)}</span>
+        ) : (
+          <button
+            type="button"
+            onClick={connect}
+            disabled={busy}
+            className="text-[13px] text-tide underline-offset-2 hover:underline"
+          >
+            {busy ? "연결 중…" : "연결하기"}
+          </button>
+        )}
+      </div>
+      {note ? <p className="mt-2 text-[11px] leading-relaxed text-alert">{note}</p> : null}
+      {!linked && !note ? (
+        <p className="mt-2 text-[11px] leading-relaxed text-dim">
+          대금이 이 주소로 들어와요. 연결할 때 한 번만 서명하고, 그 뒤로는 서명하지 않아요.
+        </p>
       ) : null}
     </div>
   );
@@ -232,6 +292,7 @@ export default function ProfilePage() {
             <span className="truncate text-[13px] text-fg">{state.sessionEmail ?? me.email}</span>
           </div>
           <XLinkPanel me={me} />
+          <PayoutWallet me={me} />
           <div className="flex items-center justify-between gap-3 px-5 py-3.5">
             <span className="text-[12px] text-dim">받는 계좌</span>
             <span className="text-[13px] text-fg">

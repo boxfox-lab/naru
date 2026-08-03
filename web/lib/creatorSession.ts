@@ -1,15 +1,19 @@
-import {ensureWallet, signOwnership} from "./demo/wallet";
+import {toHex} from "viem";
+import {getInjectedProvider} from "./chain";
 import {bindMessage} from "./signedMessages";
 
 /**
  * 크리에이터 세션 — 브라우저 쪽.
  *
- * 서버가 지급·참여를 세션으로 막는다 (`lib/server/session.ts`). 그래서 로그인할
- * 때 쿠키를 받아 두고, 받을 주소를 서명으로 한 번 묶어 둬야 한다.
+ * 서버가 지급·참여를 세션으로 막는다 (`lib/server/session.ts`). 그래서 로그인할 때
+ * 쿠키를 받아 두고, **대금을 받을 지갑을 서명으로 한 번 묶어야** 한다.
  *
- * 크리에이터에게는 이 과정이 보이지 않는다 — 지갑도 서명도 화면에 올리지 않는다
- * (UX.md §6). 실패하면 조용히 넘어가고, 온체인 지급이 필요한 순간에 서버가
- * 사유를 돌려준다.
+ * ⚠️ 예전에는 브라우저에서 키를 만들어 localStorage 에 넣고 그걸 수취 주소로 썼다.
+ * 저장소를 비우면 키가 사라지고 그 주소로 받은 돈은 영영 못 꺼낸다 — 테스트넷이면
+ * 몰라도 실제 대금에는 쓸 수 없는 방식이었다. 이제 크리에이터 본인 지갑을 쓴다.
+ *
+ * 서명은 **묶을 때 한 번뿐**이다. 지급은 `pay()` 가 permissionless 라 서버가 대신
+ * 부르고 돈은 어테스테이션의 recipient 로 간다 — 크리에이터가 매번 서명하지 않는다.
  */
 
 export interface CreatorSession {
@@ -33,7 +37,7 @@ export async function openSession(email: string): Promise<void> {
   try {
     await post("/api/session", {email});
   } catch {
-    /* 서버가 없어도 데모 화면은 돈다 */
+    /* 서버가 없어도 화면은 돈다 */
   }
 }
 
@@ -55,23 +59,56 @@ export async function currentSession(): Promise<CreatorSession | null> {
   }
 }
 
+export type BindResult =
+  | {ok: true; address: string}
+  /** 지갑이 없다. 텔레그램·카카오 인앱 브라우저에는 주입된 지갑이 없다 */
+  | {ok: false; reason: "no_wallet"}
+  /** 사용자가 연결이나 서명을 거절했다 */
+  | {ok: false; reason: "rejected"}
+  | {ok: false; reason: "failed"; message: string};
+
 /**
- * 받을 주소를 세션에 묶는다. 이미 묶여 있으면 아무것도 하지 않는다.
+ * 대금 받을 지갑을 세션에 묶는다.
  *
- * 서버가 주소를 본문에서 받지 않기 때문에 이걸 해 두지 않으면 지급이 막힌다.
- * 돌려주는 값은 이 크리에이터의 주소다 (묶기에 실패해도 주소 자체는 있다).
+ * 이미 묶여 있고 지금 연결된 주소와 같으면 서명을 다시 요구하지 않는다.
+ * 서버가 주소를 본문에서 받지 않기 때문에, 이걸 해 두지 않으면 지급이 막힌다.
  */
-export async function bindPayoutAddress(influencerId: string): Promise<string> {
-  const address = ensureWallet(influencerId);
+export async function bindPayoutAddress(influencerId: string): Promise<BindResult> {
+  const provider = getInjectedProvider();
+  if (!provider) return {ok: false, reason: "no_wallet"};
+
   try {
+    const accounts = (await provider.request({method: "eth_requestAccounts"})) as string[];
+    const address = accounts?.[0];
+    if (!address) return {ok: false, reason: "rejected"};
+
+    /* 이미 같은 주소로 묶여 있으면 서명을 또 받지 않는다 */
     const now = await currentSession();
-    if (now?.address?.toLowerCase() === address.toLowerCase()) return address;
-    const signature = await signOwnership(influencerId, bindMessage(influencerId));
-    await post("/api/session/address", {address, signature});
-  } catch {
-    /* 못 묶으면 온체인 지급만 막힌다. 화면은 계속 돈다 */
+    if (now?.address?.toLowerCase() === address.toLowerCase()) return {ok: true, address};
+
+    const signature = (await provider.request({
+      method: "personal_sign",
+      params: [toHex(bindMessage(influencerId)), address],
+    })) as string;
+
+    const body = await post("/api/session/address", {address, signature});
+    if (body?.error) return {ok: false, reason: "failed", message: body.error};
+    return {ok: true, address};
+  } catch (err) {
+    /* 4001 = 사용자 거절 */
+    const code = (err as {code?: number})?.code;
+    if (code === 4001) return {ok: false, reason: "rejected"};
+    return {ok: false, reason: "failed", message: (err as Error)?.message ?? "지갑 연결에 실패했습니다"};
   }
-  return address;
+}
+
+/** 지갑이 필요한 이유를 화면에 그대로 쓸 문장 */
+export function bindReason(r: Exclude<BindResult, {ok: true}>): string {
+  if (r.reason === "no_wallet") {
+    return "이 브라우저에서는 지갑을 찾을 수 없어요. 대금을 받으려면 지갑이 있는 브라우저로 열어주세요.";
+  }
+  if (r.reason === "rejected") return "지갑 연결을 취소하셨어요. 대금을 받을 주소가 있어야 정산됩니다.";
+  return r.message;
 }
 
 export interface XLinkResult {
