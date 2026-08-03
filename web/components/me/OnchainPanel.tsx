@@ -3,8 +3,8 @@ import {Card, Tag} from "../ui";
 import {CHAIN_ENABLED, addressUrl, shortHash, txUrl} from "@/lib/chain";
 import {readCampaign, readMembership, readPayouts, readTerms} from "@/lib/onchain";
 import type {OnchainCampaign, OnchainPayout, OnchainTerm} from "@/lib/onchain";
-import {formatAmount, resolveToken, won} from "@/lib/demo/tokens";
-import type {Campaign, Influencer} from "@/lib/demo/types";
+import {formatAmount, resolveToken, won} from "@/lib/core/tokens";
+import type {Campaign, Influencer} from "@/lib/core/types";
 
 /**
  * 이 광고의 지금 상태를 컨트랙트에서 직접 읽어 보여준다.

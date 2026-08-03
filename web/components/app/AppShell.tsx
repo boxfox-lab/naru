@@ -4,8 +4,8 @@ import {useEffect, useRef, useState} from "react";
 import {Logo} from "../Header";
 import {Tag, cx} from "../ui";
 import {CHAIN_ENABLED, ESCROW_ADDRESS, addressUrl, shortHash} from "@/lib/chain";
-import {useApp} from "@/lib/demo/store";
-import type {BrandAccount} from "@/lib/demo/types";
+import {useApp} from "@/lib/core/store";
+import type {BrandAccount} from "@/lib/core/types";
 
 const NAV = [
   {href: "/app", label: "캠페인", exact: true},
@@ -103,7 +103,7 @@ function AccountMenu({
                 setOpen(false);
               }}
             >
-              데모 데이터 초기화
+              둘러보기 데이터 초기화
             </button>
           ) : null}
 

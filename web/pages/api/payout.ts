@@ -1,7 +1,7 @@
 import type {NextApiRequest, NextApiResponse} from "next";
 import {campaignFromChain} from "@/lib/campaignMeta";
 import {isAddress} from "@/lib/chain";
-import {checkBrief} from "@/lib/demo/brief";
+import {checkBrief} from "@/lib/core/brief";
 import {observeXPost, parseXPostId} from "@/lib/observe/x";
 import {readCampaignMetaFor, readChainCampaign} from "@/lib/onchain";
 import {REVERT_HELP, attestorReady, payOnchain} from "@/lib/server/attestor";

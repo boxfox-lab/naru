@@ -6,11 +6,13 @@ import StageSteps from "@/components/me/StageSteps";
 import OnchainPanel from "@/components/me/OnchainPanel";
 import {Button, Card, Input, Meter, Tag, Textarea, cx} from "@/components/ui";
 import {bindPayoutAddress, bindReason} from "@/lib/creatorSession";
-import {checkBrief, useApp, useMe, useMyCampaign} from "@/lib/demo/store";
-import {amountText, resolveToken, won} from "@/lib/demo/tokens";
-import type {MyCampaign, MyTermStat} from "@/lib/demo/store";
-import type {PayToken} from "@/lib/demo/tokens";
-import type {Campaign, RuleCheck, TermKind} from "@/lib/demo/types";
+import {joinCampaign, observePost, requestPayout} from "@/remotes";
+import type {ObserveResponse} from "@/remotes";
+import {checkBrief, useApp, useMe, useMyCampaign} from "@/lib/core/store";
+import {amountText, resolveToken, won} from "@/lib/core/tokens";
+import type {MyCampaign, MyTermStat} from "@/lib/core/store";
+import type {PayToken} from "@/lib/core/tokens";
+import type {Campaign, RuleCheck, TermKind} from "@/lib/core/types";
 
 /**
  * 광고 한 건을 크리에이터 눈으로 본 화면.
@@ -176,12 +178,7 @@ function PostPanel({campaign}: {campaign: Campaign}) {
     setResult(null);
     let data: ObserveResponse;
     try {
-      const res = await fetch("/api/observe", {
-        method: "POST",
-        headers: {"content-type": "application/json"},
-        body: JSON.stringify({url: url.trim()}),
-      });
-      data = (await res.json()) as ObserveResponse;
+      data = await observePost(url.trim());
     } catch {
       /* 우리 서버에 닿지 못한 것이다. 크리에이터 잘못이 아니니 접수는 받는다 */
       setBusy(false);
@@ -190,12 +187,12 @@ function PostPanel({campaign}: {campaign: Campaign}) {
     }
     setBusy(false);
 
-    if ("error" in data && data.error) return setResult({kind: "error", message: data.error});
+    if (data.status === "error") return setResult({kind: "error", message: data.error});
     if (data.status === "deleted") {
       return setResult({kind: "error", message: "그 주소에 게시물이 없어요. 주소를 확인해 주세요."});
     }
-    if (data.status !== "ok" || !data.observation) {
-      return setResult({kind: "pending", reason: data.reason ?? "지금은 확인할 수 없어요"});
+    if (data.status !== "ok") {
+      return setResult({kind: "pending", reason: "reason" in data ? (data.reason ?? "지금은 확인할 수 없어요") : "지금은 확인할 수 없어요"});
     }
 
     const o = data.observation;
@@ -240,20 +237,17 @@ function PostPanel({campaign}: {campaign: Campaign}) {
       }
       setBusy(true);
       try {
-        const res = await fetch("/api/payout", {
-          method: "POST",
-          headers: {"content-type": "application/json"},
-          body: JSON.stringify({
-            url: url.trim(),
-            campaignId: campaign.onchainId,
-            termId: campaign.terms.findIndex((t) => t.kind === "post"),
-            units: 1,
-            /* 자격 값은 보내지 않는다 — 서버가 직접 읽는다 (`lib/server/qualification.ts`) */
-          }),
+        /* 자격 값은 보내지 않는다 — 서버가 직접 읽는다 (`lib/server/qualification.ts`) */
+        const paid = await requestPayout({
+          url: url.trim(),
+          campaignId: campaign.onchainId,
+          termId: campaign.terms.findIndex((t) => t.kind === "post"),
+          units: 1,
         });
-        const paid = await res.json();
         if (paid.status === "paid") payTx = paid.payTx;
-        else if (paid.status === "failed") setResult({kind: "error", message: paid.reason});
+        else if (paid.status === "failed" || paid.status === "error") {
+          setResult({kind: "error", message: paid.reason});
+        }
         else if (paid.status === "awaiting_approval") {
           setResult({
             kind: "error",
@@ -364,22 +358,6 @@ function PostPanel({campaign}: {campaign: Campaign}) {
   );
 }
 
-/** `/api/observe` 응답 */
-type ObserveResponse = {
-  status?: "ok" | "deleted" | "unavailable";
-  reason?: string;
-  error?: string;
-  observation?: {
-    postId: string;
-    authorHandle: string;
-    restored: string;
-    createdAt: number | null;
-    metrics: {like?: number; reply?: number};
-    snapshotHash: string;
-    fetchedAt: number;
-  };
-};
-
 function WaitPanel({title, body}: {title: string; body: string}) {
   return (
     <Card className="p-5">
@@ -423,13 +401,8 @@ function JoinPanel({row}: {row: MyCampaign}) {
         dispatch({type: "SET_CREATOR_ADDRESS", address: bound.address});
       }
       try {
-        const res = await fetch("/api/join", {
-          method: "POST",
-          headers: {"content-type": "application/json"},
-          /* 자격 값은 보내지 않는다 — 서버가 직접 읽는다 (`lib/server/qualification.ts`) */
-          body: JSON.stringify({campaignId: c.onchainId}),
-        });
-        const body = await res.json();
+        /* 자격 값은 보내지 않는다 — 서버가 직접 읽는다 (`lib/server/qualification.ts`) */
+        const body = await joinCampaign(c.onchainId);
         /*
          * 조건으로 걸린 값을 확인할 수단이 없으면 서버가 서명을 거절한다.
          * 확인하지 않은 값을 확인했다고 선언하지 않기 때문이다 — 참여도 여기서 멈춘다.

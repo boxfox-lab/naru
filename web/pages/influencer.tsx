@@ -10,7 +10,7 @@ import CountUp from "@/components/landing/CountUp";
 import RotatingHeadline, {type Phrase} from "@/components/landing/RotatingHeadline";
 import {Button, Tag, cx} from "@/components/ui";
 import {CAMPAIGNS, totalLocked, totalSeats} from "@/lib/landing/campaigns";
-import {brl, won} from "@/lib/demo/store";
+import {brl, won} from "@/lib/core/store";
 
 /**
  * 크리에이터 랜딩 — 받는 쪽 관점.
@@ -480,7 +480,7 @@ function Footer() {
           <Link href="/brand" className="text-muted hover:text-tide">
             광고주
           </Link>
-          <Link href="/demo" className="text-muted hover:text-tide">
+          <Link href="/tour" className="text-muted hover:text-tide">
             둘러보기
           </Link>
         </div>

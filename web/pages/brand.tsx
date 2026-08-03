@@ -6,7 +6,7 @@ import BriefChecker from "@/components/landing/BriefChecker";
 import Pricing from "@/components/landing/Pricing";
 import {Button, Tag, cx} from "@/components/ui";
 import {CHAIN_ENABLED, ESCROW_ADDRESS, GIWA_SEPOLIA, addressUrl, shortHash} from "@/lib/chain";
-import {TERM_PRESETS} from "@/lib/demo/seed";
+import {TERM_PRESETS} from "@/lib/core/seed";
 
 /**
  * 광고주 랜딩 — 대금을 내는 쪽만 본다.
@@ -86,9 +86,9 @@ function Hero() {
           <Link href="/signup">
             <Button size="lg">첫 캠페인 만들기</Button>
           </Link>
-          <Link href="/demo">
+          <Link href="/tour">
             <Button size="lg" variant="outline">
-              데모 먼저 보기
+              둘러보기
             </Button>
           </Link>
         </div>
@@ -701,7 +701,7 @@ function FinalCta() {
             <Link href="/signup">
               <Button size="lg">캠페인 만들기</Button>
             </Link>
-            <Link href="/demo">
+            <Link href="/tour">
               <Button size="lg" variant="outline">
                 둘러보기
               </Button>

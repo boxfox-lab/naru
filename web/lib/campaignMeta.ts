@@ -1,5 +1,5 @@
 import {decodeAbiParameters, encodeAbiParameters, hexToString, type Hex} from "viem";
-import type {Access, BriefRule, Campaign, Eligibility, Term, TermKind, Trust} from "./demo/types";
+import type {Access, BriefRule, Campaign, Eligibility, Term, TermKind, Trust} from "./core/types";
 
 /**
  * 캠페인의 사람이 읽는 부분 — 온체인 저장.

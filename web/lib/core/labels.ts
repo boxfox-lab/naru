@@ -1,4 +1,4 @@
-import type {Access, BriefRule} from "@/lib/demo/types";
+import type {Access, BriefRule} from "@/lib/core/types";
 
 /*
  * 캠페인 설정을 사람 말로 옮기는 표.

@@ -1,6 +1,6 @@
 import AppShell from "@/components/app/AppShell";
 import {Card, Field, Input, Select, Tag} from "@/components/ui";
-import {useApp} from "@/lib/demo/store";
+import {useApp} from "@/lib/core/store";
 
 export default function SettingsPage() {
   const {state, dispatch} = useApp();

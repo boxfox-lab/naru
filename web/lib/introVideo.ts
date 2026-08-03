@@ -6,7 +6,7 @@
  *
  *   YouTube  → {kind: "youtube", id: "영상ID"}     (주소의 v= 뒤 11자)
  *   Vimeo    → {kind: "vimeo", id: "숫자ID"}
- *   직접 호스팅 → {kind: "file", src: "/demo.mp4"}  (web/public/ 에 파일)
+ *   직접 호스팅 → {kind: "file", src: "/intro.mp4"}  (web/public/ 에 파일)
  *
  * 저장소에 mp4를 넣으면 Jenkins가 매 빌드마다 그만큼 더 클론한다. 되도록 YouTube.
  */
@@ -15,7 +15,7 @@ export type DemoVideo =
   | {kind: "vimeo"; id: string}
   | {kind: "file"; src: string};
 
-export const DEMO_VIDEO: DemoVideo | null = null;
+export const INTRO_VIDEO: DemoVideo | null = null;
 
 /** 임베드 주소. 직접 호스팅이면 null (video 태그로 그린다) */
 export function embedUrl(v: DemoVideo): string | null {

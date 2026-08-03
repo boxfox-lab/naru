@@ -1,5 +1,5 @@
-import {brl} from "@/lib/demo/store";
-import type {Influencer} from "@/lib/demo/types";
+import {brl} from "@/lib/core/store";
+import type {Influencer} from "@/lib/core/types";
 
 /*
  * 크리에이터에게는 현지 통화를 병기한다 (UX.md §6).

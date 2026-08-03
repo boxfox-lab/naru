@@ -4,11 +4,11 @@ import AppShell from "@/components/app/AppShell";
 import {Button, Card, Tag, cx} from "@/components/ui";
 import {CHAIN_ENABLED, getInjectedProvider, shortHash, tokenTarget} from "@/lib/chain";
 import {fundCampaign, mintTestTokens, publishCampaignMeta, readTokenBalance} from "@/lib/fund";
-import {shortBrief} from "@/lib/demo/brief";
-import {ACCESS_LABEL, RULE_LABEL, RULE_TONE} from "@/lib/demo/labels";
-import {useApp, won} from "@/lib/demo/store";
-import {formatAmount, formatUnits, isVolatile, resolveToken, toUnits} from "@/lib/demo/tokens";
-import {useWallet} from "@/lib/useWallet";
+import {shortBrief} from "@/lib/core/brief";
+import {ACCESS_LABEL, RULE_LABEL, RULE_TONE} from "@/lib/core/labels";
+import {useApp, won} from "@/lib/core/store";
+import {formatAmount, formatUnits, isVolatile, resolveToken, toUnits} from "@/lib/core/tokens";
+import {useWallet} from "@/hooks/useWallet";
 
 /** 고정되는 값 한 줄. 라벨을 왼쪽에 두고 값을 오른쪽 끝에 붙여 훑어보게 한다 */
 function Fixed({k, v}: {k: string; v: string}) {

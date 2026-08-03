@@ -1,8 +1,8 @@
 import {useMemo, useState} from "react";
 import MeShell from "@/components/me/MeShell";
 import {Button, Card, Field, Input, Tag, cx} from "@/components/ui";
-import {useApp, useMe, won} from "@/lib/demo/store";
-import {localAmount} from "@/lib/demo/currency";
+import {useApp, useMe, won} from "@/lib/core/store";
+import {localAmount} from "@/lib/core/currency";
 
 /**
  * 대금과 출금.

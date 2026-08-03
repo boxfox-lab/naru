@@ -1,6 +1,6 @@
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Tag} from "@/components/ui";
-import {useApp, won} from "@/lib/demo/store";
+import {useApp, won} from "@/lib/core/store";
 
 /** 정산·증빙 — 해외 크리에이터는 세금계산서가 불필요하므로 거래자료만 정리해 준다 */
 const EXPORTS = [

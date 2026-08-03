@@ -1,5 +1,5 @@
 import {cx} from "../ui";
-import type {MyStage} from "@/lib/demo/store";
+import type {MyStage} from "@/lib/core/store";
 
 /**
  * 어디까지 왔나 — 참여 · 검수 · 게시 · 정산.

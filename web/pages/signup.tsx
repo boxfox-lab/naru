@@ -5,8 +5,8 @@ import {AuthLayout, Divider, SsoPending} from "@/components/auth";
 import {Button, Field, Input} from "@/components/ui";
 import {brandNameFromAddress} from "@/lib/auth";
 import {getInjectedProvider} from "@/lib/chain";
-import {useApp} from "@/lib/demo/store";
-import {useWallet} from "@/lib/useWallet";
+import {useApp} from "@/lib/core/store";
+import {useWallet} from "@/hooks/useWallet";
 
 /**
  * 광고주 가입 — 크리에이터(`/me/login`)와 같은 뼈대(`components/auth`)를 쓴다.
@@ -88,7 +88,7 @@ export default function SignupPage() {
       footer={
         <>
           둘러보기만 하시겠어요?{" "}
-          <Link href="/demo" className="text-tide hover:underline">
+          <Link href="/tour" className="text-tide hover:underline">
             바로 둘러보기
           </Link>
           <br />

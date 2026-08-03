@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useState} from "react";
-import {GIWA_SEPOLIA, getInjectedProvider, switchToGiwa} from "./chain";
+import {GIWA_SEPOLIA, getInjectedProvider, switchToGiwa} from "@/lib/chain";
 
 export interface WalletState {
   account: string | null;

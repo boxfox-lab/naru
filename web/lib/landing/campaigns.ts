@@ -1,9 +1,9 @@
-import type {TermKind} from "@/lib/demo/types";
+import type {TermKind} from "@/lib/core/types";
 
 /**
  * 랜딩에 노출하는 모집 광고 목록.
  *
- * ⚠️ 이 목록은 **`lib/demo/seed.ts`의 모집 중 캠페인(`open`)을 그대로 옮긴 것**이다.
+ * ⚠️ 이 목록은 **`lib/core/seed.ts`의 모집 중 캠페인(`open`)을 그대로 옮긴 것**이다.
  * 랜딩에서 "물결 7명 참여"를 보고 들어갔는데 앱에서 "4명"이면 같은 서비스로 안 보인다.
  * seed.ts를 고치면 여기도 같이 고쳐야 한다.
  *

@@ -5,10 +5,10 @@ import TempGauge from "@/components/TempGauge";
 import {Button, Card, Input} from "@/components/ui";
 import {shortHash} from "@/lib/chain";
 import {bindPayoutAddress, bindReason, currentSession, linkX} from "@/lib/creatorSession";
-import {useApp, useMe, useMyCampaigns} from "@/lib/demo/store";
-import {amountText, resolveToken, won} from "@/lib/demo/tokens";
-import {xLinkCode} from "@/lib/demo/xLink";
-import type {Influencer} from "@/lib/demo/types";
+import {useApp, useMe, useMyCampaigns} from "@/lib/core/store";
+import {amountText, resolveToken, won} from "@/lib/core/tokens";
+import {xLinkCode} from "@/lib/core/xLink";
+import type {Influencer} from "@/lib/core/types";
 
 /**
  * X 계정 연결.
@@ -50,7 +50,7 @@ function XLinkPanel({me}: {me: Influencer}) {
     if (r.status === "unavailable") {
       return setNote("지금은 X에서 읽지 못했어요. 잠시 뒤 다시 해주세요.");
     }
-    setNote(r.reason ?? "확인하지 못했어요.");
+    setNote(r.status === "error" ? r.reason : "확인하지 못했어요.");
   };
 
   if (me.xHandle) {
@@ -317,7 +317,7 @@ export default function ProfilePage() {
             className="mt-1 w-full text-dim"
             onClick={() => dispatch({type: "SEED"})}
           >
-            데모 데이터 초기화
+            둘러보기 데이터 초기화
           </Button>
         ) : null}
       </section>

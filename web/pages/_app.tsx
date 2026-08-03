@@ -1,7 +1,7 @@
 import "@/styles/globals.css";
 import type {AppProps} from "next/app";
 import Head from "next/head";
-import {AppProvider} from "@/lib/demo/store";
+import {AppProvider} from "@/lib/core/store";
 
 const TITLE = "NARU — 인플루언서 마케팅 대금, 약속한 대로 지급됩니다";
 const DESC =

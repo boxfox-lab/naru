@@ -3,7 +3,7 @@ import {useRouter} from "next/router";
 import {useEffect} from "react";
 import {cx} from "../ui";
 import {currentSession, openSession} from "@/lib/creatorSession";
-import {useApp, useMe, won} from "@/lib/demo/store";
+import {useApp, useMe, won} from "@/lib/core/store";
 
 /**
  * 크리에이터 전용 레이아웃.

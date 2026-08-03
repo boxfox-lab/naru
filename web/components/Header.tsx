@@ -6,8 +6,8 @@ import {Tag, cx} from "./ui";
 const NAV = [
   {href: "/influencer", label: "크리에이터"},
   {href: "/brand", label: "광고주"},
-  {href: "/demo", label: "둘러보기"},
-  {href: "/demo-video", label: "데모 영상"},
+  {href: "/tour", label: "둘러보기"},
+  {href: "/intro-video", label: "소개 영상"},
 ];
 
 export function Logo({className}: {className?: string}) {
@@ -51,7 +51,7 @@ export default function Header() {
               href={item.href}
               className={cx(
                 "rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors",
-                /* startsWith만 쓰면 /demo-video에서 "둘러보기"까지 켜진다.
+                /* startsWith만 쓰면 /intro-video에서 "둘러보기"까지 켜진다.
                    정확히 같거나 그 하위 경로일 때만 활성으로 본다 */
                 pathname === item.href || pathname.startsWith(`${item.href}/`)
                   ? "text-tide"

@@ -1,4 +1,4 @@
-import type {Eligibility} from "./demo/types";
+import type {Eligibility} from "./core/types";
 
 /**
  * 참여 자격과 그 **출처**.
@@ -52,7 +52,7 @@ export interface GateCheck {
  * 캠페인이 실제로 거는 조건만 골라낸다.
  *
  * 컨트랙트도 0·빈 값을 "무관" 으로 본다. 안 걸린 조건에 증명을 요구하면 아무도
- * 참여하지 못한다 (`lib/demo/eligibility.ts` 와 같은 규칙이다).
+ * 참여하지 못한다 (`lib/core/eligibility.ts` 와 같은 규칙이다).
  */
 export function gatedFields(el: Eligibility): GateCheck[] {
   const out: GateCheck[] = [];

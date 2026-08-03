@@ -3,18 +3,19 @@ import {useRouter} from "next/router";
 import {useEffect, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Meter, Tag, TrustBadge, TxBadge, cx} from "@/components/ui";
-import {useApp, useCampaignView} from "@/lib/demo/store";
+import {useApp, useCampaignView} from "@/lib/core/store";
 import {keccak256, toHex} from "viem";
 import {getInjectedProvider, shortHash} from "@/lib/chain";
-import {shortBrief} from "@/lib/demo/brief";
-import {ACCESS_LABEL, RULE_LABEL, RULE_TONE} from "@/lib/demo/labels";
-import {amountText, formatAmount, formatUnits, resolveToken, won} from "@/lib/demo/tokens";
+import {shortBrief} from "@/lib/core/brief";
+import {ACCESS_LABEL, RULE_LABEL, RULE_TONE} from "@/lib/core/labels";
+import {amountText, formatAmount, formatUnits, resolveToken, won} from "@/lib/core/tokens";
 import {publishCampaignMeta} from "@/lib/fund";
 import {approveMessage} from "@/lib/signedMessages";
-import {useWallet} from "@/lib/useWallet";
-import type {ParticipantRow, TermStat} from "@/lib/demo/store";
-import type {PayToken} from "@/lib/demo/tokens";
-import type {Campaign, CampaignStatus, RuleCheck} from "@/lib/demo/types";
+import {approveDraft} from "@/remotes";
+import {useWallet} from "@/hooks/useWallet";
+import type {ParticipantRow, TermStat} from "@/lib/core/store";
+import type {PayToken} from "@/lib/core/tokens";
+import type {Campaign, CampaignStatus, RuleCheck} from "@/lib/core/types";
 
 const STATUS: Record<CampaignStatus, {label: string; tone: "good" | "mock" | "neutral" | "proto"}> = {
   draft: {label: "작성 중", tone: "proto"},
@@ -133,19 +134,14 @@ function ParticipantCard({
             method: "personal_sign",
             params: [toHex(approveMessage(onchainId, inf.address, draftHash)), account],
           })) as string;
-          const res = await fetch("/api/approve", {
-            method: "POST",
-            headers: {"content-type": "application/json"},
-            body: JSON.stringify({
-              campaignId: onchainId,
-              recipient: inf.address,
-              draft: sub.body,
-              signature,
-            }),
+          const body = await approveDraft({
+            campaignId: onchainId,
+            recipient: inf.address,
+            draft: sub.body,
+            signature,
           });
-          const body = await res.json();
-          if (body.error || body.status === "failed") {
-            setApproveNote(body.error ?? body.reason);
+          if (body.status === "failed" || body.status === "error") {
+            setApproveNote(body.reason);
           }
         }
       } catch {

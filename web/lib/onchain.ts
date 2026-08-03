@@ -27,8 +27,8 @@ import {
   type CampaignMeta,
   type ChainCampaign,
 } from "./campaignMeta";
-import {computeBriefHash} from "./demo/brief";
-import type {Campaign} from "./demo/types";
+import {computeBriefHash} from "./core/brief";
+import type {Campaign} from "./core/types";
 
 /**
  * 온체인 읽기·쓰기.

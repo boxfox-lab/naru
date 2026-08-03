@@ -2,8 +2,8 @@ import {useMemo, useState} from "react";
 import Link from "next/link";
 import {cx} from "@/components/ui";
 import {CAMPAIGNS, CATEGORIES, type Category, type LandingCampaign} from "@/lib/landing/campaigns";
-import {preset} from "@/lib/demo/seed";
-import {won} from "@/lib/demo/store";
+import {preset} from "@/lib/core/seed";
+import {won} from "@/lib/core/store";
 
 /**
  * 크리에이터용 광고 찾기 — 목록이지 설득 섹션이 아니다.
@@ -57,7 +57,7 @@ function Card({c}: {c: LandingCampaign}) {
   const urgent = c.daysLeft <= 3;
 
   return (
-    <Link href="/demo" className="group block">
+    <Link href="/tour" className="group block">
       <article className="plate flex h-full flex-col p-4 transition-transform group-hover:-translate-y-0.5">
         <div className="flex items-baseline justify-between gap-3">
           <p className="tnum display text-[21px] text-fg">

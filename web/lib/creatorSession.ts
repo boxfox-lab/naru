@@ -1,4 +1,13 @@
 import {toHex} from "viem";
+import {
+  bindSessionAddress,
+  createSession,
+  destroySession,
+  linkXAccount,
+  readSession,
+  type SessionInfo,
+  type XLinkResponse,
+} from "@/remotes";
 import {getInjectedProvider} from "./chain";
 import {bindMessage} from "./signedMessages";
 
@@ -16,47 +25,17 @@ import {bindMessage} from "./signedMessages";
  * 부르고 돈은 어테스테이션의 recipient 로 간다 — 크리에이터가 매번 서명하지 않는다.
  */
 
-export interface CreatorSession {
-  id: string;
-  email: string;
-  xHandle?: string;
-  address?: string;
-}
-
-async function post(path: string, body?: unknown): Promise<any> {
-  const res = await fetch(path, {
-    method: "POST",
-    headers: {"content-type": "application/json"},
-    body: JSON.stringify(body ?? {}),
-  });
-  return res.json();
-}
-
 /** 서버에 세션을 만든다. 실패해도 화면 로그인은 그대로 간다 */
 export async function openSession(email: string): Promise<void> {
-  try {
-    await post("/api/session", {email});
-  } catch {
-    /* 서버가 없어도 화면은 돈다 */
-  }
+  await createSession(email);
 }
 
 export async function closeSession(): Promise<void> {
-  try {
-    await fetch("/api/session", {method: "DELETE"});
-  } catch {
-    /* 무시 */
-  }
+  await destroySession();
 }
 
-export async function currentSession(): Promise<CreatorSession | null> {
-  try {
-    const res = await fetch("/api/session");
-    const body = (await res.json()) as {session?: CreatorSession | null};
-    return body.session ?? null;
-  } catch {
-    return null;
-  }
+export function currentSession(): Promise<SessionInfo | null> {
+  return readSession();
 }
 
 export type BindResult =
@@ -91,7 +70,7 @@ export async function bindPayoutAddress(influencerId: string): Promise<BindResul
       params: [toHex(bindMessage(influencerId)), address],
     })) as string;
 
-    const body = await post("/api/session/address", {address, signature});
+    const body = await bindSessionAddress(address, signature);
     if (body?.error) return {ok: false, reason: "failed", message: body.error};
     return {ok: true, address};
   } catch (err) {
@@ -111,19 +90,7 @@ export function bindReason(r: Exclude<BindResult, {ok: true}>): string {
   return r.message;
 }
 
-export interface XLinkResult {
-  status: "linked" | "deleted" | "unavailable" | "no_code" | "error";
-  handle?: string;
-  reason?: string;
-}
-
 /** X 계정 연결 — 코드 확인을 서버가 한다 */
-export async function linkX(url: string): Promise<XLinkResult> {
-  try {
-    const body = await post("/api/session/x", {url});
-    if (body.error) return {status: "error", reason: body.error};
-    return body as XLinkResult;
-  } catch {
-    return {status: "error", reason: "확인 서버에 연결하지 못했어요."};
-  }
+export function linkX(url: string): Promise<XLinkResponse> {
+  return linkXAccount(url);
 }

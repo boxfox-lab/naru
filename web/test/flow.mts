@@ -5,10 +5,10 @@
  * 시드나 목표 순서가 바뀌면 여기서 먼저 깨진다. 실제로 GOALS 순서를 바꿨을 때
  * 화장품 캠페인에 "신규 지갑 유입" KPI가 붙은 걸 이 스크립트가 잡았다.
  *
- *   pnpm demo:check
+ *   pnpm check
  */
-const {reducer} = await import("../lib/demo/store.js");
-const {initialState} = await import("../lib/demo/seed.js");
+const {reducer} = await import("../lib/core/store.js");
+const {initialState} = await import("../lib/core/seed.js");
 type S = any;
 let s: S = initialState();
 const go = (a: any) => { s = reducer(s, a); };
@@ -18,7 +18,7 @@ const ok = (label: string, cond: boolean, extra = "") => {
   if (!cond) fail++;
 };
 
-console.log("1) /demo — 시드");
+console.log("1) /tour — 시드");
 go({type:"SEED"});
 const C = "cmp_seed";
 const cam = () => s.campaigns.find((c:any)=>c.id===C);
@@ -64,7 +64,7 @@ ok("released <= funded", cam().released<=cam().funded, `${cam().released.toLocal
 const payoutSum = s.payouts.filter((p:any)=>p.campaignId===C).reduce((a:number,p:any)=>a+p.amount,0);
 ok("payout 합 == released", payoutSum===cam().released);
 
-console.log("7) 데모 리셋");
+console.log("7) 둘러보기 데이터 리셋");
 go({type:"SEED"});
 ok("잔액 원복", bal("inf_ana")===anaStart);
 ok("검토 대기 다시 1건", s.submissions.filter((x:any)=>x.campaignId===C&&x.status==="draft_pending").length===1);

@@ -1,5 +1,6 @@
 import {useState} from "react";
 import {Button, Card, Field, Input, Select, Textarea} from "@/components/ui";
+import {submitLead} from "@/remotes";
 
 /**
  * 리드 폼 — 랜딩의 마지막 전환 지점.
@@ -38,12 +39,8 @@ export default function LeadForm({defaultRole = "influencer"}: {defaultRole?: Ro
     if (!canSubmit) return;
     setState("sending");
     try {
-      const res = await fetch("/api/lead", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({role, name, contact, note}),
-      });
-      if (!res.ok) throw new Error(await res.text());
+      const r = await submitLead({role, name, contact, note});
+      if (!r.ok) throw new Error(r.message);
       setState("done");
     } catch {
       setState("error");

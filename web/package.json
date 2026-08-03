@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "demo:check": "tsx test/demo-flow.mts",
+    "check": "tsx test/flow.mts",
     "pm2:start": "pm2 delete naru 2>/dev/null; pm2 start ecosystem.config.js",
     "pm2:restart": "pm2 restart naru",
     "pm2:logs": "pm2 logs naru"

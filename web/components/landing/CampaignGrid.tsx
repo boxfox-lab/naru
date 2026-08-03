@@ -2,8 +2,8 @@ import Link from "next/link";
 import {useMemo, useState} from "react";
 import {Tag, cx} from "@/components/ui";
 import {CAMPAIGNS, CATEGORIES, type Category} from "@/lib/landing/campaigns";
-import {preset} from "@/lib/demo/seed";
-import {won} from "@/lib/demo/store";
+import {preset} from "@/lib/core/seed";
+import {won} from "@/lib/core/store";
 
 /**
  * 캠페인 그리드 — 메인 랜딩의 본문.
@@ -25,7 +25,7 @@ function Card({c}: {c: (typeof CAMPAIGNS)[number]}) {
   const urgent = c.daysLeft <= 3;
 
   return (
-    <Link href="/demo" className="group block">
+    <Link href="/tour" className="group block">
       <article className="plate flex h-full flex-col p-5 transition-transform group-hover:-translate-y-0.5">
         {/* ① 무엇을 하는 캠페인인가 — 제목을 맨 위에 둔다 */}
         <div className="flex items-start justify-between gap-3">

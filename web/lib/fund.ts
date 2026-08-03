@@ -13,7 +13,7 @@ import {
   encodeCampaignMeta,
 } from "./campaignMeta";
 import {readCampaignId} from "./onchain";
-import type {Campaign} from "./demo/types";
+import type {Campaign} from "./core/types";
 
 const ERC20 = parseAbi([
   "function approve(address spender, uint256 amount) returns (bool)",

@@ -1,8 +1,8 @@
 import {useEffect, useMemo, useRef, useState} from "react";
 import {cx} from "@/components/ui";
-import {preset} from "@/lib/demo/seed";
-import {won} from "@/lib/demo/store";
-import type {TermKind} from "@/lib/demo/types";
+import {preset} from "@/lib/core/seed";
+import {won} from "@/lib/core/store";
+import type {TermKind} from "@/lib/core/types";
 
 /**
  * 정산 흐름 — 목표가 하나씩 확인되고, 그때마다 잔액이 오른다.

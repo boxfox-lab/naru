@@ -5,7 +5,7 @@ import HowItWorks from "@/components/landing/HowItWorks";
 import {Button, cx} from "@/components/ui";
 import {GIWA_SEPOLIA} from "@/lib/chain";
 import {CAMPAIGNS, totalLocked, totalSeats} from "@/lib/landing/campaigns";
-import {won} from "@/lib/demo/store";
+import {won} from "@/lib/core/store";
 
 /**
  * 메인 랜딩 — 캠페인이 주인공이다.
@@ -127,7 +127,7 @@ interface Orb {
    * "word"는 워드마크 원 — 로고 이미지가 없는 브랜드에 쓴다.
    * 색을 채우지 않는다. BitBake처럼 흰 원에 이름만 얹어야 다른 원들과 한 벌로 보인다.
    * 실존 기업 로고를 광고주 자리에 두면 그 회사가 우리 고객인 것처럼 읽힌다.
-   * 여기 브랜드는 전부 우리가 지어낸 것이고, 시드(`lib/demo/seed.ts`)에도 같은 이름으로 있다.
+   * 여기 브랜드는 전부 우리가 지어낸 것이고, 시드(`lib/core/seed.ts`)에도 같은 이름으로 있다.
    */
   kind: "mark" | "face" | "pixel";
   /**
@@ -381,7 +381,7 @@ function Start() {
 
         {/* 데모는 결정이 아니라 확인이다. 버튼에서 빼고 조용한 링크로 내린다 */}
         <Link
-          href="/demo"
+          href="/tour"
           className="mt-7 inline-block text-[14px] font-semibold text-muted transition-colors hover:text-tide"
         >
           가입 없이 먼저 둘러보기 →
@@ -406,8 +406,8 @@ function Footer() {
           <Link href="/brand" className="text-muted hover:text-tide">
             광고주
           </Link>
-          <Link href="/demo" className="text-muted hover:text-tide">
-            데모
+          <Link href="/tour" className="text-muted hover:text-tide">
+            둘러보기
           </Link>
           <a
             href={GIWA_SEPOLIA.explorer}

@@ -3,10 +3,10 @@ import {useRouter} from "next/router";
 import {useMemo, useState} from "react";
 import MeShell from "@/components/me/MeShell";
 import {Button, Card, Input, Meter, Tag, cx} from "@/components/ui";
-import {eligibilityMissing} from "@/lib/demo/eligibility";
-import {useApp, useMe} from "@/lib/demo/store";
-import {amountText, resolveToken, won} from "@/lib/demo/tokens";
-import type {AppState, Campaign, Influencer, TermKind} from "@/lib/demo/types";
+import {eligibilityMissing} from "@/lib/core/eligibility";
+import {useApp, useMe} from "@/lib/core/store";
+import {amountText, resolveToken, won} from "@/lib/core/tokens";
+import type {AppState, Campaign, Influencer, TermKind} from "@/lib/core/types";
 
 /**
  * 참여할 수 있는 광고.

@@ -3,10 +3,10 @@ import MeShell from "@/components/me/MeShell";
 import StageSteps from "@/components/me/StageSteps";
 import CountUp from "@/components/landing/CountUp";
 import {Button, Card, Tag, cx} from "@/components/ui";
-import {useMe, useMyCampaigns} from "@/lib/demo/store";
-import {amountText, resolveToken, won} from "@/lib/demo/tokens";
-import {localAmount} from "@/lib/demo/currency";
-import type {MyCampaign} from "@/lib/demo/store";
+import {useMe, useMyCampaigns} from "@/lib/core/store";
+import {amountText, resolveToken, won} from "@/lib/core/tokens";
+import {localAmount} from "@/lib/core/currency";
+import type {MyCampaign} from "@/lib/core/store";
 
 /**
  * 크리에이터 홈.

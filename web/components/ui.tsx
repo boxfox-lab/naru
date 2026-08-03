@@ -1,6 +1,6 @@
 import React from "react";
 import {CHAIN_ENABLED, shortHash, txUrl} from "@/lib/chain";
-import type {Trust} from "@/lib/demo/types";
+import type {Trust} from "@/lib/core/types";
 
 export function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ");

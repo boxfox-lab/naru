@@ -2,12 +2,12 @@ import Head from "next/head";
 import Link from "next/link";
 import Header from "@/components/Header";
 import {Button} from "@/components/ui";
-import {DEMO_VIDEO, embedUrl} from "@/lib/demoVideo";
+import {INTRO_VIDEO, embedUrl} from "@/lib/introVideo";
 
 /**
  * 데모 영상.
  *
- * 영상은 `lib/demoVideo.ts`의 `DEMO_VIDEO` 한 곳에서 정한다.
+ * 영상은 `lib/introVideo.ts`의 `INTRO_VIDEO` 한 곳에서 정한다.
  *
  * 아직 없으면 플레이어가 들어올 자리를 그대로 두고 준비 중임을 알린다.
  * 스피너만 두면 새로고침해도 계속 도니까 고장 난 사이트로 읽힌다 —
@@ -42,12 +42,12 @@ function Spinner() {
 }
 
 export default function DemoVideoPage() {
-  const frame = DEMO_VIDEO ? embedUrl(DEMO_VIDEO) : null;
+  const frame = INTRO_VIDEO ? embedUrl(INTRO_VIDEO) : null;
 
   return (
     <>
       <Head>
-        <title>데모 영상 — NARU</title>
+        <title>소개 영상 — NARU</title>
         <meta
           name="description"
           content="광고주가 대금을 예치하고, 크리에이터가 검수받아 올리고, 성과가 확인된 만큼 정산되는 과정을 처음부터 끝까지 보여줍니다."
@@ -58,27 +58,27 @@ export default function DemoVideoPage() {
 
       <main className="mx-auto max-w-3xl px-6 pt-12 pb-24 md:pt-16">
         <h1 className="text-[32px] leading-tight font-bold tracking-tight md:text-[40px]">
-          데모 영상
+          소개 영상
         </h1>
         <p className="mt-4 text-[16px] leading-[1.7] text-muted md:text-[18px]">
           광고주가 대금을 넣는 것부터 크리에이터가 정산받는 것까지, 실제 화면으로 이어서 보여줍니다.
         </p>
 
-        {DEMO_VIDEO ? (
+        {INTRO_VIDEO ? (
           <div className="card mt-8 overflow-hidden">
             {/* 16:9 고정 — 어느 폭에서도 비율이 안 깨진다 */}
             <div className="relative aspect-video w-full bg-fg/5">
               {frame ? (
                 <iframe
                   src={frame}
-                  title="NARU 데모 영상"
+                  title="NARU 소개 영상"
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; picture-in-picture"
                   allowFullScreen
                   className="absolute inset-0 size-full"
                 />
               ) : (
                 <video
-                  src={DEMO_VIDEO.kind === "file" ? DEMO_VIDEO.src : undefined}
+                  src={INTRO_VIDEO.kind === "file" ? INTRO_VIDEO.src : undefined}
                   controls
                   playsInline
                   className="absolute inset-0 size-full"
@@ -116,7 +116,7 @@ export default function DemoVideoPage() {
         </section>
 
         <div className="mt-12 flex flex-wrap gap-3">
-          <Link href="/demo">
+          <Link href="/tour">
             <Button size="lg">직접 둘러보기</Button>
           </Link>
           <Link href="/influencer">

@@ -3,8 +3,8 @@ import {useEffect, useState} from "react";
 import {Logo} from "@/components/Header";
 import {Button, Card, Field, Input, Select, Tag, cx} from "@/components/ui";
 import {CHAIN_ENABLED, shortHash} from "@/lib/chain";
-import {useApp} from "@/lib/demo/store";
-import {useWallet} from "@/lib/useWallet";
+import {useApp} from "@/lib/core/store";
+import {useWallet} from "@/hooks/useWallet";
 
 const STEPS = ["브랜드 정보", "스토어 연결", "지급 수단"];
 

@@ -1,5 +1,5 @@
 import type {NextApiRequest, NextApiResponse} from "next";
-import {SEED_INFLUENCERS, influencerByEmail} from "@/lib/demo/seed";
+import {SEED_INFLUENCERS, influencerByEmail} from "@/lib/core/seed";
 import {
   SESSION_SECRET_SET,
   clearSession,

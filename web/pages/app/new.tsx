@@ -11,13 +11,13 @@ import {
   preset,
   presetToTerm,
   unitCap,
-} from "@/lib/demo/seed";
+} from "@/lib/core/seed";
 import {CHAIN_ENABLED, tokenTarget} from "@/lib/chain";
-import {computeBriefHash, shortBrief} from "@/lib/demo/brief";
-import {RULE_LABEL, RULE_TONE} from "@/lib/demo/labels";
-import {PAY_TOKENS, findToken, formatUnits, isVolatile, resolveToken} from "@/lib/demo/tokens";
-import {useApp, won} from "@/lib/demo/store";
-import type {Access, Campaign, Goal, Influencer, Term, TermKind} from "@/lib/demo/types";
+import {computeBriefHash, shortBrief} from "@/lib/core/brief";
+import {RULE_LABEL, RULE_TONE} from "@/lib/core/labels";
+import {PAY_TOKENS, findToken, formatUnits, isVolatile, resolveToken} from "@/lib/core/tokens";
+import {useApp, won} from "@/lib/core/store";
+import type {Access, Campaign, Goal, Influencer, Term, TermKind} from "@/lib/core/types";
 
 /**
  * 단계는 주소에 있다.

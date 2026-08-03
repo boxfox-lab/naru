@@ -1,8 +1,8 @@
 import Link from "next/link";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Meter, Tag, cx} from "@/components/ui";
-import {convKey, useApp, won} from "@/lib/demo/store";
-import type {AppState, Campaign} from "@/lib/demo/types";
+import {convKey, useApp, won} from "@/lib/core/store";
+import type {AppState, Campaign} from "@/lib/core/types";
 
 const STATUS: Record<Campaign["status"], {label: string; tone: "good" | "mock" | "neutral" | "proto"}> = {
   draft: {label: "작성 중", tone: "proto"},

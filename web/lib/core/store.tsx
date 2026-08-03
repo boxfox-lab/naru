@@ -1,6 +1,7 @@
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useReducer} from "react";
 import type {AuthMethod} from "../auth";
 import {checkBrief} from "./brief";
+import {fetchChainCampaigns} from "@/remotes";
 import {eligibilityChecks} from "./eligibility";
 import {influencerByEmail, initialState, seededState} from "./seed";
 import type {
@@ -492,12 +493,11 @@ export function AppProvider({children}: {children: React.ReactNode}) {
     const pull = async () => {
       if (document.visibilityState === "hidden") return;
       try {
-        const res = await fetch("/api/campaigns");
-        const body = (await res.json()) as {campaigns?: Campaign[]};
+        const body = await fetchChainCampaigns();
         if (!alive || !Array.isArray(body.campaigns)) return;
         dispatch({
           type: "SET_CHAIN_CAMPAIGNS",
-          campaigns: body.campaigns.map((c) => ({...c, fromChain: true})),
+          campaigns: (body.campaigns as Campaign[]).map((c) => ({...c, fromChain: true})),
         });
       } catch {
         /* 못 읽으면 그대로 둔다 */
@@ -715,12 +715,12 @@ export function useMe() {
 }
 
 /**
- * 데모 시드가 깔려 있는가.
+ * 둘러보기용 표본 데이터가 깔려 있는가.
  *
  * `state.campaigns.length`를 보면 안 된다. 체인에서 읽어 온 캠페인이 먼저 들어오면
  * 목록이 비어 있지 않아서 시드를 건너뛰고, 둘러보기가 캠페인 한 건짜리로 열린다.
  */
-export function demoSeeded(state: AppState): boolean {
+export function hasSampleData(state: AppState): boolean {
   return state.campaigns.some((c) => !c.fromChain);
 }
 

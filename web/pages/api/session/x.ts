@@ -1,5 +1,5 @@
 import type {NextApiRequest, NextApiResponse} from "next";
-import {hasLinkCode} from "@/lib/demo/xLink";
+import {hasLinkCode} from "@/lib/core/xLink";
 import {observeXPost, parseXPostId} from "@/lib/observe/x";
 import {requireSession, writeSession} from "@/lib/server/session";
 
