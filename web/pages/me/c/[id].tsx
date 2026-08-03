@@ -8,6 +8,7 @@ import {Button, Card, Input, Meter, Tag, Textarea, cx} from "@/components/ui";
 import {bindPayoutAddress, bindReason} from "@/lib/creatorSession";
 import {joinCampaign, observePost, requestPayout} from "@/remotes";
 import type {ObserveResponse} from "@/remotes";
+import {RULE_LABEL, RULE_TONE} from "@/lib/core/labels";
 import {checkBrief, useApp, useMe, useMyCampaign} from "@/lib/core/store";
 import {amountText, resolveToken, won} from "@/lib/core/tokens";
 import type {MyCampaign, MyTermStat} from "@/lib/core/store";
@@ -30,18 +31,21 @@ import type {Campaign, RuleCheck, TermKind} from "@/lib/core/types";
  *
  * `세요`(세다)를 쓰면 안 된다. `-세요` 존댓말 명령형으로 읽혀서
  * "주문 수로 세라"는 지시문이 된다. 무엇을 재는지 명사로 끝낸다.
+ *
+ * 같은 이유로 주어를 지우면 안 된다. `올리신 게시물을 직접 확인해요`는
+ * 누가 확인하는지가 없어서 "네가 확인해라"로 읽힌다 — 세는 쪽은 NARU다.
  */
 const HOW: Record<TermKind, string> = {
-  post: "올리신 게시물을 직접 확인해요",
-  retention: "게시물이 그대로 있는지 주기적으로 확인해요",
+  post: "주소를 넣으면 NARU가 게시물을 읽어서 확인해요",
+  retention: "게시물이 지워지지 않았는지 NARU가 주기적으로 확인해요",
   conversion: "받으신 할인코드로 들어온 주문 수예요",
   install: "설치가 확인된 수예요",
-  engagement: "X 게시물의 도달 수예요",
+  engagement: "X 게시물이 닿은 사람 수예요",
   visitors: "링크를 타고 들어온 방문 수예요",
   referral: "새로 생긴 지갑 수예요",
   tvl: "레퍼럴로 들어온 예치 금액이에요",
   volume: "데려오신 분들의 거래 금액이에요",
-  follower: "캠페인 기간에 늘고 유지된 팔로워 수예요",
+  follower: "캠페인 기간에 늘어서 유지된 팔로워 수예요",
 };
 
 const TONE: Record<string, "good" | "bad" | "mock" | "neutral"> = {
@@ -97,11 +101,11 @@ function DraftPanel({row}: {row: MyCampaign}) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[14px] font-bold text-fg">올리기 전에 검수받기</span>
         <Tag tone={failing ? "bad" : "good"}>
-          {failing ? `${failing}곳 고쳐주세요` : "이대로 보내도 됩니다"}
+          {failing ? `${failing}곳 안 맞아요` : "이대로 보내도 돼요"}
         </Tag>
       </div>
       <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
-        여기서 통과한 내용대로 올리면 대금을 받으십니다. 올린 뒤에 말이 바뀌는 일이 없습니다.
+        여기서 통과한 내용 그대로 올리면 대금이 나가요. 올린 뒤에 말이 바뀌지 않아요.
       </p>
 
       {row.submission?.rejectReason ? (
@@ -129,7 +133,7 @@ function DraftPanel({row}: {row: MyCampaign}) {
         disabled={failing > 0}
         onClick={() => dispatch({type: "SUBMIT_DRAFT", campaignId: c.id, body: draft})}
       >
-        {failing > 0 ? `${failing}곳 고치면 보낼 수 있어요` : "검수 요청 보내기"}
+        {failing > 0 ? `${failing}곳 고치면 보낼 수 있어요` : "광고주에게 검수 보내기"}
       </Button>
     </Card>
   );
@@ -251,12 +255,12 @@ function PostPanel({campaign}: {campaign: Campaign}) {
         else if (paid.status === "awaiting_approval") {
           setResult({
             kind: "error",
-            message: "광고주 승인이 아직 체인에 기록되지 않았어요. 승인되면 대금이 나갑니다.",
+            message: "광고주 승인이 아직 체인에 기록되지 않았어요. 기록되면 대금이 바로 나가요.",
           });
         } else if (paid.status === "no_x_link") {
           setResult({
             kind: "error",
-            message: "X 계정 연결을 다시 해주세요. 내 정보에서 코드를 올린 글 주소를 넣으면 됩니다.",
+            message: "X 계정 연결을 확인하지 못했어요. 내 기록 → 계정에서 다시 연결해 주세요.",
           });
         }
       } catch {
@@ -289,14 +293,14 @@ function PostPanel({campaign}: {campaign: Campaign}) {
       <div className="text-[14px] font-bold text-tide">검수를 통과했어요</div>
       <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
         검수받은 그대로 올린 다음, 게시물 주소를 넣어주세요.
-        {observable ? " 주소를 넣으면 바로 확인하고, 통과하면 게시 대금이 들어옵니다." : null}
+        {observable ? " 넣는 즉시 확인하고, 통과하면 게시 대금이 바로 들어와요." : null}
       </p>
       {/* 계정을 안 묶으면 "이 사람이 올렸다"를 말할 수 없다. 한 번만 하면 된다 */}
       {observable && !me?.xHandle ? (
         <div className="mt-4 rounded-lg border border-lantern/30 bg-lantern/6 p-3">
           <div className="text-[12px] font-semibold text-fg">X 계정을 먼저 연결해 주세요</div>
           <p className="mt-1 text-[11px] leading-relaxed text-muted">
-            내 계정으로 올린 글이라는 걸 확인해야 대금이 나갑니다. 한 번만 하면 됩니다.
+            내 계정으로 올린 글이라는 걸 확인해야 대금이 나가요. 한 번만 하면 돼요.
           </p>
           <Link href="/me/profile" className="mt-2 inline-block text-[12px] text-tide underline-offset-2 hover:underline">
             내 기록 → 계정에서 연결하기
@@ -333,7 +337,7 @@ function PostPanel({campaign}: {campaign: Campaign}) {
               ))}
           </ul>
           <p className="mt-2 text-[11px] text-dim">
-            게시물을 고친 뒤 다시 넣어주세요. 확인한 계정은 @{result.author}입니다.
+            게시물을 고친 뒤 같은 주소를 다시 넣어주세요. @{result.author} 계정으로 확인했어요.
           </p>
         </div>
       ) : null}
@@ -343,7 +347,7 @@ function PostPanel({campaign}: {campaign: Campaign}) {
         <div className="mt-3 rounded-lg border border-line bg-ink/40 p-3">
           <div className="text-[12px] text-fg">지금은 X에서 게시물을 읽지 못했어요</div>
           <p className="mt-1 text-[11px] leading-relaxed text-dim">
-            {result.reason} · 올리신 게 잘못된 게 아닙니다. 그대로 접수하면 광고주가 확인합니다.
+            {result.reason} · 올리신 게 잘못된 게 아니에요. 그대로 접수하면 광고주가 눈으로 확인해요.
           </p>
           <Button size="sm" variant="outline" className="mt-2 w-full" onClick={submitPlain}>
             그대로 접수하기
@@ -425,7 +429,7 @@ function JoinPanel({row}: {row: MyCampaign}) {
 
   return (
     <Card className="p-5">
-      <div className="text-[14px] font-bold text-fg">참여 조건</div>
+      <div className="text-[14px] font-bold text-fg">참여할 수 있는지</div>
       <ul className="mt-3 space-y-2.5">
         {row.eligibility.checks.map((x) => (
           <li key={x.label} className="flex items-center justify-between gap-3 text-[12px]">
@@ -449,8 +453,6 @@ function JoinPanel({row}: {row: MyCampaign}) {
 }
 
 function Action({row}: {row: MyCampaign}) {
-  const sub = row.submission;
-
   if (!row.joined) return <JoinPanel row={row} />;
 
   switch (row.stage) {
@@ -460,8 +462,8 @@ function Action({row}: {row: MyCampaign}) {
     case "review":
       return (
         <WaitPanel
-          title="검수 결과를 기다리는 중이에요"
-          body="광고주가 보낸 초안을 보고 있습니다. 결과가 나오면 여기에 표시됩니다."
+          title="광고주가 초안을 보고 있어요"
+          body="통과하면 이 자리에 게시물 주소를 넣는 칸이 열려요. 고칠 곳이 있으면 어디를 고쳐야 하는지 같이 적혀서 돌아와요."
         />
       );
     case "approved":
@@ -469,8 +471,9 @@ function Action({row}: {row: MyCampaign}) {
     case "posted":
       return (
         <WaitPanel
-          title="게시물을 확인하는 중이에요"
-          body={sub?.postUrl ?? "확인이 끝나면 게시 대금이 바로 들어옵니다."}
+          title="올리신 게시물을 확인하는 중이에요"
+          /* 주소는 페이지 맨 아래 `올린 게시물` 카드가 이미 보여준다. 여기서 또 적지 않는다 */
+          body="확인이 끝나면 게시 대금이 바로 들어와요."
         />
       );
     default:
@@ -502,18 +505,20 @@ function TermRow({stat, token}: {stat: MyTermStat; token: PayToken}) {
           </div>
           <p className="mt-2 text-[11px] text-dim">
             {stat.myUnits > 0
-              ? `${amountText(stat.myAmount, token)} 받음`
+              ? `${amountText(stat.myAmount, token)} 받았어요`
               : stat.retention.passed > 0
-                ? `${stat.retention.needed}일 중 ${stat.retention.passed}일 지남 · ${stat.retention.needed - stat.retention.passed}일 더 두면 지급`
-                : `게시하고 ${stat.retention.needed}일 두면 지급`}
+                ? `${stat.retention.needed}일 중 ${stat.retention.passed}일 지났어요 · ${stat.retention.needed - stat.retention.passed}일 더 두면 들어와요`
+                : `올리고 ${stat.retention.needed}일 그대로 두면 들어와요`}
           </p>
         </>
       ) : stat.fixed ? (
         <p className="mt-2 text-[11px] text-dim">
           {stat.myUnits > 0 ? (
-            <span className="font-semibold text-tide">{amountText(stat.myAmount, token)} 받음</span>
+            <span className="font-semibold text-tide">
+              {amountText(stat.myAmount, token)} 받았어요
+            </span>
           ) : (
-            "검수받은 대로 올리면 지급되는 확정 대금이에요"
+            "검수받은 대로 올리기만 하면 받는 확정 대금이에요"
           )}
         </p>
       ) : (
@@ -526,12 +531,12 @@ function TermRow({stat, token}: {stat: MyTermStat; token: PayToken}) {
               <>
                 <span className="font-semibold text-tide">
                   {stat.myUnits}
-                  {t.unitLabel} 확인 · {amountText(stat.myAmount, token)} 받음
+                  {t.unitLabel} 확인 · {amountText(stat.myAmount, token)} 받았어요
                 </span>
                 <span> · </span>
               </>
             ) : null}
-            이 광고에 {amountText(poolLeft, token)} 남음
+            이 항목에 {amountText(poolLeft, token)} 남았어요
           </p>
         </>
       )}
@@ -556,7 +561,9 @@ export default function MyCampaignPage() {
   if (!row) {
     return (
       <MeShell title="광고를 찾을 수 없어요" back={{href: "/me", label: "내 광고"}}>
-        <Card className="p-8 text-center text-[13px] text-muted">주소를 확인해 주세요.</Card>
+        <Card className="p-8 text-center text-[13px] text-muted">
+          없어졌거나 주소가 잘못됐어요. 내 광고에서 다시 들어와 주세요.
+        </Card>
       </MeShell>
     );
   }
@@ -584,13 +591,14 @@ export default function MyCampaignPage() {
             </div>
           ) : (
             <div>
-              <div className="text-[11px] text-dim">성과에 따라</div>
+              {/* 이건 내 몫이 아니라 여럿이 나눠 갖는 예산이다. 라벨에서 그걸 말한다 */}
+              <div className="text-[11px] text-dim">나눠 갖는 예산</div>
               <div className="tnum mt-0.5 text-[22px] font-bold text-fg">{amountText(row.pool, token)}</div>
             </div>
           )}
           <div>
             <div className="text-[11px] text-dim">
-              {row.joined ? "받을 확정 대금" : "조건 채우면 확정"}
+              {row.joined ? "받을 확정 대금" : "조건만 채우면 내 몫"}
             </div>
             <div
               className={cx(
@@ -612,7 +620,7 @@ export default function MyCampaignPage() {
             {c.status === "closed"
               ? "끝난 광고예요"
               : row.daysLeft > 0
-                ? `모집 마감까지 ${row.daysLeft}일`
+                ? `모집 마감까지 ${row.daysLeft}일 남았어요`
                 : "모집이 마감됐어요"}
           </span>
           <span>
@@ -631,9 +639,10 @@ export default function MyCampaignPage() {
       {/* 지급 항목 */}
       <Card className="mt-4 divide-y divide-line">
         <div className="px-5 py-3.5">
-          <div className="text-[14px] font-bold text-fg">무엇을 하면 얼마</div>
+          <div className="text-[14px] font-bold text-fg">받는 조건과 대금</div>
+          {/* §8.1.1 — 조건에 쓰는 동사는 `고정되다`다. 돈이 아니라 해시다 */}
           <p className="mt-1 text-[11px] leading-relaxed text-dim">
-            조건은 광고가 열릴 때 확정됐습니다. 지금은 바뀌지 않습니다.
+            조건은 광고가 열릴 때 고정됐어요. 지금은 광고주도 바꾸지 못해요.
           </p>
         </div>
         {row.terms.map((t) => (
@@ -645,14 +654,13 @@ export default function MyCampaignPage() {
       <Card className="mt-4 p-5">
         <div className="text-[14px] font-bold text-fg">지켜야 할 것</div>
         <p className="mt-1 text-[11px] leading-relaxed text-dim">
-          이 목록에 없는 이유로 대금을 못 받는 일은 없습니다.
+          이 목록에 없는 이유로 대금을 못 받는 일은 없어요.
         </p>
         <ul className="mt-4 space-y-2.5">
           {c.rules.map((r) => (
             <li key={r.id} className="flex items-start gap-2.5 text-[12px] leading-relaxed">
-              <Tag tone={r.kind === "forbid" ? "bad" : r.kind === "must" ? "good" : "neutral"}>
-                {r.kind === "forbid" ? "금지" : r.kind === "must" ? "필수" : r.kind === "tone" ? "톤" : "유지"}
-              </Tag>
+              {/* 라벨·색은 `lib/core/labels.ts` 한 곳에서 정한다. 여기서 또 쓰면 광고주 화면과 갈린다 */}
+              <Tag tone={RULE_TONE[r.kind]}>{RULE_LABEL[r.kind]}</Tag>
               <span className="text-muted">{r.text}</span>
             </li>
           ))}

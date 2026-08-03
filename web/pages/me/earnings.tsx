@@ -161,7 +161,7 @@ export default function EarningsPage() {
             <dd className="tnum mt-0.5 text-[15px] font-semibold text-fg">{won(total)}</dd>
           </div>
           <div>
-            <dt className="text-[11px] text-dim">이미 출금한 금액</dt>
+            <dt className="text-[11px] text-dim">이미 출금한 대금</dt>
             <dd className="tnum mt-0.5 text-[15px] font-semibold text-muted">{won(withdrawn)}</dd>
           </div>
         </dl>
@@ -179,7 +179,7 @@ export default function EarningsPage() {
         <h2 className="mb-3 text-[13px] font-semibold text-fg">정산 내역 {payouts.length}건</h2>
         {payouts.length === 0 ? (
           <Card className="px-5 py-10 text-center text-[12px] text-dim">
-            성과가 확인되면 여기에 쌓여요
+            성과가 확인될 때마다 여기에 한 줄씩 쌓여요
           </Card>
         ) : (
           <Card className="divide-y divide-line">
@@ -216,8 +216,9 @@ export default function EarningsPage() {
                   <div className="text-[11px] text-dim">{day(w.at)}</div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
+                  {/* 태그는 상태 이름이다. 문장으로 쓰면 옆 금액과 한 줄에서 부딪힌다 */}
                   <Tag tone={w.status === "sent" ? "good" : "mock"}>
-                    {w.status === "sent" ? "보냈어요" : "처리 중"}
+                    {w.status === "sent" ? "보냄" : "처리 중"}
                   </Tag>
                   <span className="tnum text-[14px] font-semibold text-fg">−{won(w.amount)}</span>
                 </div>

@@ -108,13 +108,13 @@ function XLinkPanel({me, address}: {me: Influencer; address: string | null}) {
           disabled={!address}
           className="text-[13px] text-tide underline-offset-2 hover:underline disabled:text-dim"
         >
-          {!address ? "지갑 먼저" : open ? "접기" : "인증하기"}
+          {!address ? "지갑 연결 먼저" : open ? "접기" : "인증하기"}
         </button>
       </div>
 
       {!address ? (
         <p className="mt-2 text-[11px] leading-relaxed text-dim">
-          지갑을 먼저 연결해 주세요. 계정 인증을 그 주소에 묶어 둡니다.
+          위에서 지갑을 먼저 연결해 주세요. 계정 인증을 그 주소에 묶어 둬요.
         </p>
       ) : null}
 
@@ -122,8 +122,8 @@ function XLinkPanel({me, address}: {me: Influencer; address: string | null}) {
         <div className="mt-3 rounded-lg border border-line bg-ink/40 p-3">
           <p className="text-[12px] leading-relaxed text-muted">
             아래 코드를 넣은 글을 내 X 계정으로 올리고, 그 글 주소를 넣어주세요. 그 계정에
-            글을 쓸 수 있는 사람만 올릴 수 있으니, 이걸로 내 계정인 게 확인돼요. 확인되는
-            순간 팔로워 수도 같이 읽어서 기록해요 — 직접 적으실 건 없습니다.
+            글을 쓸 수 있는 사람만 올릴 수 있으니 이걸로 본인 확인이 돼요. 팔로워 수도 그때
+            같이 읽어 두니 직접 적을 건 없어요.
           </p>
           <div className="mt-2 rounded-md border border-line bg-surface px-3 py-2 font-mono text-[13px] text-fg">
             {code}
@@ -140,7 +140,7 @@ function XLinkPanel({me, address}: {me: Influencer; address: string | null}) {
             {busy ? "확인 중…" : "인증하기"}
           </Button>
           <p className="mt-2 text-[11px] leading-relaxed text-dim">
-            확인 결과가 체인에 남으니, 다시 로그인해도 인증이 유지돼요. 그 글은 지워도 됩니다.
+            확인 결과가 체인에 남아서 다시 로그인해도 인증이 유지돼요. 올린 글은 지워도 돼요.
           </p>
         </div>
       ) : null}
@@ -260,6 +260,13 @@ export default function ProfilePage() {
     .filter((p) => p.influencerId === me.id)
     .reduce((s, p) => s + p.amount, 0);
 
+  /* 광고마다 정산 토큰이 달라서 누적 정산만 환산값이다. 그 사실을 카드에 적는다 */
+  const stats: {k: string; v: string; hint?: string}[] = [
+    {k: "완주", v: `${me.completed + records.length}건`},
+    {k: "게시물 유지율", v: `${me.retentionRate}%`},
+    {k: "누적 정산", v: won(total), hint: "원화 환산"},
+  ];
+
   const signOut = () => {
     dispatch({type: "SIGN_OUT"});
     void router.replace("/me/login");
@@ -294,14 +301,12 @@ export default function ProfilePage() {
 
       {/* 금액이 들어가는 칸이라 3단이면 좁다. 좁은 화면에서는 2단 */}
       <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        {[
-          {k: "완주", v: `${me.completed + records.length}건`},
-          {k: "게시물 유지율", v: `${me.retentionRate}%`},
-          {k: "누적 정산", v: won(total), hint: "원화 환산"},
-        ].map((s) => (
+        {/* hint를 적어 두고 그리지 않아서, 여러 토큰을 더한 값이 원화처럼 보이고 있었다 */}
+        {stats.map((s) => (
           <Card key={s.k} className="px-3 py-4 text-center">
             <div className="tnum text-[15px] font-bold text-fg">{s.v}</div>
             <div className="mt-1 text-[10px] text-dim">{s.k}</div>
+            {s.hint ? <div className="text-[10px] text-dim">{s.hint}</div> : null}
           </Card>
         ))}
       </div>

@@ -174,8 +174,9 @@ function AdCard({row}: {row: Row}) {
             <span className="tnum text-[20px] font-bold text-tide">
               {amountText(row.guaranteed, token)}
             </span>
-            {/* 게시 항목이 없는 광고도 있다(유지만 있는 경우). "올리면"으로 못 박지 않는다 */}
-            <span className="ml-1.5 text-[11px] text-dim">조건 채우면 확정</span>
+            {/* 게시 항목이 없는 광고도 있다(유지만 있는 경우). "올리면"으로 못 박지 않는다.
+                라벨은 `/me/c/[id]` 상세와 같은 말을 쓴다 */}
+            <span className="ml-1.5 text-[11px] text-dim">조건 채우면 내 몫</span>
           </div>
         ) : null}
         {row.pool > 0 ? (
@@ -183,7 +184,7 @@ function AdCard({row}: {row: Row}) {
             <span className="tnum text-[15px] font-semibold text-fg">
               {amountText(row.pool, token)}
             </span>
-            <span className="ml-1.5 text-[11px] text-dim">성과에 따라</span>
+            <span className="ml-1.5 text-[11px] text-dim">나눠 갖는 예산</span>
           </div>
         ) : null}
       </div>
@@ -312,7 +313,7 @@ export default function FindPage() {
           모집 중 {rows.length}건 · 지금 참여할 수 있는 건{" "}
           <strong className="text-fg">{rows.filter((r) => r.ok).length}건</strong>이에요.
           <br />
-          예치된 채로 기다리는 대금 <strong className="text-fg">{won(totalLocked)}</strong>
+          예치돼 기다리는 대금 <strong className="text-fg">{won(totalLocked)}</strong>
           <span className="text-dim"> (원화 환산)</span>.
         </p>
       </Card>
@@ -327,9 +328,9 @@ export default function FindPage() {
             hint: `전체 ${rows.length}건 중`,
           },
           {
-            k: "다 참여하면 확정으로만",
+            k: "전부 참여하면 확정 대금만",
             v: won(fitGuaranteed),
-            hint: "성과분 제외 · 원화 환산",
+            hint: "성과분 빼고 · 원화 환산",
             good: true,
           },
         ].map((s) => (
@@ -418,9 +419,9 @@ export default function FindPage() {
                  * 무엇 때문에 잠겼는지, 내가 풀 수 있는 것인지 알려 준다.
                  */
                 locked.length === 0
-                ? "새 광고가 열리면 여기에 올라옵니다."
+                ? "새 광고가 열리면 여기에 올라와요."
                 : needsXLink
-                  ? `모집 중 ${locked.length}건이 팔로워 수를 봐요. X 계정을 인증하면 팔로워가 확인돼서 조건을 채운 광고가 열립니다.`
+                  ? `모집 중 ${locked.length}건이 팔로워 수를 봐요. X 계정을 인증하면 팔로워가 확인돼서 조건을 채운 광고가 열려요.`
                   : `모집 중 ${locked.length}건이 있지만 조건이 맞지 않아요. 아래에서 무엇이 모자란지 볼 수 있어요.`}
           </p>
           {searching ? (
@@ -487,14 +488,14 @@ export default function FindPage() {
         <div className="mt-6 space-y-1 text-[11px] leading-relaxed text-dim">
           {noMeta > 0 ? (
             <p>
-              체인에 예치된 광고 {noMeta}건은 브랜드가 아직 상세를 공개하지 않아 목록에 없어요.
-              공개되면 여기 올라옵니다.
+              체인에 예치된 광고 {noMeta}건은 광고주가 아직 상세를 공개하지 않아 목록에 없어요.
+              공개되면 여기 올라와요.
             </p>
           ) : null}
           {notOurs > 0 ? (
             <p>
               {notOurs}건은 NARU가 성과를 확인해 줄 수 없는 광고예요. 조건을 채워도 대금이
-              자동으로 나가지 않아서 권하지 않습니다.
+              자동으로 나가지 않아서 권하지 않아요.
             </p>
           ) : null}
         </div>

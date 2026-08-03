@@ -59,14 +59,17 @@ function CampaignCard({row}: {row: MyCampaign}) {
         <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line pt-3.5">
           <div className="tnum text-[13px]">
             {row.earned > 0 ? (
-              <span className="font-semibold text-tide">{amountText(row.earned, token)} 받음</span>
+              <span className="font-semibold text-tide">
+                {amountText(row.earned, token)} 받았어요
+              </span>
             ) : null}
             {row.earned > 0 && row.guaranteed > 0 ? <span className="text-dim"> · </span> : null}
             {row.guaranteed > 0 ? (
-              <span className="text-fg">{amountText(row.guaranteed, token)} 확정</span>
+              /* 아직 안 받았지만 조건만 채우면 내 몫이다. `남음`이라 쓰면 공유 예산과 헷갈린다 */
+              <span className="text-fg">{amountText(row.guaranteed, token)} 받을 차례</span>
             ) : null}
             {row.earned === 0 && row.guaranteed === 0 ? (
-              <span className="text-dim">아직 정산된 대금이 없어요</span>
+              <span className="text-dim">아직 들어온 대금이 없어요</span>
             ) : null}
           </div>
           <div className="text-[11px] text-dim">
@@ -97,7 +100,8 @@ export default function MeHomePage() {
     <MeShell>
       {/* 대금 — 여기 오는 이유 */}
       <Card className="p-6">
-        <div className="text-[12px] text-dim">받을 수 있는 대금</div>
+        {/* `/me/earnings`의 같은 숫자와 라벨을 맞춘다. 다르게 부르면 다른 돈으로 읽힌다 */}
+        <div className="text-[12px] text-dim">지금 뺄 수 있는 대금</div>
         <div className="tnum display mt-1 text-[34px] text-fg">
           <CountUp value={balance} format={won} />
         </div>
@@ -136,7 +140,7 @@ export default function MeHomePage() {
           <Card className="px-6 py-12 text-center">
             <p className="text-[14px] font-semibold text-fg">참여 중인 광고가 없어요</p>
             <p className="mx-auto mt-2 max-w-xs text-[12px] leading-relaxed text-muted">
-              대금이 미리 예치된 광고만 올라옵니다. 조건에 맞는 것부터 보여드릴게요.
+              대금이 미리 예치된 광고만 올라와요. 조건에 맞는 것부터 보여드려요.
             </p>
             <Link href="/me/find" className="mt-5 inline-block">
               <Button size="sm">광고 찾아보기</Button>
@@ -176,7 +180,7 @@ export default function MeHomePage() {
 
       {me ? (
         <p className="mt-8 text-center text-[11px] text-dim">
-          {me.handle}로 접속 중 · 지금까지 {me.completed + done.length}건 완주
+          {me.handle} · 지금까지 {me.completed + done.length}건 완주했어요
         </p>
       ) : null}
     </MeShell>
