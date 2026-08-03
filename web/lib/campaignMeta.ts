@@ -55,6 +55,17 @@ export interface CampaignMeta {
   title: string;
   brand: string;
   product: string;
+  /**
+   * 이 광고주가 뭐 하는 곳인지 한 줄.
+   *
+   * 크리에이터 화면에서 브랜드 이름만 보고는 참여를 판단할 수 없다 — 처음 보는
+   * 이름이면 뭐 하는 곳인지가 먼저 궁금하다. `goalId` 로는 대신할 수 없다
+   * (체인 캠페인에서 실제로 엉뚱한 값이 들어가 있었다).
+   *
+   * `v:1` 판이라 필드를 늘려도 스키마를 다시 등록하지 않는다. 옛 캠페인에는 없으니
+   * 없을 때를 화면이 견뎌야 한다.
+   */
+  about?: string;
   goalId: string;
   seats: number;
   discountCode: string;
@@ -97,6 +108,7 @@ export function buildCampaignMeta(campaign: Campaign, tokenDecimals: number): Ca
     title: campaign.title,
     brand: campaign.brand,
     product: campaign.product,
+    about: campaign.about,
     goalId: campaign.goalId,
     seats: campaign.seats,
     discountCode: campaign.discountCode,
@@ -253,6 +265,7 @@ export function campaignFromChain(chain: ChainCampaign, meta: CampaignMeta): Cam
     brand: meta.brand,
     title: meta.title,
     product: meta.product,
+    about: meta.about,
     token: meta.token,
     tokenAddress: meta.tokenAddress,
     tokenDecimals: dec,

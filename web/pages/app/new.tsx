@@ -202,6 +202,20 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
               className="h-11"
             />
           </Field>
+          {/*
+            크리에이터는 처음 보는 이름 앞에서 참여를 결정한다. 이름만 있으면 판단할 게
+            없어서 목록을 그냥 지나친다. 온체인 메타에 같이 실린다 (`campaignMeta.ts`).
+          */}
+          <div className="sm:col-span-2">
+            <Field label="어떤 곳인가요" hint="크리에이터 목록에 한 줄로 붙습니다">
+              <Input
+                value={draft.about ?? ""}
+                onChange={(e) => setDraft({...draft, about: e.target.value})}
+                placeholder="예: 민감성 피부용 스킨케어를 만드는 브랜드예요"
+                className="h-11"
+              />
+            </Field>
+          </div>
           <Field label="할인코드" hint="크리에이터별로 발급">
             <Input
               value={draft.discountCode}

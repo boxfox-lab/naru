@@ -87,15 +87,43 @@ export default function OnchainPanel({
       <dd className="tnum text-[11px] text-dim">≈ {won(units * token.krw)}</dd>
     );
 
+  /*
+   * 접어 둔다.
+   *
+   * 크리에이터가 이 화면에서 결정하는 건 "참여할까 / 지금 뭘 할까"다. 예치 총액·
+   * 항목별 잔량·광고주 지갑은 그 결정에 쓰이지 않는데, 펼쳐 두면 화면에서 가장 큰
+   * 카드가 되어 할 일을 밀어낸다. 접은 줄에는 **결정에 쓰이는 것만** 남긴다 —
+   * 내 참여가 체인에 있나, 내가 받은 게 얼마인가.
+   *
+   * 지우지는 않는다. 남이 검증할 수 있다는 게 이 서비스의 주장이고, 그 근거는
+   * 크리에이터에게도 열려 있어야 한다.
+   */
   return (
-    <Card className="mt-4 border border-tide/25 p-5">
+    <details className="group mt-4 rounded-2xl border border-line bg-surface open:border-tide/25">
+      <summary className="flex cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 px-5 py-3.5 text-[12px] marker:content-none [&::-webkit-details-marker]:hidden">
+        <span className="text-dim transition-transform group-open:rotate-90" aria-hidden>
+          ▸
+        </span>
+        <span className="font-medium text-muted">체인에서 직접 확인</span>
+        {membership ? (
+          <Tag tone={membership.joined ? "good" : "neutral"}>
+            {membership.joined ? "참여 기록됨" : "참여 전"}
+          </Tag>
+        ) : null}
+        {membership?.frozen ? <Tag tone="bad">지급 보류 중</Tag> : null}
+        <span className="ml-auto tnum text-tide">
+          내가 받은 {formatAmount(mine, token)}
+        </span>
+      </summary>
+
+      <div className="border-t border-line px-5 pt-4 pb-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[14px] font-bold text-fg">체인에서 읽은 숫자</span>
+        <span className="text-[13px] font-semibold text-fg">앱이 아니라 컨트랙트에서 읽은 값</span>
         <Tag tone="chain">캠페인 #{id}</Tag>
       </div>
       <p className="mt-1.5 text-[11px] leading-relaxed text-dim">
-        앱이 아니라 컨트랙트에서 바로 읽은 값이에요. 누구나 같은 숫자를 볼 수 있어요.
-        금액은 컨트랙트가 세는 <strong className="text-muted">{token.symbol} 수량</strong> 그대로예요.
+        누구나 같은 숫자를 볼 수 있어요. 금액은 컨트랙트가 세는{" "}
+        <strong className="text-muted">{token.symbol} 수량</strong> 그대로예요.
       </p>
 
       <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-4">
@@ -115,15 +143,7 @@ export default function OnchainPanel({
         </div>
       </dl>
 
-      {membership ? (
-        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-4">
-          <span className="text-[12px] text-muted">내 참여</span>
-          <Tag tone={membership.joined ? "good" : "neutral"}>
-            {membership.joined ? "체인에 기록됨" : "아직 참여 전"}
-          </Tag>
-          {membership.frozen ? <Tag tone="bad">지급 보류 중</Tag> : null}
-        </div>
-      ) : null}
+      {/* 참여 상태는 접은 줄에 이미 있다. 펼쳤을 때 또 쓰지 않는다 */}
 
       {/* 항목별 남은 예산 — 여기서 더 받을 수 있는지가 정해진다 */}
       {terms.length > 0 ? (
@@ -143,14 +163,9 @@ export default function OnchainPanel({
         </div>
       ) : null}
 
-      {/* 내가 실제로 받아간 것. Paid 이벤트에는 건수가 없다(브랜드 매출 역산 방지) */}
+      {/* 내가 받아간 것의 근거. 총액은 접은 줄에 있으니 여기는 tx 목록이 본문이다 */}
       <div className="mt-4 border-t border-line pt-4">
-        <div className="flex items-baseline justify-between gap-3">
-          <span className="text-[12px] text-muted">내가 받은 대금</span>
-          <span className="tnum text-[14px] font-semibold text-tide">
-            {formatAmount(mine, token)}
-          </span>
-        </div>
+        <div className="text-[12px] text-muted">내가 받은 기록</div>
         {payouts.length > 0 ? (
           <ul className="mt-2 space-y-1">
             {payouts.map((p) => (
@@ -168,7 +183,7 @@ export default function OnchainPanel({
             ))}
           </ul>
         ) : (
-          /* 옆에 이미 0이 떠 있다. "없어요"를 또 쓰지 않고, 이 자리가 뭘 하는 곳인지 말한다 */
+          /* 접은 줄에 이미 0이 떠 있다. "없어요"를 또 쓰지 않고, 이 자리가 뭘 하는 곳인지 말한다 */
           <p className="mt-1 text-[11px] text-dim">정산될 때마다 여기에 기록이 하나씩 쌓여요</p>
         )}
       </div>
@@ -181,6 +196,7 @@ export default function OnchainPanel({
       >
         대금을 예치한 광고주 지갑 {shortHash(c.brand)} ↗
       </a>
-    </Card>
+      </div>
+    </details>
   );
 }

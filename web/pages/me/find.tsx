@@ -157,8 +157,13 @@ function AdCard({row}: {row: Row}) {
           {c.brand[0]}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[11px] text-dim">{c.brand}</div>
+          {/* 브랜드 이름을 흐리게 두면 처음 보는 이름을 아예 안 읽고 지나간다 */}
+          <div className="truncate text-[12px] font-semibold text-muted">{c.brand}</div>
           <div className="mt-0.5 text-[15px] leading-snug font-bold text-fg">{c.title}</div>
+          {/* 뭐 하는 곳인지 — 온체인 메타에 실려 온다. 옛 캠페인에는 없다 */}
+          {c.about ? (
+            <div className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-dim">{c.about}</div>
+          ) : null}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           {urgent ? <Tag tone="bad">{row.daysLeft}일 남음</Tag> : null}

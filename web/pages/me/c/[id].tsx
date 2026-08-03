@@ -60,6 +60,27 @@ const TONE: Record<string, "good" | "bad" | "mock" | "neutral"> = {
   done: "neutral",
 };
 
+/**
+ * `무엇을 하면 얼마` — 한 줄.
+ *
+ * 항목 목록·금액 카드를 다 읽어야 알 수 있던 것을 문장 하나로 옮긴다.
+ * 지어내지 않는다: 플랫폼은 참여 조건, 건수는 1인 상한, 금액은 단가 그대로다.
+ *
+ * `goalId`로 만들면 안 된다 — 체인 캠페인에서 실제로 엉뚱한 값(Web3 광고에 `뷰티`)이
+ * 들어가 있었다. 여기 쓰는 값은 전부 체인에서 읽히는 것들이다.
+ */
+function whatToDo(c: Campaign, token: PayToken): string {
+  const platform = c.eligibility.platform || "SNS";
+  const post = c.terms.find((t) => t.kind === "post");
+  if (post) {
+    return `${platform}에 글 ${post.perPerson}${post.unitLabel} 올리면 ${amountText(post.unitPrice, token)}`;
+  }
+  /* 게시 항목이 없는 광고도 있다(유지·전환만). 그때는 첫 항목의 단가를 말한다 */
+  const first = c.terms[0];
+  if (!first) return "";
+  return `${first.label} ${first.unitLabel}당 ${amountText(first.unitPrice, token)}`;
+}
+
 /** 초안 초기값 — 일부러 광고 표기를 빼 뒀다. 검수가 이걸 잡아낸다 */
 function seedDraft(c: Campaign) {
   const code = c.discountCode || "코드";
@@ -582,14 +603,55 @@ export default function MyCampaignPage() {
 
   return (
     <MeShell back={{href: "/me", label: "내 광고"}}>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[12px] text-dim">{c.brand}</span>
+      {/*
+        누가 · 뭐 하는 곳인지 · 무엇을 하면 얼마.
+        브랜드 이름이 11px 흐린 글씨로 제목 위에 얹혀 있었다. 처음 보는 이름 앞에서
+        참여를 결정해야 하는데 이름조차 읽히지 않았다.
+      */}
+      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className="text-[15px] font-bold text-fg">{c.brand}</span>
+        {c.product && c.product !== c.brand ? (
+          <span className="text-[12px] text-dim">{c.product}</span>
+        ) : null}
         <Tag tone={TONE[row.stage]}>{row.stageLabel}</Tag>
       </div>
-      <h1 className="mt-1.5 text-[24px] leading-snug font-bold tracking-tight">{c.title}</h1>
+      {c.about ? (
+        <p className="mt-1 text-[12px] leading-relaxed text-muted">{c.about}</p>
+      ) : null}
+
+      <h1 className="mt-3 text-[22px] leading-snug font-bold tracking-tight">{c.title}</h1>
+
+      {/*
+        무엇을 하면 얼마인지 한 줄. 이 화면에서 제일 먼저 읽혀야 하는 문장이다.
+        전에는 금액 카드에 숫자 넷과 단계 막대가 먼저 오고, 정작 할 일은
+        스크롤 아래에 있었다.
+      */}
+      <p className="mt-2 text-[14px] leading-relaxed text-fg">
+        {whatToDo(c, token)}
+        {row.pool > 0 ? (
+          <span className="text-muted">
+            {" · "}성과가 쌓이면 {amountText(row.pool, token)} 안에서 더
+          </span>
+        ) : null}
+      </p>
+      <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-dim">
+        <li>{c.eligibility.platform}</li>
+        {c.eligibility.category ? <li>{c.eligibility.category}</li> : null}
+        {c.eligibility.minFollowers > 0 ? (
+          <li>팔로워 {c.eligibility.minFollowers.toLocaleString()} 이상</li>
+        ) : null}
+        <li>
+          모집 {c.seats}명 · {row.peers}명 참여 중
+        </li>
+      </ul>
+
+      {/* 지금 할 일 — 금액 자세히 보기보다 먼저 온다 */}
+      <div className="mt-5">
+        <Action row={row} />
+      </div>
 
       {/* 내 대금 */}
-      <Card className="mt-5 p-5">
+      <Card className="mt-4 p-5">
         {/* 참여 전에는 내 실적이 없다. 받은 금액 자리에 0을 두 개 세우지 않는다 */}
         <div className="grid grid-cols-2 gap-5">
           {row.joined ? (
@@ -623,26 +685,15 @@ export default function MyCampaignPage() {
           <StageSteps stage={row.stage} hasReview={row.hasReview} />
         </div>
 
-        <div className="mt-4 flex flex-wrap justify-between gap-2 text-[11px] text-dim">
-          <span>
-            {c.status === "closed"
-              ? "끝난 광고예요"
-              : row.daysLeft > 0
-                ? `모집 마감까지 ${row.daysLeft}일 남았어요`
-                : "모집이 마감됐어요"}
-          </span>
-          <span>
-            모집 {c.seats}명 · {row.peers}명 참여 중
-          </span>
+        {/* 모집 인원은 헤더 줄에 이미 있다. 여기서는 남은 기간만 말한다 */}
+        <div className="mt-4 text-[11px] text-dim">
+          {c.status === "closed"
+            ? "끝난 광고예요"
+            : row.daysLeft > 0
+              ? `모집 마감까지 ${row.daysLeft}일 남았어요`
+              : "모집이 마감됐어요"}
         </div>
       </Card>
-
-      <div className="mt-4">
-        <Action row={row} />
-      </div>
-
-      {/* 체인에 적힌 것 — 다리(onchainId)가 있을 때만 그린다 */}
-      <OnchainPanel campaign={c} me={me} />
 
       {/* 지급 항목 */}
       <Card className="mt-4 divide-y divide-line">
@@ -690,6 +741,12 @@ export default function MyCampaignPage() {
           <span className="shrink-0 text-[12px] text-dim">열기 ↗</span>
         </a>
       ) : null}
+
+      {/*
+        체인에서 읽은 숫자 — 맨 아래에 접어 둔다.
+        검증 근거라 지우지 않지만, 참여를 결정하는 데 쓰이지 않으므로 할 일을 밀어내면 안 된다.
+      */}
+      <OnchainPanel campaign={c} me={me} />
     </MeShell>
   );
 }

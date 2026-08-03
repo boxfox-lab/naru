@@ -24,10 +24,8 @@
  *   예치는 되고 `pay()` 만 WrongSchema 로 영영 막힌다. 값은 온체인에서 확인할 수 있다:
  *   `cast call $ESCROW "terms(uint256,uint256)(bytes32,...)" 6 0` 의 첫 필드
  *
- * ⚠️ `tsconfig.json` 의 include 가 `**/*.ts` 라 `.mts` 는 타입 검사에서 빠진다.
- * 고치면 돈이 나가기 전에 확인할 것:
- *   printf '{"extends":"./tsconfig.json","include":["tools/**/*.mts"]}' > tsconfig.tools.json
- *   npx tsc -p tsconfig.tools.json && rm tsconfig.tools.json
+ * ⚠️ `tsconfig.json` 의 include 가 `.ts` 만 잡아서 `.mts` 는 타입 검사에서 빠진다.
+ * 돈이 나가기 전에 `pnpm check:tools` 로 확인할 것.
  */
 
 import {createPublicClient, createWalletClient, http} from "viem";

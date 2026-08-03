@@ -126,6 +126,13 @@ export interface Campaign {
   title: string;
   product: string;
   /**
+   * 이 광고주가 뭐 하는 곳인지 한 줄.
+   *
+   * 크리에이터는 처음 보는 이름 앞에서 참여를 결정한다. 이름만 있으면 판단할 게 없다.
+   * 온체인 메타에 같이 실린다 (`campaignMeta.ts`). 옛 캠페인에는 없다.
+   */
+  about?: string;
+  /**
    * 정산 토큰 심볼. CampaignEscrow는 캠페인마다 `address token` 하나를 들고
    * IERC20으로만 주고받으므로 어떤 ERC-20이든 올 수 있다 (자체 토큰 포함).
    */
