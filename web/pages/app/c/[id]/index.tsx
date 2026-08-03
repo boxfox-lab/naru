@@ -4,12 +4,14 @@ import {useEffect, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Meter, Tag, TrustBadge, TxBadge, cx} from "@/components/ui";
 import {useApp, useCampaignView, won} from "@/lib/demo/store";
-import {shortHash} from "@/lib/chain";
+import {getInjectedProvider, shortHash} from "@/lib/chain";
 import {shortBrief} from "@/lib/demo/brief";
 import {ACCESS_LABEL, RULE_LABEL, RULE_TONE} from "@/lib/demo/labels";
 import {formatUnits, resolveToken} from "@/lib/demo/tokens";
+import {publishCampaignMeta} from "@/lib/fund";
+import {useWallet} from "@/lib/useWallet";
 import type {ParticipantRow, TermStat} from "@/lib/demo/store";
-import type {CampaignStatus, RuleCheck} from "@/lib/demo/types";
+import type {Campaign, CampaignStatus, RuleCheck} from "@/lib/demo/types";
 
 const STATUS: Record<CampaignStatus, {label: string; tone: "good" | "mock" | "neutral" | "proto"}> = {
   draft: {label: "작성 중", tone: "proto"},
@@ -297,6 +299,55 @@ function ParticipantCard({
   );
 }
 
+/**
+ * 캠페인 정보를 체인에 올린다 (다시 시도).
+ *
+ * 예치는 컨트랙트가 받고, 제목·규칙·항목 이름은 EAS 어테스테이션에 들어간다
+ * (`lib/campaignMeta.ts`). 예치 직후 그 서명을 거절하거나 실패했으면 캠페인이
+ * 크리에이터 목록에 이름 없이 남는다 — 여기서 마무리한다.
+ */
+function PublishMetaCard({campaign}: {campaign: Campaign}) {
+  const wallet = useWallet();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  const publish = async () => {
+    setBusy(true);
+    setNote(null);
+    const r = await publishCampaignMeta(
+      getInjectedProvider(),
+      wallet.account,
+      campaign,
+      campaign.onchainId!,
+    );
+    setBusy(false);
+    /* 성공하면 다음 목록 갱신(30초 주기)에서 이 카드가 사라진다 */
+    setNote(r.error ?? "공개했습니다. 잠시 뒤 크리에이터 목록에 올라옵니다.");
+  };
+
+  return (
+    <Card className="border border-lantern/30 bg-lantern/6 p-5">
+      <p className="text-[14px] font-bold text-fg">크리에이터에게 아직 안 보입니다</p>
+      <p className="mt-1 text-[12px] leading-relaxed text-muted">
+        대금은 예치됐지만 캠페인 제목과 요청사항이 체인에 올라가지 않았습니다. 컨트랙트는 금액과
+        조건만 담고, 사람이 읽는 내용은 따로 올려야 합니다. 서명 한 번이면 됩니다.
+      </p>
+      {note ? <p className="mt-3 text-[12px] leading-relaxed text-muted">{note}</p> : null}
+      <div className="mt-4">
+        {wallet.account ? (
+          <Button onClick={publish} disabled={busy}>
+            {busy ? "공개 중…" : "캠페인 정보 공개"}
+          </Button>
+        ) : (
+          <Button variant="outline" onClick={wallet.connect} disabled={!wallet.available}>
+            {wallet.available ? "지갑 연결" : "지갑을 찾을 수 없습니다"}
+          </Button>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 export default function CampaignDetailPage() {
   const router = useRouter();
   const id = typeof router.query.id === "string" ? router.query.id : "";
@@ -346,6 +397,11 @@ export default function CampaignDetailPage() {
                 <Button>{won(view.budget)} 예치하기</Button>
               </Link>
             </Card>
+          ) : null}
+
+          {/* 예치는 됐는데 제목·규칙이 체인에 없다. 그러면 크리에이터 목록에 안 뜬다 */}
+          {funded && campaign.onchainId != null && campaign.metaMissing ? (
+            <PublishMetaCard campaign={campaign} />
           ) : null}
 
           {/* 요약 */}

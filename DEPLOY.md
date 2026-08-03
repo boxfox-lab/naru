@@ -52,7 +52,14 @@ SOCIAL_SCHEMA_UID=0xf0ca456e54eaa1c6ed15c2b6967fa5a60c1c47d1718532bfc20f46fc4895
 CREDENTIAL_SCHEMA_UID=0x5ff3603d2f569ee5324167478fe051361d1b41d64468c580530777098abcabab
 NEXT_PUBLIC_SOCIAL_SCHEMA_UID=0xf0ca456e54eaa1c6ed15c2b6967fa5a60c1c47d1718532bfc20f46fc489591df
 NEXT_PUBLIC_ATTESTOR_ADDRESS=0x0E260345BAACF04437775dD407DD63e05772f4a1
+# 크리에이터 세션 서명 키 (2026-08-03 추가). 없으면 프로세스마다 임의 값을 쓰므로
+# 재배포·재시작 때 로그인이 전부 풀린다. 아무 임의 문자열이면 되고 16자 이상이어야 한다.
+SESSION_SECRET=<openssl rand -hex 32>
 ```
+
+`SESSION_SECRET`이 없으면 배포가 깨지지는 않지만 크리에이터가 재배포마다 다시
+로그인해야 하고, 인스턴스를 둘 이상 띄우면 서로 세션을 못 읽는다
+(`web/lib/server/session.ts`).
 
 `ATTESTOR_PRIVATE_KEY`에는 **`NEXT_PUBLIC_`을 붙이지 말 것.** 붙이면 번들에 들어가
 브라우저로 나간다. 이 키는 "조건이 충족됐다"고 선언하는 권한이고, 지금은 에스크로
@@ -119,7 +126,35 @@ curl -s -X PUT "$PORTMAN_API_URL/nginx/sites/naru.compounding.co.kr" \
 | SOCIAL_SCHEMA_UID | `0xf0ca456e54eaa1c6ed15c2b6967fa5a60c1c47d1718532bfc20f46fc489591df` |
 | PREAPPROVAL_SCHEMA_UID | `0xfe0041e27d455cce62db1360aa46a29acf372389c468d6aa86d4033e9627ede5` |
 | CREDENTIAL_SCHEMA_UID | `0x5ff3603d2f569ee5324167478fe051361d1b41d64468c580530777098abcabab` (2026-08-02 등록) |
+| CAMPAIGN_META_SCHEMA_UID | `0x9fa7ffc1f5d0e97c0f4269830c33a6ce0a32b742de1d11d1575add8e8e597bfb` (2026-08-03 등록) |
 | owner | `0x0E260345BAACF04437775dD407DD63e05772f4a1` (EOA — 메인넷 전에 멀티시그로) |
+
+### 캠페인 메타 스키마 (2026-08-03, 1회 작업 — 이미 끝냈다)
+
+컨트랙트는 제목·규칙 본문·항목 이름을 담지 않는다 (`rulesHash`로 해시만 고정한다).
+그래서 캠페인 목록을 체인에서 읽으면 금액만 나오고 무슨 캠페인인지 알 수 없었다.
+그 텍스트를 EAS 어테스테이션에 실어 같은 체인에 둔다 (`web/lib/campaignMeta.ts`).
+
+**발급자는 광고주 지갑이다.** 읽는 쪽이 `attester == campaigns(id).brand`로 대조해서
+위조를 걸러낸다 — 서버를 믿지 않아도 목록을 검증할 수 있다. 재배포해도 이 스키마는
+그대로 쓴다 (에스크로와 무관하다).
+
+```bash
+DEF='uint256 campaignId,bytes32 briefHash,string meta'
+cast send 0x4200000000000000000000000000000000000020 'register(string,address,bool)' "$DEF" \
+  0x0000000000000000000000000000000000000000 true --private-key $PK --rpc-url $RPC
+# 등록 tx: 0x23bf6d0f26b7520f4bc78ff4c1f41060656905067e085d0d901ccfc9cef0635d
+```
+
+### ⚠️ `eth_getLogs`는 10만 블록까지만 받는다
+
+GIWA RPC가 그보다 넓게 물으면 `query exceeds max block range 100000`으로 통째로
+거절한다. 그래서 로그 조회에는 **시작 블록**이 필요하고, 그 값이 `web/lib/chain.ts`에
+박혀 있다 (`ESCROW_FROM_BLOCK` = 32151557, `CAMPAIGN_META_FROM_BLOCK` = 32378366).
+
+**에스크로를 재배포하면 `ESCROW_FROM_BLOCK`을 같이 고쳐야 한다.** 안 고치면 지급
+내역과 캠페인 목록이 조용히 비어 보인다 — 거절이 예외로 오고, 삼키는 쪽에서는
+"결과 없음"과 구분되지 않는다.
 
 익스플로러: https://sepolia-explorer.giwa.io/address/0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251
 

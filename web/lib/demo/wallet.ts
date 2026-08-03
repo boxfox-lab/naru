@@ -24,8 +24,8 @@ function read(): Vault {
   }
 }
 
-/** 이 크리에이터의 주소. 없으면 만들어서 저장한다 */
-export function ensureWallet(influencerId: string): string {
+/** 이 크리에이터의 키. 없으면 만들어서 저장한다 */
+function ensureKey(influencerId: string): `0x${string}` {
   const vault = read();
   let pk = vault[influencerId];
   if (!pk) {
@@ -37,5 +37,24 @@ export function ensureWallet(influencerId: string): string {
       /* 저장이 안 되면 이번 세션에서만 쓰는 주소가 된다 */
     }
   }
-  return privateKeyToAccount(pk).address;
+  return pk;
+}
+
+/** 이 크리에이터의 주소. 없으면 만들어서 저장한다 */
+export function ensureWallet(influencerId: string): string {
+  return privateKeyToAccount(ensureKey(influencerId)).address;
+}
+
+/**
+ * 이 주소가 내 것임을 서버에 증명한다.
+ *
+ * 주소만 보내면 서버는 남의 주소인지 알 수 없다 — 그러면 남의 성과를 자기
+ * 지갑으로 돌릴 수 있다. 키로 서명해서 보내면 서버가 복구해 대조한다
+ * (`/api/session/address`).
+ *
+ * 크리에이터에게는 이 서명이 보이지 않는다. §6대로 지갑·서명을 화면에 올리지
+ * 않고, 브라우저가 들고 있는 키로 조용히 서명한다.
+ */
+export async function signOwnership(influencerId: string, message: string): Promise<string> {
+  return privateKeyToAccount(ensureKey(influencerId)).signMessage({message});
 }

@@ -68,7 +68,12 @@ function build(state: AppState, me: Influencer): Row[] {
   const past = historyByKind(state, me.id);
 
   return state.campaigns
-    .filter((c) => c.status === "active" && !joined.has(c.id))
+    /*
+     * 제목이 없는 캠페인은 카드로 세우지 않는다. 체인에 돈은 있지만 광고주가
+     * 아직 정보를 공개하지 않은 것이라, 이름 없는 카드를 세워도 누를 수 없다.
+     * 몇 건인지는 목록 아래에 적는다 — 없는 척하지도 않는다.
+     */
+    .filter((c) => c.status === "active" && !joined.has(c.id) && !c.metaMissing)
     .map((c): Row => {
       const el = c.eligibility;
       const missing: string[] = [];
@@ -148,7 +153,11 @@ function AdCard({row}: {row: Row}) {
           <div className="truncate text-[11px] text-dim">{c.brand}</div>
           <div className="mt-0.5 text-[15px] leading-snug font-bold text-fg">{c.title}</div>
         </div>
-        {urgent ? <Tag tone="bad">{row.daysLeft}일 남음</Tag> : null}
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          {urgent ? <Tag tone="bad">{row.daysLeft}일 남음</Tag> : null}
+          {/* 이 카드의 금액은 컨트랙트에서 읽은 값이다. 데모 시드와 구분해 준다 */}
+          {c.fromChain ? <Tag tone="chain">예치 확인됨</Tag> : null}
+        </div>
       </div>
 
       {/* 얼마 받는지가 제일 먼저 읽혀야 한다 */}
@@ -264,6 +273,9 @@ export default function FindPage() {
 
   const totalLocked = rows.reduce((s, r) => s + r.guaranteed + r.pool, 0);
   const fitGuaranteed = rows.filter((r) => r.ok).reduce((s, r) => s + r.guaranteed, 0);
+
+  /* 체인에 예치는 됐는데 광고주가 정보를 안 올린 캠페인. 카드로는 세울 수 없다 */
+  const noMeta = state.campaigns.filter((c) => c.metaMissing && c.status === "active").length;
 
   return (
     <MeShell title="광고 찾기">
@@ -421,6 +433,14 @@ export default function FindPage() {
             </div>
           ) : null}
         </section>
+      ) : null}
+
+      {/* 목록에 못 세운 것을 밝힌다. 조용히 빼면 "예치된 대금" 합계와 어긋난다 */}
+      {noMeta > 0 ? (
+        <p className="mt-6 text-[11px] leading-relaxed text-dim">
+          체인에 예치된 광고 {noMeta}건은 브랜드가 아직 상세를 공개하지 않아 목록에 없어요.
+          공개되면 여기 올라옵니다.
+        </p>
       ) : null}
     </MeShell>
   );

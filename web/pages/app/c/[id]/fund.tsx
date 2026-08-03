@@ -3,7 +3,7 @@ import {useCallback, useEffect, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Tag, cx} from "@/components/ui";
 import {CHAIN_ENABLED, getInjectedProvider, shortHash, tokenTarget} from "@/lib/chain";
-import {fundCampaign, mintTestTokens, readTokenBalance} from "@/lib/fund";
+import {fundCampaign, mintTestTokens, publishCampaignMeta, readTokenBalance} from "@/lib/fund";
 import {shortBrief} from "@/lib/demo/brief";
 import {ACCESS_LABEL, RULE_LABEL, RULE_TONE} from "@/lib/demo/labels";
 import {useApp, won} from "@/lib/demo/store";
@@ -127,6 +127,33 @@ export default function FundPage() {
       return;
     }
     dispatch({type: "FUND", id: campaign.id, txHash: result.txHash, onchainId: result.onchainId});
+
+    /*
+     * 예치가 끝나면 제목·규칙·항목 이름을 체인에 올린다.
+     *
+     * 컨트랙트는 텍스트를 담지 않는다(`rulesHash`만 고정한다). 이걸 안 하면
+     * 크리에이터 목록에 금액만 있는 이름 없는 캠페인으로 남는다.
+     *
+     * 실패해도 되돌리지 않는다 — 돈은 이미 잠겼고, 정보 공개는 캠페인 화면에서
+     * 다시 시도할 수 있다.
+     */
+    if (result.onchainId !== undefined && result.decimals !== undefined) {
+      setBusy(true);
+      setStep(3);
+      const meta = await publishCampaignMeta(
+        getInjectedProvider(),
+        wallet.account,
+        {...campaign, txHash: result.txHash},
+        result.onchainId,
+        result.decimals,
+      );
+      setStep(0);
+      setBusy(false);
+      if (meta.error) {
+        setNote(`예치는 끝났습니다. 캠페인 정보 공개만 실패했습니다 — ${meta.error}`);
+        return;
+      }
+    }
     void router.push(`/app/c/${campaign.id}`);
   };
 
@@ -303,11 +330,14 @@ export default function FundPage() {
               </p>
             ) : null}
 
+            {/* 서명이 세 번 뜬다 — 승인 · 예치 · 정보 공개. 지금 몇 번째인지 남긴다 */}
             <Button size="lg" className="mt-4 w-full" onClick={deposit} disabled={busy}>
               {busy
                 ? step === 1
-                  ? `1/2 · ${token.symbol} 사용 승인 서명`
-                  : "처리 중…"
+                  ? `1/3 · ${token.symbol} 사용 승인 서명`
+                  : step === 3
+                    ? "3/3 · 캠페인 정보 공개 서명"
+                    : "처리 중…"
                 : `${formatUnits(total, token)} 예치하기`}
             </Button>
 

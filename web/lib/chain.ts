@@ -37,6 +37,31 @@ export function isAddress(value: string) {
   return /^0x[0-9a-fA-F]{40}$/.test(value);
 }
 
+/* ────────────────────── 로그 조회 기준점 ──────────────────────
+ * GIWA RPC는 `eth_getLogs`를 **10만 블록**까지만 받는다
+ * (`query exceeds max block range 100000`, 2026-08-03 실측).
+ * 체인은 이미 3200만 블록이라 0번부터 훑으면 통째로 거절당한다 —
+ * 그런데 viem은 그걸 예외로 던지고, 삼키는 쪽에서는 "결과 없음"과 구분되지 않는다.
+ *
+ * 그래서 어디서부터 볼지 못 박는다. 아래 블록보다 앞에는 우리 이벤트가 존재할
+ * 수 없으므로 결과가 달라지지 않는다. 재배포하면 같이 고친다.
+ * ──────────────────────────────────────────────────────────── */
+
+/** eth_getLogs 한 번에 볼 수 있는 블록 수 */
+export const LOG_MAX_SPAN = BigInt(
+  (process.env.NEXT_PUBLIC_LOG_MAX_SPAN ?? "").trim() || "100000",
+);
+
+/** 에스크로 프록시가 배포된 블록. 이 앞에 캠페인·지급 이벤트는 없다 */
+export const ESCROW_FROM_BLOCK = BigInt(
+  (process.env.NEXT_PUBLIC_ESCROW_FROM_BLOCK ?? "").trim() || "32151557",
+);
+
+/** 캠페인 메타 스키마가 등록된 블록. 이 앞에 그 스키마의 어테스테이션은 없다 */
+export const CAMPAIGN_META_FROM_BLOCK = BigInt(
+  (process.env.NEXT_PUBLIC_CAMPAIGN_META_FROM_BLOCK ?? "").trim() || "32378366",
+);
+
 /* ─────────────────────────── 정산 토큰 ───────────────────────────
  * CampaignEscrow는 캠페인마다 `address token` 하나를 들고 IERC20으로만
  * 주고받는다. 그래서 광고주가 고른 정산 수단이 곧 예치되는 토큰이다 —

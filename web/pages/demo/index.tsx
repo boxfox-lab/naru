@@ -3,7 +3,7 @@ import {useEffect, useState} from "react";
 import {Logo} from "@/components/Header";
 import {Button, Card} from "@/components/ui";
 import {SAMPLE_INFLUENCER_EMAIL} from "@/lib/demo/seed";
-import {useApp} from "@/lib/demo/store";
+import {demoSeeded, useApp} from "@/lib/demo/store";
 
 /**
  * 둘러보기 진입.
@@ -31,7 +31,8 @@ export default function DemoPage() {
   }, [busy, state.brand, state.session, router]);
 
   const seedOnce = () => {
-    if (state.campaigns.length === 0) dispatch({type: "SEED"});
+    /* 체인 캠페인은 세지 않는다 — 그게 들어와 있으면 시드를 건너뛰게 된다 */
+    if (!demoSeeded(state)) dispatch({type: "SEED"});
   };
 
   const asBrand = () => {

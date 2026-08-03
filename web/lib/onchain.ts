@@ -4,11 +4,30 @@ import {
   encodeFunctionData,
   http,
   parseAbi,
+  parseAbiItem,
   parseEventLogs,
   type Address,
   type Hex,
 } from "viem";
-import {CHAIN_ENABLED, ESCROW_ADDRESS, GIWA_SEPOLIA, type EthereumProvider} from "./chain";
+import {
+  CAMPAIGN_META_FROM_BLOCK,
+  CHAIN_ENABLED,
+  EAS_ADDRESS,
+  ESCROW_ADDRESS,
+  ESCROW_FROM_BLOCK,
+  GIWA_SEPOLIA,
+  LOG_MAX_SPAN,
+  type EthereumProvider,
+} from "./chain";
+import {
+  CAMPAIGN_META_SCHEMA_UID,
+  campaignFromChain,
+  decodeCampaignMeta,
+  type CampaignMeta,
+  type ChainCampaign,
+} from "./campaignMeta";
+import {computeBriefHash} from "./demo/brief";
+import type {Campaign} from "./demo/types";
 
 /**
  * 온체인 읽기·쓰기.
@@ -33,7 +52,11 @@ const giwa = defineChain({
 export const ESCROW_ABI = parseAbi([
   "function campaigns(uint256) view returns (address brand, uint64 deadline, uint8 access, bool cancelled, uint8 termCount, address token, uint32 claimGrace, uint32 disputeWindow, address attestor, bytes32 rulesHash, uint128 funded, uint128 released)",
   "function terms(uint256, uint256) view returns (bytes32 schema, bytes32 briefHash, uint128 unitPrice, uint120 maxUnitsPerInfluencer, bool requirePreApproval, uint128 budget, uint128 spent, address verifier, uint64 retentionPeriod)",
+  "function eligibility(uint256) view returns (uint32 minScore, uint32 minCategoryCount, uint64 minFollowers, uint64 maxAge, bytes32 category, bytes32 platform)",
+  /* 다음에 부여될 번호. 0…nextCampaignId-1 이 존재하는 캠페인이다 */
+  "function nextCampaignId() view returns (uint256)",
   "function joined(uint256, address) view returns (bool)",
+  "function allowlisted(uint256, address) view returns (bool)",
   "function unitsClaimed(uint256, uint256, address) view returns (uint128)",
   "function frozen(uint256, address) view returns (bool)",
   "function usedAttestation(bytes32) view returns (bool)",
@@ -164,11 +187,15 @@ export interface OnchainPayout {
 export async function readPayouts(id: number, who: Address): Promise<OnchainPayout[]> {
   if (!CHAIN_ENABLED) return [];
   try {
-    const raw = await client().getLogs({
-      address: escrow(),
-      fromBlock: 0n,
-      toBlock: "latest",
-    });
+    const pub = client();
+    const head = await pub.getBlockNumber();
+    /*
+     * 0번 블록부터 물으면 RPC가 10만 블록 제한으로 통째로 거절한다. 그 예외를
+     * 아래 catch가 삼켜서, 크리에이터 화면의 온체인 지급 내역이 항상 비어 있었다.
+     */
+    const raw = await getLogsChunked(ESCROW_FROM_BLOCK, head, (fromBlock, toBlock) =>
+      pub.getLogs({address: escrow(), fromBlock, toBlock}),
+    );
     /* 토픽으로 거르지 않고 받아서 파싱한다 — ABI 항목을 타입으로 좁히는 것보다 단순하다 */
     const logs = parseEventLogs({abi: ESCROW_ABI, eventName: "Paid", logs: raw});
     return logs
@@ -186,6 +213,293 @@ export async function readPayouts(id: number, who: Address): Promise<OnchainPayo
   } catch {
     return [];
   }
+}
+
+/* ──────────────────── 캠페인 목록 (체인이 원본) ────────────────────
+ * 크리에이터에게 보이는 목록을 로컬 상태가 아니라 체인에서 만든다.
+ * 돈과 조건은 에스크로에서, 제목·규칙 본문은 광고주가 발급한 EAS 어테스테이션에서
+ * 가져온다 (`campaignMeta.ts`).
+ * ──────────────────────────────────────────────────────────────── */
+
+const EAS_META_ABI = parseAbi([
+  "struct Attestation { bytes32 uid; bytes32 schema; uint64 time; uint64 expirationTime; uint64 revocationTime; bytes32 refUID; address recipient; address attester; bool revocable; bytes data; }",
+  "function getAttestation(bytes32 uid) view returns (Attestation)",
+]);
+
+/* getLogs에 넘기려면 이벤트 하나만 떼어 놓아야 한다. parseAbi는 struct 줄을 삼켜서 색인이 밀린다 */
+const ATTESTED_EVENT = parseAbiItem(
+  "event Attested(address indexed recipient, address indexed attester, bytes32 uid, bytes32 indexed schemaUID)",
+);
+
+/**
+ * 로그를 10만 블록씩 나눠 훑는다.
+ *
+ * 한 번에 더 넓게 물으면 RPC가 통째로 거절한다 (`chain.ts` §로그 조회 기준점).
+ * 거절은 예외로 오고, 삼키면 "결과 없음"과 구분되지 않는다 — 실제로 이 때문에
+ * 캠페인 메타와 지급 내역이 조용히 빈 채로 돌아오고 있었다.
+ */
+async function getLogsChunked<T>(
+  fromBlock: bigint,
+  toBlock: bigint,
+  fetch: (from: bigint, to: bigint) => Promise<T[]>,
+): Promise<T[]> {
+  const out: T[] = [];
+  for (let from = fromBlock; from <= toBlock; from += LOG_MAX_SPAN) {
+    const to = from + LOG_MAX_SPAN - 1n > toBlock ? toBlock : from + LOG_MAX_SPAN - 1n;
+    out.push(...(await fetch(from, to)));
+  }
+  return out;
+}
+
+/** 존재하는 캠페인 수. 번호는 0부터 이 값-1까지다 */
+export async function readCampaignCount(): Promise<number> {
+  if (!CHAIN_ENABLED) return 0;
+  try {
+    const n = await client().readContract({
+      address: escrow(),
+      abi: ESCROW_ABI,
+      functionName: "nextCampaignId",
+    });
+    return Number(n);
+  } catch {
+    return 0;
+  }
+}
+
+/** 캠페인 한 건을 항목·자격까지 통째로. 없으면 null */
+export async function readChainCampaign(id: number): Promise<ChainCampaign | null> {
+  if (!CHAIN_ENABLED) return null;
+  const pub = client();
+  try {
+    const c = await pub.readContract({
+      address: escrow(),
+      abi: ESCROW_ABI,
+      functionName: "campaigns",
+      args: [BigInt(id)],
+    });
+    if (c[0] === "0x0000000000000000000000000000000000000000") return null;
+
+    const termCount = Number(c[4]);
+    const [elig, ...rows] = await Promise.all([
+      pub.readContract({
+        address: escrow(),
+        abi: ESCROW_ABI,
+        functionName: "eligibility",
+        args: [BigInt(id)],
+      }),
+      ...Array.from({length: termCount}, (_, i) =>
+        pub.readContract({
+          address: escrow(),
+          abi: ESCROW_ABI,
+          functionName: "terms",
+          args: [BigInt(id), BigInt(i)],
+        }),
+      ),
+    ]);
+
+    return {
+      id,
+      brand: c[0],
+      deadline: Number(c[1]),
+      access: Number(c[2]),
+      cancelled: c[3],
+      token: c[5],
+      claimGrace: Number(c[6]),
+      disputeWindow: Number(c[7]),
+      attestor: c[8],
+      rulesHash: c[9],
+      fundedRaw: c[10],
+      releasedRaw: c[11],
+      eligibility: {
+        minScore: Number(elig[0]),
+        minFollowers: Number(elig[2]),
+        category: elig[4],
+        platform: elig[5],
+      },
+      terms: rows.map((t) => ({
+        briefHash: t[1],
+        unitPriceRaw: t[2],
+        maxUnits: Number(t[3]),
+        requirePreApproval: t[4],
+        budgetRaw: t[5],
+        spentRaw: t[6],
+        retentionDays: Math.round(Number(t[8]) / 86400),
+      })),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 캠페인 메타 어테스테이션을 전부 읽어 campaignId로 묶는다.
+ *
+ * 같은 스키마는 누구나 쓸 수 있다 — 남이 아무 제목이나 붙여 둘 수 있으므로
+ * 발급자를 여기서 걸러내지 않고 그대로 돌려주고, 캠페인의 brand와 대조하는 건
+ * 부르는 쪽이 한다 (`listChainCampaigns`).
+ */
+export async function readCampaignMetas(): Promise<Map<number, {meta: CampaignMeta; attester: Hex}[]>> {
+  const out = new Map<number, {meta: CampaignMeta; attester: Hex}[]>();
+  if (!CHAIN_ENABLED) return out;
+  const pub = client();
+  try {
+    const head = await pub.getBlockNumber();
+    const logs = await getLogsChunked(CAMPAIGN_META_FROM_BLOCK, head, (fromBlock, toBlock) =>
+      pub.getLogs({
+        address: EAS_ADDRESS as Address,
+        event: ATTESTED_EVENT,
+        args: {schemaUID: CAMPAIGN_META_SCHEMA_UID as Hex},
+        fromBlock,
+        toBlock,
+      }),
+    );
+    /* 오래된 것부터 넣어서, 같은 캠페인에 여러 번 붙었으면 나중 것이 뒤에 온다 */
+    const attestations = await Promise.all(
+      logs.map((l) =>
+        pub
+          .readContract({
+            address: EAS_ADDRESS as Address,
+            abi: EAS_META_ABI,
+            functionName: "getAttestation",
+            args: [l.args.uid as Hex],
+          })
+          .catch(() => null),
+      ),
+    );
+    for (const a of attestations) {
+      if (!a) continue;
+      /* 철회된 선언은 없는 것으로 본다 — 광고주가 제목을 고치는 방법이 이것뿐이다 */
+      if (a.revocationTime > 0n) continue;
+      const decoded = decodeCampaignMeta(a.data);
+      if (!decoded) continue;
+      const list = out.get(decoded.campaignId) ?? [];
+      list.push({meta: decoded.meta, attester: a.attester});
+      out.set(decoded.campaignId, list);
+    }
+  } catch {
+    /* 읽기 실패는 빈 목록이다. 지어내지 않는다 */
+  }
+  return out;
+}
+
+/**
+ * 캠페인 한 건의 메타를, 그 캠페인에 돈을 넣은 주소가 낸 것만.
+ *
+ * 발급자(attester)가 인덱스된 토픽이라 그 주소로 좁혀서 묻는다 — 전체를 훑지 않는다.
+ * `verified`는 **메타의 규칙이 예치할 때 컨트랙트에 고정된 해시와 같은가**다.
+ * 이게 false면 규칙이 잠긴 그것과 다르다는 뜻이라, 지급 판정의 근거로 쓸 수 없다.
+ */
+export async function readCampaignMetaFor(
+  chain: ChainCampaign,
+): Promise<{meta: CampaignMeta; verified: boolean} | null> {
+  if (!CHAIN_ENABLED) return null;
+  const pub = client();
+  try {
+    const head = await pub.getBlockNumber();
+    const logs = await getLogsChunked(CAMPAIGN_META_FROM_BLOCK, head, (fromBlock, toBlock) =>
+      pub.getLogs({
+        address: EAS_ADDRESS as Address,
+        event: ATTESTED_EVENT,
+        args: {schemaUID: CAMPAIGN_META_SCHEMA_UID as Hex, attester: chain.brand},
+        fromBlock,
+        toBlock,
+      }),
+    );
+    /* 나중에 낸 것이 이긴다 — 제목을 고치는 방법이 다시 내는 것이다 */
+    for (const log of logs.reverse()) {
+      const a = await pub
+        .readContract({
+          address: EAS_ADDRESS as Address,
+          abi: EAS_META_ABI,
+          functionName: "getAttestation",
+          args: [log.args.uid as Hex],
+        })
+        .catch(() => null);
+      if (!a || a.revocationTime > 0n) continue;
+      const decoded = decodeCampaignMeta(a.data);
+      if (!decoded || decoded.campaignId !== chain.id) continue;
+      return {
+        meta: decoded.meta,
+        verified: computeBriefHash(decoded.meta.rules ?? []).toLowerCase() === chain.rulesHash.toLowerCase(),
+      };
+    }
+  } catch {
+    /* 못 읽으면 null. 지어내지 않는다 */
+  }
+  return null;
+}
+
+export interface ChainListed {
+  campaign: Campaign;
+  /** 제목·규칙을 광고주가 아직 안 올렸다 — 금액과 조건만 체인에 있다 */
+  metaMissing: boolean;
+}
+
+/**
+ * 체인에 있는 캠페인 전부.
+ *
+ * 메타가 없거나 광고주가 아닌 사람이 붙인 것뿐이면 `metaMissing`으로 표시한다.
+ * 제목을 지어내지 않는다 (UX.md §8.1).
+ */
+export async function listChainCampaigns(): Promise<ChainListed[]> {
+  const count = await readCampaignCount();
+  if (count <= 0) return [];
+
+  const [chains, metas] = await Promise.all([
+    Promise.all(Array.from({length: count}, (_, i) => readChainCampaign(i))),
+    readCampaignMetas(),
+  ]);
+
+  const out: ChainListed[] = [];
+  for (const chain of chains) {
+    if (!chain) continue;
+    /* 이 캠페인에 돈을 넣은 주소가 붙인 것만 인정한다 */
+    const mine = (metas.get(chain.id) ?? []).filter(
+      (m) => m.attester.toLowerCase() === chain.brand.toLowerCase(),
+    );
+    const meta = mine.at(-1)?.meta;
+    out.push({
+      campaign: campaignFromChain(chain, meta ?? placeholderMeta(chain)),
+      metaMissing: !meta,
+    });
+  }
+  return out;
+}
+
+/**
+ * 메타가 없는 캠페인용 껍데기.
+ *
+ * 제목 자리를 비워 두고 화면이 "정보 미공개"로 그리게 한다. 18자리 토큰이라고
+ * 단정하는 것 외에 지어내는 값은 없다 — 금액은 체인 값을 그대로 쓴다.
+ */
+function placeholderMeta(chain: ChainCampaign): CampaignMeta {
+  /*
+   * 개설 시점을 모른다 (마감만 체인에 있다). 남은 기간을 그대로 모집 기간으로 두면
+   * 개설이 지금이 되어 "며칠 남았나"가 맞게 나온다. 0을 두면 개설이 마감일이 돼서
+   * 경과 일수가 음수가 된다.
+   */
+  const left = Math.max(0, Math.ceil((chain.deadline * 1000 - Date.now()) / 86_400_000));
+  return {
+    v: 1,
+    title: "",
+    brand: "",
+    product: "",
+    goalId: "",
+    seats: 0,
+    discountCode: "",
+    token: "",
+    tokenRate: 1,
+    tokenDecimals: 18,
+    deadlineDays: left,
+    eligibility: {
+      minTemp: chain.eligibility.minScore / 10,
+      minFollowers: chain.eligibility.minFollowers,
+      category: "",
+      platform: "",
+    },
+    rules: [],
+    terms: [],
+  };
 }
 
 /* ─────────────────────────────── 쓰기 ─────────────────────────────── */

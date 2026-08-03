@@ -28,6 +28,7 @@ export type Action =
   | {type: "CREATE_CAMPAIGN"; campaign: Campaign}
   | {type: "UPDATE_CAMPAIGN"; id: string; patch: Partial<Campaign>}
   | {type: "FUND"; id: string; txHash?: string; onchainId?: number}
+  | {type: "SET_CHAIN_CAMPAIGNS"; campaigns: Campaign[]}
   | {type: "LOGIN"; email: string}
   | {type: "JOIN"; campaignId: string}
   | {type: "SUBMIT_DRAFT"; campaignId: string; body: string}
@@ -118,10 +119,18 @@ export function reducer(state: AppState, action: Action): AppState {
         draft: action.state.draft ?? null,
         lastCreatedId: action.state.lastCreatedId ?? null,
       };
+    /*
+     * 리셋·시드는 데모 데이터만 갈아 끼운다. 체인에서 읽은 캠페인은 그대로 둔다 —
+     * 그건 우리가 만든 데모가 아니라 컨트랙트에 있는 사실이라, 지워도 30초 뒤에
+     * 다시 들어온다. 지우면 그 사이 목록이 비어 보인다.
+     */
     case "RESET":
-      return initialState();
-    case "SEED":
-      return seededState();
+      return {...initialState(), campaigns: state.campaigns.filter((c) => c.fromChain)};
+    case "SEED": {
+      const chain = state.campaigns.filter((c) => c.fromChain);
+      const seeded = seededState();
+      return {...seeded, campaigns: [...seeded.campaigns, ...chain]};
+    }
 
     case "SIGNUP":
       return {
@@ -182,6 +191,40 @@ export function reducer(state: AppState, action: Action): AppState {
         txHash: action.txHash,
         onchainId: action.onchainId,
       });
+    }
+
+    /*
+     * 체인에서 읽은 캠페인을 목록에 얹는다.
+     *
+     * 크리에이터가 다른 브라우저에서도 캠페인을 볼 수 있어야 하고, 그 근거는
+     * 컨트랙트여야 한다. 그래서 로컬 시드와 나란히 두고 매번 새로 갈아 끼운다.
+     *
+     * 이 브라우저가 이미 아는 캠페인(광고주가 여기서 만든 것)은 로컬 쪽을 남긴다.
+     * 참여·제출·지급 내역이 로컬 id에 매달려 있어서, 체인 쪽으로 갈아 끼우면
+     * 광고주 화면에서 그 이력이 통째로 사라진다.
+     */
+    case "SET_CHAIN_CAMPAIGNS": {
+      const byOnchainId = new Map(
+        action.campaigns.filter((c) => c.onchainId !== undefined).map((c) => [c.onchainId, c]),
+      );
+      const local = state.campaigns
+        .filter((c) => !c.fromChain)
+        .map((c) => {
+          /*
+           * 이 브라우저가 만든 캠페인이면 로컬 쪽을 남기되, 체인이 아는 사실은
+           * 옮겨 적는다. 제목을 아직 공개하지 않았다는 건 로컬에서 알 수 없다 —
+           * 광고주 화면이 다시 공개할 수 있게 이 값이 필요하다.
+           */
+          const onChain = c.onchainId !== undefined ? byOnchainId.get(c.onchainId) : undefined;
+          return onChain ? {...c, metaMissing: onChain.metaMissing} : c;
+        });
+      const knownLocally = new Set(
+        local.filter((c) => c.onchainId !== undefined).map((c) => c.onchainId),
+      );
+      const incoming = action.campaigns.filter(
+        (c) => c.onchainId === undefined || !knownLocally.has(c.onchainId),
+      );
+      return {...state, campaigns: [...local, ...incoming]};
     }
 
     case "LOGIN":
@@ -417,11 +460,58 @@ export function AppProvider({children}: {children: React.ReactNode}) {
   useEffect(() => {
     if (!ready) return;
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify({stamp: SEED_STAMP, state} as Saved));
+      /*
+       * 체인에서 읽은 캠페인은 저장하지 않는다.
+       * 저장하면 다음에 켤 때 낡은 금액이 먼저 그려지고, 그 사이 지급이 있었다면
+       * 컨트랙트와 다른 숫자를 보여 준다. 자금의 출처는 컨트랙트 하나여야 한다.
+       */
+      const saved: Saved = {
+        stamp: SEED_STAMP,
+        state: {...state, campaigns: state.campaigns.filter((c) => !c.fromChain)},
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     } catch {
       /* 무시 */
     }
   }, [state, ready]);
+
+  /*
+   * 체인에 있는 캠페인을 읽어 온다.
+   *
+   * 크리에이터 목록의 원본이 여기다 (`/api/campaigns`). 실패하면 로컬 시드만
+   * 남는다 — 거짓 캠페인을 만들지 않는다.
+   *
+   * 창이 보일 때만 다시 읽는다. 시연 중에 탭을 열어 둔 채로 예치하면 옆 창에
+   * 새 캠페인이 올라와 있어야 한다.
+   */
+  useEffect(() => {
+    if (!ready) return;
+    let alive = true;
+
+    const pull = async () => {
+      if (document.visibilityState === "hidden") return;
+      try {
+        const res = await fetch("/api/campaigns");
+        const body = (await res.json()) as {campaigns?: Campaign[]};
+        if (!alive || !Array.isArray(body.campaigns)) return;
+        dispatch({
+          type: "SET_CHAIN_CAMPAIGNS",
+          campaigns: body.campaigns.map((c) => ({...c, fromChain: true})),
+        });
+      } catch {
+        /* 못 읽으면 그대로 둔다 */
+      }
+    };
+
+    void pull();
+    const timer = window.setInterval(pull, 30_000);
+    document.addEventListener("visibilitychange", pull);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", pull);
+    };
+  }, [ready]);
 
   /**
    * 다른 창에서 바뀐 상태를 따라간다.
@@ -634,6 +724,16 @@ export function useMe() {
     me: state.influencers.find((i) => i.id === state.session) ?? null,
     balance: state.session ? (state.balances[state.session] ?? 0) : 0,
   };
+}
+
+/**
+ * 데모 시드가 깔려 있는가.
+ *
+ * `state.campaigns.length`를 보면 안 된다. 체인에서 읽어 온 캠페인이 먼저 들어오면
+ * 목록이 비어 있지 않아서 시드를 건너뛰고, 둘러보기가 캠페인 한 건짜리로 열린다.
+ */
+export function demoSeeded(state: AppState): boolean {
+  return state.campaigns.some((c) => !c.fromChain);
 }
 
 /** 내가 참여한 광고 전부 — 진행 중이 먼저, 그중에서도 내 차례가 맨 위 */

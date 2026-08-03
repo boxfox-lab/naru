@@ -84,10 +84,37 @@ export interface Eligibility {
   platform: string;
 }
 
+/**
+ * 규칙을 기계가 어떻게 판정하는가.
+ *
+ * `id`로 분기하면 안 된다. 캠페인 종류마다 `r1`의 뜻이 다른데(뷰티는 "비건 표기",
+ * Web3는 "레퍼럴 링크") 검사기는 id만 보고 있었다 — Web3 게시물이 "비건"이 없다는
+ * 이유로 미달로 떨어졌다. 판정 기준을 규칙 자체에 적는다.
+ *
+ * `canonicalBrief`는 `kind`와 `text`만 쓰므로 이 필드를 붙여도 briefHash는 그대로다.
+ */
+export type RuleCheckKind =
+  | "vegan_mention"
+  | "code_in_head"
+  | "ad_disclosure"
+  | "no_competitor_brand"
+  | "no_medical_claim"
+  | "no_return_promise"
+  /** 기계가 판정할 수 없다 — 광고주 검수나 시간이 필요하다 */
+  | "manual"
+  | "retention";
+
 export interface BriefRule {
   id: string;
   kind: "must" | "forbid" | "tone" | "retain";
   text: string;
+  /**
+   * 없으면 판정하지 않는다 (`later`).
+   *
+   * 예전에 만들어진 캠페인에는 이 값이 없다. 그때 id로 추측해서 판정하면
+   * 엉뚱한 기준으로 지급을 거부하게 되므로, 모르면 판정을 미룬다.
+   */
+  check?: RuleCheckKind;
 }
 
 export type CampaignStatus = "draft" | "funding" | "active" | "closed";
@@ -135,6 +162,18 @@ export interface Campaign {
    * 없으면 이 캠페인은 온체인 정보를 보여주지 않는다.
    */
   onchainId?: number;
+  /**
+   * 체인에서 읽어 온 캠페인인가 (`id`가 `chain_`으로 시작한다).
+   *
+   * 이 캠페인의 금액·조건은 로컬 상태가 아니라 컨트랙트에서 나온 값이다.
+   * 저장소에 넣지 않는다 — 켤 때마다 다시 읽는다.
+   */
+  fromChain?: boolean;
+  /**
+   * 광고주가 제목·규칙을 아직 EAS에 올리지 않았다.
+   * 금액과 조건만 체인에 있어서 사람이 읽을 이름이 없다 (`campaignMeta.ts`).
+   */
+  metaMissing?: boolean;
 }
 
 /** 대금을 받을 계좌. 번호는 뒤 네 자리만 들고 있는다 */

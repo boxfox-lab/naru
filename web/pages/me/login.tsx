@@ -3,8 +3,9 @@ import {useRouter} from "next/router";
 import {useEffect, useState} from "react";
 import {AuthLayout, Divider, SsoPending} from "@/components/auth";
 import {Button, Field, Input} from "@/components/ui";
+import {openSession} from "@/lib/creatorSession";
 import {SAMPLE_INFLUENCER_EMAIL} from "@/lib/demo/seed";
-import {useApp} from "@/lib/demo/store";
+import {demoSeeded, useApp} from "@/lib/demo/store";
 
 /**
  * 크리에이터 로그인 — 광고주(`/signup`)와 같은 뼈대(`components/auth`)를 쓴다.
@@ -43,7 +44,14 @@ export default function MeLoginPage() {
   const start = (address: string) => {
     setBusy(true);
     // 빈 앱으로 들어오면 볼 게 없다. 광고 목록부터 세워 두고 로그인시킨다
-    if (state.campaigns.length === 0) dispatch({type: "SEED"});
+    // 체인 캠페인은 세지 않는다 — 그것만 있으면 시드가 안 깔린다
+    if (!demoSeeded(state)) dispatch({type: "SEED"});
+    /*
+     * 서버에도 세션을 만든다. 지급·참여가 세션으로 막혀 있어서, 이게 없으면
+     * 온체인 단계에서 401을 맞는다. 기다리지 않는다 — 화면 이동을 붙잡지 않고,
+     * 필요한 시점에 다시 확인한다.
+     */
+    void openSession(address);
     dispatch({type: "LOGIN", email: address});
   };
 

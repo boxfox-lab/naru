@@ -5,8 +5,8 @@ import MeShell from "@/components/me/MeShell";
 import StageSteps from "@/components/me/StageSteps";
 import OnchainPanel from "@/components/me/OnchainPanel";
 import {Button, Card, Input, Meter, Tag, Textarea, cx} from "@/components/ui";
+import {bindPayoutAddress} from "@/lib/creatorSession";
 import {checkBrief, useApp, useMe, useMyCampaign, won} from "@/lib/demo/store";
-import {ensureWallet} from "@/lib/demo/wallet";
 import type {MyCampaign, MyTermStat} from "@/lib/demo/store";
 import type {Campaign, RuleCheck, TermKind} from "@/lib/demo/types";
 
@@ -223,7 +223,12 @@ function PostPanel({campaign}: {campaign: Campaign}) {
      */
     let payTx: string | undefined;
     if (campaign.onchainId != null && me) {
-      const address = me.address ?? ensureWallet(me.id);
+      /*
+       * 받을 주소와 X 계정은 본문으로 보내지 않는다 — 서버가 세션에서 꺼낸다.
+       * 보내면 아무 주소나 적어서 남의 성과를 가로챌 수 있다 (`/api/payout`).
+       * 주소를 세션에 묶는 서명만 여기서 미리 해 둔다.
+       */
+      const address = await bindPayoutAddress(me.id);
       if (!me.address) dispatch({type: "SET_CREATOR_ADDRESS", address});
       setBusy(true);
       try {
@@ -234,9 +239,7 @@ function PostPanel({campaign}: {campaign: Campaign}) {
             url: url.trim(),
             campaignId: campaign.onchainId,
             termId: campaign.terms.findIndex((t) => t.kind === "post"),
-            recipient: address,
             units: 1,
-            handle: me.xHandle,
             credential: {
               score: me.temp,
               followers: me.followers,
@@ -248,6 +251,12 @@ function PostPanel({campaign}: {campaign: Campaign}) {
         const paid = await res.json();
         if (paid.status === "paid") payTx = paid.payTx;
         else if (paid.status === "failed") setResult({kind: "error", message: paid.reason});
+        else if (paid.status === "no_x_link") {
+          setResult({
+            kind: "error",
+            message: "X 계정 연결을 다시 해주세요. 내 정보에서 코드를 올린 글 주소를 넣으면 됩니다.",
+          });
+        }
       } catch {
         /* 온체인이 안 됐다고 화면 정산까지 막지 않는다 */
       }
@@ -374,7 +383,53 @@ function WaitPanel({title, body}: {title: string; body: string}) {
 
 function JoinPanel({row}: {row: MyCampaign}) {
   const {dispatch} = useApp();
+  const {me} = useMe();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   const ok = row.eligibility.ok;
+  const c = row.campaign;
+
+  /*
+   * 참여를 누르면 그 자리에서 체인에 올린다.
+   *
+   * 전에는 지급할 때가 되어서야 `joinCampaign`이 나갔다. 그래서 광고주가
+   * "지금 몇 명이 잡았나"를 체인에서 볼 수 없었다 (TODO §2.3).
+   *
+   * 온체인 등록이 실패해도 화면 참여는 시킨다. 게시물을 낼 때 서버가 한 번 더
+   * 시도하므로 막히지 않는다 — 대신 왜 안 됐는지는 적어 준다.
+   */
+  const join = async () => {
+    if (!me) return;
+    setBusy(true);
+    setNote(null);
+
+    if (c.onchainId != null) {
+      const address = await bindPayoutAddress(me.id);
+      if (!me.address) dispatch({type: "SET_CREATOR_ADDRESS", address});
+      try {
+        const res = await fetch("/api/join", {
+          method: "POST",
+          headers: {"content-type": "application/json"},
+          body: JSON.stringify({
+            campaignId: c.onchainId,
+            credential: {
+              score: me.temp,
+              followers: me.followers,
+              category: c.eligibility.category,
+              platform: c.eligibility.platform,
+            },
+          }),
+        });
+        const body = await res.json();
+        if (body.status === "failed") setNote(body.reason);
+      } catch {
+        /* 서버에 못 붙어도 화면 참여는 시킨다 */
+      }
+    }
+
+    setBusy(false);
+    dispatch({type: "JOIN", campaignId: c.id});
+  };
 
   return (
     <Card className="p-5">
@@ -389,13 +444,13 @@ function JoinPanel({row}: {row: MyCampaign}) {
           </li>
         ))}
       </ul>
-      <Button
-        size="lg"
-        className="mt-5 w-full"
-        disabled={!ok}
-        onClick={() => dispatch({type: "JOIN", campaignId: row.campaign.id})}
-      >
-        {ok ? "참여하기" : "조건에 맞지 않아요"}
+      {note ? (
+        <p className="mt-4 rounded-lg border border-lantern/30 bg-lantern/6 p-3 text-[11px] leading-relaxed text-muted">
+          참여는 됐어요. 체인에 기록하는 건 실패했습니다 — {note}
+        </p>
+      ) : null}
+      <Button size="lg" className="mt-5 w-full" disabled={!ok || busy} onClick={join}>
+        {!ok ? "조건에 맞지 않아요" : busy ? "참여 중…" : "참여하기"}
       </Button>
     </Card>
   );

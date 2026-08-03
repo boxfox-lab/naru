@@ -1,6 +1,17 @@
 import {encodeFunctionData, parseAbi, stringToHex, toHex} from "viem";
 import abi from "./escrowAbi.json";
-import {CHAIN_ENABLED, ESCROW_ADDRESS, tokenTarget, type EthereumProvider} from "./chain";
+import {
+  CHAIN_ENABLED,
+  EAS_ADDRESS,
+  ESCROW_ADDRESS,
+  tokenTarget,
+  type EthereumProvider,
+} from "./chain";
+import {
+  CAMPAIGN_META_SCHEMA_UID,
+  buildCampaignMeta,
+  encodeCampaignMeta,
+} from "./campaignMeta";
 import {readCampaignId} from "./onchain";
 import type {Campaign} from "./demo/types";
 
@@ -99,6 +110,11 @@ export interface FundResult {
    * 영수증을 기다려야 나오므로 예치 화면이 그만큼 더 걸린다 — 대신 다리가 생긴다.
    */
   onchainId?: number;
+  /**
+   * 예치할 때 토큰에서 읽은 소수 자리.
+   * 메타 어테스테이션에 같이 실어야 나중에 원화 환산을 되돌릴 수 있다.
+   */
+  decimals?: number;
 }
 
 /**
@@ -231,10 +247,82 @@ export async function fundCampaign(
 
     /* 영수증에서 campaignId를 뽑는다. 실패해도 예치 자체는 끝난 것이라 막지 않는다 */
     const onchainId = (await readCampaignId(txHash)) ?? undefined;
-    return {txHash, onChain: true, onchainId};
+    return {txHash, onChain: true, onchainId, decimals};
   } catch (err) {
     const message = (err as {message?: string})?.message ?? "트랜잭션이 실패했습니다";
     return {onChain: false, error: message.slice(0, 140)};
+  }
+}
+
+/* ──────────────────── 캠페인 정보 공개 ────────────────────
+ * 예치가 끝나면 제목·규칙·항목 이름을 EAS에 올린다. 이게 없으면 크리에이터
+ * 화면에는 금액만 있는 캠페인으로 뜬다 (`campaignMeta.ts` 참조).
+ * ───────────────────────────────────────────────────────── */
+
+const EAS_ATTEST = parseAbi([
+  "struct AttestationRequestData { address recipient; uint64 expirationTime; bool revocable; bytes32 refUID; bytes data; uint256 value; }",
+  "struct AttestationRequest { bytes32 schema; AttestationRequestData data; }",
+  "function attest(AttestationRequest request) payable returns (bytes32)",
+]);
+
+/**
+ * 캠페인 정보를 광고주 지갑으로 발급한다.
+ *
+ * ⚠️ 서버가 대신 발급하지 않는다. 읽는 쪽이 `attester == campaigns(id).brand`로
+ * 대조해서 위조를 걸러내기 때문에, 발급자가 광고주 본인이어야 그 대조가 성립한다.
+ * 대가는 서명 한 번이 더 필요한 것이고, 얻는 건 목록을 우리 서버를 믿지 않고도
+ * 검증할 수 있다는 점이다.
+ *
+ * 예치와 분리한 이유는 컨트랙트에 메타 인자가 없어서다. 여기서 실패해도 돈은
+ * 이미 잠겨 있으므로, 화면은 나중에 다시 시도할 수 있게 둔다.
+ */
+export async function publishCampaignMeta(
+  provider: EthereumProvider | null,
+  account: string | null,
+  campaign: Campaign,
+  onchainId: number,
+  /** 예치할 때 읽은 값. 없으면 토큰에서 다시 읽는다 (나중에 다시 시도하는 경우) */
+  decimals?: number,
+): Promise<{txHash?: string; error?: string}> {
+  if (!CHAIN_ENABLED || !provider || !account) return {error: "지갑이 연결되지 않았습니다"};
+  try {
+    const target = tokenTarget(campaign);
+    const dec = decimals ?? (target ? await readDecimals(provider, target.address) : 18);
+    const meta = buildCampaignMeta(campaign, dec);
+    const txHash = (await provider.request({
+      method: "eth_sendTransaction",
+      params: [
+        {
+          from: account,
+          to: hex(EAS_ADDRESS),
+          data: encodeFunctionData({
+            abi: EAS_ATTEST,
+            functionName: "attest",
+            args: [
+              {
+                schema: hex(CAMPAIGN_META_SCHEMA_UID),
+                data: {
+                  /* 수신자는 광고주 자신이다. 이 선언의 주인이 누구인지가 그대로 남는다 */
+                  recipient: hex(account),
+                  expirationTime: 0n,
+                  /* 철회 가능하게 둔다 — 제목을 고치는 방법이 이것뿐이다 */
+                  revocable: true,
+                  refUID: `0x${"00".repeat(32)}`,
+                  data: encodeCampaignMeta(onchainId, hex(campaign.briefHash), meta),
+                  value: 0n,
+                },
+              },
+            ],
+          }),
+        },
+      ],
+    })) as string;
+    /* 확정될 때까지 기다린다. 목록은 체인을 읽으므로, 안 기다리면 방금 만든 게 안 보인다 */
+    await waitMined(provider, txHash);
+    return {txHash};
+  } catch (err) {
+    const message = (err as {message?: string})?.message ?? "캠페인 정보 공개가 실패했습니다";
+    return {error: message.slice(0, 140)};
   }
 }
 

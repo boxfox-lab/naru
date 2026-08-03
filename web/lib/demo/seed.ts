@@ -294,14 +294,15 @@ export const SEGMENT_LABEL: Record<GoalSegment, string> = {
   commerce: "커머스 · 앱",
 };
 
+/* `check`가 판정 기준이다. id는 순서·해시용이라 캠페인마다 뜻이 다르다 (types.ts) */
 const BASE_RULES: BriefRule[] = [
-  {id: "r1", kind: "must", text: '"비건 인증" 문구를 본문에 포함'},
-  {id: "r2", kind: "must", text: "할인코드를 캡션 첫 3줄 안에 노출"},
-  {id: "r3", kind: "must", text: "광고 표기(#ad 또는 #광고) 필수"},
-  {id: "r4", kind: "forbid", text: "경쟁 브랜드 언급 금지"},
-  {id: "r5", kind: "forbid", text: "의학적 효능 표현(치료·완치) 금지"},
-  {id: "r6", kind: "tone", text: "실사용 후기 톤. 광고 카피체 지양"},
-  {id: "r7", kind: "retain", text: "게시물 30일 이상 유지"},
+  {id: "r1", kind: "must", text: '"비건 인증" 문구를 본문에 포함', check: "vegan_mention"},
+  {id: "r2", kind: "must", text: "할인코드를 캡션 첫 3줄 안에 노출", check: "code_in_head"},
+  {id: "r3", kind: "must", text: "광고 표기(#ad 또는 #광고) 필수", check: "ad_disclosure"},
+  {id: "r4", kind: "forbid", text: "경쟁 브랜드 언급 금지", check: "no_competitor_brand"},
+  {id: "r5", kind: "forbid", text: "의학적 효능 표현(치료·완치) 금지", check: "no_medical_claim"},
+  {id: "r6", kind: "tone", text: "실사용 후기 톤. 광고 카피체 지양", check: "manual"},
+  {id: "r7", kind: "retain", text: "게시물 30일 이상 유지", check: "retention"},
 ];
 
 /**
@@ -328,13 +329,15 @@ const GOAL_BUDGET: Record<TermKind, number> = {
  * 미등록 증권 표현과 수익 보장은 규제 위험이라 금지 항목으로 못박는다.
  */
 const WEB3_RULES: BriefRule[] = [
-  {id: "r1", kind: "must", text: "레퍼럴 링크를 본문 첫 3줄 안에 노출"},
-  {id: "r2", kind: "must", text: "컨트랙트 주소 원문 그대로 표기"},
-  {id: "r3", kind: "must", text: "광고 표기(#ad 또는 #광고) 필수"},
-  {id: "r4", kind: "forbid", text: "수익률·가격 상승 보장 표현 금지"},
-  {id: "r5", kind: "forbid", text: "경쟁 프로토콜 비방 금지"},
-  {id: "r6", kind: "tone", text: "직접 써 본 후기 톤. 시세 선동 지양"},
-  {id: "r7", kind: "retain", text: "게시물 30일 이상 유지"},
+  {id: "r1", kind: "must", text: "레퍼럴 링크를 본문 첫 3줄 안에 노출", check: "code_in_head"},
+  /* 컨트랙트 주소는 캠페인마다 달라서 대조할 기준값이 없다. 광고주가 검수에서 본다 */
+  {id: "r2", kind: "must", text: "컨트랙트 주소 원문 그대로 표기", check: "manual"},
+  {id: "r3", kind: "must", text: "광고 표기(#ad 또는 #광고) 필수", check: "ad_disclosure"},
+  {id: "r4", kind: "forbid", text: "수익률·가격 상승 보장 표현 금지", check: "no_return_promise"},
+  /* 비방은 낱말로 못 가른다 */
+  {id: "r5", kind: "forbid", text: "경쟁 프로토콜 비방 금지", check: "manual"},
+  {id: "r6", kind: "tone", text: "직접 써 본 후기 톤. 시세 선동 지양", check: "manual"},
+  {id: "r7", kind: "retain", text: "게시물 30일 이상 유지", check: "retention"},
 ];
 
 export function draftFromGoal(goal: Goal, brandName: string): Campaign {

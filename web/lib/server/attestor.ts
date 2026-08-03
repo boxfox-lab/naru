@@ -155,6 +155,97 @@ export interface PayoutResult {
   attestationUid: Hex;
 }
 
+export interface JoinInput {
+  campaignId: number;
+  influencer: Address;
+  credential: {score: number; followers: number; category: string; platform: string};
+}
+
+export interface JoinResult {
+  /** 이미 올라가 있었다 — 트랜잭션을 새로 보내지 않았다 */
+  already: boolean;
+  credentialUid?: Hex;
+  joinTx?: Hex;
+  /** 이 캠페인은 참여를 온체인에 올리지 않는다 (Open·Allowlist) */
+  skipped?: "not_reputation";
+}
+
+/**
+ * 참여를 온체인에 올린다.
+ *
+ * 자격 증명을 발급하고 `joinCampaign`을 부른다. 크리에이터는 서명하지 않는다 —
+ * 참여자는 어테스테이션의 recipient로 정해지므로 우리가 대신 내도 된다
+ * (PROTOCOL.md §8).
+ *
+ * `Access.Reputation`이 아니면 컨트랙트가 참여 기록을 요구하지 않으므로 건너뛴다.
+ * 지명(Allowlist)은 주소가 목록에 있어야 하고, 그 목록은 지금 비어 있다 (TODO §2.4).
+ */
+export async function joinOnchain(input: JoinInput): Promise<JoinResult> {
+  if (!attestorReady()) throw new Error("어테스터 설정이 없습니다 (ATTESTOR_PRIVATE_KEY)");
+  const {wallet, pub} = clients();
+  const escrow = ESCROW_ADDRESS as Address;
+  const id = BigInt(input.campaignId);
+
+  const campaign = await pub.readContract({
+    address: escrow,
+    abi: ESCROW_ABI,
+    functionName: "campaigns",
+    args: [id],
+  });
+  if (Number(campaign[2]) !== 2) return {already: false, skipped: "not_reputation"};
+
+  const already = await pub.readContract({
+    address: escrow,
+    abi: ESCROW_ABI,
+    functionName: "joined",
+    args: [id, input.influencer],
+  });
+  if (already) return {already: true};
+
+  if (!/^0x[0-9a-fA-F]{64}$/.test(CREDENTIAL_SCHEMA)) {
+    throw new Error("CREDENTIAL_SCHEMA_UID가 없어 참여 자격을 증명할 수 없습니다");
+  }
+
+  const credentialUid = await attest({
+    schema: CREDENTIAL_SCHEMA as Hex,
+    recipient: input.influencer,
+    /* 순서가 컨트랙트의 abi.decode와 한 칸도 어긋나면 안 된다 (joinCampaign) */
+    data: encodeAbiParameters(
+      [
+        {type: "address"}, // influencer
+        {type: "uint32"}, //  score — 온도 ×10
+        {type: "bytes32"}, // category
+        {type: "uint32"}, //  categoryCount
+        {type: "uint64"}, //  followers
+        {type: "bytes32"}, // platform
+        {type: "uint64"}, //  issuedAt
+        {type: "bytes32"}, // sourceHash
+      ],
+      [
+        input.influencer,
+        Math.round(input.credential.score * 10),
+        b32(input.credential.category),
+        1,
+        BigInt(input.credential.followers),
+        b32(input.credential.platform),
+        BigInt(Math.floor(Date.now() / 1000)),
+        keccak256(toHex("naru.credential.v1")),
+      ],
+    ),
+  });
+
+  const joinTx = await wallet.writeContract({
+    address: escrow,
+    abi: ESCROW_ABI,
+    functionName: "joinCampaign",
+    args: [id, credentialUid],
+  });
+  const receipt = await pub.waitForTransactionReceipt({hash: joinTx});
+  if (receipt.status !== "success") throw new Error("참여 트랜잭션이 실패했습니다");
+
+  return {already: false, credentialUid, joinTx};
+}
+
 /**
  * 참여 자격 증명 → 참여 → 성과 증명 → 지급.
  *
@@ -183,55 +274,21 @@ export async function payOnchain(input: PayoutInput): Promise<PayoutResult> {
 
   const out: Partial<PayoutResult> = {};
 
-  /* Reputation 캠페인은 참여가 온체인에 있어야 지급이 통과한다 */
+  /*
+   * 참여가 온체인에 있어야 Reputation 캠페인의 지급이 통과한다.
+   *
+   * 이제는 크리에이터가 `참여하기`를 누른 시점에 이미 올라가 있다 (`/api/join`).
+   * 그래도 여기서 한 번 더 보는 이유는, 참여만 하고 그때 실패했거나 예전 방식으로
+   * 참여한 사람이 지급에서 `NotEligible`로 막히지 않게 하기 위해서다.
+   */
   if (access === 2) {
-    const already = await pub.readContract({
-      address: escrow,
-      abi: ESCROW_ABI,
-      functionName: "joined",
-      args: [id, input.recipient],
+    const joinResult = await joinOnchain({
+      campaignId: input.campaignId,
+      influencer: input.recipient,
+      credential: input.credential,
     });
-    if (!already) {
-      if (!/^0x[0-9a-fA-F]{64}$/.test(CREDENTIAL_SCHEMA)) {
-        throw new Error("CREDENTIAL_SCHEMA_UID가 없어 참여 자격을 증명할 수 없습니다");
-      }
-      const credentialUid = await attest({
-        schema: CREDENTIAL_SCHEMA as Hex,
-        recipient: input.recipient,
-        /* 순서가 컨트랙트의 abi.decode와 한 칸도 어긋나면 안 된다 (joinCampaign) */
-        data: encodeAbiParameters(
-          [
-            {type: "address"}, // influencer
-            {type: "uint32"}, //  score — 온도 ×10
-            {type: "bytes32"}, // category
-            {type: "uint32"}, //  categoryCount
-            {type: "uint64"}, //  followers
-            {type: "bytes32"}, // platform
-            {type: "uint64"}, //  issuedAt
-            {type: "bytes32"}, // sourceHash
-          ],
-          [
-            input.recipient,
-            Math.round(input.credential.score * 10),
-            b32(input.credential.category),
-            1,
-            BigInt(input.credential.followers),
-            b32(input.credential.platform),
-            BigInt(Math.floor(Date.now() / 1000)),
-            keccak256(toHex("naru.credential.v1")),
-          ],
-        ),
-      });
-      out.credentialTx = credentialUid;
-      const joinTx = await wallet.writeContract({
-        address: escrow,
-        abi: ESCROW_ABI,
-        functionName: "joinCampaign",
-        args: [id, credentialUid],
-      });
-      await pub.waitForTransactionReceipt({hash: joinTx});
-      out.joinTx = joinTx;
-    }
+    out.credentialTx = joinResult.credentialUid;
+    out.joinTx = joinResult.joinTx;
   }
 
   /* 성과 증명. 앞 3워드(campaignId·termId·units)만 컨트랙트가 읽는다 */

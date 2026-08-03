@@ -2,6 +2,7 @@ import Link from "next/link";
 import {useRouter} from "next/router";
 import {useEffect} from "react";
 import {cx} from "../ui";
+import {currentSession, openSession} from "@/lib/creatorSession";
 import {useApp, useMe, won} from "@/lib/demo/store";
 
 /**
@@ -91,6 +92,20 @@ export default function MeShell({
   useEffect(() => {
     if (ready && !state.session) void router.replace("/me/login");
   }, [ready, state.session, router]);
+
+  /*
+   * 서버 세션을 다시 세운다.
+   *
+   * 화면 로그인은 브라우저 저장소에 남지만 서버 쿠키는 만료되거나(2주),
+   * `SESSION_SECRET`이 없는 배포에서는 재시작 때 풀린다. 그러면 어제 로그인한
+   * 사람이 정산 단계에서 401을 맞는다. 켤 때 한 번 맞춰 둔다.
+   */
+  useEffect(() => {
+    if (!ready || !state.sessionEmail) return;
+    void (async () => {
+      if (!(await currentSession())) await openSession(state.sessionEmail!);
+    })();
+  }, [ready, state.sessionEmail]);
 
   if (!ready || !me) {
     return <div className="grid min-h-screen place-items-center text-[13px] text-dim">불러오는 중…</div>;

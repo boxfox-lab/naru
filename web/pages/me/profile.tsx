@@ -3,8 +3,9 @@ import {useMemo, useState} from "react";
 import MeShell from "@/components/me/MeShell";
 import TempGauge from "@/components/TempGauge";
 import {Button, Card, Input} from "@/components/ui";
+import {linkX} from "@/lib/creatorSession";
 import {useApp, useMe, useMyCampaigns, won} from "@/lib/demo/store";
-import {hasLinkCode, xLinkCode} from "@/lib/demo/xLink";
+import {xLinkCode} from "@/lib/demo/xLink";
 import type {Influencer} from "@/lib/demo/types";
 
 /**
@@ -21,29 +22,33 @@ function XLinkPanel({me}: {me: Influencer}) {
   const [note, setNote] = useState<string | null>(null);
   const code = xLinkCode(me.id);
 
+  /*
+   * 코드 확인을 서버가 한다.
+   *
+   * 전에는 여기서 글을 읽고 코드가 들어 있는지 브라우저가 판정한 다음 핸들을
+   * 저장했다. 그러면 아무 핸들이나 적어 넣을 수 있고, 그 핸들로 남의 게시물을
+   * 자기 성과라고 낼 수 있다. 서버가 확인해서 서명된 세션에 적어야 지급 판정에
+   * 쓸 수 있다 (`/api/session/x`).
+   */
   const verify = async () => {
     setBusy(true);
     setNote(null);
-    try {
-      const res = await fetch("/api/observe", {
-        method: "POST",
-        headers: {"content-type": "application/json"},
-        body: JSON.stringify({url: url.trim()}),
-      });
-      const data = await res.json();
-      if (data.error) return setNote(data.error);
-      if (data.status === "deleted") return setNote("그 주소에 게시물이 없어요.");
-      if (data.status !== "ok") return setNote("지금은 X에서 읽지 못했어요. 잠시 뒤 다시 해주세요.");
-      if (!hasLinkCode(data.observation.restored, me.id)) {
-        return setNote(`그 게시물에 ${code} 가 없어요. 코드를 넣어서 올린 글의 주소를 넣어주세요.`);
-      }
-      dispatch({type: "LINK_X", handle: data.observation.authorHandle});
+    const r = await linkX(url.trim());
+    setBusy(false);
+
+    if (r.status === "linked" && r.handle) {
+      dispatch({type: "LINK_X", handle: r.handle});
       setOpen(false);
-    } catch {
-      setNote("확인 서버에 연결하지 못했어요.");
-    } finally {
-      setBusy(false);
+      return;
     }
+    if (r.status === "deleted") return setNote("그 주소에 게시물이 없어요.");
+    if (r.status === "no_code") {
+      return setNote(`그 게시물에 ${code} 가 없어요. 코드를 넣어서 올린 글의 주소를 넣어주세요.`);
+    }
+    if (r.status === "unavailable") {
+      return setNote("지금은 X에서 읽지 못했어요. 잠시 뒤 다시 해주세요.");
+    }
+    setNote(r.reason ?? "확인하지 못했어요.");
   };
 
   if (me.xHandle) {
