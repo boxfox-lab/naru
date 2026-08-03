@@ -333,39 +333,65 @@ export function reducer(state: AppState, action: Action): AppState {
      * 기다리지 않는다. 그게 이 제품이 파는 것이다.
      * 관측이 안 됐으면(`observation` 없음) 예전처럼 광고주 확인을 기다린다.
      */
+    /**
+     * 게시물 주소를 접수한다.
+     *
+     * 검수를 거는 광고는 통과한 초안(`draft_approved`)이 있어야 한다 — 승인받은 내용과
+     * 다른 걸 올리고 받아가는 걸 막는다.
+     *
+     * ⚠️ **검수를 안 거는 광고는 초안이 아예 없다.** 그때도 `draft_approved` 를 찾으면
+     * 아무 일도 일어나지 않는다(`return state`) — 버튼을 눌러도 반응이 없는 화면이 된다.
+     * 그 자리에서 접수 기록을 만든다. 검수를 거는지는 컨트랙트의
+     * `requirePreApproval` 이 정한다 (`myCampaign` 의 `needsReview` 와 같은 기준).
+     */
     case "SUBMIT_POST": {
+      if (!state.session) return state;
+      const campaign = state.campaigns.find((c) => c.id === action.campaignId);
+      const postTerm = campaign?.terms.find((t) => t.kind === "post");
+      const needsReview = postTerm?.requirePreApproval ?? false;
+
       const mine = state.submissions.find(
         (s) =>
           s.campaignId === action.campaignId &&
           s.influencerId === state.session &&
           s.status === "draft_approved",
       );
-      if (!mine) return state;
+      if (!mine && needsReview) return state;
 
-      const posted: AppState = {
-        ...state,
-        submissions: state.submissions.map((s) =>
-          s.id === mine.id
-            ? {
-                ...s,
-                status: "posted",
-                postUrl: action.url,
-                postedAt: Date.now(),
-                observation: action.observation,
-                payTx: action.payTx,
-              }
-            : s,
-        ),
+      const patch = {
+        status: "posted" as const,
+        postUrl: action.url,
+        postedAt: Date.now(),
+        observation: action.observation,
+        payTx: action.payTx,
       };
 
-      if (!action.observation?.verified) return posted;
+      const posted: AppState = mine
+        ? {
+            ...state,
+            submissions: state.submissions.map((s) => (s.id === mine.id ? {...s, ...patch} : s)),
+          }
+        : {
+            ...state,
+            submissions: [
+              ...state.submissions,
+              {
+                id: `sub_${state.submissions.length + 1}`,
+                campaignId: action.campaignId,
+                influencerId: state.session,
+                /* 검수를 안 거니 초안 본문이 없다. 게시본이 곧 그 내용이다 */
+                body: action.observation?.text ?? "",
+                /* 판정은 서버가 게시본으로 이미 했다. 화면 기록도 게시본으로 남긴다 */
+                checks: campaign ? checkBrief(action.observation?.text ?? "", campaign) : [],
+                ...patch,
+              },
+            ],
+          };
 
-      const postTerm = state.campaigns
-        .find((c) => c.id === action.campaignId)
-        ?.terms.find((t) => t.kind === "post");
+      if (!action.observation?.verified) return posted;
       if (!postTerm) return posted;
 
-      return payTerm(posted, action.campaignId, postTerm.id, mine.influencerId, 1);
+      return payTerm(posted, action.campaignId, postTerm.id, state.session, 1);
     }
 
     /**
@@ -619,6 +645,7 @@ export type MyStage =
   | "review" // 검수 요청함 — 광고주 차례
   | "rejected" // 되돌아옴 — 고칠 차례
   | "approved" // 통과함 — 게시할 차례
+  | "ready" // 검수를 안 거는 광고 — 참여했으면 바로 올릴 차례
   | "posted" // 올림 — 확인 대기
   | "earning" // 게시분 받음, 성과가 계속 쌓이는 중
   | "done"; // 끝난 광고
@@ -635,6 +662,7 @@ const MY_STAGE: Record<MyStage, StageInfo> = {
   review: {label: "검수 중", todo: null},
   rejected: {label: "고쳐야 함", todo: "고쳐서 다시 보내기"},
   approved: {label: "검수 통과", todo: "게시하고 주소 넣기"},
+  ready: {label: "올릴 차례", todo: "게시하고 주소 넣기"},
   posted: {label: "확인 중", todo: null},
   earning: {label: "정산 중", todo: null},
   done: {label: "끝남", todo: null},
@@ -662,6 +690,11 @@ export interface MyCampaign {
   stageLabel: string;
   todo: string | null;
   myTurn: boolean;
+  /**
+   * 광고주 초안 검수를 거는가. 컨트랙트의 `requirePreApproval` 이 정한다 —
+   * 화면이 임의로 관문을 만들지 않게 이 값을 그대로 쓴다.
+   */
+  hasReview: boolean;
   /** 이 광고에서 받은 총액 */
   earned: number;
   /** 아직 안 받았지만 조건만 채우면 받는 확정분 */
@@ -711,12 +744,22 @@ function myCampaign(state: AppState, campaign: Campaign, meId: string): MyCampai
   });
 
   const postTerm = terms.find((t) => t.term.kind === "post");
+  /*
+   * 이 광고가 초안 검수를 거는가.
+   *
+   * ⚠️ **컨트랙트가 정한다.** `requirePreApproval` 이 켜진 항목만 승인 어테스테이션이
+   * 없으면 `pay()` 가 막힌다 — 안 켜진 광고에서 광고주 승인을 기다리게 하면, 컨트랙트가
+   * 요구하지 않는 관문을 앱이 새로 만드는 것이 된다. 우리가 없앴다고 말하는 그 관문이다.
+   */
+  const needsReview = postTerm?.term.requirePreApproval ?? false;
   const stage: MyStage = !joined
     ? "open"
     : campaign.status === "closed"
       ? "done"
       : !submission
-        ? "joined"
+        ? needsReview
+          ? "joined"
+          : "ready"
         : submission.status === "draft_pending"
           ? "review"
           : submission.status === "draft_rejected"
@@ -743,6 +786,7 @@ function myCampaign(state: AppState, campaign: Campaign, meId: string): MyCampai
     stageLabel: info.label,
     todo: info.todo,
     myTurn: info.todo !== null && joined,
+    hasReview: needsReview,
     earned: mine.reduce((s, p) => s + p.amount, 0),
     /* 확정분은 1인 1건짜리 중 아직 안 받은 것만. 공유 항목은 남을지 알 수 없다 */
     guaranteed: terms
@@ -822,6 +866,7 @@ export function convKey(campaignId: string, influencerId: string) {
 /** 참여자 한 명의 진행 상태. 광고주가 지금 뭘 해야 하는지가 여기서 정해진다 */
 export type ParticipantStage =
   | "joined" // 참여만 함
+  | "ready" // 검수를 안 거는 광고 — 게시를 기다리는 중 (광고주가 할 일 없음)
   | "review" // 초안 검토 대기 ← 광고주 차례
   | "rejected" // 수정 요청함, 다시 오길 기다리는 중
   | "approved" // 승인했고 게시를 기다리는 중
@@ -830,6 +875,7 @@ export type ParticipantStage =
 
 const STAGE_LABEL: Record<ParticipantStage, string> = {
   joined: "참여함",
+  ready: "게시 대기",
   review: "검토 요청함",
   rejected: "수정 요청함",
   approved: "승인함 · 게시 대기",
@@ -891,8 +937,14 @@ export function useCampaignView(campaignId: string) {
           .filter((x) => convTerm && x.termId === convTerm.id)
           .reduce((s, x) => s + x.units, 0);
 
+        /*
+         * 검수를 안 거는 광고는 초안이 없다. 그래도 `참여함` 이라 적으면 광고주가
+         * "초안을 기다리는 중" 으로 읽는다 — 기다릴 게 없다는 걸 라벨이 말해야 한다.
+         */
         const stage: ParticipantStage = !submission
-          ? "joined"
+          ? postTerm?.requirePreApproval
+            ? "joined"
+            : "ready"
           : submission.status === "draft_pending"
             ? "review"
             : submission.status === "draft_rejected"

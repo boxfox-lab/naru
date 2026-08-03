@@ -8,7 +8,12 @@ import type {MyStage} from "@/lib/core/store";
  * "지금 누구 차례인가"다. 되돌아온 건은 검수 자리를 빨갛게 표시해 눈에 걸리게 한다.
  */
 
-const STEPS = ["참여", "검수", "게시", "정산"];
+/**
+ * 검수를 안 거는 광고에는 `검수` 칸을 그리지 않는다.
+ * 지나갈 수 없는 칸을 그려 두면 "여기서 막힌 건가" 로 읽힌다.
+ */
+const STEPS_REVIEW = ["참여", "검수", "게시", "정산"];
+const STEPS_DIRECT = ["참여", "게시", "정산"];
 
 /** 몇 개까지 끝났는지 */
 const DONE: Record<MyStage, number> = {
@@ -17,13 +22,31 @@ const DONE: Record<MyStage, number> = {
   review: 1,
   rejected: 1,
   approved: 2,
+  /* 검수 칸이 없는 막대에서 `게시` 가 두 번째다 */
+  ready: 1,
   posted: 3,
   earning: 3,
   done: 4,
 };
 
-export default function StageSteps({stage}: {stage: MyStage}) {
-  const done = DONE[stage];
+/** 검수 칸을 뺀 막대의 자리. `검수` 이후 단계는 한 칸씩 당겨진다 */
+const DONE_DIRECT: Partial<Record<MyStage, number>> = {
+  open: 0,
+  ready: 1,
+  posted: 2,
+  earning: 2,
+  done: 3,
+};
+
+export default function StageSteps({
+  stage,
+  hasReview = true,
+}: {
+  stage: MyStage;
+  hasReview?: boolean;
+}) {
+  const STEPS = hasReview ? STEPS_REVIEW : STEPS_DIRECT;
+  const done = (hasReview ? DONE[stage] : DONE_DIRECT[stage]) ?? DONE[stage];
   const failed = stage === "rejected";
 
   return (

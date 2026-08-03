@@ -53,7 +53,7 @@ function CampaignCard({row}: {row: MyCampaign}) {
         </div>
 
         <div className="mt-4">
-          <StageSteps stage={row.stage} />
+          <StageSteps stage={row.stage} hasReview={row.hasReview} />
         </div>
 
         <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line pt-3.5">

@@ -54,6 +54,7 @@ const TONE: Record<string, "good" | "bad" | "mock" | "neutral"> = {
   review: "neutral",
   rejected: "bad",
   approved: "mock",
+  ready: "mock",
   posted: "neutral",
   earning: "good",
   done: "neutral",
@@ -156,7 +157,7 @@ const PLACEHOLDER: Record<string, string> = {
  * X만 읽을 수 있다. 다른 플랫폼은 아직 관측 경로가 없어서 예전처럼 광고주가
  * 눈으로 확인한다 — 못 하는 걸 하는 척하지 않는다 (UX.md §8.1).
  */
-function PostPanel({campaign}: {campaign: Campaign}) {
+function PostPanel({campaign, reviewed}: {campaign: Campaign; reviewed: boolean}) {
   const {dispatch} = useApp();
   const {me} = useMe();
   const [url, setUrl] = useState("");
@@ -290,9 +291,14 @@ function PostPanel({campaign}: {campaign: Campaign}) {
 
   return (
     <Card className="border border-tide/25 p-5">
-      <div className="text-[14px] font-bold text-tide">검수를 통과했어요</div>
+      <div className="text-[14px] font-bold text-tide">
+        {reviewed ? "검수를 통과했어요" : "바로 올리시면 돼요"}
+      </div>
       <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
-        검수받은 그대로 올린 다음, 게시물 주소를 넣어주세요.
+        {reviewed
+          ? "검수받은 그대로 올린 다음, 게시물 주소를 넣어주세요."
+          : /* 검수가 없다고 규칙이 없는 게 아니다. 아래 요청사항이 판정 기준이라고 못 박는다 */
+            "이 광고는 광고주 검수가 없어요. 아래 요청사항대로 올린 다음 게시물 주소를 넣어주세요."}
         {observable ? " 넣는 즉시 확인하고, 통과하면 게시 대금이 바로 들어와요." : null}
       </p>
       {/* 계정을 안 묶으면 "이 사람이 올렸다"를 말할 수 없다. 한 번만 하면 된다 */}
@@ -467,7 +473,9 @@ function Action({row}: {row: MyCampaign}) {
         />
       );
     case "approved":
-      return <PostPanel campaign={row.campaign} />;
+    case "ready":
+      /* `ready` 는 검수를 안 거는 광고다. 같은 칸을 쓰고 머리글만 다르다 */
+      return <PostPanel campaign={row.campaign} reviewed={row.stage === "approved"} />;
     case "posted":
       return (
         <WaitPanel
@@ -612,7 +620,7 @@ export default function MyCampaignPage() {
         </div>
 
         <div className="mt-5 border-t border-line pt-4">
-          <StageSteps stage={row.stage} />
+          <StageSteps stage={row.stage} hasReview={row.hasReview} />
         </div>
 
         <div className="mt-4 flex flex-wrap justify-between gap-2 text-[11px] text-dim">

@@ -97,5 +97,48 @@ go({type:"SUBMIT_POST", campaignId:C, url:"https://x.com/analuiza/status/1"});
 ok("관측이 없으면 지급도 없다", bal("inf_ana")===b9);
 ok("그래도 게시는 접수된다", s.submissions.find((x:any)=>x.id===p9.id)?.status==="posted");
 
+/*
+ * 검수를 안 거는 광고. 컨트랙트가 `requirePreApproval` 을 안 켰으면 광고주 승인을
+ * 기다릴 이유가 없다 — 참여 다음이 바로 게시다.
+ *
+ * ⚠️ 전에는 `SUBMIT_POST` 가 `draft_approved` 를 찾지 못해 아무 일도 하지 않았다.
+ * 버튼을 눌러도 반응이 없는 화면이었다.
+ */
+console.log("9) 검수 없는 광고 — 참여하고 바로 게시");
+go({type:"SEED"});
+go({type:"LOGIN", email:"dewi@example.com"});
+/* 게시 항목의 검수 요구를 끈다. 그 밖에는 같은 캠페인이다 */
+s = {
+  ...s,
+  campaigns: s.campaigns.map((c:any) => c.id!==C ? c : {
+    ...c,
+    terms: c.terms.map((t:any) => t.kind==="post" ? {...t, requirePreApproval:false} : t),
+  }),
+};
+go({type:"JOIN", campaignId:C});
+const post9 = cam().terms.find((t:any)=>t.kind==="post");
+const bDewi = bal("inf_dewi");
+ok("초안 없이 시작", !s.submissions.some((x:any)=>x.campaignId===C && x.influencerId==="inf_dewi"));
+go({type:"SUBMIT_POST", campaignId:C, url:"https://x.com/dewi/status/2", observation: {
+  postId:"2", authorHandle:"dewi", text:"…", createdAt:null,
+  metrics:{}, snapshotHash:"0xdef", fetchedAt:0, checks:[], verified:true,
+}});
+const dewiSub = s.submissions.find((x:any)=>x.campaignId===C && x.influencerId==="inf_dewi");
+ok("초안 없이도 접수된다", dewiSub?.status==="posted", dewiSub?.postUrl);
+ok("승인 없이 지급된다", bal("inf_dewi")===bDewi+post9.unitPrice, `+${post9.unitPrice.toLocaleString()}원`);
+
+/* 반대쪽 — 검수를 거는 광고는 초안 없이 올릴 수 없어야 한다 */
+go({type:"SEED"});
+go({type:"LOGIN", email:"dewi@example.com"});
+go({type:"JOIN", campaignId:C});
+const bDewi2 = bal("inf_dewi");
+go({type:"SUBMIT_POST", campaignId:C, url:"https://x.com/dewi/status/3", observation: {
+  postId:"3", authorHandle:"dewi", text:"…", createdAt:null,
+  metrics:{}, snapshotHash:"0xdef", fetchedAt:0, checks:[], verified:true,
+}});
+ok("검수를 거는 광고는 초안 없이 못 올린다",
+  !s.submissions.some((x:any)=>x.campaignId===C && x.influencerId==="inf_dewi" && x.status==="posted")
+  && bal("inf_dewi")===bDewi2);
+
 console.log(fail===0 ? "\n전부 통과" : `\n실패 ${fail}건`);
 process.exit(fail===0?0:1);
