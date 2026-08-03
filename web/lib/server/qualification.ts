@@ -1,7 +1,8 @@
 import {keccak256, toHex} from "viem";
-import type {Hex} from "viem";
+import type {Address, Hex} from "viem";
 import {observeXProfile} from "../observe/xProfile";
 import type {QualificationSet, QualificationSource} from "../qualification";
+import {findIdentity} from "./identity";
 import type {Session} from "./session";
 
 /**
@@ -14,7 +15,9 @@ import type {Session} from "./session";
  * ⚠️ **입력이 세션 하나뿐이다.** 크리에이터가 값을 보내는 인자가 없다 — 있으면
  * 언젠가 그걸 믿게 된다. 팔로워를 999,999 로 적어 보내 통과시켰던 게 그 경로였다.
  *
- * 새 검증 수단이 생기면 여기 어댑터를 하나 더 붙인다. 부르는 쪽은 안 바뀐다.
+ * ⚠️ **근거는 체인의 신원 기록이다** (`lib/server/identity.ts`). 쿠키가 아니다.
+ * 쿠키만 보면 세션이 만료된 크리에이터가 이미 인증했는데도 자격을 잃는다.
+ * 주소로 체인을 읽으면 그런 일이 없다.
  */
 
 /** zkTLS 제공자 설정이 있는가 (미연동) */
@@ -24,20 +27,20 @@ export interface ResolvedQualification {
   set: QualificationSet;
   /**
    * 이 선언의 근거 요약. 자격 어테스테이션의 `sourceHash` 에 들어간다.
-   *
-   * 전에는 `keccak256("naru.credential.v1")` 상수여서 아무 정보가 없었다 —
-   * 이제 무엇을 무엇으로 확인했는지가 온체인에 남는다.
+   * 전에는 상수여서 아무 정보가 없었다.
    */
   sourceHash: Hex;
+  /** 근거로 쓴 신원 기록 (있으면) */
+  identityUid?: Hex;
 }
 
 const none = (): QualificationSource => "unverified";
 
 /**
- * 세션만 보고 자격 한 벌을 만든다.
+ * 세션의 주소로 자격 한 벌을 만든다.
  *
- * - `platform` — 서버가 코드 게시를 읽어 확인한 계정 (세션의 `xHandle`)
- * - `followers` — 그 계정을 서버가 플랫폼에서 직접 조회한 값
+ * - `platform`·`handle` — 체인의 신원 기록. 서버가 코드 게시를 확인해 발급한 것
+ * - `followers` — 신원 기록에 적힌 값. 오래됐으면 그 자리에서 다시 읽는다
  * - `score`·`category` — 읽어낼 소스가 없다. 우리가 만든 개념이라 외부에 없다
  */
 export async function resolveQualification(session: Session): Promise<ResolvedQualification> {
@@ -50,32 +53,49 @@ export async function resolveQualification(session: Session): Promise<ResolvedQu
     platform: {value: "", source: none()},
   };
 
-  let profileSnapshot: string | null = null;
+  let identityUid: Hex | undefined;
+  let handle: string | null = null;
+  let snapshot: string | null = null;
+  let followersAge: number | null = null;
 
-  if (session.xHandle) {
-    /* 코드 게시로 확인된 계정이다. 그래서 플랫폼은 검증된 값이다 */
+  /* 체인이 먼저다. 쿠키는 그걸 못 읽었을 때의 보조 */
+  const identity = session.address ? await findIdentity(session.address as Address) : null;
+  if (identity) {
+    identityUid = identity.uid;
+    handle = identity.handle;
+    snapshot = identity.sourceHash;
+    followersAge = Math.floor(Date.now() / 1000) - identity.verifiedAt;
+    set.platform = {value: identity.platform || "X", source: "x_post_code"};
+    set.followers = {value: identity.followers, source: "platform_api"};
+  } else if (session.xHandle) {
+    /* 체인 기록이 없다 (어테스터 설정 없이 인증했거나 기록이 실패했다) */
+    handle = session.xHandle;
     set.platform = {value: "X", source: "x_post_code"};
+  }
 
-    /*
-     * 그 계정의 팔로워 수를 서버가 직접 읽는다.
-     *
-     * 세션의 핸들만 쓴다 — 본문에서 받으면 남의 계정 숫자로 자기 조건을 채울 수 있다.
-     * 못 읽으면 `unverified` 로 남고, 조건에 걸려 있으면 참여가 거절된다.
-     * 관측 실패를 조건 미달로 바꾸지 않는다 (RULES.md §3.2).
-     */
-    const seen = await observeXProfile(session.xHandle);
+  /*
+   * 팔로워를 다시 읽는다.
+   *
+   * 신원 기록의 값은 인증 시점의 것이다. 하루가 지났으면 조건 판정에 쓰기엔 낡았다 —
+   * 그 자리에서 다시 읽어 최신 값을 쓴다. 못 읽으면 기록에 적힌 값을 그대로 쓴다
+   * (관측 실패를 조건 미달로 바꾸지 않는다).
+   */
+  const stale = followersAge === null || followersAge > 24 * 3600;
+  if (handle && stale) {
+    const seen = await observeXProfile(handle);
     if (seen.status === "ok") {
       set.followers = {value: seen.profile.followers, source: "platform_api"};
-      profileSnapshot = seen.profile.snapshotHash;
+      snapshot = seen.profile.snapshotHash;
     }
   }
 
   /* 값이 아니라 "무엇을 근거로 했는지" 를 해시에 담는다 */
   const provenance = JSON.stringify({
-    v: 2,
-    who: session.id,
-    handle: session.xHandle ?? null,
-    profileSnapshot,
+    v: 3,
+    address: session.address ?? null,
+    handle,
+    identityUid: identityUid ?? null,
+    snapshot,
     sources: {
       followers: set.followers.source,
       score: set.score.source,
@@ -84,5 +104,5 @@ export async function resolveQualification(session: Session): Promise<ResolvedQu
     },
   });
 
-  return {set, sourceHash: keccak256(toHex(provenance))};
+  return {set, sourceHash: keccak256(toHex(provenance)), identityUid};
 }

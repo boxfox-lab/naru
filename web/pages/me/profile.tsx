@@ -7,7 +7,7 @@ import {shortHash} from "@/lib/chain";
 import {bindPayoutAddress, bindReason, currentSession, linkX} from "@/lib/creatorSession";
 import {useApp, useMe, useMyCampaigns} from "@/lib/core/store";
 import {amountText, resolveToken, won} from "@/lib/core/tokens";
-import {xLinkCode} from "@/lib/core/xLink";
+import {xLinkCode} from "@/lib/xLink";
 import type {Influencer} from "@/lib/core/types";
 
 /**
@@ -16,13 +16,32 @@ import type {Influencer} from "@/lib/core/types";
  * 우리가 준 코드를 그 계정으로 한 번 올리게 하고, 그 게시물을 읽어 작성자를 묶는다.
  * 이게 없으면 게시물 제출에서 "이 사람이 올렸다"를 말할 수 없다 (UX.md §8.2).
  */
-function XLinkPanel({me}: {me: Influencer}) {
+function XLinkPanel({me, address}: {me: Influencer; address: string | null}) {
   const {dispatch} = useApp();
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const code = xLinkCode(me.id);
+  /** 서버가 아는 연결 상태. 로컬 저장소가 아니라 이걸 진실로 삼는다 */
+  const [linked, setLinked] = useState<{handle: string; followers: number | null} | null>(null);
+
+  /*
+   * 코드는 **주소**에서 나온다. 크리에이터 id 로 만들면 다시 로그인할 때 코드가
+   * 달라져서, 이미 올려 둔 글로 재인증을 못 한다.
+   */
+  const code = address ? xLinkCode(address) : null;
+
+  /*
+   * 서버에 물어서 연결 상태를 정한다.
+   *
+   * ⚠️ 전에는 `me.xHandle`(로컬 저장소)을 보고 "연결됨" 을 띄웠다. 세션이 만료되면
+   * 서버는 연결을 잊는데 화면은 계속 연결됐다고 해서, 정산에서 원인 모르게 막혔다.
+   */
+  useEffect(() => {
+    void currentSession().then((s) => {
+      if (s?.xHandle) setLinked({handle: s.xHandle, followers: null});
+    });
+  }, []);
 
   /*
    * 코드 확인을 서버가 한다.
@@ -38,11 +57,15 @@ function XLinkPanel({me}: {me: Influencer}) {
     const r = await linkX(url.trim());
     setBusy(false);
 
-    if (r.status === "linked" && r.handle) {
+    if (r.status === "linked") {
       dispatch({type: "LINK_X", handle: r.handle});
+      setLinked({handle: r.handle, followers: r.followers});
       setOpen(false);
+      /* 체인 기록이 안 됐으면 그것도 알려 준다. 확인은 됐지만 반쪽이다 */
+      if (!r.onchain) setNote("계정은 확인됐지만 체인에 기록하지 못했어요. 정산 전에 다시 시도해 주세요.");
       return;
     }
+    if (r.status === "no_wallet") return setNote(r.reason);
     if (r.status === "deleted") return setNote("그 주소에 게시물이 없어요.");
     if (r.status === "no_code") {
       return setNote(`그 게시물에 ${code} 가 없어요. 코드를 넣어서 올린 글의 주소를 넣어주세요.`);
@@ -53,11 +76,18 @@ function XLinkPanel({me}: {me: Influencer}) {
     setNote(r.status === "error" ? r.reason : "확인하지 못했어요.");
   };
 
-  if (me.xHandle) {
+  if (linked) {
     return (
-      <div className="flex items-center justify-between gap-3 px-5 py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5">
         <span className="text-[12px] text-dim">X 계정</span>
-        <span className="text-[13px] text-tide">@{me.xHandle} · 연결됨</span>
+        <span className="text-[13px] text-tide">
+          @{linked.handle} · 확인됨
+          {linked.followers !== null ? (
+            <span className="tnum ml-1 text-muted">
+              팔로워 {linked.followers.toLocaleString()}
+            </span>
+          ) : null}
+        </span>
       </div>
     );
   }
@@ -69,17 +99,25 @@ function XLinkPanel({me}: {me: Influencer}) {
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="text-[13px] text-tide underline-offset-2 hover:underline"
+          disabled={!address}
+          className="text-[13px] text-tide underline-offset-2 hover:underline disabled:text-dim"
         >
-          {open ? "접기" : "연결하기"}
+          {!address ? "지갑 먼저" : open ? "접기" : "인증하기"}
         </button>
       </div>
 
-      {open ? (
+      {!address ? (
+        <p className="mt-2 text-[11px] leading-relaxed text-dim">
+          지갑을 먼저 연결해 주세요. 계정 인증을 그 주소에 묶어 둡니다.
+        </p>
+      ) : null}
+
+      {open && code ? (
         <div className="mt-3 rounded-lg border border-line bg-ink/40 p-3">
           <p className="text-[12px] leading-relaxed text-muted">
             아래 코드를 넣은 글을 내 X 계정으로 올리고, 그 글 주소를 넣어주세요. 그 계정에
-            글을 쓸 수 있는 사람만 올릴 수 있으니, 이걸로 내 계정인 게 확인돼요.
+            글을 쓸 수 있는 사람만 올릴 수 있으니, 이걸로 내 계정인 게 확인돼요. 확인되는
+            순간 팔로워 수도 같이 읽어서 기록해요 — 직접 적으실 건 없습니다.
           </p>
           <div className="mt-2 rounded-md border border-line bg-surface px-3 py-2 font-mono text-[13px] text-fg">
             {code}
@@ -92,16 +130,11 @@ function XLinkPanel({me}: {me: Influencer}) {
             inputMode="url"
           />
           {note ? <p className="mt-2 text-[11px] text-alert">{note}</p> : null}
-          <Button
-            size="sm"
-            className="mt-2 w-full"
-            disabled={!url.trim() || busy}
-            onClick={verify}
-          >
-            {busy ? "확인 중…" : "연결하기"}
+          <Button size="sm" className="mt-2 w-full" disabled={!url.trim() || busy} onClick={verify}>
+            {busy ? "확인 중…" : "인증하기"}
           </Button>
           <p className="mt-2 text-[11px] leading-relaxed text-dim">
-            연결한 뒤에는 그 글을 지워도 돼요.
+            확인 결과가 체인에 남으니, 다시 로그인해도 인증이 유지돼요. 그 글은 지워도 됩니다.
           </p>
         </div>
       ) : null}
@@ -119,15 +152,18 @@ function XLinkPanel({me}: {me: Influencer}) {
  * 서명은 묶을 때 한 번뿐이다. 지급은 서버가 대신 부르므로 매번 서명하지 않는다.
  * 정산하는 순간에 처음 지갑을 마주치면 당황하니까 여기서 미리 연결하게 둔다.
  */
-function PayoutWallet({me}: {me: Influencer}) {
+function PayoutWallet({me, onBound}: {me: Influencer; onBound: (a: string | null) => void}) {
   const {dispatch} = useApp();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [bound, setBound] = useState<string | null>(null);
 
   useEffect(() => {
-    void currentSession().then((s) => setBound(s?.address ?? null));
-  }, []);
+    void currentSession().then((s) => {
+      setBound(s?.address ?? null);
+      onBound(s?.address ?? null);
+    });
+  }, [onBound]);
 
   const connect = async () => {
     setBusy(true);
@@ -136,6 +172,7 @@ function PayoutWallet({me}: {me: Influencer}) {
     setBusy(false);
     if (!r.ok) return setNote(bindReason(r));
     setBound(r.address);
+    onBound(r.address);
     if (me.address !== r.address) dispatch({type: "SET_CREATOR_ADDRESS", address: r.address});
   };
 
@@ -180,6 +217,8 @@ export default function ProfilePage() {
   const {me} = useMe();
   const {done} = useMyCampaigns();
   const router = useRouter();
+  /* 지갑 패널이 정한 주소를 계정 인증 패널이 같이 쓴다 */
+  const [boundAddress, setBoundAddress] = useState<string | null>(null);
 
   const records = useMemo(() => {
     if (!me) return [];
@@ -291,8 +330,9 @@ export default function ProfilePage() {
             <span className="text-[12px] text-dim">이메일</span>
             <span className="truncate text-[13px] text-fg">{state.sessionEmail ?? me.email}</span>
           </div>
-          <XLinkPanel me={me} />
-          <PayoutWallet me={me} />
+          {/* 지갑이 먼저다 — 계정 인증 기록의 수신자가 그 주소다 */}
+          <PayoutWallet me={me} onBound={setBoundAddress} />
+          <XLinkPanel me={me} address={boundAddress} />
           <div className="flex items-center justify-between gap-3 px-5 py-3.5">
             <span className="text-[12px] text-dim">받는 계좌</span>
             <span className="text-[13px] text-fg">

@@ -204,8 +204,18 @@ export function bindSessionAddress(address: string, signature: string) {
 }
 
 export type XLinkResponse =
-  | {status: "linked"; handle: string}
+  /** `onchain` 이 false면 확인은 됐지만 체인 기록이 안 됐다 (어테스터 설정 없음 등) */
+  | {
+      status: "linked";
+      handle: string;
+      followers: number | null;
+      onchain: boolean;
+      uid?: string;
+      reason?: string;
+    }
   | {status: "deleted" | "no_code"}
+  /** 지갑을 먼저 묶어야 한다 — 신원 기록의 수신자가 그 주소다 */
+  | {status: "no_wallet"; reason: string}
   | {status: "unavailable"; reason?: string}
   | {status: "error"; reason: string};
 

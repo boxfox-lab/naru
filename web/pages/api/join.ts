@@ -65,7 +65,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(200).json({
       status: "unverifiable",
       fields: missing.map((g) => g.label),
-      reason: `${missing.map((g) => g.label).join("·")}를 확인할 수 없어 참여를 체인에 기록할 수 없습니다`,
+      /* 무엇을 해야 하는지 적는다. "확인할 수 없다"만 쓰면 크리에이터가 할 게 없다 */
+      reason: missing.some((g) => g.field === "platform" || g.field === "followers")
+        ? "내 기록에서 지갑을 연결하고 X 계정을 인증해 주세요. 인증되면 팔로워도 같이 확인됩니다."
+        : `${missing.map((g) => g.label).join("·")}는 지금 확인할 방법이 없어서, 이 광고에는 참여를 기록할 수 없습니다.`,
     });
   }
 
