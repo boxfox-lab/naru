@@ -30,6 +30,15 @@ export const DOJANG_UPBIT_ATTESTER_ID =
 
 export const ESCROW_ADDRESS = (process.env.NEXT_PUBLIC_ESCROW_ADDRESS ?? "").trim();
 
+/**
+ * 우리 서버가 쓰는 어테스터 주소.
+ *
+ * 캠페인마다 `attestor` 가 하나 박히고 그건 바꿀 수 없다. 그 주소가 우리가 아니면
+ * `pay()` 를 우리가 부를 수 없다 — 성과를 채워도 돈이 안 나간다. 그래서 크리에이터
+ * 목록에서 그런 캠페인을 걸러내야 한다 (헛일을 시키지 않는다).
+ */
+export const ATTESTOR_ADDRESS = (process.env.NEXT_PUBLIC_ATTESTOR_ADDRESS ?? "").trim();
+
 /** 예치 트랜잭션을 실제로 보낼 수 있는가 (UX.md §8.2) */
 export const CHAIN_ENABLED = /^0x[0-9a-fA-F]{40}$/.test(ESCROW_ADDRESS);
 

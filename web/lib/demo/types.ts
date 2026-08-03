@@ -174,6 +174,14 @@ export interface Campaign {
    * 금액과 조건만 체인에 있어서 사람이 읽을 이름이 없다 (`campaignMeta.ts`).
    */
   metaMissing?: boolean;
+  /**
+   * 이 캠페인의 어테스터가 우리가 아니다.
+   *
+   * `attestor` 는 캠페인이 만들어질 때 박히고 바꿀 수 없다. 우리가 아니면 우리가
+   * `pay()` 를 부를 수 없어서, 성과를 채워도 돈이 안 나간다. 크리에이터에게
+   * 권하지 않는다 — 헛일이 된다.
+   */
+  foreignAttestor?: boolean;
 }
 
 /** 대금을 받을 계좌. 번호는 뒤 네 자리만 들고 있는다 */

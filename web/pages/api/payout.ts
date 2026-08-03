@@ -136,6 +136,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(200).json({status: "paid", ...result});
   } catch (err) {
     const message = (err as Error).message ?? "지급에 실패했습니다";
+    /* 승인이 아직 체인에 없으면 오류가 아니라 "기다려야 하는 상태"다 */
+    if (message.includes("PreApprovalMissing")) {
+      return res.status(200).json({
+        status: "awaiting_approval",
+        reason: "광고주 승인이 아직 체인에 기록되지 않았습니다. 승인 후 다시 시도해 주세요.",
+      });
+    }
     /* viem이 커스텀 에러 이름을 문장에 넣어 준다. 아는 이름이면 사람 말로 바꾼다 */
     const known = Object.keys(REVERT_HELP).find((name) => message.includes(name));
     return res.status(200).json({status: "failed", reason: known ? REVERT_HELP[known] : message.slice(0, 200)});

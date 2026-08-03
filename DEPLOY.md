@@ -47,14 +47,18 @@ npx pm2 delete naru; npx pm2 start ecosystem.config.js; npx pm2 save
 않으므로 배포가 깨지지는 않지만, **온체인 지급도 안 일어난다.**
 
 ```bash
-ATTESTOR_PRIVATE_KEY=<루트 .env 의 PRIVATE_KEY 와 같은 값>
+# 어테스터 전용 키. **에스크로 owner 키와 다른 키다** (2026-08-03 분리).
+# Jenkins Credentials(Secret text) `NARU_ATTESTOR_KEY` 에 있고, 잡은
+# StringBinding 으로 받아 쓴다 — 잡 설정에 평문으로 두지 않는다.
+ATTESTOR_PRIVATE_KEY=$NARU_ATTESTOR_KEY
 SOCIAL_SCHEMA_UID=0xf0ca456e54eaa1c6ed15c2b6967fa5a60c1c47d1718532bfc20f46fc489591df
 CREDENTIAL_SCHEMA_UID=0x5ff3603d2f569ee5324167478fe051361d1b41d64468c580530777098abcabab
+PREAPPROVAL_SCHEMA_UID=0xfe0041e27d455cce62db1360aa46a29acf372389c468d6aa86d4033e9627ede5
 NEXT_PUBLIC_SOCIAL_SCHEMA_UID=0xf0ca456e54eaa1c6ed15c2b6967fa5a60c1c47d1718532bfc20f46fc489591df
-NEXT_PUBLIC_ATTESTOR_ADDRESS=0x0E260345BAACF04437775dD407DD63e05772f4a1
+NEXT_PUBLIC_ATTESTOR_ADDRESS=0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA
 # 크리에이터 세션 서명 키 (2026-08-03 추가). 없으면 프로세스마다 임의 값을 쓰므로
 # 재배포·재시작 때 로그인이 전부 풀린다. 아무 임의 문자열이면 되고 16자 이상이어야 한다.
-SESSION_SECRET=<openssl rand -hex 32>
+SESSION_SECRET=$NARU_SESSION_SECRET   # Credentials 'NARU_SESSION_SECRET'
 ```
 
 `SESSION_SECRET`이 없으면 배포가 깨지지는 않지만 크리에이터가 재배포마다 다시
@@ -62,9 +66,27 @@ SESSION_SECRET=<openssl rand -hex 32>
 (`web/lib/server/session.ts`).
 
 `ATTESTOR_PRIVATE_KEY`에는 **`NEXT_PUBLIC_`을 붙이지 말 것.** 붙이면 번들에 들어가
-브라우저로 나간다. 이 키는 "조건이 충족됐다"고 선언하는 권한이고, 지금은 에스크로
-owner 키와 같다 — 메인넷 전에 어테스터 전용 키로 분리하고 `setCredentialConfig`와
-캠페인 `attestor`를 교체할 것.
+브라우저로 나간다.
+
+### 어테스터 키 분리 (2026-08-03 완료)
+
+이 키는 "조건이 충족됐다"고 선언하는 권한이다. 예전에는 에스크로 owner 키와 같은
+값이었다 — owner 는 UUPS 업그레이드 권한을 쥐고, 업그레이드는 사실상 인출 권한이다.
+그 키를 잡 105개가 호스트를 공유하는 Jenkins 에 두는 건 위험해서 분리했다.
+
+| | |
+|---|---|
+| 어테스터 주소 | `0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA` |
+| 키 보관 | Jenkins Credentials(Secret text) `NARU_ATTESTOR_KEY` |
+| 에스크로 등록 | `setCredentialConfig(CREDENTIAL_SCHEMA_UID, 새_어테스터)` — tx `0xcd04d0e1…e8efaa` |
+| 가스 | 0.002 ETH 충전 (tx `0x223d9931…ddb4ba`) |
+
+⚠️ **이미 만들어진 캠페인의 `attestor` 는 바꿀 수 없다.** 옛 키로 만들어진 캠페인
+0~3번은 우리가 `pay()` 를 부를 수 없다. 크리에이터 목록에서 그런 캠페인을 걸러낸다
+(`foreignAttestor`) — 조건을 채워도 돈이 안 나가므로 권하면 헛일이 된다.
+
+⚠️ **Jenkins Credentials 는 값을 되읽을 수 없다.** 키를 잃으면 새 키로 다시 분리해야
+하고, 그 시점 이전 캠페인은 지급이 막힌다.
 
 ### 크레덴셜 스키마 (2026-08-02, 1회 작업 — 이미 끝냈다)
 

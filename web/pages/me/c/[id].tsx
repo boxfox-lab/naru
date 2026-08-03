@@ -251,7 +251,12 @@ function PostPanel({campaign}: {campaign: Campaign}) {
         const paid = await res.json();
         if (paid.status === "paid") payTx = paid.payTx;
         else if (paid.status === "failed") setResult({kind: "error", message: paid.reason});
-        else if (paid.status === "no_x_link") {
+        else if (paid.status === "awaiting_approval") {
+          setResult({
+            kind: "error",
+            message: "광고주 승인이 아직 체인에 기록되지 않았어요. 승인되면 대금이 나갑니다.",
+          });
+        } else if (paid.status === "no_x_link") {
           setResult({
             kind: "error",
             message: "X 계정 연결을 다시 해주세요. 내 정보에서 코드를 올린 글 주소를 넣으면 됩니다.",

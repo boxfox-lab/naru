@@ -5,6 +5,7 @@ import {
   http,
   keccak256,
   parseAbi,
+  parseAbiItem,
   parseEventLogs,
   stringToHex,
   toHex,
@@ -12,7 +13,18 @@ import {
   type Hex,
 } from "viem";
 import {privateKeyToAccount} from "viem/accounts";
-import {EAS_ADDRESS, ESCROW_ADDRESS, GIWA_SEPOLIA} from "../chain";
+import {EAS_ADDRESS, ESCROW_ADDRESS, ESCROW_FROM_BLOCK, GIWA_SEPOLIA} from "../chain";
+import {getLogsChunked} from "../onchain";
+
+/** 사전승인을 찾을 때 쓴다. struct 줄이 섞이면 parseAbi 색인이 밀려서 따로 둔다 */
+const ATTESTED_EVENT = parseAbiItem(
+  "event Attested(address indexed recipient, address indexed attester, bytes32 uid, bytes32 indexed schemaUID)",
+);
+
+const EAS_READ_ABI = parseAbi([
+  "struct Attestation { bytes32 uid; bytes32 schema; uint64 time; uint64 expirationTime; uint64 revocationTime; bytes32 refUID; address recipient; address attester; bool revocable; bytes data; }",
+  "function getAttestation(bytes32 uid) view returns (Attestation)",
+]);
 
 /**
  * 어테스터 — 서버 전용.
@@ -69,6 +81,7 @@ const ESCROW_ABI = parseAbi([
   "function pay(uint256 campaignId, uint256 termId, bytes32 ref)",
   "function joinCampaign(uint256 campaignId, bytes32 credentialUid)",
   "function joined(uint256, address) view returns (bool)",
+  "function terms(uint256, uint256) view returns (bytes32 schema, bytes32 briefHash, uint128 unitPrice, uint120 maxUnitsPerInfluencer, bool requirePreApproval, uint128 budget, uint128 spent, address verifier, uint64 retentionPeriod)",
   "function campaigns(uint256) view returns (address brand, uint64 deadline, uint8 access, bool cancelled, uint8 termCount, address token, uint32 claimGrace, uint32 disputeWindow, address attestor, bytes32 rulesHash, uint128 funded, uint128 released)",
   /* 커스텀 에러를 넣어야 viem이 revert 사유를 이름으로 돌려준다 */
   "error UnitCapReached()",
@@ -101,9 +114,20 @@ export const REVERT_HELP: Record<string, string> = {
   FollowersTooLow: "팔로워 수가 캠페인 기준에 못 미칩니다.",
   CategoryMismatch: "분야가 캠페인 조건과 다릅니다.",
   PlatformMismatch: "플랫폼이 캠페인 조건과 다릅니다.",
+  PreApprovalRequired: "이 항목은 광고주 승인이 먼저 필요합니다.",
+  PreApprovalMissing: "광고주 승인이 아직 체인에 기록되지 않았습니다.",
+  BriefMismatch: "승인받은 요청사항과 이 항목의 요청사항이 다릅니다.",
 };
 
-async function attest(args: {schema: Hex; recipient: Address; data: Hex}): Promise<Hex> {
+const ZERO_UID = `0x${"00".repeat(32)}` as Hex;
+
+async function attest(args: {
+  schema: Hex;
+  recipient: Address;
+  data: Hex;
+  /** 사전승인 어테스테이션을 가리킨다. 컨트랙트가 이 고리를 따라가서 검증한다 */
+  refUID?: Hex;
+}): Promise<Hex> {
   const {wallet, pub} = clients();
   const hash = await wallet.writeContract({
     address: EAS_ADDRESS as Address,
@@ -116,7 +140,7 @@ async function attest(args: {schema: Hex; recipient: Address; data: Hex}): Promi
           recipient: args.recipient,
           expirationTime: 0n,
           revocable: true,
-          refUID: `0x${"00".repeat(32)}` as Hex,
+          refUID: args.refUID ?? ZERO_UID,
           data: args.data,
           value: 0n,
         },
@@ -134,6 +158,109 @@ async function attest(args: {schema: Hex; recipient: Address; data: Hex}): Promi
 
 const b32 = (v: string) => stringToHex(v, {size: 32});
 
+/* ─────────────────────── 사전승인 ───────────────────────
+ * PROTOCOL §5. 크리에이터를 보호하는 장치다 — 올리기 전에 승인을 받아 두면
+ * "만들었는데 못 받는" 일이 없다. 그래서 `Term.requirePreApproval` 이 켜진 항목은
+ * 승인 어테스테이션 없이는 지급되지 않는다 (`PreApprovalRequired`).
+ *
+ * ⚠️ 발급자는 **캠페인의 어테스터(= 우리 서버)** 여야 한다. 광고주가 아니다
+ * (컨트랙트 `_verifyPreApproval` 이 `p.attester != c.attestor` 를 거부한다).
+ * 광고주의 승인은 앱에서 일어나고, 그걸 우리가 체인에 적어 준다.
+ * ───────────────────────────────────────────────────────── */
+
+const PREAPPROVAL_SCHEMA = (process.env.PREAPPROVAL_SCHEMA_UID ?? "").trim();
+
+export function preApprovalReady(): boolean {
+  return attestorReady() && /^0x[0-9a-fA-F]{64}$/.test(PREAPPROVAL_SCHEMA);
+}
+
+/**
+ * 초안 승인을 체인에 적는다.
+ *
+ * ⚠️ `briefHash` 가 **첫 워드**여야 한다. 컨트랙트가 `data[0] == Term.briefHash`
+ * 하나만 확인하므로, 순서가 바뀌면 승인이 통과하지 않는다 (PROTOCOL §5.4).
+ */
+export async function issuePreApproval(input: {
+  influencer: Address;
+  briefHash: Hex;
+  /** 승인한 초안 본문의 해시. 무엇을 승인했는지 나중에 대조할 수 있게 남긴다 */
+  draftHash: Hex;
+  /** 결정적 규칙 통과 비트맵 */
+  checksPassed?: number;
+}): Promise<Hex> {
+  if (!preApprovalReady()) throw new Error("PREAPPROVAL_SCHEMA_UID 가 없습니다");
+  return attest({
+    schema: PREAPPROVAL_SCHEMA as Hex,
+    recipient: input.influencer,
+    data: encodeAbiParameters(
+      [
+        {type: "bytes32"}, // briefHash   ← 컨트랙트가 읽는 유일한 워드
+        {type: "bytes32"}, // draftHash
+        {type: "address"}, // influencer
+        {type: "uint64"}, //  approvedAt
+        {type: "uint32"}, //  checksPassed
+        {type: "bytes32"}, // briefUri
+      ],
+      [
+        input.briefHash,
+        input.draftHash,
+        input.influencer,
+        BigInt(Math.floor(Date.now() / 1000)),
+        input.checksPassed ?? 0,
+        ZERO_UID,
+      ],
+    ),
+  });
+}
+
+/**
+ * 이 사람에게 이 브리프로 발급된 승인을 찾는다.
+ *
+ * 승인 UID를 어디에도 저장하지 않는다 — 체인에서 찾는다. 스키마와 발급자가 둘 다
+ * 인덱스된 토픽이라 좁혀 물을 수 있다. 저장소를 두면 그게 유일한 사본이 되고,
+ * 날아가면 이미 승인된 사람이 지급을 못 받는다.
+ */
+export async function findPreApproval(
+  influencer: Address,
+  briefHash: Hex,
+): Promise<Hex | null> {
+  if (!preApprovalReady()) return null;
+  const {pub, account} = clients();
+  try {
+    const head = await pub.getBlockNumber();
+    const logs = await getLogsChunked(ESCROW_FROM_BLOCK, head, (fromBlock, toBlock) =>
+      pub.getLogs({
+        address: EAS_ADDRESS as Address,
+        event: ATTESTED_EVENT,
+        args: {
+          schemaUID: PREAPPROVAL_SCHEMA as Hex,
+          attester: account.address,
+          recipient: influencer,
+        },
+        fromBlock,
+        toBlock,
+      }),
+    );
+    /* 최근 것부터 본다 */
+    for (const log of logs.reverse()) {
+      const a = await pub
+        .readContract({
+          address: EAS_ADDRESS as Address,
+          abi: EAS_READ_ABI,
+          functionName: "getAttestation",
+          args: [log.args.uid as Hex],
+        })
+        .catch(() => null);
+      if (!a || a.revocationTime > 0n) continue;
+      /* 첫 워드가 이 항목의 briefHash 여야 컨트랙트가 받아 준다 */
+      if (a.data.slice(0, 66).toLowerCase() === briefHash.toLowerCase()) return log.args.uid as Hex;
+    }
+  } catch {
+    /* 못 찾으면 null. 지어내지 않는다 */
+  }
+  return null;
+}
+
 export interface PayoutInput {
   campaignId: number;
   termId: number;
@@ -149,6 +276,8 @@ export interface PayoutInput {
 
 export interface PayoutResult {
   credentialTx?: Hex;
+  /** 이 지급이 근거로 쓴 사전승인 어테스테이션 */
+  preApprovalUid?: Hex;
   joinTx?: Hex;
   attestTx: Hex;
   payTx: Hex;
@@ -291,10 +420,30 @@ export async function payOnchain(input: PayoutInput): Promise<PayoutResult> {
     out.joinTx = joinResult.joinTx;
   }
 
+  /*
+   * 사전승인이 필요한 항목이면 그 어테스테이션을 찾아 refUID로 건다.
+   * 없으면 지급하지 않는다 — 없이 보내면 컨트랙트가 `PreApprovalRequired` 로
+   * 되돌리는데, 그때는 이미 성과 어테스테이션 발급 가스를 쓴 뒤다.
+   */
+  const term = await pub.readContract({
+    address: escrow,
+    abi: ESCROW_ABI,
+    functionName: "terms",
+    args: [id, BigInt(input.termId)],
+  });
+  let refUID: Hex | undefined;
+  if (term[4]) {
+    const found = await findPreApproval(input.recipient, term[1] as Hex);
+    if (!found) throw new Error("PreApprovalMissing");
+    refUID = found;
+    out.preApprovalUid = found;
+  }
+
   /* 성과 증명. 앞 3워드(campaignId·termId·units)만 컨트랙트가 읽는다 */
   const uid = await attest({
     schema: SOCIAL_SCHEMA as Hex,
     recipient: input.recipient,
+    refUID,
     data: encodeAbiParameters(
       [
         {type: "uint256"}, // campaignId

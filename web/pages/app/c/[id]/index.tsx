@@ -4,11 +4,13 @@ import {useEffect, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Meter, Tag, TrustBadge, TxBadge, cx} from "@/components/ui";
 import {useApp, useCampaignView, won} from "@/lib/demo/store";
+import {keccak256, toHex} from "viem";
 import {getInjectedProvider, shortHash} from "@/lib/chain";
 import {shortBrief} from "@/lib/demo/brief";
 import {ACCESS_LABEL, RULE_LABEL, RULE_TONE} from "@/lib/demo/labels";
 import {formatUnits, resolveToken} from "@/lib/demo/tokens";
 import {publishCampaignMeta} from "@/lib/fund";
+import {approveMessage} from "@/lib/signedMessages";
 import {useWallet} from "@/lib/useWallet";
 import type {ParticipantRow, TermStat} from "@/lib/demo/store";
 import type {Campaign, CampaignStatus, RuleCheck} from "@/lib/demo/types";
@@ -78,6 +80,7 @@ function TermRow({stat, right}: {stat: TermStat; right?: React.ReactNode}) {
 function ParticipantCard({
   row,
   campaignId,
+  onchainId,
   postTermId,
   convTermId,
   open,
@@ -85,14 +88,73 @@ function ParticipantCard({
 }: {
   row: ParticipantRow;
   campaignId: string;
+  /** 체인의 캠페인 번호. 있으면 승인을 체인에도 적는다 */
+  onchainId?: number;
   postTermId?: string;
   convTermId?: string;
   open: boolean;
   onToggle: () => void;
 }) {
   const {dispatch} = useApp();
+  const wallet = useWallet();
   const {influencer: inf, submission: sub} = row;
   const blocking = sub?.checks.filter((c) => c.state === "fail").length ?? 0;
+  const [approving, setApproving] = useState(false);
+  const [approveNote, setApproveNote] = useState<string | null>(null);
+
+  /*
+   * 승인을 체인에도 적는다.
+   *
+   * 게시 항목은 `requirePreApproval` 이 켜져 있어서, 승인 어테스테이션 없이는
+   * 지급이 `PreApprovalRequired` 로 막힌다 (PROTOCOL §5 — 크리에이터가 "만들었는데
+   * 못 받는" 일을 막는 장치다). 화면 승인만 하면 그 고리가 비어 버린다.
+   *
+   * 발급은 우리 서버가 한다(컨트랙트가 캠페인의 어테스터를 요구한다). 그래서 광고주
+   * 본인임을 지갑 서명으로 증명해서 보낸다.
+   */
+  const approve = async () => {
+    if (!sub) return;
+    setApproving(true);
+    setApproveNote(null);
+
+    if (onchainId != null && inf.address) {
+      try {
+        const draftHash = keccak256(toHex(sub.body));
+        const provider = getInjectedProvider();
+        const account = wallet.account;
+        if (!provider || !account) {
+          setApproveNote("지갑을 연결하면 승인을 체인에도 남깁니다.");
+        } else {
+          const signature = (await provider.request({
+            method: "personal_sign",
+            params: [toHex(approveMessage(onchainId, inf.address, draftHash)), account],
+          })) as string;
+          const res = await fetch("/api/approve", {
+            method: "POST",
+            headers: {"content-type": "application/json"},
+            body: JSON.stringify({
+              campaignId: onchainId,
+              recipient: inf.address,
+              draft: sub.body,
+              signature,
+            }),
+          });
+          const body = await res.json();
+          if (body.error || body.status === "failed") {
+            setApproveNote(body.error ?? body.reason);
+          }
+        }
+      } catch {
+        setApproveNote("승인을 체인에 남기지 못했습니다. 지급 전에 다시 시도해 주세요.");
+      }
+    } else if (onchainId != null && !inf.address) {
+      /* 크리에이터가 받을 주소를 아직 안 만들었다. 그 사람이 앱을 한 번 열면 생긴다 */
+      setApproveNote("이 크리에이터의 수취 주소가 아직 없어 체인에는 남기지 못했습니다.");
+    }
+
+    setApproving(false);
+    dispatch({type: "APPROVE_DRAFT", submissionId: sub.id});
+  };
 
   const tone =
     row.stage === "review" || row.stage === "posted"
@@ -267,10 +329,15 @@ function ParticipantCard({
           <div>
             <div className="mb-2 text-[12px] font-medium text-muted">브리프 대조</div>
             <CheckList checks={sub.checks} />
+            {approveNote ? (
+              <p className="mt-4 rounded-lg border border-lantern/30 bg-lantern/6 p-3 text-[11px] leading-relaxed text-muted">
+                {approveNote}
+              </p>
+            ) : null}
             <div className="mt-5 flex gap-2">
               <Button
-                disabled={blocking > 0}
-                onClick={() => dispatch({type: "APPROVE_DRAFT", submissionId: sub.id})}
+                disabled={blocking > 0 || approving}
+                onClick={approve}
               >
                 승인
               </Button>
@@ -499,6 +566,7 @@ export default function CampaignDetailPage() {
                   key={row.influencer.id}
                   row={row}
                   campaignId={campaign.id}
+              onchainId={campaign.onchainId}
                   postTermId={postTerm?.id}
                   convTermId={convTerm?.id}
                   open={openId === row.influencer.id}

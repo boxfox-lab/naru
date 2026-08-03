@@ -10,6 +10,7 @@ import {
   type Hex,
 } from "viem";
 import {
+  ATTESTOR_ADDRESS,
   CAMPAIGN_META_FROM_BLOCK,
   CHAIN_ENABLED,
   EAS_ADDRESS,
@@ -238,7 +239,7 @@ const ATTESTED_EVENT = parseAbiItem(
  * 거절은 예외로 오고, 삼키면 "결과 없음"과 구분되지 않는다 — 실제로 이 때문에
  * 캠페인 메타와 지급 내역이 조용히 빈 채로 돌아오고 있었다.
  */
-async function getLogsChunked<T>(
+export async function getLogsChunked<T>(
   fromBlock: bigint,
   toBlock: bigint,
   fetch: (from: bigint, to: bigint) => Promise<T[]>,
@@ -433,6 +434,8 @@ export interface ChainListed {
   campaign: Campaign;
   /** 제목·규칙을 광고주가 아직 안 올렸다 — 금액과 조건만 체인에 있다 */
   metaMissing: boolean;
+  /** 어테스터가 우리가 아니다 — 성과를 채워도 우리가 지급을 못 부른다 */
+  foreignAttestor: boolean;
 }
 
 /**
@@ -458,9 +461,16 @@ export async function listChainCampaigns(): Promise<ChainListed[]> {
       (m) => m.attester.toLowerCase() === chain.brand.toLowerCase(),
     );
     const meta = mine.at(-1)?.meta;
+    /*
+     * 어테스터가 설정돼 있지 않으면 판단할 근거가 없다. 그때는 걸러내지 않는다 —
+     * 설정 하나 빠진 것 때문에 목록이 통째로 비는 게 더 나쁘다.
+     */
+    const foreignAttestor =
+      !!ATTESTOR_ADDRESS && chain.attestor.toLowerCase() !== ATTESTOR_ADDRESS.toLowerCase();
     out.push({
       campaign: campaignFromChain(chain, meta ?? placeholderMeta(chain)),
       metaMissing: !meta,
+      foreignAttestor,
     });
   }
   return out;

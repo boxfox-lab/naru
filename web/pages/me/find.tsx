@@ -69,11 +69,18 @@ function build(state: AppState, me: Influencer): Row[] {
 
   return state.campaigns
     /*
-     * 제목이 없는 캠페인은 카드로 세우지 않는다. 체인에 돈은 있지만 광고주가
-     * 아직 정보를 공개하지 않은 것이라, 이름 없는 카드를 세워도 누를 수 없다.
-     * 몇 건인지는 목록 아래에 적는다 — 없는 척하지도 않는다.
+     * 카드로 세우지 않는 두 경우.
+     *
+     * `metaMissing` — 광고주가 제목·규칙을 아직 체인에 안 올렸다. 이름 없는 카드를
+     *   세워도 누를 수 없다.
+     * `foreignAttestor` — 어테스터가 우리가 아니라 우리가 지급을 못 부른다. 조건을
+     *   채워도 돈이 안 나가므로, 권하면 헛일을 시키는 것이 된다.
+     *
+     * 둘 다 몇 건인지는 목록 아래에 적는다 — 없는 척하지 않는다.
      */
-    .filter((c) => c.status === "active" && !joined.has(c.id) && !c.metaMissing)
+    .filter(
+      (c) => c.status === "active" && !joined.has(c.id) && !c.metaMissing && !c.foreignAttestor,
+    )
     .map((c): Row => {
       const el = c.eligibility;
       const missing: string[] = [];
@@ -274,8 +281,10 @@ export default function FindPage() {
   const totalLocked = rows.reduce((s, r) => s + r.guaranteed + r.pool, 0);
   const fitGuaranteed = rows.filter((r) => r.ok).reduce((s, r) => s + r.guaranteed, 0);
 
-  /* 체인에 예치는 됐는데 광고주가 정보를 안 올린 캠페인. 카드로는 세울 수 없다 */
-  const noMeta = state.campaigns.filter((c) => c.metaMissing && c.status === "active").length;
+  /* 카드로 못 세운 것들. 이유가 다르므로 따로 센다 */
+  const hidden = state.campaigns.filter((c) => c.status === "active");
+  const noMeta = hidden.filter((c) => c.metaMissing).length;
+  const notOurs = hidden.filter((c) => !c.metaMissing && c.foreignAttestor).length;
 
   return (
     <MeShell title="광고 찾기">
@@ -436,11 +445,21 @@ export default function FindPage() {
       ) : null}
 
       {/* 목록에 못 세운 것을 밝힌다. 조용히 빼면 "예치된 대금" 합계와 어긋난다 */}
-      {noMeta > 0 ? (
-        <p className="mt-6 text-[11px] leading-relaxed text-dim">
-          체인에 예치된 광고 {noMeta}건은 브랜드가 아직 상세를 공개하지 않아 목록에 없어요.
-          공개되면 여기 올라옵니다.
-        </p>
+      {noMeta > 0 || notOurs > 0 ? (
+        <div className="mt-6 space-y-1 text-[11px] leading-relaxed text-dim">
+          {noMeta > 0 ? (
+            <p>
+              체인에 예치된 광고 {noMeta}건은 브랜드가 아직 상세를 공개하지 않아 목록에 없어요.
+              공개되면 여기 올라옵니다.
+            </p>
+          ) : null}
+          {notOurs > 0 ? (
+            <p>
+              {notOurs}건은 NARU가 성과를 확인해 줄 수 없는 광고예요. 조건을 채워도 대금이
+              자동으로 나가지 않아서 권하지 않습니다.
+            </p>
+          ) : null}
+        </div>
       ) : null}
     </MeShell>
   );

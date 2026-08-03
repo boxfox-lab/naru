@@ -51,7 +51,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     res.setHeader("Cache-Control", "no-store");
     return res.status(200).json({
       chain: true,
-      campaigns: listed.map((l) => ({...l.campaign, metaMissing: l.metaMissing})),
+      campaigns: listed.map((l) => ({
+        ...l.campaign,
+        metaMissing: l.metaMissing,
+        foreignAttestor: l.foreignAttestor,
+      })),
     });
   } catch (err) {
     return res.status(200).json({

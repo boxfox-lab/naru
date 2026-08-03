@@ -1,4 +1,5 @@
 import {ensureWallet, signOwnership} from "./demo/wallet";
+import {bindMessage} from "./signedMessages";
 
 /**
  * 크리에이터 세션 — 브라우저 쪽.
@@ -65,7 +66,7 @@ export async function bindPayoutAddress(influencerId: string): Promise<string> {
   try {
     const now = await currentSession();
     if (now?.address?.toLowerCase() === address.toLowerCase()) return address;
-    const signature = await signOwnership(influencerId, `naru:bind-payout-address:${influencerId}`);
+    const signature = await signOwnership(influencerId, bindMessage(influencerId));
     await post("/api/session/address", {address, signature});
   } catch {
     /* 못 묶으면 온체인 지급만 막힌다. 화면은 계속 돈다 */

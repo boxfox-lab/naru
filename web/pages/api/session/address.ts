@@ -2,6 +2,7 @@ import type {NextApiRequest, NextApiResponse} from "next";
 import {recoverMessageAddress, type Hex} from "viem";
 import {isAddress} from "@/lib/chain";
 import {requireSession, writeSession} from "@/lib/server/session";
+import {bindMessage} from "@/lib/signedMessages";
 
 /**
  * 수취 주소를 세션에 묶는다.
@@ -13,10 +14,6 @@ import {requireSession, writeSession} from "@/lib/server/session";
  * 적는 것뿐이라, 같은 서명을 다시 보내도 같은 결과가 된다. 대신 메시지에
  * 크리에이터 id를 넣어서 다른 사람 세션에는 못 쓰게 한다.
  */
-
-export function bindMessage(influencerId: string): string {
-  return `naru:bind-payout-address:${influencerId}`;
-}
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
