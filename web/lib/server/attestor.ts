@@ -272,6 +272,8 @@ export interface PayoutInput {
   observedAt: number;
   /** Reputation 캠페인일 때 자격 증명에 쓸 값 */
   credential: {score: number; followers: number; category: string; platform: string};
+  /** 자격 선언의 근거 요약 (`lib/server/qualification.ts`) */
+  sourceHash?: Hex;
 }
 
 export interface PayoutResult {
@@ -420,6 +422,7 @@ export async function payOnchain(input: PayoutInput): Promise<PayoutResult> {
       campaignId: input.campaignId,
       influencer: input.recipient,
       credential: input.credential,
+      sourceHash: input.sourceHash,
     });
     out.credentialTx = joinResult.credentialUid;
     out.joinTx = joinResult.joinTx;

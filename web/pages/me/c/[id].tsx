@@ -248,12 +248,7 @@ function PostPanel({campaign}: {campaign: Campaign}) {
             campaignId: campaign.onchainId,
             termId: campaign.terms.findIndex((t) => t.kind === "post"),
             units: 1,
-            credential: {
-              score: me.temp,
-              followers: me.followers,
-              category: campaign.eligibility.category,
-              platform: campaign.eligibility.platform,
-            },
+            /* 자격 값은 보내지 않는다 — 서버가 직접 읽는다 (`lib/server/qualification.ts`) */
           }),
         });
         const paid = await res.json();
@@ -431,15 +426,8 @@ function JoinPanel({row}: {row: MyCampaign}) {
         const res = await fetch("/api/join", {
           method: "POST",
           headers: {"content-type": "application/json"},
-          body: JSON.stringify({
-            campaignId: c.onchainId,
-            credential: {
-              score: me.temp,
-              followers: me.followers,
-              category: c.eligibility.category,
-              platform: c.eligibility.platform,
-            },
-          }),
+          /* 자격 값은 보내지 않는다 — 서버가 직접 읽는다 (`lib/server/qualification.ts`) */
+          body: JSON.stringify({campaignId: c.onchainId}),
         });
         const body = await res.json();
         /*

@@ -5,6 +5,7 @@ import {checkBrief} from "@/lib/demo/brief";
 import {observeXPost, parseXPostId} from "@/lib/observe/x";
 import {readCampaignMetaFor, readChainCampaign} from "@/lib/onchain";
 import {REVERT_HELP, attestorReady, payOnchain} from "@/lib/server/attestor";
+import {resolveQualification} from "@/lib/server/qualification";
 import {requireSession} from "@/lib/server/session";
 
 /**
@@ -28,7 +29,6 @@ interface Body {
   campaignId?: unknown;
   termId?: unknown;
   units?: unknown;
-  credential?: {score?: number; followers?: number; category?: string; platform?: string};
 }
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
@@ -55,7 +55,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(200).json({status: "no_x_link", reason: "X 계정 연결이 확인되지 않았습니다"});
   }
 
-  const {url, campaignId, termId, units, credential} = (req.body ?? {}) as Body;
+  const {url, campaignId, termId, units} = (req.body ?? {}) as Body;
 
   if (typeof url !== "string" || !url.trim()) {
     return res.status(400).json({error: "게시물 주소가 필요합니다"});
@@ -117,6 +117,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
   }
 
+  /*
+   * 자격도 서버가 만든다. 여기서 필요한 이유는 `payOnchain` 이 참여가 없으면 그 자리에서
+   * 올리기 때문이다 (참여 때 실패했거나 예전 방식으로 참여한 사람을 막지 않으려고).
+   * 본문에서 받지 않는다 — 받으면 팔로워를 적어 보내 조건을 우회할 수 있다.
+   */
+  const q = await resolveQualification(session);
+
   try {
     const result = await payOnchain({
       campaignId,
@@ -127,11 +134,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       postId: seen.observation.postId,
       observedAt: seen.observation.fetchedAt,
       credential: {
-        score: credential?.score ?? 36.5,
-        followers: credential?.followers ?? 0,
-        category: credential?.category ?? "",
-        platform: credential?.platform ?? "X",
+        score: q.set.score.value,
+        followers: q.set.followers.value,
+        category: q.set.category.value,
+        platform: q.set.platform.value,
       },
+      sourceHash: q.sourceHash,
     });
     return res.status(200).json({status: "paid", ...result});
   } catch (err) {
