@@ -1,6 +1,7 @@
 import {keccak256, toHex} from "viem";
 import type {Hex} from "viem";
 import type {CredentialSet, CredentialSource} from "../credentials";
+import {observeXProfile} from "../observe/xProfile";
 import type {Session} from "./session";
 
 /**
@@ -73,7 +74,27 @@ export async function resolveCredential(
   const src = (s: CredentialSource) => s;
 
   let followers = {value: reported.followers ?? 0, source: src("self_reported")};
-  if (zkProof) {
+  let profileSnapshot: string | null = null;
+
+  /*
+   * 팔로워 수를 어테스터가 직접 읽는다.
+   *
+   * 세션의 핸들만 쓴다 — 그 핸들은 서버가 코드 게시를 확인한 값이라, 이 조회는
+   * "확인된 계정의 팔로워 수" 가 된다. 본문에서 핸들을 받으면 남의 계정 숫자로
+   * 자기 조건을 채울 수 있다.
+   *
+   * 못 읽으면 `self_reported` 로 남는다 → 조건에 걸려 있으면 참여가 거절된다.
+   * 관측 실패를 조건 미달로 바꾸지 않고, 확인 안 된 값을 서명하지도 않는다.
+   */
+  if (session.xHandle) {
+    const seen = await observeXProfile(session.xHandle);
+    if (seen.status === "ok") {
+      followers = {value: seen.profile.followers, source: src("platform_api")};
+      profileSnapshot = seen.profile.snapshotHash;
+    }
+  }
+
+  if (followers.source === "self_reported" && zkProof) {
     const proven = await verifyZkTlsProof(zkProof);
     if (proven) followers = {value: proven.followers, source: src("zktls")};
   }
@@ -93,6 +114,8 @@ export async function resolveCredential(
     v: 1,
     who: session.id,
     handle: session.xHandle ?? null,
+    /* 팔로워를 직접 읽었으면 그 관측 원문의 해시. 제3자가 같은 핸들로 대조할 수 있다 */
+    profileSnapshot,
     sources: {
       followers: set.followers.source,
       score: set.score.source,
