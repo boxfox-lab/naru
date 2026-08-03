@@ -3,7 +3,7 @@ import {Card, Tag} from "../ui";
 import {CHAIN_ENABLED, addressUrl, shortHash, txUrl} from "@/lib/chain";
 import {readCampaign, readMembership, readPayouts, readTerms} from "@/lib/onchain";
 import type {OnchainCampaign, OnchainPayout, OnchainTerm} from "@/lib/onchain";
-import {won} from "@/lib/demo/store";
+import {formatAmount, resolveToken, won} from "@/lib/demo/tokens";
 import type {Campaign, Influencer} from "@/lib/demo/types";
 
 /**
@@ -40,7 +40,9 @@ export default function OnchainPanel({
     setLoading(true);
 
     (async () => {
-      const c = await readCampaign(id);
+      /* 토큰 소수 자리를 넘긴다. 18로 단정하면 6자리 토큰에서 백만 배가 어긋난다 */
+      const dec = campaign.tokenDecimals ?? 18;
+      const c = await readCampaign(id, dec);
       if (!c) {
         if (alive) {
           setRow(null);
@@ -49,9 +51,9 @@ export default function OnchainPanel({
         return;
       }
       const [terms, membership, payouts] = await Promise.all([
-        readTerms(id, c.termCount),
+        readTerms(id, c.termCount, dec),
         address ? readMembership(id, address as `0x${string}`) : Promise.resolve(null),
-        address ? readPayouts(id, address as `0x${string}`) : Promise.resolve([]),
+        address ? readPayouts(id, address as `0x${string}`, dec) : Promise.resolve([]),
       ]);
       if (alive) {
         setRow({campaign: c, terms, membership, payouts});
@@ -77,6 +79,14 @@ export default function OnchainPanel({
   const {campaign: c, terms, membership, payouts} = row;
   const mine = payouts.reduce((s, p) => s + p.amount, 0);
 
+  /* 컨트랙트가 세는 단위. 원화는 예치 시점 기준값으로 환산한 표시일 뿐이다 */
+  const token = resolveToken(campaign.token, campaign.tokenRate);
+  /** 1원 고정 토큰이면 같은 숫자를 두 번 적지 않는다 */
+  const hint = (units: number) =>
+    token.krw === 1 ? null : (
+      <dd className="tnum text-[11px] text-dim">≈ {won(units * token.krw)}</dd>
+    );
+
   return (
     <Card className="mt-4 border border-tide/25 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -85,16 +95,24 @@ export default function OnchainPanel({
       </div>
       <p className="mt-1.5 text-[11px] leading-relaxed text-dim">
         아래 숫자는 앱이 아니라 컨트랙트에서 읽어 왔어요. 누구나 같은 값을 확인할 수 있어요.
+        컨트랙트가 잠근 건 <strong className="text-muted">{token.symbol} 수량</strong>이라,
+        익스플로러에서 보이는 값과 같습니다.
       </p>
 
       <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-4">
         <div>
           <dt className="text-[11px] text-dim">묶인 대금</dt>
-          <dd className="tnum mt-0.5 text-[16px] font-bold text-fg">{won(c.funded)}</dd>
+          <dd className="tnum mt-0.5 text-[16px] font-bold text-fg">
+            {formatAmount(c.funded, token)}
+          </dd>
+          {hint(c.funded)}
         </div>
         <div>
           <dt className="text-[11px] text-dim">이미 지급된 대금</dt>
-          <dd className="tnum mt-0.5 text-[16px] font-bold text-tide">{won(c.released)}</dd>
+          <dd className="tnum mt-0.5 text-[16px] font-bold text-tide">
+            {formatAmount(c.released, token)}
+          </dd>
+          {hint(c.released)}
         </div>
       </dl>
 
@@ -117,7 +135,7 @@ export default function OnchainPanel({
                 {campaign.terms[t.index]?.label ?? `항목 ${t.index}`}
               </span>
               <span className="tnum text-fg">
-                {won(t.budget - t.spent)} <span className="text-dim">남음</span>
+                {formatAmount(t.budget - t.spent, token)} <span className="text-dim">남음</span>
               </span>
             </li>
           ))}
@@ -128,7 +146,9 @@ export default function OnchainPanel({
       <div className="mt-4 border-t border-line pt-4">
         <div className="flex items-baseline justify-between gap-3">
           <span className="text-[12px] text-muted">이 광고에서 받은 대금</span>
-          <span className="tnum text-[14px] font-semibold text-tide">{won(mine)}</span>
+          <span className="tnum text-[14px] font-semibold text-tide">
+            {formatAmount(mine, token)}
+          </span>
         </div>
         {payouts.length > 0 ? (
           <ul className="mt-2 space-y-1">
@@ -142,7 +162,7 @@ export default function OnchainPanel({
                 >
                   {shortHash(p.txHash)} ↗
                 </a>
-                <span className="tnum text-muted">{won(p.amount)}</span>
+                <span className="tnum text-muted">{formatAmount(p.amount, token)}</span>
               </li>
             ))}
           </ul>

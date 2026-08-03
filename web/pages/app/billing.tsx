@@ -48,7 +48,7 @@ export default function BillingPage() {
     <AppShell title="정산·증빙">
       <div className="mb-6 grid gap-px overflow-hidden rounded-xl border border-line bg-line sm:grid-cols-3">
         {[
-          {k: "총 지급액", v: won(total)},
+          {k: "총 지급액", v: won(total), hint: "원화 환산"},
           {k: "지급 건수", v: `${rows.length}건`},
           {k: "원천징수", v: "해당 없음"},
         ].map((s) => (

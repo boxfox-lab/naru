@@ -149,8 +149,9 @@ export default function DashboardPage() {
   const active = campaigns.filter((c) => c.status === "active").length;
 
   const stats = [
-    {k: "예치 총액", v: won(totals.funded), hint: `진행 중 ${active}건`},
-    {k: "집행", v: won(totals.released), hint: "성과가 확인된 만큼"},
+    /* 캠페인마다 토큰이 달라서 수량을 더할 수 없다. 합계만 원화로 환산한다 */
+    {k: "예치 총액", v: won(totals.funded), hint: `진행 중 ${active}건 · 원화 환산`},
+    {k: "집행", v: won(totals.released), hint: "성과가 확인된 만큼 · 원화 환산"},
     {
       k: "남은 금액",
       v: won(Math.max(0, totals.funded - totals.released)),

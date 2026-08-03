@@ -4,7 +4,8 @@ import MeShell from "@/components/me/MeShell";
 import TempGauge from "@/components/TempGauge";
 import {Button, Card, Input} from "@/components/ui";
 import {linkX} from "@/lib/creatorSession";
-import {useApp, useMe, useMyCampaigns, won} from "@/lib/demo/store";
+import {useApp, useMe, useMyCampaigns} from "@/lib/demo/store";
+import {amountText, resolveToken, won} from "@/lib/demo/tokens";
 import {xLinkCode} from "@/lib/demo/xLink";
 import type {Influencer} from "@/lib/demo/types";
 
@@ -133,6 +134,8 @@ export default function ProfilePage() {
           title: row.campaign.title,
           brand: row.campaign.brand,
           earned: row.earned,
+          /* 광고마다 정산 토큰이 다르다 */
+          token: resolveToken(row.campaign.token, row.campaign.tokenRate),
           when: last
             ? new Date(last).toLocaleDateString("ko-KR", {year: "numeric", month: "long"})
             : "완주",
@@ -184,7 +187,7 @@ export default function ProfilePage() {
         {[
           {k: "완주", v: `${me.completed + records.length}건`},
           {k: "게시물 유지율", v: `${me.retentionRate}%`},
-          {k: "누적 정산", v: won(total)},
+          {k: "누적 정산", v: won(total), hint: "원화 환산"},
         ].map((s) => (
           <Card key={s.k} className="px-3 py-4 text-center">
             <div className="tnum text-[15px] font-bold text-fg">{s.v}</div>
@@ -210,7 +213,7 @@ export default function ProfilePage() {
                   </div>
                 </div>
                 <div className="tnum shrink-0 text-[13px] font-semibold text-tide">
-                  {won(r.earned)}
+                  {amountText(r.earned, r.token)}
                 </div>
               </div>
             ))}

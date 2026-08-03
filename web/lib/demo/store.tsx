@@ -1,6 +1,7 @@
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useReducer} from "react";
 import type {AuthMethod} from "../auth";
 import {checkBrief} from "./brief";
+import {eligibilityChecks} from "./eligibility";
 import {influencerByEmail, initialState, seededState} from "./seed";
 import type {
   AppState,
@@ -676,21 +677,8 @@ function myCampaign(state: AppState, campaign: Campaign, meId: string): MyCampai
   const info = MY_STAGE[stage];
   const el = campaign.eligibility;
   const me = state.influencers.find((i) => i.id === meId);
-  const checks = me
-    ? [
-        {
-          label: "평판 온도",
-          ok: me.temp >= el.minTemp,
-          value: `${me.temp.toFixed(1)}° / ${el.minTemp}° 이상`,
-        },
-        {
-          label: "팔로워",
-          ok: me.followers >= el.minFollowers,
-          value: `${me.followers.toLocaleString()} / ${el.minFollowers.toLocaleString()} 이상`,
-        },
-        {label: "분야", ok: me.categories.includes(el.category), value: me.categories.join(" · ")},
-      ]
-    : [];
+  /* 안 걸어 둔 조건은 검사하지 않는다 (eligibility.ts) */
+  const checks = me ? eligibilityChecks(me, el) : [];
 
   const elapsed = Math.floor((Date.now() - campaign.createdAt) / 86_400_000);
 
@@ -902,9 +890,8 @@ export function useCampaignView(campaignId: string) {
   }, [state, campaignId]);
 }
 
-export function won(n: number) {
-  return `₩${Math.round(n).toLocaleString("ko-KR")}`;
-}
+/* 정의는 `tokens.ts` 에 있다. 토큰 표기 함수들과 한 곳에 두어야 갈라지지 않는다 */
+export {won} from "./tokens";
 
 /** 크리에이터에게는 현지 통화를 병기한다 */
 const BRL_PER_KRW = 1 / 184.6;

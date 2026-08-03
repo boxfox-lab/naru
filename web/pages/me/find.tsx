@@ -3,7 +3,9 @@ import {useRouter} from "next/router";
 import {useMemo, useState} from "react";
 import MeShell from "@/components/me/MeShell";
 import {Button, Card, Input, Meter, Tag, cx} from "@/components/ui";
-import {useApp, useMe, won} from "@/lib/demo/store";
+import {eligibilityMissing} from "@/lib/demo/eligibility";
+import {useApp, useMe} from "@/lib/demo/store";
+import {amountText, resolveToken, won} from "@/lib/demo/tokens";
 import type {AppState, Campaign, Influencer, TermKind} from "@/lib/demo/types";
 
 /**
@@ -82,12 +84,8 @@ function build(state: AppState, me: Influencer): Row[] {
       (c) => c.status === "active" && !joined.has(c.id) && !c.metaMissing && !c.foreignAttestor,
     )
     .map((c): Row => {
-      const el = c.eligibility;
-      const missing: string[] = [];
-      if (me.temp < el.minTemp) missing.push(`평판 온도 ${(el.minTemp - me.temp).toFixed(1)}° 부족`);
-      if (me.followers < el.minFollowers)
-        missing.push(`팔로워 ${(el.minFollowers - me.followers).toLocaleString()}명 부족`);
-      if (!me.categories.includes(el.category)) missing.push(`${el.category} 분야가 아님`);
+      /* 안 걸어 둔 조건은 검사하지 않는다. 상세 화면과 같은 함수를 쓴다 */
+      const missing = eligibilityMissing(me, c.eligibility);
 
       const taken = state.participations.filter((p) => p.campaignId === c.id).length;
       const elapsed = Math.floor((Date.now() - c.createdAt) / 86_400_000);
@@ -141,6 +139,8 @@ function AdCard({row}: {row: Row}) {
     void router.push(`/me/c/${c.id}`);
   };
 
+  /* 컨트랙트가 잠근 건 토큰 수량이다. 그걸 앞에 세우고 원화는 환산으로 붙인다 */
+  const token = resolveToken(c.token, c.tokenRate);
   const urgent = row.daysLeft <= 5;
   const almostFull = row.seatsLeft > 0 && row.seatsLeft <= Math.max(2, Math.round(c.seats * 0.2));
 
@@ -171,14 +171,18 @@ function AdCard({row}: {row: Row}) {
       <div className="mt-4 flex flex-wrap items-baseline gap-x-4 gap-y-1">
         {row.guaranteed > 0 ? (
           <div>
-            <span className="tnum text-[20px] font-bold text-tide">{won(row.guaranteed)}</span>
+            <span className="tnum text-[20px] font-bold text-tide">
+              {amountText(row.guaranteed, token)}
+            </span>
             {/* 게시 항목이 없는 광고도 있다(유지만 있는 경우). "올리면"으로 못 박지 않는다 */}
             <span className="ml-1.5 text-[11px] text-dim">조건 채우면 확정</span>
           </div>
         ) : null}
         {row.pool > 0 ? (
           <div>
-            <span className="tnum text-[15px] font-semibold text-fg">{won(row.pool)}</span>
+            <span className="tnum text-[15px] font-semibold text-fg">
+              {amountText(row.pool, token)}
+            </span>
             <span className="ml-1.5 text-[11px] text-dim">성과에 따라</span>
           </div>
         ) : null}
@@ -187,7 +191,7 @@ function AdCard({row}: {row: Row}) {
       <ul className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-dim">
         {c.terms.map((t) => (
           <li key={t.id}>
-            {t.label} {won(t.unitPrice)}/{t.unitLabel}
+            {t.label} {amountText(t.unitPrice, token)}/{t.unitLabel}
           </li>
         ))}
       </ul>
@@ -199,7 +203,9 @@ function AdCard({row}: {row: Row}) {
       */}
       {row.history ? (
         <p className="mt-3 rounded-lg bg-tide/6 px-3 py-2 text-[11px] leading-relaxed text-tide">
-          <span className="tnum font-semibold">내 실적이면 {won(row.history.est)}</span>
+          <span className="tnum font-semibold">
+            내 실적이면 {amountText(row.history.est, token)}
+          </span>
           <span className="text-tide/70">
             {" "}
             · 지난 {row.history.label} 평균 {row.history.avgUnits}
@@ -296,13 +302,15 @@ export default function FindPage() {
           모집 중 {rows.length}건 · 지금 참여할 수 있는 건{" "}
           <strong className="text-fg">{rows.filter((r) => r.ok).length}건</strong>이에요.
           <br />
-          예치된 채로 기다리는 대금 <strong className="text-fg">{won(totalLocked)}</strong>.
+          예치된 채로 기다리는 대금 <strong className="text-fg">{won(totalLocked)}</strong>
+          <span className="text-dim"> (원화 환산)</span>.
         </p>
       </Card>
 
       <div className="hidden gap-px overflow-hidden rounded-2xl bg-line sm:grid sm:grid-cols-3">
         {[
-          {k: "예치돼 기다리는 대금", v: won(totalLocked), hint: `모집 중 ${rows.length}건`},
+          /* 광고마다 정산 토큰이 달라서 수량을 더할 수 없다. 합계만 원화로 환산한다 */
+          {k: "예치돼 기다리는 대금", v: won(totalLocked), hint: `모집 중 ${rows.length}건 · 원화 환산`},
           {
             k: "지금 참여할 수 있는 광고",
             v: `${rows.filter((r) => r.ok).length}건`,
@@ -311,7 +319,7 @@ export default function FindPage() {
           {
             k: "다 참여하면 확정으로만",
             v: won(fitGuaranteed),
-            hint: "성과분은 여기 안 넣었어요",
+            hint: "성과분 제외 · 원화 환산",
             good: true,
           },
         ].map((s) => (

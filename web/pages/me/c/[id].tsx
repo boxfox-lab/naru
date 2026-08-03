@@ -6,8 +6,10 @@ import StageSteps from "@/components/me/StageSteps";
 import OnchainPanel from "@/components/me/OnchainPanel";
 import {Button, Card, Input, Meter, Tag, Textarea, cx} from "@/components/ui";
 import {bindPayoutAddress} from "@/lib/creatorSession";
-import {checkBrief, useApp, useMe, useMyCampaign, won} from "@/lib/demo/store";
+import {checkBrief, useApp, useMe, useMyCampaign} from "@/lib/demo/store";
+import {amountText, resolveToken, won} from "@/lib/demo/tokens";
 import type {MyCampaign, MyTermStat} from "@/lib/demo/store";
+import type {PayToken} from "@/lib/demo/tokens";
 import type {Campaign, RuleCheck, TermKind} from "@/lib/demo/types";
 
 /**
@@ -493,7 +495,7 @@ function Action({row}: {row: MyCampaign}) {
 
 /* ─────────────────────── 지급 항목 ─────────────────────── */
 
-function TermRow({stat}: {stat: MyTermStat}) {
+function TermRow({stat, token}: {stat: MyTermStat; token: PayToken}) {
   const {term: t} = stat;
   const poolLeft = Math.max(0, t.budget - t.spent);
 
@@ -502,7 +504,7 @@ function TermRow({stat}: {stat: MyTermStat}) {
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-[13px] font-semibold text-fg">{t.label}</span>
         <span className="tnum text-[13px] font-semibold text-fg">
-          {won(t.unitPrice)}
+          {amountText(t.unitPrice, token)}
           <span className="text-[11px] font-normal text-dim"> / {t.unitLabel}</span>
         </span>
       </div>
@@ -515,7 +517,7 @@ function TermRow({stat}: {stat: MyTermStat}) {
           </div>
           <p className="mt-2 text-[11px] text-dim">
             {stat.myUnits > 0
-              ? `${won(stat.myAmount)} 받음`
+              ? `${amountText(stat.myAmount, token)} 받음`
               : stat.retention.passed > 0
                 ? `${stat.retention.needed}일 중 ${stat.retention.passed}일 지남 · ${stat.retention.needed - stat.retention.passed}일 더 두면 지급`
                 : `게시하고 ${stat.retention.needed}일 두면 지급`}
@@ -524,7 +526,7 @@ function TermRow({stat}: {stat: MyTermStat}) {
       ) : stat.fixed ? (
         <p className="mt-2 text-[11px] text-dim">
           {stat.myUnits > 0 ? (
-            <span className="font-semibold text-tide">{won(stat.myAmount)} 받음</span>
+            <span className="font-semibold text-tide">{amountText(stat.myAmount, token)} 받음</span>
           ) : (
             "검수받은 대로 올리면 지급되는 확정 대금이에요"
           )}
@@ -539,12 +541,12 @@ function TermRow({stat}: {stat: MyTermStat}) {
               <>
                 <span className="font-semibold text-tide">
                   {stat.myUnits}
-                  {t.unitLabel} 확인 · {won(stat.myAmount)} 받음
+                  {t.unitLabel} 확인 · {amountText(stat.myAmount, token)} 받음
                 </span>
                 <span> · </span>
               </>
             ) : null}
-            이 광고에 {won(poolLeft)} 남음
+            이 광고에 {amountText(poolLeft, token)} 남음
           </p>
         </>
       )}
@@ -575,6 +577,8 @@ export default function MyCampaignPage() {
   }
 
   const c = row.campaign;
+  /* 컨트랙트가 세는 단위. 원화는 예치 시점 기준값으로 환산한 표시다 */
+  const token = resolveToken(c.token, c.tokenRate);
 
   return (
     <MeShell back={{href: "/me", label: "내 광고"}}>
@@ -591,12 +595,12 @@ export default function MyCampaignPage() {
           {row.joined ? (
             <div>
               <div className="text-[11px] text-dim">받은 대금</div>
-              <div className="tnum mt-0.5 text-[22px] font-bold text-tide">{won(row.earned)}</div>
+              <div className="tnum mt-0.5 text-[22px] font-bold text-tide">{amountText(row.earned, token)}</div>
             </div>
           ) : (
             <div>
               <div className="text-[11px] text-dim">성과에 따라</div>
-              <div className="tnum mt-0.5 text-[22px] font-bold text-fg">{won(row.pool)}</div>
+              <div className="tnum mt-0.5 text-[22px] font-bold text-fg">{amountText(row.pool, token)}</div>
             </div>
           )}
           <div>
@@ -609,7 +613,7 @@ export default function MyCampaignPage() {
                 row.joined ? "text-fg" : "text-tide",
               )}
             >
-              {won(row.guaranteed)}
+              {amountText(row.guaranteed, token)}
             </div>
           </div>
         </div>
@@ -648,7 +652,7 @@ export default function MyCampaignPage() {
           </p>
         </div>
         {row.terms.map((t) => (
-          <TermRow key={t.term.id} stat={t} />
+          <TermRow key={t.term.id} stat={t} token={token} />
         ))}
       </Card>
 

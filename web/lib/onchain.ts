@@ -68,9 +68,15 @@ export const ESCROW_ABI = parseAbi([
   "event Paid(uint256 indexed campaignId, uint256 indexed termId, address indexed influencer, uint256 amount)",
 ]);
 
-/** 데모 토큰은 18 decimals. 화면 금액(원)과 온체인 수량 사이 환산 */
-const UNIT = 10n ** 18n;
-export const toWon = (raw: bigint) => Number(raw / UNIT);
+/**
+ * 토큰 최소 단위 → 토큰 수량.
+ *
+ * ⚠️ 이 값은 **원화가 아니다.** 예전 이름이 `toWon` 이라 화면에서 ₩ 를 붙여 쓰고
+ * 있었다 — KRWx 가 1원 고정이라 우연히 같아 보였을 뿐이고, WBTC 캠페인에서는
+ * `0.001` 에 ₩ 가 붙는다. 원화로 바꾸려면 기준값(`tokenRate`)을 곱해야 한다.
+ */
+export const rawToTokenUnits = (raw: bigint, decimals = 18) =>
+  Number((raw * 1_000_000n) / 10n ** BigInt(decimals)) / 1_000_000;
 
 function client() {
   return createPublicClient({chain: giwa, transport: http(GIWA_SEPOLIA.rpc)});
@@ -106,7 +112,7 @@ export interface OnchainTerm {
 }
 
 /** 캠페인 한 건의 현재 상태. 못 읽으면 null (지어내지 않는다) */
-export async function readCampaign(id: number): Promise<OnchainCampaign | null> {
+export async function readCampaign(id: number, decimals = 18): Promise<OnchainCampaign | null> {
   if (!CHAIN_ENABLED) return null;
   try {
     const c = await client().readContract({
@@ -124,15 +130,15 @@ export async function readCampaign(id: number): Promise<OnchainCampaign | null> 
       termCount: Number(c[4]),
       token: c[5],
       attestor: c[8],
-      funded: toWon(c[10]),
-      released: toWon(c[11]),
+      funded: rawToTokenUnits(c[10], decimals),
+      released: rawToTokenUnits(c[11], decimals),
     };
   } catch {
     return null;
   }
 }
 
-export async function readTerms(id: number, count: number): Promise<OnchainTerm[]> {
+export async function readTerms(id: number, count: number, decimals = 18): Promise<OnchainTerm[]> {
   if (!CHAIN_ENABLED || count <= 0) return [];
   try {
     const rows = await Promise.all(
@@ -147,11 +153,11 @@ export async function readTerms(id: number, count: number): Promise<OnchainTerm[
     );
     return rows.map((t, index) => ({
       index,
-      unitPrice: toWon(t[2]),
+      unitPrice: rawToTokenUnits(t[2], decimals),
       maxUnitsPerInfluencer: Number(t[3]),
       requirePreApproval: t[4],
-      budget: toWon(t[5]),
-      spent: toWon(t[6]),
+      budget: rawToTokenUnits(t[5], decimals),
+      spent: rawToTokenUnits(t[6], decimals),
       retentionDays: Math.round(Number(t[8]) / 86400),
     }));
   } catch {
@@ -185,7 +191,7 @@ export interface OnchainPayout {
  * `Paid` 이벤트에는 units가 없다 — 전환 수가 공개되면 브랜드 매출을 역산할 수 있어서
  * 컨트랙트가 일부러 뺐다. 그래서 금액만 보여준다.
  */
-export async function readPayouts(id: number, who: Address): Promise<OnchainPayout[]> {
+export async function readPayouts(id: number, who: Address, decimals = 18): Promise<OnchainPayout[]> {
   if (!CHAIN_ENABLED) return [];
   try {
     const pub = client();
@@ -207,7 +213,7 @@ export async function readPayouts(id: number, who: Address): Promise<OnchainPayo
       )
       .map((l) => ({
         termId: Number(l.args.termId),
-        amount: toWon(l.args.amount),
+        amount: rawToTokenUnits(l.args.amount, decimals),
         txHash: l.transactionHash,
         blockNumber: l.blockNumber,
       }));

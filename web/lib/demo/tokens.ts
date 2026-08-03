@@ -117,3 +117,36 @@ export function formatUnits(krwAmount: number, token: PayToken) {
 export function isVolatile(token: PayToken) {
   return token.kind === "volatile" || token.kind === "project";
 }
+
+/* ─────────────────────── 화면 표기 ───────────────────────
+ * **토큰 수량이 주, 원화가 보조다.**
+ *
+ * 컨트랙트가 잠그는 건 토큰 수량이다. 원화는 예치 시점 기준값으로 환산한 표시일
+ * 뿐인데, 화면 대부분이 원화만 보여주고 있었다. WBTC 캠페인에서 크리에이터는
+ * "₩150,000 확정"을 보지만 실제로 묶인 건 `0.001 WBTC` 이고, 시세가 내리면 받는
+ * 원화도 내린다 — 확정이 아닌 걸 확정이라고 적고 있었다.
+ *
+ * 그리고 "컨트랙트에서 읽어 왔다"고 말하면서 원화를 띄우면 익스플로러와 숫자가
+ * 안 맞는다. 검증하라고 권하면서 검증되지 않는 값을 보여주는 셈이다.
+ * ──────────────────────────────────────────────────────── */
+
+/** 원화 표기. 환산값이라는 걸 아는 자리에서만 단독으로 쓴다 */
+export function won(amount: number) {
+  return `₩${Math.round(amount).toLocaleString("ko-KR")}`;
+}
+
+/**
+ * 주 표기 — 토큰 수량.
+ *
+ * 1원 고정 토큰(KRWx)은 수량과 원화가 같은 숫자라 `1,000 KRWx (₩1,000)`처럼
+ * 두 번 적으면 군더더기가 된다. 그때는 원화를 생략한다.
+ */
+export function amountText(krwAmount: number, token: PayToken) {
+  const main = formatUnits(krwAmount, token);
+  return token.krw === 1 ? main : `${main} · ${won(krwAmount)}`;
+}
+
+/** 원화 환산을 따로 붙일 때. 1원 고정 토큰이면 빈 문자열 */
+export function wonHint(krwAmount: number, token: PayToken) {
+  return token.krw === 1 ? "" : won(krwAmount);
+}

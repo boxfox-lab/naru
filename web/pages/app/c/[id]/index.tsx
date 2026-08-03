@@ -3,16 +3,17 @@ import {useRouter} from "next/router";
 import {useEffect, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Meter, Tag, TrustBadge, TxBadge, cx} from "@/components/ui";
-import {useApp, useCampaignView, won} from "@/lib/demo/store";
+import {useApp, useCampaignView} from "@/lib/demo/store";
 import {keccak256, toHex} from "viem";
 import {getInjectedProvider, shortHash} from "@/lib/chain";
 import {shortBrief} from "@/lib/demo/brief";
 import {ACCESS_LABEL, RULE_LABEL, RULE_TONE} from "@/lib/demo/labels";
-import {formatUnits, resolveToken} from "@/lib/demo/tokens";
+import {amountText, formatAmount, formatUnits, resolveToken, won} from "@/lib/demo/tokens";
 import {publishCampaignMeta} from "@/lib/fund";
 import {approveMessage} from "@/lib/signedMessages";
 import {useWallet} from "@/lib/useWallet";
 import type {ParticipantRow, TermStat} from "@/lib/demo/store";
+import type {PayToken} from "@/lib/demo/tokens";
 import type {Campaign, CampaignStatus, RuleCheck} from "@/lib/demo/types";
 
 const STATUS: Record<CampaignStatus, {label: string; tone: "good" | "mock" | "neutral" | "proto"}> = {
@@ -46,7 +47,7 @@ function CheckList({checks}: {checks: RuleCheck[]}) {
 }
 
 /** 예치는 끝났는데 아직 안 나간 돈이 얼마인지, 몇 건까지 더 받을 수 있는지 */
-function TermRow({stat, right}: {stat: TermStat; right?: React.ReactNode}) {
+function TermRow({stat, token, right}: {stat: TermStat; token: PayToken; right?: React.ReactNode}) {
   const {term, paidUnits, remainingUnits} = stat;
   return (
     <div className="px-5 py-4">
@@ -56,7 +57,8 @@ function TermRow({stat, right}: {stat: TermStat; right?: React.ReactNode}) {
           <TrustBadge trust={term.trust} />
         </div>
         <span className="tnum text-[12px] text-muted">
-          {won(term.spent)} <span className="text-dim">/ {won(term.budget)}</span>
+          {formatAmount(term.spent, token)}{" "}
+          <span className="text-dim">/ {formatAmount(term.budget, token)}</span>
         </span>
       </div>
       <div className="mt-2">
@@ -64,7 +66,7 @@ function TermRow({stat, right}: {stat: TermStat; right?: React.ReactNode}) {
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <div className="text-[11px] text-dim">
-          {won(term.unitPrice)}/{term.unitLabel} · {paidUnits}
+          {amountText(term.unitPrice, token)}/{term.unitLabel} · {paidUnits}
           {term.unitLabel} 지급 · {remainingUnits}
           {term.unitLabel} 더 가능
           {term.retentionDays > 0 ? ` · ${term.retentionDays}일 유지 후 판정` : ""}
@@ -80,6 +82,7 @@ function TermRow({stat, right}: {stat: TermStat; right?: React.ReactNode}) {
 function ParticipantCard({
   row,
   campaignId,
+  token,
   onchainId,
   postTermId,
   convTermId,
@@ -88,6 +91,7 @@ function ParticipantCard({
 }: {
   row: ParticipantRow;
   campaignId: string;
+  token: PayToken;
   /** 체인의 캠페인 번호. 있으면 승인을 체인에도 적는다 */
   onchainId?: number;
   postTermId?: string;
@@ -189,7 +193,7 @@ function ParticipantCard({
         </div>
 
         <div className="text-right">
-          <div className="tnum text-[14px] font-semibold text-fg">{won(row.paid)}</div>
+          <div className="tnum text-[14px] font-semibold text-fg">{formatAmount(row.paid, token)}</div>
           <div className="text-[11px] text-dim">지급됨</div>
         </div>
       </div>
@@ -461,7 +465,7 @@ export default function CampaignDetailPage() {
                 </p>
               </div>
               <Link href={`/app/c/${campaign.id}/fund`}>
-                <Button>{won(view.budget)} 예치하기</Button>
+                <Button>{formatUnits(view.budget, token)} 예치하기</Button>
               </Link>
             </Card>
           ) : null}
@@ -492,7 +496,12 @@ export default function CampaignDetailPage() {
               ].map((s) => (
                 <div key={s.k}>
                   <div className="text-[12px] text-dim">{s.k}</div>
-                  <div className={cx("tnum mt-0.5 text-[18px] font-bold sm:text-[20px]", s.tone)}>{won(s.v)}</div>
+                  <div className={cx("tnum mt-0.5 text-[18px] font-bold sm:text-[20px]", s.tone)}>
+                    {formatAmount(s.v, token)}
+                  </div>
+                  {token.krw === 1 ? null : (
+                    <div className="tnum mt-0.5 text-[11px] text-dim">≈ {won(s.v * token.krw)}</div>
+                  )}
                 </div>
               ))}
             </div>
@@ -524,7 +533,7 @@ export default function CampaignDetailPage() {
 
             {funded ? (
               <p className="mt-4 text-[11px] leading-relaxed text-dim">
-                남은 {won(view.remaining)}은 모집 마감과 청구 유예가 끝나면 그대로 돌아옵니다.
+                남은 {formatAmount(view.remaining, token)}은 모집 마감과 청구 유예가 끝나면 그대로 돌아옵니다.
                 채운 만큼만 지급됩니다.
               </p>
             ) : null}
@@ -537,7 +546,7 @@ export default function CampaignDetailPage() {
               <span className="text-[11px] text-dim">{campaign.terms.length}개 · 확정</span>
             </div>
             {termStats.map((s) => (
-              <TermRow key={s.term.id} stat={s} />
+              <TermRow key={s.term.id} stat={s} token={token} />
             ))}
           </Card>
 
@@ -566,7 +575,8 @@ export default function CampaignDetailPage() {
                   key={row.influencer.id}
                   row={row}
                   campaignId={campaign.id}
-              onchainId={campaign.onchainId}
+                  token={token}
+                  onchainId={campaign.onchainId}
                   postTermId={postTerm?.id}
                   convTermId={convTerm?.id}
                   open={openId === row.influencer.id}

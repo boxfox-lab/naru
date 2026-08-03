@@ -3,7 +3,8 @@ import MeShell from "@/components/me/MeShell";
 import StageSteps from "@/components/me/StageSteps";
 import CountUp from "@/components/landing/CountUp";
 import {Button, Card, Tag, cx} from "@/components/ui";
-import {useMe, useMyCampaigns, won} from "@/lib/demo/store";
+import {useMe, useMyCampaigns} from "@/lib/demo/store";
+import {amountText, resolveToken, won} from "@/lib/demo/tokens";
 import {localAmount} from "@/lib/demo/currency";
 import type {MyCampaign} from "@/lib/demo/store";
 
@@ -27,14 +28,17 @@ const TONE: Record<string, "good" | "bad" | "mock" | "neutral"> = {
 
 /** 성과에 따라 붙는 단가 — 공유 항목만. 확정분은 따로 크게 쓴다 */
 function rateLine(row: MyCampaign) {
+  const token = resolveToken(row.campaign.token, row.campaign.tokenRate);
   return row.terms
     .filter((t) => !t.fixed)
-    .map((t) => `${t.term.label} ${t.term.unitLabel}당 ${won(t.term.unitPrice)}`)
+    .map((t) => `${t.term.label} ${t.term.unitLabel}당 ${amountText(t.term.unitPrice, token)}`)
     .join(" · ");
 }
 
 function CampaignCard({row}: {row: MyCampaign}) {
   const {campaign: c} = row;
+  /* 광고마다 정산 토큰이 다르다. 이 카드의 금액은 이 광고의 토큰으로 적는다 */
+  const token = resolveToken(c.token, c.tokenRate);
   const rates = rateLine(row);
 
   return (
@@ -55,11 +59,11 @@ function CampaignCard({row}: {row: MyCampaign}) {
         <div className="mt-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line pt-3.5">
           <div className="tnum text-[13px]">
             {row.earned > 0 ? (
-              <span className="font-semibold text-tide">{won(row.earned)} 받음</span>
+              <span className="font-semibold text-tide">{amountText(row.earned, token)} 받음</span>
             ) : null}
             {row.earned > 0 && row.guaranteed > 0 ? <span className="text-dim"> · </span> : null}
             {row.guaranteed > 0 ? (
-              <span className="text-fg">{won(row.guaranteed)} 확정</span>
+              <span className="text-fg">{amountText(row.guaranteed, token)} 확정</span>
             ) : null}
             {row.earned === 0 && row.guaranteed === 0 ? (
               <span className="text-dim">아직 정산된 대금이 없어요</span>
@@ -162,7 +166,7 @@ export default function MeHomePage() {
                   <div className="text-[11px] text-dim">{row.campaign.brand}</div>
                 </div>
                 <div className="tnum shrink-0 text-[13px] font-semibold text-tide">
-                  {won(row.earned)}
+                  {amountText(row.earned, resolveToken(row.campaign.token, row.campaign.tokenRate))}
                 </div>
               </Link>
             ))}
