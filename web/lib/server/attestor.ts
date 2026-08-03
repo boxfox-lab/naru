@@ -288,6 +288,11 @@ export interface JoinInput {
   campaignId: number;
   influencer: Address;
   credential: {score: number; followers: number; category: string; platform: string};
+  /**
+   * 이 자격 선언의 근거 요약 (`lib/server/credentials.ts`).
+   * 전에는 상수를 넣어서 아무 정보가 없었다 — 값마다 출처가 무엇이었는지 남긴다.
+   */
+  sourceHash?: Hex;
 }
 
 export interface JoinResult {
@@ -358,7 +363,7 @@ export async function joinOnchain(input: JoinInput): Promise<JoinResult> {
         BigInt(input.credential.followers),
         b32(input.credential.platform),
         BigInt(Math.floor(Date.now() / 1000)),
-        keccak256(toHex("naru.credential.v1")),
+        input.sourceHash ?? keccak256(toHex("naru.credential.v1")),
       ],
     ),
   });

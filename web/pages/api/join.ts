@@ -1,6 +1,10 @@
 import type {NextApiRequest, NextApiResponse} from "next";
 import type {Address} from "viem";
+import {b32ToString} from "@/lib/campaignMeta";
+import {unverifiedGates} from "@/lib/credentials";
+import {readChainCampaign} from "@/lib/onchain";
 import {REVERT_HELP, attestorReady, joinOnchain} from "@/lib/server/attestor";
+import {resolveCredential} from "@/lib/server/credentials";
 import {requireSession} from "@/lib/server/session";
 
 /**
@@ -43,16 +47,51 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({error: "campaignId가 필요합니다"});
   }
 
+  /*
+   * 캠페인이 조건으로 거는 값은 **검증된 출처가 있어야만** 서명한다.
+   *
+   * 전에는 클라이언트가 보낸 팔로워 수를 그대로 어테스테이션에 넣었다. 컨트랙트
+   * 검사는 통과하지만 그건 우리가 그 숫자를 서명해 줬기 때문이고, 아무도 확인한
+   * 적이 없었다. 확인하지 않은 것을 확인했다고 선언하지 않는다 — 거절이 낫다.
+   */
+  const chain = await readChainCampaign(campaignId);
+  if (!chain) return res.status(400).json({error: "체인에 없는 캠페인입니다"});
+
+  const resolved = await resolveCredential(session, {
+    score: credential?.score,
+    followers: credential?.followers,
+    category: credential?.category,
+    platform: credential?.platform,
+  });
+
+  const missing = unverifiedGates(
+    {
+      minTemp: chain.eligibility.minScore / 10,
+      minFollowers: chain.eligibility.minFollowers,
+      category: b32ToString(chain.eligibility.category),
+      platform: b32ToString(chain.eligibility.platform),
+    },
+    resolved.set,
+  );
+  if (missing.length > 0) {
+    return res.status(200).json({
+      status: "unverifiable",
+      fields: missing.map((g) => g.label),
+      reason: `${missing.map((g) => g.label).join("·")}를 확인할 수단이 없어 참여를 체인에 기록할 수 없습니다`,
+    });
+  }
+
   try {
     const result = await joinOnchain({
       campaignId,
       influencer: session.address as Address,
       credential: {
-        score: credential?.score ?? 36.5,
-        followers: credential?.followers ?? 0,
-        category: credential?.category ?? "",
-        platform: credential?.platform ?? "X",
+        score: resolved.set.score.value,
+        followers: resolved.set.followers.value,
+        category: resolved.set.category.value,
+        platform: resolved.set.platform.value,
       },
+      sourceHash: resolved.sourceHash,
     });
     if (result.skipped === "not_reputation") {
       return res.status(200).json({status: "skipped", reason: "이 캠페인은 참여 기록을 체인에 두지 않습니다"});

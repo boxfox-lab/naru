@@ -428,6 +428,16 @@ function JoinPanel({row}: {row: MyCampaign}) {
           }),
         });
         const body = await res.json();
+        /*
+         * 조건으로 걸린 값을 확인할 수단이 없으면 서버가 서명을 거절한다.
+         * 확인하지 않은 값을 확인했다고 선언하지 않기 때문이다 — 참여도 여기서 멈춘다.
+         * 화면 참여만 시켜 두면 나중에 지급에서 막혀 헛일이 된다.
+         */
+        if (body.status === "unverifiable") {
+          setBusy(false);
+          setNote(body.reason);
+          return;
+        }
         if (body.status === "failed") setNote(body.reason);
       } catch {
         /* 서버에 못 붙어도 화면 참여는 시킨다 */
@@ -453,7 +463,7 @@ function JoinPanel({row}: {row: MyCampaign}) {
       </ul>
       {note ? (
         <p className="mt-4 rounded-lg border border-lantern/30 bg-lantern/6 p-3 text-[11px] leading-relaxed text-muted">
-          참여는 됐어요. 체인에 기록하는 건 실패했습니다 — {note}
+          {note}
         </p>
       ) : null}
       <Button size="lg" className="mt-5 w-full" disabled={!ok || busy} onClick={join}>
