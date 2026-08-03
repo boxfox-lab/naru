@@ -1,7 +1,8 @@
 import type {NextApiRequest, NextApiResponse} from "next";
-import {recoverMessageAddress, type Hex} from "viem";
+import {recoverMessageAddress, type Address, type Hex} from "viem";
 import {isAddress} from "@/lib/chain";
 import {SEED_INFLUENCERS, influencerByEmail} from "@/lib/core/seed";
+import {findIdentity} from "@/lib/server/identity";
 import {
   SESSION_SECRET_SET,
   checkNonce,
@@ -29,9 +30,24 @@ import {loginMessage} from "@/lib/signedMessages";
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "GET") {
     const session = readSession(req);
+    /*
+     * X 인증은 체인에 있다 (`lib/server/identity.ts`). 쿠키가 아니라 그걸 본다 —
+     * 새 브라우저에서 다시 로그인하면 쿠키에는 핸들이 없지만 체인에는 있다.
+     * 팔로워도 같이 돌려준다: 화면의 참여 자격 판정이 이 값을 쓴다. 안 주면
+     * 프로필의 팔로워가 0으로 남아서, 조건을 채운 사람에게도 광고가 잠겨 보인다.
+     */
+    let xHandle = session?.xHandle;
+    let followers: number | null = null;
+    if (session?.address) {
+      const identity = await findIdentity(session.address as Address);
+      if (identity) {
+        xHandle = xHandle || identity.handle;
+        followers = identity.followers;
+      }
+    }
     return res.status(200).json({
       session: session
-        ? {id: session.id, email: session.email, xHandle: session.xHandle, address: session.address}
+        ? {id: session.id, email: session.email, xHandle, address: session.address, followers}
         : null,
       /* 배포에 SESSION_SECRET이 없으면 재시작마다 로그인이 풀린다. 숨기지 않는다 */
       persistent: SESSION_SECRET_SET,

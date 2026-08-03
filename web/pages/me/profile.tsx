@@ -39,9 +39,15 @@ function XLinkPanel({me, address}: {me: Influencer; address: string | null}) {
    */
   useEffect(() => {
     void currentSession().then((s) => {
-      if (s?.xHandle) setLinked({handle: s.xHandle, followers: null});
+      if (!s?.xHandle) return;
+      setLinked({handle: s.xHandle, followers: s.followers ?? null});
+      /*
+       * 프로필에도 적는다. 참여 자격 판정이 프로필의 팔로워를 보기 때문에,
+       * 다른 브라우저에서 다시 로그인했을 때도 여기서 되찾아야 광고가 안 잠긴다.
+       */
+      dispatch({type: "LINK_X", handle: s.xHandle, followers: s.followers ?? null});
     });
-  }, []);
+  }, [dispatch]);
 
   /*
    * 코드 확인을 서버가 한다.
@@ -58,7 +64,7 @@ function XLinkPanel({me, address}: {me: Influencer; address: string | null}) {
     setBusy(false);
 
     if (r.status === "linked") {
-      dispatch({type: "LINK_X", handle: r.handle});
+      dispatch({type: "LINK_X", handle: r.handle, followers: r.followers});
       setLinked({handle: r.handle, followers: r.followers});
       setOpen(false);
       /* 체인 기록이 안 됐으면 그것도 알려 준다. 확인은 됐지만 반쪽이다 */

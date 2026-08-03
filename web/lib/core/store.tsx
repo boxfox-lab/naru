@@ -39,7 +39,7 @@ export type Action =
   | {type: "APPROVE_DRAFT"; submissionId: string}
   | {type: "REJECT_DRAFT"; submissionId: string; reason: string}
   | {type: "SUBMIT_POST"; campaignId: string; url: string; observation?: PostObservation; payTx?: string}
-  | {type: "LINK_X"; handle: string}
+  | {type: "LINK_X"; handle: string; followers?: number | null}
   | {type: "SET_CREATOR_ADDRESS"; address: string}
   | {type: "SET_PAYOUT_ACCOUNT"; account: PayoutAccount}
   | {type: "WITHDRAW"; amount: number}
@@ -374,12 +374,27 @@ export function reducer(state: AppState, action: Action): AppState {
      * 우리가 준 코드를 그 계정으로 올린 걸 읽어서 확인한 뒤에만 온다 (`/me/profile`).
      * 이 값이 있어야 게시물 제출에서 작성자를 대조할 수 있다.
      */
+    /**
+     * X 계정 확인 결과를 프로필에 적는다.
+     *
+     * ⚠️ **팔로워를 같이 적어야 한다.** 참여 자격 판정(`eligibilityChecks`)은 프로필의
+     * `followers`를 본다. 지갑 로그인으로 만든 프로필은 0으로 시작하는데, 서버가 읽은
+     * 값을 여기 넣지 않으면 0으로 남아서 `팔로워 1,000명 이상` 캠페인이 조건 미달로
+     * 잠긴다 — 조건을 채운 사람에게 "참여할 수 있는 광고가 없다"고 보였던 원인이다.
+     *
+     * 값은 서버가 X에서 직접 읽은 것이다. 크리에이터가 적어 보내는 경로는 없다.
+     */
     case "LINK_X":
       return {
         ...state,
         influencers: state.influencers.map((i) =>
           i.id === state.session
-            ? {...i, xHandle: action.handle.replace(/^@/, ""), xVerifiedAt: Date.now()}
+            ? {
+                ...i,
+                xHandle: action.handle.replace(/^@/, ""),
+                xVerifiedAt: Date.now(),
+                ...(typeof action.followers === "number" ? {followers: action.followers} : {}),
+              }
             : i,
         ),
       };

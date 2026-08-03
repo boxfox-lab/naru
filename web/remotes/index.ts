@@ -172,6 +172,8 @@ export interface SessionInfo {
   email: string;
   xHandle?: string;
   address?: string;
+  /** 서버가 체인에서 읽은 팔로워 수. 참여 자격 판정에 쓴다 */
+  followers?: number | null;
 }
 
 /** 지금 세션. 없으면 null */
