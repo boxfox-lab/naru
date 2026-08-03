@@ -85,13 +85,36 @@ export default function MeShell({
   title?: string;
   back?: {href: string; label: string};
 }) {
-  const {state, ready} = useApp();
+  const {state, ready, dispatch} = useApp();
   const {me, balance} = useMe();
   const router = useRouter();
 
   useEffect(() => {
     if (ready && !state.session) void router.replace("/me/login");
   }, [ready, state.session, router]);
+
+  /*
+   * 서버가 아는 X 인증을 프로필로 가져온다.
+   *
+   * 참여 자격 판정은 프로필의 `followers`를 본다. 지갑 로그인으로 만든 프로필은
+   * 0으로 시작하므로, 서버가 읽어 둔 값을 가져오지 않으면 조건을 채운 사람에게도
+   * 광고가 잠긴다.
+   *
+   * ⚠️ 이걸 `/me/profile`에만 두면 안 된다 — 로그인하고 바로 `광고 찾기`로 가는
+   * 사람은 내 기록을 열지 않아서 영영 0으로 남는다. 모든 `/me` 화면이 이 셸을
+   * 지나므로 여기서 한 번 맞춘다.
+   */
+  useEffect(() => {
+    if (!ready || !me) return;
+    void currentSession().then((s) => {
+      if (!s?.xHandle) return;
+      const handle = s.xHandle.replace(/^@/, "");
+      const followers = s.followers ?? null;
+      /* 같은 값이면 건드리지 않는다. 매 화면 이동마다 상태를 갈아 쓰지 않게 */
+      if (me.xHandle === handle && (followers === null || me.followers === followers)) return;
+      dispatch({type: "LINK_X", handle, followers});
+    });
+  }, [ready, me, dispatch]);
 
   /*
    * 서버 세션을 다시 세운다.

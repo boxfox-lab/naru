@@ -255,6 +255,7 @@ function AdCard({row}: {row: Row}) {
 export default function FindPage() {
   const {state} = useApp();
   const {me} = useMe();
+  const router = useRouter();
   const [cat, setCat] = useState("전체");
   const [sort, setSort] = useState<SortKey>("deadline");
   const [q, setQ] = useState("");
@@ -283,6 +284,15 @@ export default function FindPage() {
 
   const fit = sortRows(filtered.filter((r) => r.ok), sort);
   const locked = sortRows(filtered.filter((r) => !r.ok), sort);
+
+  /** 검색·분야로 걸러서 빈 것인지, 원래 없는 것인지 구분한다 */
+  const searching = !!q || cat !== "전체";
+  /**
+   * 팔로워 때문에 잠겼는데 X 인증을 아직 안 했나.
+   * 이때만 "인증하면 열린다" 고 말할 수 있다 — 인증했는데도 모자란 사람에게
+   * 인증을 권하면 할 수 없는 일을 시키는 것이 된다.
+   */
+  const needsXLink = !me?.xHandle && locked.some((r) => r.campaign.eligibility.minFollowers > 0);
 
   const totalLocked = rows.reduce((s, r) => s + r.guaranteed + r.pool, 0);
   const fitGuaranteed = rows.filter((r) => r.ok).reduce((s, r) => s + r.guaranteed, 0);
@@ -394,14 +404,26 @@ export default function FindPage() {
       {fit.length === 0 ? (
         <Card className="mt-3 px-6 py-12 text-center">
           <p className="text-[14px] font-semibold text-fg">
-            {q || cat !== "전체" ? "찾으시는 조건에 맞는 광고가 없어요" : "지금은 참여할 광고가 없어요"}
+            {searching
+              ? "찾으시는 조건에 맞는 광고가 없어요"
+              : locked.length > 0
+                ? "조건이 맞아야 열리는 광고만 있어요"
+                : "지금은 참여할 광고가 없어요"}
           </p>
           <p className="mx-auto mt-2 max-w-xs text-[12px] leading-relaxed text-muted">
-            {q || cat !== "전체"
+            {searching
               ? "분야를 바꾸거나 검색어를 지워보세요."
-              : "새 광고가 열리면 여기에 올라옵니다."}
+              : /*
+                 * 잠긴 게 있는데 "새 광고가 열리면" 이라고 쓰면 거짓말이다.
+                 * 무엇 때문에 잠겼는지, 내가 풀 수 있는 것인지 알려 준다.
+                 */
+                locked.length === 0
+                ? "새 광고가 열리면 여기에 올라옵니다."
+                : needsXLink
+                  ? `모집 중 ${locked.length}건이 팔로워 수를 봐요. X 계정을 인증하면 팔로워가 확인돼서 조건을 채운 광고가 열립니다.`
+                  : `모집 중 ${locked.length}건이 있지만 조건이 맞지 않아요. 아래에서 무엇이 모자란지 볼 수 있어요.`}
           </p>
-          {q || cat !== "전체" ? (
+          {searching ? (
             <Button
               size="sm"
               variant="outline"
@@ -412,6 +434,14 @@ export default function FindPage() {
               }}
             >
               조건 지우기
+            </Button>
+          ) : needsXLink ? (
+            <Button size="sm" className="mt-5" onClick={() => void router.push("/me/profile")}>
+              X 계정 인증하기
+            </Button>
+          ) : locked.length > 0 ? (
+            <Button size="sm" variant="outline" className="mt-5" onClick={() => setShowLocked(true)}>
+              잠긴 광고 보기
             </Button>
           ) : null}
         </Card>

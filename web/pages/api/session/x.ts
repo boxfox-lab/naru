@@ -4,7 +4,7 @@ import {observeXPost, parseXPostId} from "@/lib/observe/x";
 import {observeXProfile} from "@/lib/observe/xProfile";
 import {identityReady, issueIdentity} from "@/lib/server/identity";
 import {requireSession, writeSession} from "@/lib/server/session";
-import {xLinkCode} from "@/lib/xLink";
+import {hasLinkCode} from "@/lib/xLink";
 
 /**
  * X 계정 인증 — 서버가 확인하고 **체인에 남긴다.**
@@ -56,8 +56,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(200).json({status: "unavailable", reason: seen.reason});
   }
 
-  /* 코드는 이 주소에서 나온 값이다 — 남의 연결용 글로는 통과하지 못한다 */
-  if (!seen.observation.restored.toLowerCase().includes(xLinkCode(session.address).toLowerCase())) {
+  /*
+   * 코드는 이 주소에서 나온 값이다 — 남의 연결용 글로는 통과하지 못한다.
+   *
+   * ⚠️ **게시된 원문(`text`)에서 찾는다. `restored`가 아니다.** `restored`는 t.co를
+   * 원본 링크로 펼친 본문이라, 남의 글에 걸린 링크가 펼쳐지면서 코드 문자열이
+   * 들어올 수 있다 — 그러면 그 글을 낸 사람이 그 계정의 주인이 아닌데도 통과한다.
+   * 코드는 사람이 본문에 적는 값이므로 원문에 있어야 맞다.
+   */
+  if (!hasLinkCode(seen.observation.text, session.address)) {
     return res.status(200).json({status: "no_code"});
   }
 
