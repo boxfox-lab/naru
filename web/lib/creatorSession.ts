@@ -1,7 +1,9 @@
 import {toHex} from "viem";
 import {
   bindSessionAddress,
-  createSession,
+  createTourSession,
+  loginWithWallet,
+  requestLoginNonce,
   destroySession,
   linkXAccount,
   readSession,
@@ -9,7 +11,7 @@ import {
   type XLinkResponse,
 } from "@/remotes";
 import {getInjectedProvider} from "./chain";
-import {bindMessage} from "./signedMessages";
+import {bindMessage, loginMessage} from "./signedMessages";
 
 /**
  * 크리에이터 세션 — 브라우저 쪽.
@@ -25,9 +27,55 @@ import {bindMessage} from "./signedMessages";
  * 부르고 돈은 어테스테이션의 recipient 로 간다 — 크리에이터가 매번 서명하지 않는다.
  */
 
-/** 서버에 세션을 만든다. 실패해도 화면 로그인은 그대로 간다 */
-export async function openSession(email: string): Promise<void> {
-  await createSession(email);
+/** 둘러보기 세션. 실패해도 화면은 그대로 간다 */
+export async function openTourSession(email: string): Promise<void> {
+  await createTourSession(email);
+}
+
+export type LoginResult =
+  | {ok: true; address: string; id: string}
+  | {ok: false; reason: "no_wallet" | "rejected"}
+  | {ok: false; reason: "failed"; message: string};
+
+/**
+ * 지갑으로 로그인한다.
+ *
+ * 서버가 준 1회용 nonce 를 서명한다 — 주소만 서명하면 그 서명 하나가 영구
+ * 입장권이 되기 때문이다. 서명은 이 한 번뿐이고, 지급은 서버가 대신 부른다.
+ */
+export async function loginWithWalletFlow(): Promise<LoginResult> {
+  const provider = getInjectedProvider();
+  if (!provider) return {ok: false, reason: "no_wallet"};
+
+  try {
+    const accounts = (await provider.request({method: "eth_requestAccounts"})) as string[];
+    const address = accounts?.[0];
+    if (!address) return {ok: false, reason: "rejected"};
+
+    const {nonce} = await requestLoginNonce();
+    const signature = (await provider.request({
+      method: "personal_sign",
+      params: [toHex(loginMessage(nonce)), address],
+    })) as string;
+
+    const body = await loginWithWallet({address, signature, nonce});
+    if (body?.error || !body?.session) {
+      return {ok: false, reason: "failed", message: body?.error ?? "로그인에 실패했습니다"};
+    }
+    return {ok: true, address: body.session.address, id: body.session.id};
+  } catch (err) {
+    if ((err as {code?: number})?.code === 4001) return {ok: false, reason: "rejected"};
+    return {ok: false, reason: "failed", message: (err as Error)?.message ?? "로그인에 실패했습니다"};
+  }
+}
+
+/** 로그인이 안 된 이유를 화면에 그대로 쓸 문장 */
+export function loginReason(r: Exclude<LoginResult, {ok: true}>): string {
+  if (r.reason === "no_wallet") {
+    return "이 브라우저에서는 지갑을 찾을 수 없어요. 지갑이 있는 브라우저로 열거나, 아래에서 둘러보기로 시작하세요.";
+  }
+  if (r.reason === "rejected") return "서명을 취소하셨어요. 지갑으로 시작하려면 서명이 한 번 필요합니다.";
+  return r.reason === "failed" ? r.message : "로그인에 실패했습니다";
 }
 
 export async function closeSession(): Promise<void> {

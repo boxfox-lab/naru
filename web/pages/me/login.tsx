@@ -3,7 +3,7 @@ import {useRouter} from "next/router";
 import {useEffect, useState} from "react";
 import {AuthLayout, Divider, SsoPending} from "@/components/auth";
 import {Button, Field, Input} from "@/components/ui";
-import {openSession} from "@/lib/creatorSession";
+import {loginReason, loginWithWalletFlow, openTourSession} from "@/lib/creatorSession";
 import {SAMPLE_INFLUENCER_EMAIL} from "@/lib/core/seed";
 import {hasSampleData, useApp} from "@/lib/core/store";
 
@@ -28,8 +28,8 @@ const PENDING = [
 export default function MeLoginPage() {
   const {state, dispatch, ready} = useApp();
   const router = useRouter();
-  const [email, setEmail] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"wallet" | "tour" | null>(null);
+  const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
     if (ready && state.session) void router.replace("/me");
@@ -41,23 +41,32 @@ export default function MeLoginPage() {
    * MeShell이 "로그인 안 됨"으로 보고 도로 밀어낸다 (간헐적으로 로그인이 멈춘다).
    * 이동은 위 effect가 세션을 확인한 뒤에만 한다.
    */
-  const start = (address: string) => {
-    setBusy(true);
-    // 빈 앱으로 들어오면 볼 게 없다. 광고 목록부터 세워 두고 로그인시킨다
-    // 체인 캠페인은 세지 않는다 — 그것만 있으면 시드가 안 깔린다
+  /**
+   * 지갑으로 로그인.
+   *
+   * 서명 한 번이면 끝이다 — 서버가 준 1회용 nonce 를 서명하고, 그 주소가 세션에
+   * 들어간다. 대금 받을 주소도 그 주소라 따로 묶는 단계가 없다.
+   */
+  const withWallet = async () => {
+    setBusy("wallet");
+    setNote(null);
+    const r = await loginWithWalletFlow();
+    if (!r.ok) {
+      setBusy(null);
+      return setNote(loginReason(r));
+    }
+    /* 빈 앱으로 들어오면 볼 게 없다. 광고 목록부터 세워 둔다 */
     if (!hasSampleData(state)) dispatch({type: "SEED"});
-    /*
-     * 서버에도 세션을 만든다. 지급·참여가 세션으로 막혀 있어서, 이게 없으면
-     * 온체인 단계에서 401을 맞는다. 기다리지 않는다 — 화면 이동을 붙잡지 않고,
-     * 필요한 시점에 다시 확인한다.
-     */
-    void openSession(address);
-    dispatch({type: "LOGIN", email: address});
+    dispatch({type: "LOGIN_WALLET", id: r.id, address: r.address});
   };
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    start(email);
+  /** 둘러보기 — 표본 프로필로 화면만 본다. 주소가 없어 온체인은 못 한다 */
+  const withTour = () => {
+    setBusy("tour");
+    setNote(null);
+    if (!hasSampleData(state)) dispatch({type: "SEED"});
+    void openTourSession(SAMPLE_INFLUENCER_EMAIL);
+    dispatch({type: "LOGIN", email: SAMPLE_INFLUENCER_EMAIL});
   };
 
   return (
@@ -78,13 +87,9 @@ export default function MeLoginPage() {
       ]}
       footer={
         <>
-          둘러보기만 하시겠어요?{" "}
-          <button
-            type="button"
-            onClick={() => start(SAMPLE_INFLUENCER_EMAIL)}
-            className="text-tide hover:underline"
-          >
-            바로 둘러보기
+          그냥 둘러보시겠어요?{" "}
+          <button type="button" onClick={withTour} className="text-tide hover:underline">
+            표본 데이터로 둘러보기
           </button>
           <br />
           광고주 쪽이신가요?{" "}
@@ -94,26 +99,18 @@ export default function MeLoginPage() {
         </>
       }
     >
-      <form onSubmit={submit}>
-        <Field label="이메일 주소">
-          <Input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="hello@example.com"
-            className="h-11"
-            autoComplete="email"
-            required
-          />
-        </Field>
-
-        <Button type="submit" size="lg" className="mt-4 w-full" disabled={busy}>
-          {busy ? "들어가는 중…" : "이메일로 시작"}
-        </Button>
-      </form>
-      <p className="mt-2 text-center text-[11px] leading-relaxed text-dim">
-        앱 설치나 복잡한 설정이 필요하지 않습니다
-      </p>
+      <Button size="lg" className="w-full" onClick={withWallet} disabled={busy !== null}>
+        {busy === "wallet" ? "서명 확인 중…" : "지갑으로 시작"}
+      </Button>
+      {note ? (
+        <p className="mt-3 rounded-lg border border-alert/30 bg-alert/8 p-3 text-[12px] leading-relaxed text-alert">
+          {note}
+        </p>
+      ) : (
+        <p className="mt-2 text-center text-[11px] leading-relaxed text-dim">
+          서명은 한 번뿐입니다. 대금은 그 지갑으로 들어오고, 정산할 때는 서명하지 않습니다.
+        </p>
+      )}
 
       <Divider>곧 열립니다</Divider>
       <SsoPending items={PENDING} />

@@ -6,6 +6,17 @@
  * 그래서 양쪽이 이 파일 하나를 같이 쓴다 — 서버 전용 코드가 없어서 둘 다 가져올 수 있다.
  */
 
+/**
+ * 지갑으로 로그인한다 (`/api/session`).
+ *
+ * ⚠️ **nonce 가 반드시 들어간다.** 주소만 넣으면 서명 한 번이 영구 입장권이 된다 —
+ * 그 서명을 어디서든 주워 오면 그 사람 세션을 만들 수 있다. 서버가 발급한 1회용
+ * nonce 를 서명하게 하고, 쓰면 버린다.
+ */
+export function loginMessage(nonce: string): string {
+  return `naru:login:${nonce}`;
+}
+
 /** 수취 주소가 내 것임을 증명한다 (`/api/session/address`) */
 export function bindMessage(influencerId: string): string {
   return `naru:bind-payout-address:${influencerId}`;

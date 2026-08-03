@@ -1,22 +1,32 @@
 import type {NextApiRequest, NextApiResponse} from "next";
+import {recoverMessageAddress, type Hex} from "viem";
+import {isAddress} from "@/lib/chain";
 import {SEED_INFLUENCERS, influencerByEmail} from "@/lib/core/seed";
 import {
   SESSION_SECRET_SET,
+  checkNonce,
+  clearNonce,
   clearSession,
   newSession,
   readSession,
   writeSession,
 } from "@/lib/server/session";
+import {loginMessage} from "@/lib/signedMessages";
 
 /**
- * 크리에이터 세션 발급·조회·해제.
+ * 크리에이터 세션 — 두 갈래로 발급한다.
  *
- * ⚠️ 아직 이메일 한 줄로 발급한다 (비밀번호·OTP 없음). 화면의 로그인이 그렇게
- * 생겼고, 여기만 고쳐서는 진짜 인증이 되지 않는다. 이 라우트의 목적은 그 다음
- * 단계 — 지급받을 주소와 X 계정을 서버가 확인한 값으로만 채우는 것 — 이다.
- * 상세는 `lib/server/session.ts`.
+ * **지갑 로그인** (`{address, signature, nonce}`) — 진짜 로그인이다. 서버가 발급한
+ * 1회용 nonce 를 그 지갑으로 서명하게 하고, 복구한 주소가 같은지 본다. 지갑이 곧
+ * 신원이라 **주소가 세션에 처음부터 들어간다** — 따로 묶는 단계가 없어진다.
+ *
+ * **둘러보기** (`{email}`) — 표본 데이터를 보여주는 경로다. 주소가 없으므로 온체인
+ * 참여·지급은 할 수 없다. 그게 맞다 — 남의 프로필로 돈을 움직일 수는 없어야 한다.
+ *
+ * ⚠️ 예전에는 이메일 한 줄이 유일한 발급 경로였다. 그래서 남으로 로그인할 수 있었다.
+ * 지갑 로그인은 서명이 필요하므로 그게 막힌다.
  */
-export default function handler(req: NextApiRequest, res: NextApiResponse) {
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "GET") {
     const session = readSession(req);
     return res.status(200).json({
@@ -38,12 +48,48 @@ export default function handler(req: NextApiRequest, res: NextApiResponse) {
     return res.status(405).json({error: "GET·POST·DELETE만 허용됩니다"});
   }
 
-  const email = typeof req.body?.email === "string" ? req.body.email.trim() : "";
-  if (!email) return res.status(400).json({error: "이메일이 필요합니다"});
+  const {address, signature, nonce, email} = (req.body ?? {}) as Record<string, unknown>;
 
-  const id = influencerByEmail(email);
-  const who = SEED_INFLUENCERS.find((i) => i.id === id);
-  const session = newSession(id, who?.email ?? email);
-  writeSession(res, session);
-  return res.status(200).json({session: {id: session.id, email: session.email}});
+  /* ── 지갑 로그인 ── */
+  if (typeof address === "string" && typeof signature === "string") {
+    if (!isAddress(address)) return res.status(400).json({error: "주소(0x…)가 올바르지 않습니다"});
+    if (typeof nonce !== "string" || !checkNonce(req, nonce)) {
+      return res.status(400).json({error: "로그인 요청이 만료됐습니다. 다시 시도해 주세요"});
+    }
+
+    let recovered: string;
+    try {
+      recovered = await recoverMessageAddress({
+        message: loginMessage(nonce),
+        signature: signature as Hex,
+      });
+    } catch {
+      return res.status(400).json({error: "서명을 확인할 수 없습니다"});
+    }
+    if (recovered.toLowerCase() !== address.toLowerCase()) {
+      return res.status(400).json({error: "서명이 그 주소의 것이 아닙니다"});
+    }
+
+    /*
+     * 앱 안의 크리에이터 id 는 주소에서 결정적으로 만든다.
+     * 같은 지갑으로 다시 오면 같은 id 가 되어 참여·정산 이력이 이어진다.
+     */
+    const id = `inf_${recovered.slice(2, 10).toLowerCase()}`;
+    const session = newSession(id, "", recovered);
+    writeSession(res, session);
+    /* 쓴 nonce 는 버린다 — 같은 서명을 다시 못 쓰게 하는 유일한 장치다 */
+    clearNonce(res);
+    return res.status(200).json({session: {id, address: recovered}});
+  }
+
+  /* ── 둘러보기 ── */
+  if (typeof email === "string" && email.trim()) {
+    const id = influencerByEmail(email.trim());
+    const who = SEED_INFLUENCERS.find((i) => i.id === id);
+    const session = newSession(id, who?.email ?? email.trim());
+    writeSession(res, session);
+    return res.status(200).json({session: {id: session.id, email: session.email}, tour: true});
+  }
+
+  return res.status(400).json({error: "지갑 서명 또는 이메일이 필요합니다"});
 }

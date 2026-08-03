@@ -20,6 +20,9 @@ import type {NextApiRequest, NextApiResponse} from "next";
  */
 
 const COOKIE = "naru_session";
+const NONCE_COOKIE = "naru_nonce";
+/** 로그인 서명에 쓸 시간. 짧게 둔다 — 오래 살면 재사용 창이 넓어진다 */
+const NONCE_TTL_SECONDS = 5 * 60;
 const TTL_SECONDS = 60 * 60 * 24 * 14;
 
 /**
@@ -81,9 +84,73 @@ export function verifySession(token: string): Session | null {
   }
 }
 
-export function newSession(id: string, email: string): Session {
+export function newSession(id: string, email: string, address?: string): Session {
   const now = Math.floor(Date.now() / 1000);
-  return {id, email, iat: now, exp: now + TTL_SECONDS};
+  /* 지갑 로그인이면 주소가 곧 신원이라 처음부터 들어간다 — 따로 묶을 필요가 없다 */
+  return {id, email, address, iat: now, exp: now + TTL_SECONDS};
+}
+
+/* ─────────────────────────── 로그인 nonce ───────────────────────────
+ * nonce 를 HMAC 으로 서명해 쿠키에 넣고 돌아온 걸 검증한다 — 저장소 없이 위조를 막는다.
+ *
+ * ⚠️ 그런데 **위조를 막는 것만으로는 1회용이 되지 않는다.** 쿠키를 지우는 것은
+ * 브라우저가 지켜 주는 약속이라, 서명과 쿠키를 같이 손에 넣은 쪽에는 아무 제약이
+ * 아니다 — 실제로 그렇게 재사용이 통과하는 걸 확인했다.
+ *
+ * 그래서 **쓴 nonce 를 서버가 기억한다.** TTL 이 5분이라 집합이 커지지 않는다.
+ * 재시작하면 비지만, 그때도 5분 안에 잡아 둔 서명이어야 통한다 — 창을 그만큼으로
+ * 좁히는 것이 이 구조에서 가능한 최선이다. 인스턴스를 늘리면 공유 저장소가 필요하다.
+ * ──────────────────────────────────────────────────────────────────── */
+
+const usedNonces = new Map<string, number>();
+
+function pruneUsed(now: number) {
+  for (const [nonce, exp] of usedNonces) if (exp < now) usedNonces.delete(nonce);
+}
+
+export function issueNonce(res: NextApiResponse): string {
+  const nonce = randomBytes(16).toString("hex");
+  const exp = Math.floor(Date.now() / 1000) + NONCE_TTL_SECONDS;
+  const payload = `${nonce}.${exp}`;
+  const parts = [
+    `${NONCE_COOKIE}=${payload}.${mac(payload)}`,
+    "Path=/",
+    "HttpOnly",
+    "SameSite=Lax",
+    `Max-Age=${NONCE_TTL_SECONDS}`,
+  ];
+  if (process.env.NODE_ENV === "production") parts.push("Secure");
+  res.setHeader("Set-Cookie", parts.join("; "));
+  return nonce;
+}
+
+/** 쿠키의 nonce 가 유효하고 넘어온 값과 같은가 */
+export function checkNonce(req: NextApiRequest, given: string): boolean {
+  const raw = req.cookies?.[NONCE_COOKIE];
+  if (!raw) return false;
+  const dot = raw.lastIndexOf(".");
+  if (dot <= 0) return false;
+  const payload = raw.slice(0, dot);
+  const sig = raw.slice(dot + 1);
+  const want = mac(payload);
+  if (sig.length !== want.length) return false;
+  if (!timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return false;
+  const [nonce, exp] = payload.split(".");
+  const now = Math.floor(Date.now() / 1000);
+  if (!nonce || Number(exp) < now) return false;
+  if (nonce !== given) return false;
+  /* 이미 쓴 nonce 는 두 번 통하지 않는다 */
+  pruneUsed(now);
+  if (usedNonces.has(nonce)) return false;
+  usedNonces.set(nonce, Number(exp));
+  return true;
+}
+
+/** 쿠키도 같이 지운다. 서버 기억이 1차 방어선이고 이건 청소다 */
+export function clearNonce(res: NextApiResponse): void {
+  const prev = res.getHeader("Set-Cookie");
+  const kill = `${NONCE_COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+  res.setHeader("Set-Cookie", prev ? [...(Array.isArray(prev) ? prev : [String(prev)]), kill] : kill);
 }
 
 export function readSession(req: NextApiRequest): Session | null {

@@ -32,6 +32,8 @@ export type Action =
   | {type: "FUND"; id: string; txHash?: string; onchainId?: number}
   | {type: "SET_CHAIN_CAMPAIGNS"; campaigns: Campaign[]}
   | {type: "LOGIN"; email: string}
+  /** 지갑 로그인. 주소가 신원이다 — 없는 주소면 프로필을 새로 만든다 */
+  | {type: "LOGIN_WALLET"; id: string; address: string}
   | {type: "JOIN"; campaignId: string}
   | {type: "SUBMIT_DRAFT"; campaignId: string; body: string}
   | {type: "APPROVE_DRAFT"; submissionId: string}
@@ -231,6 +233,42 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case "LOGIN":
       return {...state, session: influencerByEmail(action.email), sessionEmail: action.email};
+
+    /*
+     * 지갑 로그인.
+     *
+     * 앱 안의 크리에이터 id 는 주소에서 결정적으로 만든다(서버와 같은 규칙). 같은
+     * 지갑으로 다시 오면 같은 id 라 참여·정산 이력이 이어진다. 처음 오는 지갑이면
+     * 프로필을 만든다 — 표본 인플루언서를 빌려 쓰면 남의 이력이 내 것으로 보인다.
+     */
+    case "LOGIN_WALLET": {
+      const exists = state.influencers.some((i) => i.id === action.id);
+      const influencers = exists
+        ? state.influencers.map((i) =>
+            i.id === action.id ? {...i, address: action.address} : i,
+          )
+        : [
+            ...state.influencers,
+            {
+              id: action.id,
+              handle: `@${action.address.slice(2, 8)}`,
+              name: action.address.slice(2, 6).toUpperCase(),
+              country: "",
+              countryFlag: "🌐",
+              city: "",
+              /* 팔로워·온도는 지어내지 않는다. 인증하면 서버가 읽어 채운다 */
+              followers: 0,
+              temp: 36.5,
+              categories: [],
+              completed: 0,
+              retentionRate: 100,
+              hue: parseInt(action.address.slice(2, 6), 16) % 360,
+              email: "",
+              address: action.address,
+            },
+          ];
+      return {...state, influencers, session: action.id, sessionEmail: null};
+    }
 
     case "JOIN": {
       if (!state.session) return state;

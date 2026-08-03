@@ -184,8 +184,19 @@ export async function readSession(): Promise<SessionInfo | null> {
   }
 }
 
-export function createSession(email: string) {
-  return post<{session?: SessionInfo; error?: string}>("/api/session", {email});
+/** 둘러보기 세션. 주소가 없어서 온체인 참여·지급은 할 수 없다 */
+export function createTourSession(email: string) {
+  return post<{session?: SessionInfo; tour?: boolean; error?: string}>("/api/session", {email});
+}
+
+/** 로그인 서명에 쓸 1회용 nonce */
+export function requestLoginNonce() {
+  return get<{nonce: string}>("/api/session/nonce");
+}
+
+/** 지갑 로그인. 주소가 세션에 처음부터 들어간다 */
+export function loginWithWallet(args: {address: string; signature: string; nonce: string}) {
+  return post<{session?: {id: string; address: string}; error?: string}>("/api/session", args);
 }
 
 export async function destroySession(): Promise<void> {

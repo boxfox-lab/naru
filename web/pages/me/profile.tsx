@@ -152,6 +152,11 @@ function XLinkPanel({me, address}: {me: Influencer; address: string | null}) {
  * 서명은 묶을 때 한 번뿐이다. 지급은 서버가 대신 부르므로 매번 서명하지 않는다.
  * 정산하는 순간에 처음 지갑을 마주치면 당황하니까 여기서 미리 연결하게 둔다.
  */
+/**
+ * 지갑 로그인이면 주소가 이미 세션에 있다 — 그때는 보여주기만 한다.
+ * 둘러보기 세션에는 주소가 없어서 연결할 수 없다(그게 맞다. 남의 프로필로 돈을
+ * 움직일 수는 없어야 한다).
+ */
 function PayoutWallet({me, onBound}: {me: Influencer; onBound: (a: string | null) => void}) {
   const {dispatch} = useApp();
   const [busy, setBusy] = useState(false);
@@ -198,7 +203,7 @@ function PayoutWallet({me, onBound}: {me: Influencer; onBound: (a: string | null
       {note ? <p className="mt-2 text-[11px] leading-relaxed text-alert">{note}</p> : null}
       {!linked && !note ? (
         <p className="mt-2 text-[11px] leading-relaxed text-dim">
-          대금이 이 주소로 들어와요. 연결할 때 한 번만 서명하고, 그 뒤로는 서명하지 않아요.
+          지갑으로 로그인하시면 그 주소로 대금이 들어와요. 둘러보기 중에는 연결할 수 없어요.
         </p>
       ) : null}
     </div>

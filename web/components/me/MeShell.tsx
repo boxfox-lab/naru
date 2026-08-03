@@ -2,7 +2,7 @@ import Link from "next/link";
 import {useRouter} from "next/router";
 import {useEffect} from "react";
 import {cx} from "../ui";
-import {currentSession, openSession} from "@/lib/creatorSession";
+import {currentSession, openTourSession} from "@/lib/creatorSession";
 import {useApp, useMe, won} from "@/lib/core/store";
 
 /**
@@ -103,7 +103,8 @@ export default function MeShell({
   useEffect(() => {
     if (!ready || !state.sessionEmail) return;
     void (async () => {
-      if (!(await currentSession())) await openSession(state.sessionEmail!);
+      /* 둘러보기 세션만 이렇게 되살린다. 지갑 세션은 서명이 필요해 조용히 못 만든다 */
+      if (!(await currentSession())) await openTourSession(state.sessionEmail!);
     })();
   }, [ready, state.sessionEmail]);
 
