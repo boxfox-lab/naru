@@ -1,7 +1,7 @@
 /**
- * 데모 영상 한 곳 설정.
+ * 소개 영상 한 곳 설정.
  *
- * 여기만 채우면 헤더에 `데모 영상` 링크가 생기고 `/demo-video`가 열린다.
+ * 여기만 채우면 헤더에 `소개 영상` 링크가 생기고 `/demo-video`가 열린다.
  * 비어 있으면 링크도 페이지도 없다 — 방문자가 빈 화면을 마주칠 일이 없다.
  *
  *   YouTube  → {kind: "youtube", id: "영상ID"}     (주소의 v= 뒤 11자)
@@ -10,15 +10,15 @@
  *
  * 저장소에 mp4를 넣으면 Jenkins가 매 빌드마다 그만큼 더 클론한다. 되도록 YouTube.
  */
-export type DemoVideo =
+export type IntroVideo =
   | {kind: "youtube"; id: string}
   | {kind: "vimeo"; id: string}
   | {kind: "file"; src: string};
 
-export const INTRO_VIDEO: DemoVideo | null = null;
+export const INTRO_VIDEO: IntroVideo | null = null;
 
 /** 임베드 주소. 직접 호스팅이면 null (video 태그로 그린다) */
-export function embedUrl(v: DemoVideo): string | null {
+export function embedUrl(v: IntroVideo): string | null {
   if (v.kind === "youtube") return `https://www.youtube.com/embed/${v.id}`;
   if (v.kind === "vimeo") return `https://player.vimeo.com/video/${v.id}`;
   return null;

@@ -14,9 +14,8 @@ import type {NextApiRequest, NextApiResponse} from "next";
  * - `xHandle` — 우리가 준 코드가 그 계정에 실제로 올라온 걸 서버가 읽어서 확인한 값
  * - `address` — 그 주소의 키로 서명한 걸 서버가 복구해서 확인한 값
  *
- * ⚠️ 로그인 자체는 아직 이메일 한 줄이다 (비밀번호도 OTP도 없다). 그래서 이 세션이
- * 막는 것은 "남의 성과를 내 지갑으로 빼돌리는 것"이고, "남으로 로그인하는 것"은
- * 막지 못한다. 진짜 로그인이 생기면 발급 지점(`/api/session`)만 바뀐다.
+ * 로그인도 그 주소로 한다 — 1회용 nonce 서명이라 남으로 로그인할 수 없다
+ * (`/api/session`). 둘러보기 세션만 주소가 없고, 그건 온체인을 못 만진다.
  */
 
 const COOKIE = "naru_session";

@@ -247,7 +247,7 @@ export function campaignFromChain(chain: ChainCampaign, meta: CampaignMeta): Cam
   const open = !chain.cancelled && chain.deadline * 1000 > Date.now();
 
   return {
-    /* 체인 캠페인의 앱 id. 데모 시드(`cmp_…`)와 절대 겹치지 않게 접두사를 다르게 둔다 */
+    /* 체인 캠페인의 앱 id. 표본 시드(`cmp_…`)와 절대 겹치지 않게 접두사를 다르게 둔다 */
     id: `chain_${chain.id}`,
     goalId: meta.goalId,
     brand: meta.brand,

@@ -379,7 +379,7 @@ function Start() {
           </Link>
         </div>
 
-        {/* 데모는 결정이 아니라 확인이다. 버튼에서 빼고 조용한 링크로 내린다 */}
+        {/* 둘러보기는 결정이 아니라 확인이다. 버튼에서 빼고 조용한 링크로 내린다 */}
         <Link
           href="/tour"
           className="mt-7 inline-block text-[14px] font-semibold text-muted transition-colors hover:text-tide"

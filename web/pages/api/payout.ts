@@ -19,9 +19,6 @@ import {requireSession} from "@/lib/server/session";
  * 꺼낸다 — 서버가 서명으로 확인한 주소(`/api/session/address`)와 서버가 코드
  * 게시를 확인한 핸들(`/api/session/x`)이다. 전에는 본문에서 받아서, 주소와
  * 캠페인 번호만 알면 남의 게시물로 자기 지갑에 지급을 유발할 수 있었다.
- *
- * ⚠️ 로그인 자체는 아직 이메일 한 줄이다. 그래서 이 라우트가 막는 것은 지급을
- * 가로채는 것이고, 남으로 로그인하는 것은 못 막는다 (`lib/server/session.ts`).
  */
 
 interface Body {
@@ -40,7 +37,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!session) return;
 
   if (!attestorReady()) {
-    /* 설정이 없으면 조용히 거절한다. 화면은 데모 정산으로 계속 간다 */
+    /* 설정이 없으면 조용히 거절한다. 화면은 표본 정산으로 계속 간다 */
     return res.status(200).json({status: "disabled", reason: "어테스터 설정이 없습니다"});
   }
 

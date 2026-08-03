@@ -5,7 +5,7 @@ import {Button} from "@/components/ui";
 import {INTRO_VIDEO, embedUrl} from "@/lib/introVideo";
 
 /**
- * 데모 영상.
+ * 소개 영상.
  *
  * 영상은 `lib/introVideo.ts`의 `INTRO_VIDEO` 한 곳에서 정한다.
  *
@@ -41,7 +41,7 @@ function Spinner() {
   );
 }
 
-export default function DemoVideoPage() {
+export default function IntroVideoPage() {
   const frame = INTRO_VIDEO ? embedUrl(INTRO_VIDEO) : null;
 
   return (

@@ -124,8 +124,8 @@ export function reducer(state: AppState, action: Action): AppState {
         lastCreatedId: action.state.lastCreatedId ?? null,
       };
     /*
-     * 리셋·시드는 데모 데이터만 갈아 끼운다. 체인에서 읽은 캠페인은 그대로 둔다 —
-     * 그건 우리가 만든 데모가 아니라 컨트랙트에 있는 사실이라, 지워도 30초 뒤에
+     * 리셋·시드는 표본 데이터만 갈아 끼운다. 체인에서 읽은 캠페인은 그대로 둔다 —
+     * 그건 우리가 넣은 표본이 아니라 컨트랙트에 있는 사실이라, 지워도 30초 뒤에
      * 다시 들어온다. 지우면 그 사이 목록이 비어 보인다.
      */
     case "RESET":

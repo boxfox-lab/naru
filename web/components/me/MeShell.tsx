@@ -140,7 +140,7 @@ export default function MeShell({
           </nav>
 
           <div className="ml-auto flex items-center gap-3">
-            {/* 데모 데이터 초기화는 `/me/profile` 계정 칸으로 내렸다 — 헤더에 두면
+            {/* 표본 데이터 초기화는 `/me/profile` 계정 칸으로 내렸다 — 헤더에 두면
                 모든 화면 맨 위에 시연 도구가 붙어 있는 앱이 된다 (UX.md §3.4) */}
 
             {/* 홈에서는 큰 숫자가 바로 아래 있다. 같은 금액을 두 번 쓰지 않는다 */}

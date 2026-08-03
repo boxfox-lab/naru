@@ -970,7 +970,7 @@ export default function NewCampaignPage() {
   const step = stepIndex(router.query.step);
   /** 저장하고 예치로 넘어갈 캠페인. 이동은 아래 effect가 맡는다 */
   const [going, setGoing] = useState<string | null>(null);
-  /** 이 위저드가 만들어 낸 캠페인이 아직 목록에 있는가 (데모 리셋이면 없다) */
+  /** 이 위저드가 만들어 낸 캠페인이 아직 목록에 있는가 (표본 리셋이면 없다) */
   const justMade = state.campaigns.some((c) => c.id === state.lastCreatedId);
 
   const setDraft = useCallback(
@@ -994,7 +994,7 @@ export default function NewCampaignPage() {
    * 주소를 상태에 맞춘다.
    *
    * 초안 없이 뒷 단계 주소로 들어오면 빈 화면이 뜬다 — 남이 보낸 링크나
-   * 데모 리셋 직후가 그렇다. 목표 고르기로 되돌린다.
+   * 표본 리셋 직후가 그렇다. 목표 고르기로 되돌린다.
    * 반대로 초안이 있는데 주소에 단계가 없으면(목록에서 "새 캠페인"을 다시 누른 경우)
    * 목표 화면으로 보내지 않는다. 거기서 목표를 다시 고르면 쓰던 게 날아간다.
    */

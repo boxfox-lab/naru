@@ -162,7 +162,7 @@ function AdCard({row}: {row: Row}) {
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           {urgent ? <Tag tone="bad">{row.daysLeft}일 남음</Tag> : null}
-          {/* 이 카드의 금액은 컨트랙트에서 읽은 값이다. 데모 시드와 구분해 준다 */}
+          {/* 이 카드의 금액은 컨트랙트에서 읽은 값이다. 표본 시드와 구분해 준다 */}
           {c.fromChain ? <Tag tone="chain">예치 확인됨</Tag> : null}
         </div>
       </div>

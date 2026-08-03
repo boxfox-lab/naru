@@ -15,7 +15,7 @@ import {hasSampleData, useApp} from "@/lib/core/store";
  * 대신 누구로 볼지 먼저 고르게 한다. 이 서비스는 양쪽이 있고,
  * 처음 온 사람이 제일 먼저 정해야 하는 게 그거다.
  */
-export default function DemoPage() {
+export default function TourPage() {
   const {state, dispatch, ready} = useApp();
   const router = useRouter();
   const [busy, setBusy] = useState<"brand" | "influencer" | null>(null);
