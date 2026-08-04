@@ -66,6 +66,19 @@ export interface CampaignMeta {
    * 없을 때를 화면이 견뎌야 한다.
    */
   about?: string;
+  /** 광고주 홈페이지. ⚠️ 링크로 쓰기 전에 `safeHttpUrl`을 통과시킨다 */
+  site?: string;
+  /**
+   * 이 광고를 왜 하는지 · 어떤 분을 찾는지.
+   *
+   * 규칙(`rules`)만으로는 "무엇을 하면 대금이 나가나"까지만 전해진다. 광고주가 뭘
+   * 얻으려는지는 안 담겨서, 규칙을 다 지켰는데도 원하지 않은 글이 올라온다.
+   *
+   * ⚠️ 판정에는 쓰이지 않는다. `briefHash`는 `rules`만으로 계산되므로 이 두 값이
+   * 바뀌어도 기존 캠페인의 해시가 깨지지 않는다 — 그래서 나중에 붙일 수 있었다.
+   */
+  why?: string;
+  wanted?: string;
   goalId: string;
   seats: number;
   discountCode: string;
@@ -109,6 +122,9 @@ export function buildCampaignMeta(campaign: Campaign, tokenDecimals: number): Ca
     brand: campaign.brand,
     product: campaign.product,
     about: campaign.about,
+    site: campaign.site,
+    why: campaign.why,
+    wanted: campaign.wanted,
     goalId: campaign.goalId,
     seats: campaign.seats,
     discountCode: campaign.discountCode,
@@ -266,6 +282,9 @@ export function campaignFromChain(chain: ChainCampaign, meta: CampaignMeta): Cam
     title: meta.title,
     product: meta.product,
     about: meta.about,
+    site: meta.site,
+    why: meta.why,
+    wanted: meta.wanted,
     token: meta.token,
     tokenAddress: meta.tokenAddress,
     tokenDecimals: dec,

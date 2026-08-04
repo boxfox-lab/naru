@@ -1,7 +1,7 @@
 import {useRouter} from "next/router";
 import {useCallback, useEffect, useMemo, useState, type ReactNode} from "react";
 import AppShell from "@/components/app/AppShell";
-import {Button, Card, Field, Input, Select, Tag, TrustBadge, cx} from "@/components/ui";
+import {Button, Card, Field, Input, Select, Tag, Textarea, TrustBadge, cx} from "@/components/ui";
 import {
   CATEGORIES,
   GOALS,
@@ -182,7 +182,7 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
     <>
       <Head
         title="캠페인 정보"
-        guide="크리에이터가 목록에서 보게 될 내용입니다. 모집 기간과 인원도 여기서 정합니다."
+        guide="크리에이터가 참여를 결정할 때 읽는 내용입니다. 배경을 적어 두면 규칙만 보고 쓴 글보다 원하시는 글이 올라옵니다."
       />
       <Card className="p-6">
         <div className="grid gap-4 sm:grid-cols-2">
@@ -216,6 +216,15 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
               />
             </Field>
           </div>
+          <Field label="홈페이지" hint="선택 · 크리에이터가 눌러서 확인합니다">
+            <Input
+              value={draft.site ?? ""}
+              onChange={(e) => setDraft({...draft, site: e.target.value})}
+              placeholder="naru.compounding.co.kr"
+              className="h-11"
+              inputMode="url"
+            />
+          </Field>
           <Field label="할인코드" hint="크리에이터별로 발급">
             <Input
               value={draft.discountCode}
@@ -224,6 +233,44 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
               className="h-11"
             />
           </Field>
+
+          {/*
+            배경 두 칸.
+
+            규칙만 주면 규칙은 맞는데 원하지 않은 글이 올라온다 — 크리에이터가
+            "이걸 왜 하는지"를 모른 채로 쓰기 때문이다.
+
+            ⚠️ 판정 기준이 아니라고 힌트에 밝힌다. 여기 적은 걸 지켜야 대금이
+            나가는 것처럼 읽히면, 지킬 수 없는 것을 지키라는 광고가 된다.
+            대금은 다음 단계의 요청사항으로만 판정된다.
+
+            길이를 400자로 막는다. 이 글은 온체인 어테스테이션 calldata로 나가서
+            길이가 곧 가스다.
+          */}
+          <div className="sm:col-span-2">
+            <Field label="이 광고를 왜 하나요" hint="선택 · 판정 기준이 아니라 배경 설명입니다">
+              <Textarea
+                rows={3}
+                maxLength={400}
+                value={draft.why ?? ""}
+                onChange={(e) => setDraft({...draft, why: e.target.value})}
+                placeholder={"예: 이번에 처음 해외로 나가는 제품이에요. 판매보다 먼저,\n민감성 피부에도 쓸 수 있다는 걸 실제 후기로 알리고 싶어요."}
+                className="text-[13px]"
+              />
+            </Field>
+          </div>
+          <div className="sm:col-span-2">
+            <Field label="어떤 분을 찾나요" hint="선택 · 어떻게 알려주면 좋은지">
+              <Textarea
+                rows={3}
+                maxLength={400}
+                value={draft.wanted ?? ""}
+                onChange={(e) => setDraft({...draft, wanted: e.target.value})}
+                placeholder={"예: 화장품 리뷰를 꾸준히 올리시는 분이면 좋겠어요.\n짧은 광고 문구보다 2주쯤 써 보고 쓴 후기를 원해요."}
+                className="text-[13px]"
+              />
+            </Field>
+          </div>
           <Field label="모집 기간" hint="일">
             <Input
               type="number"

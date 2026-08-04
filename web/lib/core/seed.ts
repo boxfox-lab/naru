@@ -776,6 +776,17 @@ export function seededState(): AppState {
     id: "cmp_seed",
     title: "딥오션 세럼 글로벌 런칭",
     product: "딥오션 세럼 30ml",
+    about: "민감성 피부용 스킨케어를 만들어요. 2019년부터 국내에서만 팔았고 이번에 처음 해외로 나가요.",
+    /* 표본 데이터다. 남의 실제 도메인을 적지 않으려고 예약된 example.com 을 쓴다 */
+    site: "mulgyeol.example.com",
+    /*
+     * 배경 두 칸 — 표본에도 채워 둔다. 비워 두면 `/tour` 를 걷는 사람이 이 칸의
+     * 존재를 모르고, 광고주가 왜 적어야 하는지도 알 수 없다.
+     *
+     * ⚠️ 마지막 줄이 규칙(`비건 표기`)을 대신하지 않게 적는다. 판정은 `rules` 로만 한다.
+     */
+    why: "국내에서는 입소문으로 컸는데 해외에는 브랜드를 아는 분이 없어요.\n광고 문구로 설명하기보다, 민감성 피부에도 쓸 수 있다는 걸 실제로 써 본 분의 후기로 알리고 싶어요.",
+    wanted: "피부가 예민해서 성분을 따져 보시는 분이면 좋겠어요.\n하루 써 보고 쓴 후기보다 2주쯤 써 보고 느낀 그대로 적어 주시는 걸 원해요.",
     discountCode: "MULGYEOL15",
     status: "active",
     funded: base.terms.reduce((s, t) => s + t.budget, 0),

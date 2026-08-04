@@ -11,6 +11,7 @@ import type {ObserveResponse} from "@/remotes";
 import {RULE_LABEL, RULE_TONE} from "@/lib/core/labels";
 import {checkBrief, useApp, useMe, useMyCampaign} from "@/lib/core/store";
 import {amountText, resolveToken, won} from "@/lib/core/tokens";
+import {safeHttpUrl, urlLabel} from "@/lib/core/url";
 import type {MyCampaign, MyTermStat} from "@/lib/core/store";
 import type {PayToken} from "@/lib/core/tokens";
 import type {Campaign, RuleCheck, TermKind} from "@/lib/core/types";
@@ -18,12 +19,17 @@ import type {Campaign, RuleCheck, TermKind} from "@/lib/core/types";
 /**
  * 광고 한 건을 크리에이터 눈으로 본 화면.
  *
- * 순서가 곧 설계다: 얼마 받나 → 지금 뭘 해야 하나 → 무엇으로 세나 → 무엇을 지켜야 하나.
- * 스키마 문자열·가스·서명은 쓰지 않는다. 그걸 몰라도 돈은 들어온다.
+ * 좌우로 나눈다: **왼쪽은 이 광고가 뭔지, 오른쪽은 지금 내가 할 일**이다.
+ * 한 줄로 쌓아 두면 판단 재료(배경·금액·조건)와 행동(초안·주소 넣기)이 섞여서,
+ * 참여를 고민하는 사람과 이미 참여한 사람이 같은 스크롤을 훑어야 한다.
  *
- * 예외가 하나 있다: `OnchainPanel`. 배포된 캠페인일 때만 붙고, 앱이 아니라
- * 컨트랙트에서 읽은 숫자라는 걸 밝힌다. 남이 검증할 수 있다는 게 이 서비스의
- * 핵심 주장이라, 그 근거는 크리에이터에게도 보여준다.
+ * ⚠️ 모바일에서는 나뉘지 않는다(텔레그램 인앱이 기본이다). 그래서 DOM 순서는
+ * 할 일이 먼저고, 넓어질 때만 `lg:order-*`로 왼쪽·오른쪽을 뒤집는다.
+ * 순서를 바꾸면 폭 380px에서 할 일이 스크롤 아래로 밀린다.
+ *
+ * 스키마 문자열·가스·서명은 쓰지 않는다. 그걸 몰라도 돈은 들어온다. 예외는
+ * `OnchainPanel` 하나 — 남이 검증할 수 있다는 게 이 서비스의 주장이라 그 근거는
+ * 크리에이터에게도 열어 두되, 접어서 맨 아래에 둔다.
  */
 
 /**
@@ -389,6 +395,47 @@ function PostPanel({campaign, reviewed}: {campaign: Campaign; reviewed: boolean}
   );
 }
 
+/**
+ * 광고주가 적은 배경 — 왜 이 광고를 하고, 어떤 분을 찾나.
+ *
+ * ⚠️ **판정 기준이 아니라고 못 박는다.** 대금은 `rules`로만 판정되는데(§8.1),
+ * 이 글이 조건처럼 읽히면 지킬 수 없는 것을 지키라는 광고가 된다.
+ *
+ * 적지 않은 광고주도 많다(온체인 캠페인 대부분이 그렇다). 그때는 카드를 그리지
+ * 않는다 — "배경 없음" 카드로 자리를 채우지 않는다.
+ */
+function BackgroundCard({campaign: c}: {campaign: Campaign}) {
+  const why = c.why?.trim();
+  const wanted = c.wanted?.trim();
+  if (!why && !wanted) return null;
+
+  return (
+    <Card className="p-5">
+      <div className="text-[14px] font-bold text-fg">광고주가 남긴 배경</div>
+      <p className="mt-1 text-[11px] leading-relaxed text-dim">
+        참고하시라고 적어 둔 설명이에요. 대금 판정은 아래 지켜야 할 것으로만 해요.
+      </p>
+      <dl className="mt-4 space-y-4">
+        {why ? (
+          <div>
+            <dt className="text-[12px] font-semibold text-muted">이 광고를 왜 하나요</dt>
+            {/* 줄바꿈을 그대로 살린다. 광고주는 여러 줄로 적는다 */}
+            <dd className="mt-1 text-[13px] leading-relaxed whitespace-pre-line text-fg">{why}</dd>
+          </div>
+        ) : null}
+        {wanted ? (
+          <div>
+            <dt className="text-[12px] font-semibold text-muted">어떤 분을 찾나요</dt>
+            <dd className="mt-1 text-[13px] leading-relaxed whitespace-pre-line text-fg">
+              {wanted}
+            </dd>
+          </div>
+        ) : null}
+      </dl>
+    </Card>
+  );
+}
+
 function WaitPanel({title, body}: {title: string; body: string}) {
   return (
     <Card className="p-5">
@@ -589,9 +636,9 @@ export default function MyCampaignPage() {
 
   if (!row) {
     return (
-      <MeShell title="광고를 찾을 수 없어요" back={{href: "/me", label: "내 광고"}}>
+      <MeShell title="광고를 찾을 수 없어요" back={{href: "/me", label: "내가 참여중인 광고"}}>
         <Card className="p-8 text-center text-[13px] text-muted">
-          없어졌거나 주소가 잘못됐어요. 내 광고에서 다시 들어와 주세요.
+          없어졌거나 주소가 잘못됐어요. 참여중인 광고 목록에서 다시 들어와 주세요.
         </Card>
       </MeShell>
     );
@@ -600,9 +647,19 @@ export default function MyCampaignPage() {
   const c = row.campaign;
   /* 컨트랙트가 세는 단위. 원화는 예치 시점 기준값으로 환산한 표시다 */
   const token = resolveToken(c.token, c.tokenRate);
+  /* 광고주가 적은 주소다. 검사를 통과한 것만 링크가 된다 (`lib/core/url.ts`) */
+  const site = safeHttpUrl(c.site);
+
+  /*
+   * 돌아갈 곳은 들어온 곳에 맞춘다.
+   * 참여 전이면 `/me`에 이 광고가 없어서, "내가 참여중인 광고"로 보내면 빈손으로 돌아간다.
+   */
+  const back = row.joined
+    ? {href: "/me", label: "내가 참여중인 광고"}
+    : {href: "/me/find", label: "광고 찾기"};
 
   return (
-    <MeShell back={{href: "/me", label: "내 광고"}}>
+    <MeShell back={back}>
       {/*
         누가 · 뭐 하는 곳인지 · 무엇을 하면 얼마.
         브랜드 이름이 11px 흐린 글씨로 제목 위에 얹혀 있었다. 처음 보는 이름 앞에서
@@ -618,6 +675,30 @@ export default function MyCampaignPage() {
       {c.about ? (
         <p className="mt-1 text-[12px] leading-relaxed text-muted">{c.about}</p>
       ) : null}
+
+      {/*
+        브랜드를 더 알아볼 수 있는 곳.
+        처음 보는 이름이면 한 줄 소개로는 부족하다 — 나가서 확인할 길을 준다.
+        광고주 지갑은 맨 아래 `OnchainPanel`이 이미 익스플로러로 잇고 있다.
+      */}
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
+        {site ? (
+          <a
+            href={site}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="text-tide underline-offset-2 hover:underline"
+          >
+            {urlLabel(site)} ↗
+          </a>
+        ) : null}
+        <Link
+          href={`/me/find?brand=${encodeURIComponent(c.brand)}`}
+          className="text-muted hover:text-tide"
+        >
+          이 브랜드의 다른 광고 →
+        </Link>
+      </div>
 
       <h1 className="mt-3 text-[22px] leading-snug font-bold tracking-tight">{c.title}</h1>
 
@@ -645,77 +726,121 @@ export default function MyCampaignPage() {
         </li>
       </ul>
 
-      {/* 지금 할 일 — 금액 자세히 보기보다 먼저 온다 */}
-      <div className="mt-5">
-        <Action row={row} />
+      {/*
+        왼쪽 = 이 광고가 뭔지, 오른쪽 = 지금 할 일.
+
+        DOM은 할 일이 먼저다. 모바일에서는 한 줄로 쌓이는데, 정보를 먼저 두면
+        배경·금액·조건을 다 지나야 버튼이 나온다. `lg:order-*`로 넓은 화면에서만
+        좌우를 뒤집는다.
+
+        `items-start` — 두 열 높이가 다르다. 안 주면 짧은 쪽 카드가 늘어난다.
+      */}
+      <div className="mt-5 grid items-start gap-4 lg:grid-cols-2">
+        <div className="space-y-4 lg:order-2">
+          <Action row={row} />
+
+          {/* 올린 게시물 — 내 행동의 결과라 할 일 옆에 둔다 */}
+          {row.submission?.postUrl ? (
+            <a
+              href={row.submission.postUrl}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-5 py-4 transition-colors hover:border-fg/25"
+            >
+              <div className="min-w-0">
+                <div className="text-[13px] font-medium text-fg">올린 게시물</div>
+                <div className="truncate text-[11px] text-dim">{row.submission.postUrl}</div>
+              </div>
+              <span className="shrink-0 text-[12px] text-dim">열기 ↗</span>
+            </a>
+          ) : null}
+        </div>
+
+        <div className="space-y-4 lg:order-1">
+          <BackgroundCard campaign={c} />
+
+          {/* 내 상태와 내 대금 */}
+          <Card className="p-5">
+            {/*
+              참여 전에는 내 실적이 없다. 받은 금액 자리에 0을 두 개 세우지 않는다.
+
+              ⚠️ 숫자는 19px이다. 22px로 두면 이 카드가 반 폭 열에 들어가는 순간
+              `1,272,000 KRWx` 같은 값이 두 줄로 접힌다 — 금액이 두 줄이면 금액으로
+              안 읽힌다. 토큰 이름까지 붙어서 원화보다 5~6자 길다.
+            */}
+            <div className="grid grid-cols-2 gap-4">
+              {row.joined ? (
+                <div>
+                  <div className="text-[11px] text-dim">받은 대금</div>
+                  <div className="tnum mt-0.5 text-[19px] font-bold text-tide">
+                    {amountText(row.earned, token)}
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  {/* 이건 내 몫이 아니라 여럿이 나눠 갖는 예산이다. 라벨에서 그걸 말한다 */}
+                  <div className="text-[11px] text-dim">나눠 갖는 예산</div>
+                  <div className="tnum mt-0.5 text-[19px] font-bold text-fg">
+                    {amountText(row.pool, token)}
+                  </div>
+                </div>
+              )}
+              <div>
+                <div className="text-[11px] text-dim">
+                  {row.joined ? "받을 확정 대금" : "조건만 채우면 내 몫"}
+                </div>
+                <div
+                  className={cx(
+                    "tnum mt-0.5 text-[19px] font-bold",
+                    row.joined ? "text-fg" : "text-tide",
+                  )}
+                >
+                  {amountText(row.guaranteed, token)}
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-5 border-t border-line pt-4">
+              <StageSteps stage={row.stage} hasReview={row.hasReview} />
+            </div>
+
+            {/* 모집 인원은 헤더 줄에 이미 있다. 여기서는 남은 기간만 말한다 */}
+            <div className="mt-4 text-[11px] text-dim">
+              {c.status === "closed"
+                ? "끝난 광고예요"
+                : row.daysLeft > 0
+                  ? `모집 마감까지 ${row.daysLeft}일 남았어요`
+                  : "모집이 마감됐어요"}
+            </div>
+          </Card>
+
+          {/* 지급 항목 */}
+          <Card className="divide-y divide-line">
+            <div className="px-5 py-3.5">
+              <div className="text-[14px] font-bold text-fg">받는 조건과 대금</div>
+              {/* §8.1.1 — 조건에 쓰는 동사는 `고정되다`다. 돈이 아니라 해시다 */}
+              <p className="mt-1 text-[11px] leading-relaxed text-dim">
+                조건은 광고가 열릴 때 고정됐어요. 지금은 광고주도 바꾸지 못해요.
+              </p>
+            </div>
+            {row.terms.map((t) => (
+              <TermRow key={t.term.id} stat={t} token={token} />
+            ))}
+          </Card>
+        </div>
       </div>
 
-      {/* 내 대금 */}
-      <Card className="mt-4 p-5">
-        {/* 참여 전에는 내 실적이 없다. 받은 금액 자리에 0을 두 개 세우지 않는다 */}
-        <div className="grid grid-cols-2 gap-5">
-          {row.joined ? (
-            <div>
-              <div className="text-[11px] text-dim">받은 대금</div>
-              <div className="tnum mt-0.5 text-[22px] font-bold text-tide">{amountText(row.earned, token)}</div>
-            </div>
-          ) : (
-            <div>
-              {/* 이건 내 몫이 아니라 여럿이 나눠 갖는 예산이다. 라벨에서 그걸 말한다 */}
-              <div className="text-[11px] text-dim">나눠 갖는 예산</div>
-              <div className="tnum mt-0.5 text-[22px] font-bold text-fg">{amountText(row.pool, token)}</div>
-            </div>
-          )}
-          <div>
-            <div className="text-[11px] text-dim">
-              {row.joined ? "받을 확정 대금" : "조건만 채우면 내 몫"}
-            </div>
-            <div
-              className={cx(
-                "tnum mt-0.5 text-[22px] font-bold",
-                row.joined ? "text-fg" : "text-tide",
-              )}
-            >
-              {amountText(row.guaranteed, token)}
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-5 border-t border-line pt-4">
-          <StageSteps stage={row.stage} hasReview={row.hasReview} />
-        </div>
-
-        {/* 모집 인원은 헤더 줄에 이미 있다. 여기서는 남은 기간만 말한다 */}
-        <div className="mt-4 text-[11px] text-dim">
-          {c.status === "closed"
-            ? "끝난 광고예요"
-            : row.daysLeft > 0
-              ? `모집 마감까지 ${row.daysLeft}일 남았어요`
-              : "모집이 마감됐어요"}
-        </div>
-      </Card>
-
-      {/* 지급 항목 */}
-      <Card className="mt-4 divide-y divide-line">
-        <div className="px-5 py-3.5">
-          <div className="text-[14px] font-bold text-fg">받는 조건과 대금</div>
-          {/* §8.1.1 — 조건에 쓰는 동사는 `고정되다`다. 돈이 아니라 해시다 */}
-          <p className="mt-1 text-[11px] leading-relaxed text-dim">
-            조건은 광고가 열릴 때 고정됐어요. 지금은 광고주도 바꾸지 못해요.
-          </p>
-        </div>
-        {row.terms.map((t) => (
-          <TermRow key={t.term.id} stat={t} token={token} />
-        ))}
-      </Card>
-
-      {/* 요청사항 */}
+      {/*
+        콘텐츠 작성 규칙 — 좌우 아래에 전체 폭으로 깐다.
+        판단(왼쪽)에도 행동(오른쪽)에도 걸리는 내용이라 한쪽에 넣으면 다른 쪽에서 놓친다.
+      */}
       <Card className="mt-4 p-5">
         <div className="text-[14px] font-bold text-fg">지켜야 할 것</div>
         <p className="mt-1 text-[11px] leading-relaxed text-dim">
           이 목록에 없는 이유로 대금을 못 받는 일은 없어요.
         </p>
-        <ul className="mt-4 space-y-2.5">
+        {/* 넓은 화면에서 한 줄에 하나씩 쌓으면 오른쪽이 통째로 빈다 */}
+        <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">
           {c.rules.map((r) => (
             <li key={r.id} className="flex items-start gap-2.5 text-[12px] leading-relaxed">
               {/* 라벨·색은 `lib/core/labels.ts` 한 곳에서 정한다. 여기서 또 쓰면 광고주 화면과 갈린다 */}
@@ -725,22 +850,6 @@ export default function MyCampaignPage() {
           ))}
         </ul>
       </Card>
-
-      {/* 올린 게시물 */}
-      {row.submission?.postUrl ? (
-        <a
-          href={row.submission.postUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-5 py-4 transition-colors hover:border-fg/25"
-        >
-          <div className="min-w-0">
-            <div className="text-[13px] font-medium text-fg">올린 게시물</div>
-            <div className="truncate text-[11px] text-dim">{row.submission.postUrl}</div>
-          </div>
-          <span className="shrink-0 text-[12px] text-dim">열기 ↗</span>
-        </a>
-      ) : null}
 
       {/*
         체인에서 읽은 숫자 — 맨 아래에 접어 둔다.

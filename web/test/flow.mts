@@ -140,5 +140,51 @@ ok("검수를 거는 광고는 초안 없이 못 올린다",
   !s.submissions.some((x:any)=>x.campaignId===C && x.influencerId==="inf_dewi" && x.status==="posted")
   && bal("inf_dewi")===bDewi2);
 
+/*
+ * 10) 온체인 메타 왕복.
+ *
+ * 광고주 소개·배경은 EAS 어테스테이션 안의 JSON으로만 존재한다. `buildCampaignMeta`
+ * 에서 키 하나를 빠뜨리면 예치는 그대로 되고 글만 조용히 사라진다 — 화면에서는
+ * "광고주가 안 적었다"와 구분되지 않는다.
+ *
+ * 링크 검사도 같이 태운다. 이 값은 광고주가 발급한 문자열이라 `javascript:` 가
+ * 올 수 있고, 통과하면 크리에이터 브라우저에서 그게 실행된다.
+ */
+console.log("\n10) 온체인 메타 — 배경이 왕복하나");
+const {buildCampaignMeta, encodeCampaignMeta, decodeCampaignMeta} =
+  await import("../lib/campaignMeta.js");
+const {safeHttpUrl} = await import("../lib/core/url.js");
+
+const withBackground = {
+  ...cam(),
+  about: "민감성 피부용 스킨케어를 만드는 브랜드예요",
+  site: "naru.compounding.co.kr",
+  why: "처음 해외로 나가는 제품이에요.\n판매보다 먼저 알리고 싶어요.",
+  wanted: "화장품 리뷰를 꾸준히 올리시는 분",
+};
+const built = buildCampaignMeta(withBackground, 18);
+const round = decodeCampaignMeta(encodeCampaignMeta(0, withBackground.briefHash, built));
+ok("about 왕복", round?.meta.about===withBackground.about);
+ok("site 왕복", round?.meta.site===withBackground.site);
+/* 줄바꿈이 살아야 한다. 화면이 `whitespace-pre-line` 으로 그린다 */
+ok("why 왕복 (줄바꿈 포함)", round?.meta.why===withBackground.why && !!round?.meta.why?.includes("\n"));
+ok("wanted 왕복", round?.meta.wanted===withBackground.wanted);
+/*
+ * 배경을 안 적은 옛 캠페인도 읽혀야 한다 — 온체인 캠페인 대부분이 그렇다.
+ *
+ * 시드를 쓰지 않고 직접 비운다. `cmp_seed` 에 배경을 채워 넣은 순간 이 단언이
+ * 아무것도 확인하지 않게 되는데, 통과하는 모양은 그대로라 알아채기 어렵다.
+ * (실제로 시드를 채운 커밋에서 여기가 깨져서 잡았다)
+ */
+const stripped = {...cam(), about: undefined, site: undefined, why: undefined, wanted: undefined};
+const bare = decodeCampaignMeta(encodeCampaignMeta(0, stripped.briefHash, buildCampaignMeta(stripped, 18)));
+ok("배경 없는 캠페인도 읽힌다",
+  !!bare && bare.meta.why===undefined && bare.meta.about===undefined && bare.meta.site===undefined);
+
+ok("스킴 없는 주소는 https로", safeHttpUrl("naru.compounding.co.kr")==="https://naru.compounding.co.kr/");
+ok("javascript: 는 거절", safeHttpUrl("javascript:alert(1)")===null);
+ok("주석 섞은 javascript: 도 거절", safeHttpUrl("javascript://x%0aalert(1)")===null);
+ok("data: 는 거절", safeHttpUrl("data:text/html,<script>alert(1)</script>")===null);
+
 console.log(fail===0 ? "\n전부 통과" : `\n실패 ${fail}건`);
 process.exit(fail===0?0:1);

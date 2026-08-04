@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {useRouter} from "next/router";
-import {useMemo, useState} from "react";
+import {useEffect, useMemo, useState} from "react";
 import MeShell from "@/components/me/MeShell";
 import {Button, Card, Input, Meter, Tag, cx} from "@/components/ui";
 import {eligibilityMissing} from "@/lib/core/eligibility";
@@ -266,6 +266,20 @@ export default function FindPage() {
   const [sort, setSort] = useState<SortKey>("deadline");
   const [q, setQ] = useState("");
   const [showLocked, setShowLocked] = useState(false);
+
+  /*
+   * 브랜드를 지정해 들어올 수 있다 (`/me/find?brand=…`).
+   *
+   * 검색칸에 넣어 두는 게 핵심이다 — 걸러진 상태를 눈에 보이게 하고, 지우면 전체가
+   * 돌아온다. 별도 필터로 두면 왜 3건만 보이는지 알 수 없다.
+   *
+   * `router.isReady` 전에는 query가 비어 있다. 그때 넣으면 항상 빈 문자열이다.
+   */
+  useEffect(() => {
+    if (!router.isReady) return;
+    const brand = router.query.brand;
+    if (typeof brand === "string" && brand.trim()) setQ(brand.trim());
+  }, [router.isReady, router.query.brand]);
 
   const rows = useMemo(() => (me ? build(state, me) : []), [state, me]);
 
