@@ -9,13 +9,17 @@
  *   직접 호스팅 → {kind: "file", src: "/intro.mp4"}  (web/public/ 에 파일)
  *
  * 저장소에 mp4를 넣으면 Jenkins가 매 빌드마다 그만큼 더 클론한다. 되도록 YouTube.
+ * 지금은 `public/intro.mp4` 4.3MB 를 직접 들고 있다 — 더 길어지면 옮긴다.
  */
 export type IntroVideo =
   | {kind: "youtube"; id: string}
   | {kind: "vimeo"; id: string}
   | {kind: "file"; src: string};
 
-export const INTRO_VIDEO: IntroVideo | null = null;
+export const INTRO_VIDEO: IntroVideo | null = {kind: "file", src: "/intro.mp4"};
+
+/** 첫 프레임. 재생 전에 검은 사각형 대신 이걸 깐다 */
+export const INTRO_POSTER = "/intro-poster.jpg";
 
 /** 임베드 주소. 직접 호스팅이면 null (video 태그로 그린다) */
 export function embedUrl(v: IntroVideo): string | null {
