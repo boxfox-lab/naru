@@ -99,21 +99,25 @@ export default function MeHomePage() {
   return (
     <MeShell>
       {/* 대금 — 여기 오는 이유 */}
-      <Card className="p-6">
-        {/* `/me/earnings`의 같은 숫자와 라벨을 맞춘다. 다르게 부르면 다른 돈으로 읽힌다 */}
-        <div className="text-[12px] text-dim">지금 뺄 수 있는 대금</div>
-        <div className="tnum display mt-1 text-[34px] text-fg">
-          <CountUp value={balance} format={won} />
+      {/* 넓은 화면에서는 버튼을 금액 옆으로 보낸다. 아래에 깔면 폭 460px짜리
+          버튼 두 개가 되고, 카드 오른쪽 절반이 통째로 빈다 */}
+      <Card className="p-6 sm:flex sm:items-end sm:justify-between sm:gap-8">
+        <div>
+          {/* `/me/earnings`의 같은 숫자와 라벨을 맞춘다. 다르게 부르면 다른 돈으로 읽힌다 */}
+          <div className="text-[12px] text-dim">지금 뺄 수 있는 대금</div>
+          <div className="tnum display mt-1 text-[34px] text-fg">
+            <CountUp value={balance} format={won} />
+          </div>
+          {/* 원화만 있으면 상파울루에서 보는 사람은 이게 큰돈인지 모른다 (UX.md §6) */}
+          {local ? <div className="tnum mt-1 text-[13px] text-muted">≈ {local}</div> : null}
         </div>
-        {/* 원화만 있으면 상파울루에서 보는 사람은 이게 큰돈인지 모른다 (UX.md §6) */}
-        {local ? <div className="tnum mt-1 text-[13px] text-muted">≈ {local}</div> : null}
-        <div className="mt-4 flex gap-2">
-          <Link href="/me/earnings" className="flex-1">
+        <div className="mt-4 flex gap-2 sm:mt-0 sm:shrink-0">
+          <Link href="/me/earnings" className="flex-1 sm:flex-none">
             <Button size="sm" className="w-full" disabled={balance === 0}>
               출금하기
             </Button>
           </Link>
-          <Link href="/me/earnings" className="flex-1">
+          <Link href="/me/earnings" className="flex-1 sm:flex-none">
             <Button size="sm" variant="outline" className="w-full">
               내역 보기
             </Button>
@@ -147,7 +151,8 @@ export default function MeHomePage() {
             </Link>
           </Card>
         ) : (
-          <div className="space-y-3">
+          /* 셸이 1024px이라 한 줄에 하나씩 깔면 카드가 통째로 늘어난다 */
+          <div className="grid items-start gap-3 lg:grid-cols-2">
             {live.map((row) => (
               <CampaignCard key={row.campaign.id} row={row} />
             ))}

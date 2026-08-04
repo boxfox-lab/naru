@@ -166,8 +166,14 @@ export default function EarningsPage() {
           </div>
         </dl>
 
+        {/* 모바일에서는 꽉 채우고, 넓어지면 멈춘다. 안 막으면 폭 935px짜리 버튼이 된다 */}
         {!open ? (
-          <Button size="lg" className="mt-5 w-full" disabled={balance === 0} onClick={() => setOpen(true)}>
+          <Button
+            size="lg"
+            className="mt-5 w-full sm:w-auto sm:min-w-56"
+            disabled={balance === 0}
+            onClick={() => setOpen(true)}
+          >
             {balance === 0 ? "뺄 수 있는 대금이 없어요" : "출금하기"}
           </Button>
         ) : null}

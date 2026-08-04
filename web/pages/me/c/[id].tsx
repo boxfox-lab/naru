@@ -764,15 +764,15 @@ export default function MyCampaignPage() {
             {/*
               참여 전에는 내 실적이 없다. 받은 금액 자리에 0을 두 개 세우지 않는다.
 
-              ⚠️ 숫자는 19px이다. 22px로 두면 이 카드가 반 폭 열에 들어가는 순간
-              `1,272,000 KRWx` 같은 값이 두 줄로 접힌다 — 금액이 두 줄이면 금액으로
-              안 읽힌다. 토큰 이름까지 붙어서 원화보다 5~6자 길다.
+              ⚠️ 22px은 셸이 5xl(1024px)이라 들어가는 크기다. 3xl일 때는 열이
+              356px밖에 안 돼서 `1,272,000 KRWx`가 두 줄로 접혔다 — 금액이 두 줄이면
+              금액으로 안 읽힌다. 셸 폭을 줄이면 여기도 같이 줄여야 한다.
             */}
             <div className="grid grid-cols-2 gap-4">
               {row.joined ? (
                 <div>
                   <div className="text-[11px] text-dim">받은 대금</div>
-                  <div className="tnum mt-0.5 text-[19px] font-bold text-tide">
+                  <div className="tnum mt-0.5 text-[22px] font-bold text-tide">
                     {amountText(row.earned, token)}
                   </div>
                 </div>
@@ -780,7 +780,7 @@ export default function MyCampaignPage() {
                 <div>
                   {/* 이건 내 몫이 아니라 여럿이 나눠 갖는 예산이다. 라벨에서 그걸 말한다 */}
                   <div className="text-[11px] text-dim">나눠 갖는 예산</div>
-                  <div className="tnum mt-0.5 text-[19px] font-bold text-fg">
+                  <div className="tnum mt-0.5 text-[22px] font-bold text-fg">
                     {amountText(row.pool, token)}
                   </div>
                 </div>
@@ -791,7 +791,7 @@ export default function MyCampaignPage() {
                 </div>
                 <div
                   className={cx(
-                    "tnum mt-0.5 text-[19px] font-bold",
+                    "tnum mt-0.5 text-[22px] font-bold",
                     row.joined ? "text-fg" : "text-tide",
                   )}
                 >
