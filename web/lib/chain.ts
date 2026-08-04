@@ -83,15 +83,25 @@ export const MOCK_KRW_ADDRESS = (process.env.NEXT_PUBLIC_TOKEN_ADDRESS ?? "").tr
 /**
  * 심볼 → GIWA Sepolia 주소.
  *
- * 테스트넷에 실제로 배포된 건 MockKRW 하나뿐이다. USDT·USDC·WBTC·WETH는
- * 메인넷 얘기고 여기엔 없다. 없는 주소로 approve를 보내면 지갑이 알 수 없는
- * 오류를 뱉으므로, 그런 캠페인은 온체인으로 보내지 않고 화면 예치로 떨어뜨린다.
+ * 전에는 MockKRW 하나뿐이라, 광고주가 USDT·USDC·WBTC·WETH를 고르면 예치가
+ * 화면 처리로 떨어졌다. 정산 수단이 여럿이라는 게 이 제품의 주장인데 실제로
+ * 쓸 수 있는 건 하나였다. 넷 다 대역을 올려서 이제 어느 쪽을 골라도 서명한다
+ * (`script/DeployTokens.s.sol`, 소수 자리는 실물과 맞췄다).
+ *
+ * 주소가 비어 있으면 그 심볼은 여전히 화면 예치다 — 없는 주소로 approve를
+ * 보내면 지갑이 알 수 없는 오류를 뱉는다.
  */
-const DEPLOYED: Record<string, string> = {KRWx: MOCK_KRW_ADDRESS};
+const DEPLOYED: Record<string, string> = {
+  KRWx: MOCK_KRW_ADDRESS,
+  USDT: (process.env.NEXT_PUBLIC_USDT_ADDRESS ?? "").trim(),
+  USDC: (process.env.NEXT_PUBLIC_USDC_ADDRESS ?? "").trim(),
+  WBTC: (process.env.NEXT_PUBLIC_WBTC_ADDRESS ?? "").trim(),
+  WETH: (process.env.NEXT_PUBLIC_WETH_ADDRESS ?? "").trim(),
+};
 
 export interface TokenTarget {
   address: string;
-  /** 화면에서 테스트 토큰을 받아갈 수 있는가 — MockKRW만 가능하다 */
+  /** 화면에서 테스트 토큰을 받아갈 수 있는가 — 우리가 올린 대역만 가능하다 */
   mintable: boolean;
 }
 
@@ -101,7 +111,8 @@ export interface TokenTarget {
  */
 export function tokenTarget(campaign: {token: string; tokenAddress?: string}): TokenTarget | null {
   const listed = DEPLOYED[campaign.token] ?? "";
-  if (isAddress(listed)) return {address: listed, mintable: listed === MOCK_KRW_ADDRESS};
+  /* 목록에 있는 건 전부 우리가 올린 테스트 대역이라 화면에서 받아갈 수 있다 */
+  if (isAddress(listed)) return {address: listed, mintable: true};
   /* 자체 토큰은 광고주가 주소를 직접 넣는다. 컨트랙트는 어떤 ERC-20이든 받는다 */
   const own = (campaign.tokenAddress ?? "").trim();
   return isAddress(own) ? {address: own, mintable: false} : null;

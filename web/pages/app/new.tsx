@@ -182,7 +182,7 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
     <>
       <Head
         title="캠페인 정보"
-        guide="크리에이터가 참여를 결정할 때 읽는 내용입니다. 배경을 적어 두면 규칙만 보고 쓴 글보다 원하시는 글이 올라옵니다."
+        guide="크리에이터가 참여를 결정할 때 읽는 내용입니다. 자세히 적을수록 규칙만 보고 쓴 글보다 기획 의도에 맞는 원고가 올라옵니다."
       />
 
       {/*
@@ -197,11 +197,11 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
       <Card className="p-6">
         <div className="text-[13px] font-semibold text-fg">광고주 소개</div>
         <p className="mt-1 text-[12px] text-dim">
-          회사가 어떤 곳인지. 캠페인이 아니라 브랜드 이야기로 따로 보입니다.
+          회사 소개입니다. 캠페인이 아니라 브랜드 이야기로 따로 보입니다.
         </p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <Field label="어떤 곳인가요" hint="크리에이터 목록에 한 줄로 붙습니다">
+            <Field label="브랜드 한 줄 소개" hint="크리에이터 목록에 대표 문구로 노출됩니다">
               <Input
                 value={draft.about ?? ""}
                 onChange={(e) => setDraft({...draft, about: e.target.value})}
@@ -210,7 +210,7 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
               />
             </Field>
           </div>
-          <Field label="홈페이지" hint="선택 · 크리에이터가 눌러서 확인합니다">
+          <Field label="홈페이지 · 스토어" hint="선택 · 크리에이터가 제품을 둘러볼 링크">
             <Input
               value={draft.site ?? ""}
               onChange={(e) => setDraft({...draft, site: e.target.value})}
@@ -223,10 +223,16 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
       </Card>
 
       <Card className="mt-4 p-6">
-        <div className="text-[13px] font-semibold text-fg">이 캠페인</div>
+        <div className="text-[13px] font-semibold text-fg">캠페인 상세</div>
         <p className="mt-1 text-[12px] text-dim">이번 광고에만 해당하는 내용입니다.</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <Field label="캠페인 이름" hint="크리에이터에게 노출">
+          {/* 필수 표시와 문제 안내를 이 칸에 붙인다. 폼 맨 아래에 있던 것을 옮겼다 */}
+          <Field
+            label="캠페인 이름"
+            hint="크리에이터에게 노출"
+            required
+            error={draft.title.trim() ? null : "필수 항목입니다. 캠페인 이름을 입력해주세요."}
+          >
             <Input
               value={draft.title}
               onChange={(e) => setDraft({...draft, title: e.target.value})}
@@ -234,7 +240,7 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
               className="h-11"
             />
           </Field>
-          <Field label="제품">
+          <Field label="홍보 제품 · 서비스명">
             <Input
               value={draft.product}
               onChange={(e) => setDraft({...draft, product: e.target.value})}
@@ -257,7 +263,7 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
             길이가 곧 가스다.
           */}
           <div className="sm:col-span-2">
-            <Field label="이 광고를 왜 하나요" hint="선택 · 판정 기준이 아니라 배경 설명입니다">
+            <Field label="캠페인 목적 · 배경" hint="선택 · 판정 기준이 아니라 배경 설명입니다">
               <Textarea
                 rows={3}
                 maxLength={400}
@@ -269,7 +275,7 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
             </Field>
           </div>
           <div className="sm:col-span-2">
-            <Field label="어떤 분을 찾나요" hint="선택 · 어떻게 알려주면 좋은지">
+            <Field label="선호하는 크리에이터 유형" hint="선택 · 자격 조건이 아니라 참고 사항입니다">
               <Textarea
                 rows={3}
                 maxLength={400}
@@ -281,7 +287,7 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
             </Field>
           </div>
 
-          <Field label="할인코드" hint="크리에이터별로 발급">
+          <Field label="대표 할인코드" hint="크리에이터별 코드가 자동 생성됩니다">
             <Input
               value={draft.discountCode}
               onChange={(e) => setDraft({...draft, discountCode: e.target.value.toUpperCase()})}
@@ -309,9 +315,7 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
         </div>
       </Card>
 
-      {!draft.title.trim() ? (
-        <p className="mt-3 text-[12px] text-alert">캠페인 이름을 적어주세요.</p>
-      ) : null}
+      {/* 안내는 해당 칸 밑으로 옮겼다 — 폼 끝까지 내려와야 알던 것을 그 자리에서 본다 */}
     </>
   );
 }
@@ -321,9 +325,10 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
 const ACCESS_ORDER: Access[] = ["open", "reputation", "allowlist"];
 
 const ACCESS: Record<Access, {label: string; desc: string}> = {
-  open: {label: "전체 공개", desc: "조건 없이 누구나 참여"},
+  open: {label: "전체 공개", desc: "자격 조건 없이 모두에게 공개"},
   reputation: {label: "조건 타게팅", desc: "평판 온도 · 팔로워 · 분야로 필터"},
-  allowlist: {label: "직접 지명", desc: "고른 사람에게만 노출"},
+  /* `초대 발송`으로 쓰지 않는다. 알림을 보내는 게 아니라 목록에서 가리는 것이다 */
+  allowlist: {label: "직접 지명", desc: "지정한 크리에이터에게만 노출"},
 };
 
 /** 미리 보여줄 최대 인원. 목록은 확인용이지 열람용이 아니다 */
@@ -453,8 +458,9 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
     <>
       <Head
         title="타겟 크리에이터"
-        guide="이 캠페인이 누구에게 보일지 정합니다. 조건을 좁히면 노출되는 인원이 줄어듭니다."
-        meter={<Tag tone={reach > 0 ? "good" : "bad"}>{reach}명에게 노출</Tag>}
+        guide="참여할 수 있는 크리에이터의 자격 조건을 정합니다. 조건을 바꾸면 아래 대상자 목록이 바로 따라 바뀝니다."
+        /* `매칭`으로 쓰지 않는다. 우리가 짝지어 주는 게 아니라 조건을 통과한 사람 수다 */
+        meter={<Tag tone={reach > 0 ? "good" : "bad"}>조건 충족 {reach}명</Tag>}
       />
 
       <Card className="p-6">
@@ -493,7 +499,8 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
         {/* 조건 — reputation일 때만 */}
         {draft.access === "reputation" ? (
           <div className="mt-5 grid gap-4 border-t border-line pt-5 sm:grid-cols-3">
-            <Field label="최소 평판 온도" hint="기본 36.5°">
+            {/* `기본 36.5°`가 무엇의 기본인지 없었다. 아무 기록 없는 사람의 출발점이다 */}
+            <Field label="최소 평판 온도" hint="시작값 36.5°">
               <Input
                 type="number"
                 step="0.5"
@@ -502,7 +509,7 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
                 className="h-11"
               />
             </Field>
-            <Field label="최소 팔로워">
+            <Field label="최소 팔로워 수">
               <Input
                 type="number"
                 step="1000"
@@ -511,7 +518,7 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
                 className="h-11"
               />
             </Field>
-            <Field label="분야">
+            <Field label="활동 분야">
               <Select
                 value={draft.eligibility.category}
                 onChange={(e) => setEl({category: e.target.value})}
@@ -547,11 +554,18 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
               <>
                 <div className="mb-3 flex flex-wrap items-center gap-3">
                   <Faces people={targets} />
+                  {/*
+                    `조건에 맞는 3명 중 20명 선착순`은 3명에서 20명을 뽑는다는 말이 된다.
+                    둘은 서로 다른 수다 — 지금 조건을 통과한 사람 수와, 이 캠페인이
+                    받을 정원. 접속사로 잇지 않고 끊어 적는다.
+                  */}
                   <p className="text-[13px] text-muted">
-                    조건에 맞는 <strong className="text-fg">{targets.length}명</strong> 중{" "}
-                    <strong className="text-fg">{draft.seats}명</strong> 선착순
+                    조건 충족 <strong className="text-fg">{targets.length}명</strong>
+                    <span className="text-dim"> · 선착순 </span>
+                    <strong className="text-fg">{draft.seats}명</strong>
+                    <span className="text-dim"> 모집</span>
                     {others.length > 0 ? (
-                      <span className="text-dim"> · {others.length}명은 조건에 못 미칩니다</span>
+                      <span className="text-dim"> · {others.length}명은 조건 미달</span>
                     ) : null}
                   </p>
                 </div>
@@ -793,7 +807,7 @@ function KpiStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) =>
     <>
       <Head
         title="KPI 설정"
-        guide="확인된 성과만큼만 나갑니다. 항목마다 단가와 예산 한도를 정하면, 그 합이 예치 금액이 됩니다."
+        guide="확인된 성과에만 예산이 차감됩니다. 항목마다 단가와 예산 한도를 정하면, 그 한도의 합이 예치 금액이 됩니다."
         meter={
           <span className="tnum shrink-0 text-[13px] text-muted">
             예치 예정 <strong className="text-fg">{won(termTotal)}</strong>
@@ -823,7 +837,7 @@ function KpiStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) =>
                   onClick={() => toggle(t.kind)}
                   className="text-[12px] text-dim hover:text-alert"
                 >
-                  빼기
+                  삭제
                 </button>
               </div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -836,7 +850,20 @@ function KpiStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) =>
                     className="tnum h-10"
                   />
                 </Field>
-                <Field label="예산 한도" hint={`최대 ${t.maxUnits}${t.unitLabel}`}>
+                {/*
+                  단가와 한도를 넣으면 몇 건까지 정산되는지가 이 화면의 결론이다.
+                  전에는 그 값이 입력칸 오른쪽 위 작은 힌트(`최대 6건`)로만 있어서,
+                  숫자를 고치는 동안 눈이 가는 자리(칸 안)와 답이 있는 자리가 어긋났다.
+                  칸 아래 한 문장으로 내린다.
+                */}
+                <Field
+                  label="예산 한도"
+                  error={
+                    t.unitPrice > 0
+                      ? null
+                      : "단가를 먼저 채워야 몇 건까지 정산되는지 계산됩니다."
+                  }
+                >
                   <Input
                     type="number"
                     step="100000"
@@ -844,6 +871,16 @@ function KpiStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) =>
                     onChange={(e) => patchTerm(t.id, {budget: +e.target.value})}
                     className="tnum h-10"
                   />
+                  {t.unitPrice > 0 ? (
+                    <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
+                      최대{" "}
+                      <strong className="tnum text-fg">
+                        {t.maxUnits}
+                        {t.unitLabel}
+                      </strong>
+                      까지 정산됩니다. 한도에 닿으면 그 항목은 거기서 멈춥니다.
+                    </p>
+                  ) : null}
                 </Field>
               </div>
             </div>
@@ -863,7 +900,7 @@ function KpiStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) =>
         ) : (
           <details className="mt-4 group">
             <summary className="cursor-pointer list-none text-[13px] text-muted hover:text-tide">
-              + KPI 추가
+              + 정산 조건 항목 추가
             </summary>
             <div className="mt-3">{picker}</div>
           </details>
@@ -883,17 +920,23 @@ function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) 
   return (
     <>
       <Head
-        title="브리프"
+        title="브리프 — 검수 기준"
         guide={
           <>
-            예치하면 이 요청사항이 <strong className="text-fg">확정됩니다.</strong> 나중에 조건을 바꿔
-            지급을 거부할 수 없습니다. 크리에이터는 올리기 전에 검토받을 수 있습니다.
+            여기 적은 것이 <strong className="text-fg">자동 검수의 기준</strong>이 됩니다. 예치하면
+            해시로 고정돼서 나중에 조건을 바꿔 지급을 거부할 수 없습니다. 크리에이터는 올리기 전에
+            이 기준으로 검토받습니다.
           </>
         }
-        /* 규칙을 고치면 이 값이 즉시 바뀐다. 잠긴다는 말의 근거다 */
+        /*
+         * 규칙을 고치면 이 값이 즉시 바뀐다. 고정된다는 말의 근거다.
+         * `온체인 고정`으로 쓰지 않는다 — 체인에 들어가는 건 예치하는 순간이고,
+         * 이 화면에서는 아직 계산만 하고 있다.
+         */
         meter={
-          <span className="shrink-0 font-mono text-[11px] text-dim">
-            briefHash {shortBrief(draft.briefHash)}
+          <span className="shrink-0 text-right text-[11px] text-dim">
+            <span className="font-mono">briefHash {shortBrief(draft.briefHash)}</span>
+            <span className="mt-0.5 block">예치할 때 이 값이 컨트랙트에 들어갑니다</span>
           </span>
         }
       />
@@ -929,7 +972,7 @@ function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) 
           className="mt-3"
           onClick={() => setRules([...draft.rules, {id: `r${Date.now()}`, kind: "must", text: ""}])}
         >
-          + 항목 추가
+          + 검수 기준 추가
         </Button>
       </Card>
     </>
@@ -1180,11 +1223,12 @@ export default function NewCampaignPage() {
           {draft && step > 0 ? (
             <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-6">
               <Button variant="ghost" onClick={() => goStep(step - 1)}>
-                이전
+                이전 단계
               </Button>
               {step < LAST ? (
+                /* 왼쪽 단계 목록이 좁은 화면에서는 접힌다. 어디까지 왔는지 버튼에도 적는다 */
                 <Button onClick={() => goStep(step + 1)} disabled={!canNext}>
-                  다음
+                  다음 단계 ({step + 2}/{LAST + 1} {STEPS[step + 1].label})
                 </Button>
               ) : (
                 <Button size="lg" onClick={save}>

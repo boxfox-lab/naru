@@ -55,8 +55,14 @@ export default function MeLoginPage() {
       setBusy(null);
       return setNote(loginReason(r));
     }
-    /* 빈 앱으로 들어오면 볼 게 없다. 광고 목록부터 세워 둔다 */
-    if (!hasSampleData(state)) dispatch({type: "SEED"});
+    /*
+     * 표본 데이터를 심지 않는다.
+     *
+     * 전에는 "빈 앱으로 들어오면 볼 게 없다"고 여기서도 시드를 깔았다. 그 결과
+     * 실제 지갑으로 들어온 사람의 상태에 남의 캠페인·정산 내역이 섞이고,
+     * 계정 화면에는 `둘러보기 데이터 초기화` 버튼까지 떴다. 둘러보기는 따로 있다
+     * (`withTour`). 진짜 계정은 비어 있는 게 맞다 — 광고 목록은 체인에서 온다.
+     */
     dispatch({type: "LOGIN_WALLET", id: r.id, address: r.address});
   };
 

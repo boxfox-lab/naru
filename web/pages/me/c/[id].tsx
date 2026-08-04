@@ -44,7 +44,7 @@ import type {Campaign, RuleCheck, TermKind} from "@/lib/core/types";
 const HOW: Record<TermKind, string> = {
   post: "주소를 넣으면 NARU가 게시물을 읽어서 확인해요",
   retention: "게시물이 지워지지 않았는지 NARU가 주기적으로 확인해요",
-  conversion: "받으신 할인코드로 들어온 주문 수예요",
+  conversion: "받으신 전용 할인코드로 들어온 주문을 건당 정산해요",
   install: "설치가 확인된 수예요",
   engagement: "X 게시물이 닿은 사람 수예요",
   visitors: "링크를 타고 들어온 방문 수예요",
@@ -98,6 +98,17 @@ function seedDraft(c: Campaign) {
 밤에 3방울씩, 건조한 부위 위주로 발랐습니다.`;
 }
 
+/*
+ * 아이콘만으로는 상태가 안 읽힌다. ✓ 와 ✕ 는 색이 빠지면 구분이 안 되고,
+ * 색맹이거나 화면이 밝으면 목록 전체가 그냥 회색 줄로 보인다. 말로도 적는다.
+ */
+const CHECK_STATE: Record<RuleCheck["state"], string> = {
+  pass: "충족",
+  fail: "미충족",
+  /* 기계가 지금 판정할 수 없는 것. 왜 못 하는지는 옆의 note가 말한다 */
+  later: "판정 전",
+};
+
 function CheckRow({check}: {check: RuleCheck}) {
   const icon = check.state === "pass" ? "✓" : check.state === "fail" ? "✕" : "◷";
   const tone =
@@ -107,6 +118,7 @@ function CheckRow({check}: {check: RuleCheck}) {
       <span className={cx("mt-px shrink-0 font-bold", tone)}>{icon}</span>
       <span className={check.state === "fail" ? "text-fg" : "text-muted"}>
         {check.text}
+        <span className={cx("ml-1", tone)}>({CHECK_STATE[check.state]})</span>
         {check.note ? <span className="ml-1 text-dim">· {check.note}</span> : null}
       </span>
     </li>
@@ -128,8 +140,12 @@ function DraftPanel({row}: {row: MyCampaign}) {
     <Card className="p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[14px] font-bold text-fg">올리기 전에 검수받기</span>
+        {/*
+          `자동 검수 통과`로 쓰지 않는다. 여기서 도는 건 기계 검사뿐이고 광고주 승인이
+          남아 있다. 통과했다고 쓰면 이 버튼 다음에 오는 대기 화면이 배신으로 읽힌다.
+        */}
         <Tag tone={failing ? "bad" : "good"}>
-          {failing ? `${failing}곳 안 맞아요` : "이대로 보내도 돼요"}
+          {failing ? `수정 사항 ${failing}건` : "규칙 검사 통과"}
         </Tag>
       </div>
       <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
@@ -161,7 +177,7 @@ function DraftPanel({row}: {row: MyCampaign}) {
         disabled={failing > 0}
         onClick={() => dispatch({type: "SUBMIT_DRAFT", campaignId: c.id, body: draft})}
       >
-        {failing > 0 ? `${failing}곳 고치면 보낼 수 있어요` : "광고주에게 검수 보내기"}
+        {failing > 0 ? `${failing}곳 고치면 보낼 수 있어요` : "원고 검수 요청하기"}
       </Button>
     </Card>
   );
@@ -464,7 +480,7 @@ function BrandCard({campaign: c}: {campaign: Campaign}) {
       ) : (
         /* 소개를 안 적은 광고주도 많다. 빈 카드로 두지 않고 그 사실을 적는다 */
         <p className="mt-2 text-[12px] leading-relaxed text-dim">
-          소개를 따로 적지 않았어요. 아래 지켜야 할 것과 대금은 그대로 지켜져요.
+          소개를 따로 적지 않았어요. 대금은 이미 예치돼 있고, 아래 조건대로 나가요.
         </p>
       )}
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-3.5 text-[12px]">
@@ -621,8 +637,9 @@ function TermRow({stat, token}: {stat: MyTermStat; token: PayToken}) {
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="text-[13px] font-semibold text-fg">{t.label}</span>
         <span className="tnum text-[13px] font-semibold text-fg">
+          {/* 목록·홈과 같은 표기로 맞춘다. `/건`은 단위 기호처럼 보인다 */}
+          <span className="text-[11px] font-normal text-dim">{t.unitLabel}당 </span>
           {amountText(t.unitPrice, token)}
-          <span className="text-[11px] font-normal text-dim"> / {t.unitLabel}</span>
         </span>
       </div>
 
@@ -647,7 +664,7 @@ function TermRow({stat, token}: {stat: MyTermStat; token: PayToken}) {
               {amountText(stat.myAmount, token)} 받았어요
             </span>
           ) : (
-            "검수받은 대로 올리기만 하면 받는 확정 대금이에요"
+            "검수 통과한 원고 그대로 올리면 확정 지급돼요"
           )}
         </p>
       ) : (
@@ -665,7 +682,7 @@ function TermRow({stat, token}: {stat: MyTermStat; token: PayToken}) {
                 <span> · </span>
               </>
             ) : null}
-            이 항목에 {amountText(poolLeft, token)} 남았어요
+            남은 예산 {amountText(poolLeft, token)}
           </p>
         </>
       )}
@@ -735,9 +752,18 @@ export default function MyCampaignPage() {
       */}
       <p className="mt-2 text-[14px] leading-relaxed text-fg">
         {whatToDo(c, token)}
+        {/*
+          성과분에 단가가 없었다. `1,000,000 안에서 더`는 그 예산이 크다는 것만 알려주고
+          내가 한 건 만들면 얼마인지는 안 알려준다. 결정에 쓰이는 숫자는 단가다.
+        */}
         {row.pool > 0 ? (
           <span className="text-muted">
-            {" · "}성과가 쌓이면 {amountText(row.pool, token)} 안에서 더
+            {" · "}
+            {row.terms
+              .filter((t) => !t.fixed)
+              .map((t) => `${t.term.label} ${t.term.unitLabel}당 ${amountText(t.term.unitPrice, token)}`)
+              .join(" · ")}{" "}
+            (남은 예산 {amountText(row.pool, token)})
           </span>
         ) : null}
       </p>
@@ -839,7 +865,7 @@ export default function MyCampaignPage() {
               {c.status === "closed"
                 ? "끝난 광고예요"
                 : row.daysLeft > 0
-                  ? `모집 마감까지 ${row.daysLeft}일 남았어요`
+                  ? `캠페인 마감 D-${row.daysLeft}`
                   : "모집이 마감됐어요"}
             </div>
           </Card>
@@ -850,7 +876,7 @@ export default function MyCampaignPage() {
               <div className="text-[14px] font-bold text-fg">받는 조건과 대금</div>
               {/* §8.1.1 — 조건에 쓰는 동사는 `고정되다`다. 돈이 아니라 해시다 */}
               <p className="mt-1 text-[11px] leading-relaxed text-dim">
-                조건은 광고가 열릴 때 고정됐어요. 지금은 광고주도 바꾸지 못해요.
+                광고가 열릴 때 고정된 조건이에요. 광고주가 바꾸거나 정산을 거부할 수 없어요.
               </p>
             </div>
             {row.terms.map((t) => (
@@ -866,8 +892,12 @@ export default function MyCampaignPage() {
       */}
       <Card className="mt-4 p-5">
         <div className="text-[14px] font-bold text-fg">지켜야 할 것</div>
+        {/*
+          "모두 지켜야 승인된다"로만 쓰면 이 목록이 조건표가 되고, 우리가 파는 보증이
+          사라진다. 목록 밖의 이유로는 못 자른다는 게 이 제품의 약속이다. 둘 다 적는다.
+        */}
         <p className="mt-1 text-[11px] leading-relaxed text-dim">
-          이 목록에 없는 이유로 대금을 못 받는 일은 없어요.
+          아래를 모두 지켜야 검수를 통과해요. 이 목록에 없는 이유로 대금을 못 받는 일은 없어요.
         </p>
         {/* 넓은 화면에서 한 줄에 하나씩 쌓으면 오른쪽이 통째로 빈다 */}
         <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">

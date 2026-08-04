@@ -660,7 +660,8 @@ const MY_STAGE: Record<MyStage, StageInfo> = {
   open: {label: "참여 전", todo: "참여하기"},
   joined: {label: "참여함", todo: "초안 검수받기"},
   review: {label: "검수 중", todo: null},
-  rejected: {label: "고쳐야 함", todo: "고쳐서 다시 보내기"},
+  /* `고쳐야 함`은 무엇을 고치라는 건지가 없다. 되돌아온 건 원고다 */
+  rejected: {label: "원고 수정 필요", todo: "고쳐서 다시 보내기"},
   approved: {label: "검수 통과", todo: "게시하고 주소 넣기"},
   ready: {label: "올릴 차례", todo: "게시하고 주소 넣기"},
   posted: {label: "확인 중", todo: null},

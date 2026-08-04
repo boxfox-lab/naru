@@ -5,6 +5,7 @@ import {Logo} from "../Header";
 import {Tag, cx} from "../ui";
 import {CHAIN_ENABLED, ESCROW_ADDRESS, addressUrl, shortHash} from "@/lib/chain";
 import {useApp} from "@/lib/core/store";
+import {useWallet} from "@/hooks/useWallet";
 import type {BrandAccount} from "@/lib/core/types";
 
 const NAV = [
@@ -31,6 +32,7 @@ function AccountMenu({
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const wallet = useWallet();
 
   /* 바깥을 누르거나 Esc를 누르면 닫는다. 열어 둔 채로 다른 걸 누르면 갇힌 느낌이 든다 */
   useEffect(() => {
@@ -83,6 +85,30 @@ function AccountMenu({
           <div className="border-b border-line px-4 py-3">
             <div className="truncate text-[13px] font-semibold text-fg">{brand.brandName}</div>
             <div className="truncate text-[12px] text-dim">{brand.email}</div>
+
+            {/*
+              연결된 지갑을 끊을 데가 어디에도 없었다. 다른 주소로 바꾸려면
+              메타마스크에서 사이트 연결을 직접 지워야 했다.
+              헤더의 에스크로 뱃지는 컨트랙트 주소라 이 자리를 대신할 수 없다.
+            */}
+            {wallet.account ? (
+              <div className="mt-2.5 border-t border-line pt-2.5">
+                <div className="text-[11px] text-dim">연결된 지갑</div>
+                <div className="mt-0.5 truncate font-mono text-[12px] text-fg">
+                  {shortHash(wallet.account, 10, 6)}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    void wallet.disconnect();
+                  }}
+                  className="mt-2 text-[12px] font-medium text-alert transition-opacity hover:opacity-70"
+                >
+                  연결 끊기
+                </button>
+              </div>
+            ) : null}
           </div>
 
           <Link href="/app/settings" role="menuitem" className={item} onClick={() => setOpen(false)}>

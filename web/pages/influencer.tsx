@@ -1,6 +1,5 @@
 import Link from "next/link";
 import Header, {Logo} from "@/components/Header";
-import PhoneFrame from "@/components/PhoneFrame";
 import Faq, {type Qa} from "@/components/landing/Faq";
 import LeadForm from "@/components/landing/LeadForm";
 import EarningsFinder from "@/components/landing/EarningsFinder";
@@ -38,7 +37,8 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section id={id} className={cx("mx-auto max-w-6xl px-6 py-20 md:py-28", className)}>
+    /* 헤더가 sticky다. scroll-mt가 없으면 앵커로 뛴 자리의 제목이 헤더 밑에 깔린다 */
+    <section id={id} className={cx("mx-auto max-w-6xl scroll-mt-20 px-6 py-20 md:py-28", className)}>
       {children}
     </section>
   );
@@ -114,13 +114,17 @@ function Hero() {
           </div>
         </dl>
 
+        {/*
+          왼쪽은 시작, 오른쪽은 확인이다. 오른쪽은 페이지를 떠나지 않고 바로 아래
+          광고 목록으로 내려간다 — 결정하기 전에 볼 것이 있는지부터 확인하는 순서다.
+        */}
         <div className="mt-10 flex flex-wrap gap-3">
-          <Link href="#campaigns">
-            <Button size="lg">내 조건으로 광고 찾기</Button>
+          <Link href="/me/login">
+            <Button size="lg">시작하기</Button>
           </Link>
-          <Link href="/me">
+          <Link href="#campaigns">
             <Button size="lg" variant="outline">
-              정산 화면 미리보기
+              참여 가능한 광고 보기
             </Button>
           </Link>
         </div>
@@ -171,91 +175,97 @@ function Kpis() {
  * 여기서 파는 건 "쉬움"이 아니라 그 다음 협상의 근거다.
  */
 /* 시드의 Ana(@analuiza.skin)와 같은 숫자를 쓴다.
-   랜딩에서 본 화면과 /me/profile이 다르면 같은 서비스로 안 보인다 */
+   랜딩에서 본 것과 /me/profile이 다르면 같은 서비스로 안 보인다 */
 const RECORD = [
-  {label: "콘텐츠 게시", note: "확인 완료", amount: 150_000},
-  {label: "구매 전환", note: "34건 확인", amount: 408_000},
-  {label: "게시물 유지", note: "30일 유지 확인", amount: 80_000},
+  {brand: "물결 MULGYEOL", campaign: "딥오션 세럼 런칭", proof: "게시물 1건 확인", amount: 150_000},
+  {brand: "한아름 코스메틱", campaign: "재구매 시즌 프로모션", proof: "주문 34건 확인", amount: 408_000},
+  {brand: "SEOUL LOOP", campaign: "SS 컬렉션 룩북", proof: "30일 유지 확인", amount: 80_000},
 ];
 
-/** 내 기록 화면 — 다음 광고주에게 그대로 보여줄 수 있는 것 */
-function RecordPeek() {
+/**
+ * 다음 광고주에게 내미는 실적 카드.
+ *
+ * **폰 목업을 쓰지 않는다.** 전에는 `/me/profile`을 그대로 폰 안에 넣어 놨는데,
+ * 이 절의 주장은 "이 기록이 우리 앱 밖으로 나간다"는 것이다. 우리 앱 화면을
+ * 폰 껍데기에 담아 보여주면 정확히 반대로 읽힌다 — 기록이 앱 안에 산다고.
+ * 그래서 앱 UI가 아니라 **건네받는 문서**의 꼴로 세운다. 하단 탭도 뺐다.
+ *
+ * 광고주 이름을 넣은 것도 그래서다. 포트폴리오에서 다음 상대가 먼저 보는 건
+ * 금액이 아니라 누구와 무엇을 했느냐다. 그게 없으면 그냥 정산 내역서다.
+ *
+ * 확인 방법을 줄마다 적는다(`proof`). 이 절의 첫 문단이 "스크린샷과 다르다"고
+ * 말하는데, 무엇으로 확인했는지가 없으면 그 주장의 근거가 화면에 없다.
+ */
+function RecordCard() {
   const total = RECORD.reduce((s, r) => s + r.amount, 0);
 
   return (
-    <PhoneFrame label="내 기록 화면">
-      <div className="flex h-full flex-col">
-        <div className="flex-1 px-5 py-6">
-          <div className="text-[12px] text-dim">쌓인 실적</div>
-          <div className="tnum mt-1 text-[30px] leading-none font-bold text-fg">9건 완주</div>
+    <figure className="rounded-2xl border border-line bg-surface p-6 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
+      <figcaption className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[13px] font-semibold text-fg">@analuiza.skin</span>
+        <Tag tone="chain">온체인 실적</Tag>
+      </figcaption>
 
-          <div className="mt-5 grid grid-cols-3 gap-2">
-            {[
-              {k: "약속 이행", v: "100%"},
-              {k: "평균 전환", v: "34건"},
-              {k: "재의뢰", v: "3회"},
-            ].map((x) => (
-              <div key={x.k} className="rounded-lg border border-line bg-surface px-2 py-2.5 text-center">
-                <div className="tnum text-[14px] font-bold text-fg">{x.v}</div>
-                <div className="mt-1 text-[10px] text-dim">{x.k}</div>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-6 mb-3 text-[12px] font-semibold text-muted">확인된 성과</div>
-          <ul className="space-y-2">
-            {RECORD.map((r) => (
-              <li
-                key={r.label}
-                className="flex items-center justify-between gap-3 rounded-lg border border-line bg-surface px-3 py-2.5"
-              >
-                <div>
-                  <div className="text-[13px] font-medium text-fg">{r.label}</div>
-                  <div className="text-[11px] text-dim">{r.note}</div>
-                </div>
-                <div className="tnum text-[13px] font-semibold text-tide">{won(r.amount)}</div>
-              </li>
-            ))}
-          </ul>
-
-          <p className="mt-4 text-[11px] leading-relaxed text-dim">
-            누적 {won(total)} 정산 · 이 기록은 계정이 바뀌어도 남습니다.
-          </p>
-        </div>
-
-        <nav className="flex shrink-0 border-t border-line bg-surface">
-          {["캠페인", "받은 돈", "내 기록"].map((t, i) => (
-            <span
-              key={t}
-              className={cx(
-                "flex-1 py-3 text-center text-[12px] font-medium",
-                i === 2 ? "text-tide" : "text-dim",
-              )}
-            >
-              {t}
-            </span>
-          ))}
-        </nav>
+      <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-line pt-4">
+        <span className="tnum display text-[30px] leading-none font-extrabold text-fg">9건</span>
+        <span className="text-[13px] text-muted">완주</span>
       </div>
-    </PhoneFrame>
+
+      <dl className="mt-4 grid grid-cols-3 gap-3">
+        {[
+          {k: "약속 이행", v: "100%"},
+          {k: "평균 전환", v: "34건"},
+          {k: "재의뢰", v: "3회"},
+        ].map((x) => (
+          <div key={x.k}>
+            <dt className="text-[11px] text-dim">{x.k}</dt>
+            <dd className="tnum mt-0.5 text-[15px] font-bold text-fg">{x.v}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <ul className="mt-6 divide-y divide-line border-t border-line">
+        {RECORD.map((r) => (
+          <li key={r.campaign} className="flex items-start justify-between gap-4 py-3.5">
+            <div className="min-w-0">
+              <div className="text-[13px] font-medium text-fg">{r.campaign}</div>
+              <div className="mt-0.5 text-[11px] text-dim">
+                {r.brand} · {r.proof}
+              </div>
+            </div>
+            <div className="tnum shrink-0 text-[13px] font-semibold text-tide">{won(r.amount)}</div>
+          </li>
+        ))}
+      </ul>
+
+      <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2 border-t border-line pt-4">
+        <span className="text-[12px] text-muted">누적 정산</span>
+        <span className="tnum text-[15px] font-bold text-fg">{won(total)}</span>
+      </div>
+
+      {/* 이 절의 세 번째 논지를 카드 자체가 말하게 한다 */}
+      <p className="mt-3 text-[11px] leading-relaxed text-dim">
+        이 카드는 플랫폼 계정이 아니라 본인에게 붙어 있습니다. 계정을 옮겨도 그대로 남습니다.
+      </p>
+    </figure>
   );
 }
 
 function Growth() {
   return (
     <Section id="growth">
-      <Label>하실수록</Label>
-      <H2>팔로워가 낮아도, 높은 단가를 받을 수 있어요.</H2>
+      <Label>쌓이는 실적</Label>
+      <H2>팔로워 수가 적어도, 실제 성과만큼 단가를 받으세요.</H2>
       <Lead>
         지금은 매번 처음부터 증명해야 합니다. DM 캡처와 인사이트 스크린샷으로요. 여기서는 한 건 끝낼
-        때마다 증명이 대신 쌓입니다.
+        때마다 확인된 실적이 대신 쌓입니다.
       </Lead>
 
       <div className="mt-14 grid items-start gap-14 lg:grid-cols-[1fr_380px] lg:gap-20">
         <div className="space-y-10">
           <div>
             <p className="text-[18px] leading-snug font-bold text-fg">
-              &ldquo;전환 38건 나왔습니다&rdquo;를 증명 없이 말하지 않으셔도 됩니다
+              &ldquo;전환 38건 나왔습니다&rdquo;를 캡처로 증명하지 않으셔도 됩니다
             </p>
             <p className="mt-2.5 text-[15px] leading-[1.75] text-muted">
               몇 건을 약속했고 몇 건이 확인됐는지가 광고마다 남습니다. 스크린샷은 지울 수도, 고칠 수도
@@ -265,7 +275,7 @@ function Growth() {
 
           <div>
             <p className="text-[18px] leading-snug font-bold text-fg">
-              팔로워를 늘리지 않아도 단가를 올릴 수 있습니다
+              팔로워를 억지로 늘리지 않아도 단가를 올릴 수 있습니다
             </p>
             <p className="mt-2.5 text-[15px] leading-[1.75] text-muted">
               전환이 잘 나오는 분은 팔로워 3천으로도 3만인 분보다 비싸게 받습니다. 성과형에서는 그 차이가
@@ -284,7 +294,7 @@ function Growth() {
           </div>
         </div>
 
-        <RecordPeek />
+        <RecordCard />
       </div>
     </Section>
   );

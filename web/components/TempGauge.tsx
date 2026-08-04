@@ -8,9 +8,16 @@ const MIN = 0;
 const MAX = 99;
 const BASE = 36.5;
 
+/*
+ * 36.5°는 등급이 아니라 출발점이다.
+ *
+ * 전에는 기준선에 딱 걸친 사람에게도 `양호`가 붙었다. 아직 아무것도 안 한 사람이
+ * 자기가 평가받았다고 읽는다. 기준선에서는 등급 대신 그게 시작값이라고 말한다.
+ */
 function toneOf(temp: number) {
   if (temp >= 50) return {bar: "bg-tide", text: "text-tide", label: "매우 좋음"};
-  if (temp >= BASE) return {bar: "bg-lantern", text: "text-lantern", label: "양호"};
+  if (temp > BASE) return {bar: "bg-lantern", text: "text-lantern", label: "양호"};
+  if (temp === BASE) return {bar: "bg-lantern", text: "text-dim", label: "시작값"};
   return {bar: "bg-alert", text: "text-alert", label: "주의"};
 }
 

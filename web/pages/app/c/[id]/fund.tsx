@@ -112,7 +112,7 @@ export default function FundPage() {
   const deposit = async () => {
     setBusy(true);
     setNote(null);
-    /* 지갑 팝업이 두 번 뜬다. 지금 몇 번째인지 화면에 남긴다 */
+    /* 지갑 팝업이 여러 번 뜬다. 지금 몇 번째인지 화면에 남긴다 */
     setStep(onChain && wallet.account ? 1 : 0);
     const result = await fundCampaign(getInjectedProvider(), wallet.account, campaign);
     setStep(0);
@@ -158,7 +158,7 @@ export default function FundPage() {
   };
 
   return (
-    <AppShell title="자금 예치" back={{href: "/app", label: "캠페인 목록"}}>
+    <AppShell title="캠페인 예산 예치" back={{href: "/app", label: "캠페인 목록"}}>
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
         <div className="space-y-5">
           <Card className="p-6">
@@ -171,7 +171,7 @@ export default function FundPage() {
                   <div>
                     <div className="text-[13px] text-fg">{t.label}</div>
                     <div className="text-[11px] text-dim">
-                      {won(t.unitPrice)} / {t.unitLabel}
+                      {t.unitLabel}당 {won(t.unitPrice)}
                     </div>
                   </div>
                   <div className="tnum text-[14px] text-muted">{won(t.budget)}</div>
@@ -202,7 +202,8 @@ export default function FundPage() {
             * 다시 볼 데가 없다. 그래서 약속이 아니라 이 캠페인의 설정값을 그대로 보여준다.
             */}
           <Card className="p-6">
-            <p className="text-[14px] font-semibold text-fg">예치하면 여기까지 고정됩니다</p>
+            {/* 제목이 목록을 가리켜야 한다. `여기까지`는 위인지 아래인지도 안 알려줬다 */}
+            <p className="text-[14px] font-semibold text-fg">예치하면 바꿀 수 없는 것</p>
             <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
               아래 값은 예치와 함께 컨트랙트에 들어갑니다. NARU도 광고주도 나중에 바꿔서 지급을
               거부할 수 없습니다.
@@ -210,10 +211,10 @@ export default function FundPage() {
 
             <FixedGroup title="참여 조건">
               <Fixed k="타게팅" v={ACCESS_LABEL[campaign.access]} />
-              <Fixed k="평판 온도" v={`${campaign.eligibility.minTemp}° 이상`} />
-              <Fixed k="팔로워" v={`${campaign.eligibility.minFollowers.toLocaleString()} 이상`} />
+              <Fixed k="최소 평판 온도" v={`${campaign.eligibility.minTemp}° 이상`} />
+              <Fixed k="최소 팔로워 수" v={`${campaign.eligibility.minFollowers.toLocaleString()} 이상`} />
               <Fixed
-                k="분야 · 플랫폼"
+                k="활동 분야 · 플랫폼"
                 v={`${campaign.eligibility.category} · ${campaign.eligibility.platform}`}
               />
               <Fixed k="모집 인원" v={`${campaign.seats}명`} />
@@ -277,7 +278,7 @@ export default function FundPage() {
                 {tokenBal !== null ? (
                   <div className="mt-3 border-t border-line pt-3">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[11px] text-dim">보유</span>
+                      <span className="text-[11px] text-dim">지갑 잔액</span>
                       <span
                         className={cx(
                           "tnum text-[12px] font-semibold",
@@ -292,7 +293,7 @@ export default function FundPage() {
                         <p className="mt-1.5 text-[11px] leading-relaxed text-alert">
                           {formatAmount(need - tokenBal, token)} 모자랍니다. 예치가 실패합니다.
                         </p>
-                        {/* 받아갈 수 있는 건 MockKRW뿐이다. 나머지는 광고주가 직접 채워야 한다 */}
+                        {/* 우리가 올린 대역이면 받아갈 수 있다. 광고주 자체 토큰은 직접 채워야 한다 */}
                         {target?.mintable ? (
                           <Button
                             size="sm"
@@ -301,7 +302,8 @@ export default function FundPage() {
                             onClick={getTokens}
                             disabled={minting}
                           >
-                            {minting ? "받는 중…" : "테스트 mKRW 받기"}
+                            {/* KRWx 말고도 받아갈 수 있게 됐다. 심볼을 박아 두지 않는다 */}
+                            {minting ? "받는 중…" : `테스트 ${token.symbol} 받기`}
                           </Button>
                         ) : (
                           <p className="mt-1.5 text-[11px] leading-relaxed text-dim">
@@ -332,12 +334,16 @@ export default function FundPage() {
 
             {/* 서명이 세 번 뜬다 — 승인 · 예치 · 정보 공개. 지금 몇 번째인지 남긴다 */}
             <Button size="lg" className="mt-4 w-full" onClick={deposit} disabled={busy}>
+              {/*
+                지갑 팝업이 여러 번 뜬다. 몇 번째인지와 무엇에 서명하는지를 같이 적는다 —
+                `처리 중…`만 뜨면 두 번째 팝업이 왜 또 오는지 알 수 없다.
+              */}
               {busy
                 ? step === 1
-                  ? `1/3 · ${token.symbol} 사용 승인 서명`
+                  ? `[1/3] ${token.symbol} 사용 승인 서명`
                   : step === 3
-                    ? "3/3 · 캠페인 정보 공개 서명"
-                    : "처리 중…"
+                    ? "[3/3] 캠페인 정보 공개 서명"
+                    : "[2/3] 예치 트랜잭션 확정 중…"
                 : `${formatUnits(total, token)} 예치하기`}
             </Button>
 

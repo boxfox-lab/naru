@@ -23,7 +23,13 @@ export interface PayToken {
   krw: number;
   /** 화면 표시 소수 자리 */
   decimals: number;
-  desc: string;
+  /**
+   * 고르기 전에 알아야 하는 성질. 없으면 안 쓴다.
+   *
+   * 달러 스테이블(USDT·USDC)에는 두지 않는다 — "달러에 고정"은 이름이 이미 말하고,
+   * 환율이 움직인다는 건 광고주가 아는 얘기다. 줄이 하나 더 있어도 결정이 안 바뀐다.
+   */
+  desc?: string;
 }
 
 /**
@@ -46,7 +52,6 @@ export const PAY_TOKENS: PayToken[] = [
     kind: "usd",
     krw: 1_400,
     decimals: 2,
-    desc: "달러에 고정. 환율만큼만 움직입니다.",
   },
   {
     symbol: "USDC",
@@ -54,7 +59,6 @@ export const PAY_TOKENS: PayToken[] = [
     kind: "usd",
     krw: 1_400,
     decimals: 2,
-    desc: "달러에 고정. 환율만큼만 움직입니다.",
   },
   {
     symbol: "WBTC",

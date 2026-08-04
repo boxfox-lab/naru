@@ -166,7 +166,8 @@ function AdCard({row}: {row: Row}) {
           ) : null}
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
-          {urgent ? <Tag tone="bad">{row.daysLeft}일 남음</Tag> : null}
+          {/* `/me/c/[id]` 상세와 같은 표기를 쓴다. 목록과 상세가 날짜를 다르게 부르면 안 된다 */}
+          {urgent ? <Tag tone="bad">마감 D-{row.daysLeft}</Tag> : null}
           {/* 이 카드의 금액은 컨트랙트에서 읽은 값이다. 표본 시드와 구분해 준다 */}
           {c.fromChain ? <Tag tone="chain">예치 확인됨</Tag> : null}
         </div>
@@ -194,10 +195,15 @@ function AdCard({row}: {row: Row}) {
         ) : null}
       </div>
 
-      <ul className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-dim">
-        {c.terms.map((t) => (
+      {/*
+        항목을 `·`로 나열하면 서로 대안처럼 읽힌다. 실제로는 더해지는 값이라 `+`로 잇는다.
+        `/건`은 단위가 붙은 기호처럼 보인다 — 말로 읽는 `건당`으로 쓴다.
+      */}
+      <ul className="mt-2.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-[11px] text-dim">
+        {c.terms.map((t, i) => (
           <li key={t.id}>
-            {t.label} {amountText(t.unitPrice, token)}/{t.unitLabel}
+            {i > 0 ? <span className="mr-1.5 text-dim/60">+</span> : null}
+            {t.label} {t.unitLabel}당 {amountText(t.unitPrice, token)}
           </li>
         ))}
       </ul>
@@ -209,8 +215,9 @@ function AdCard({row}: {row: Row}) {
       */}
       {row.history ? (
         <p className="mt-3 rounded-lg bg-tide/6 px-3 py-2 text-[11px] leading-relaxed text-tide">
+          {/* `예상`을 빼면 확정 금액으로 읽힌다. 이건 지난 실적을 이 단가로 환산한 추정이다 */}
           <span className="tnum font-semibold">
-            내 실적이면 {amountText(row.history.est, token)}
+            내 실적이면 예상 {amountText(row.history.est, token)}
           </span>
           <span className="text-tide/70">
             {" "}
@@ -340,16 +347,24 @@ export default function FindPage() {
       <div className="hidden gap-px overflow-hidden rounded-2xl bg-line sm:grid sm:grid-cols-3">
         {[
           /* 광고마다 정산 토큰이 달라서 수량을 더할 수 없다. 합계만 원화로 환산한다 */
-          {k: "예치돼 기다리는 대금", v: won(totalLocked), hint: `모집 중 ${rows.length}건 · 원화 환산`},
+          {
+            k: "예치돼 기다리는 대금",
+            v: won(totalLocked),
+            hint: `모집 중인 광고 ${rows.length}건 · 원화 환산`,
+          },
           {
             k: "지금 참여할 수 있는 광고",
             v: `${rows.filter((r) => r.ok).length}건`,
-            hint: `전체 ${rows.length}건 중`,
+            /* 0건일 때 왜 0인지가 여기 없으면 목록이 빈 이유를 아래까지 내려가야 안다 */
+            hint:
+              rows.filter((r) => r.ok).length === 0
+                ? `참여 조건을 채워야 열려요 (전체 ${rows.length}건)`
+                : `전체 ${rows.length}건 중`,
           },
           {
-            k: "전부 참여하면 확정 대금만",
+            k: "전부 참여하면 받는 확정 대금",
             v: won(fitGuaranteed),
-            hint: "성과분 빼고 · 원화 환산",
+            hint: "성과분 제외 · 원화 환산",
             good: true,
           },
         ].map((s) => (
@@ -426,8 +441,15 @@ export default function FindPage() {
           <p className="text-[14px] font-semibold text-fg">
             {searching
               ? "찾으시는 조건에 맞는 광고가 없어요"
-              : locked.length > 0
-                ? "조건이 맞아야 열리는 광고만 있어요"
+              : /*
+                 * 빈 화면의 제목은 상태가 아니라 다음 행동이어야 한다.
+                 * `조건이 맞아야 열리는 광고만 있어요`는 사실이지만, 읽고 나서
+                 * 뭘 해야 하는지는 그 아래 두 문단을 더 읽어야 알 수 있었다.
+                 */
+                locked.length > 0
+                ? needsXLink
+                  ? "X 계정을 인증하고 더 많은 캠페인에 참여해보세요"
+                  : "조건이 맞아야 열리는 광고만 있어요"
                 : "지금은 참여할 광고가 없어요"}
           </p>
           <p className="mx-auto mt-2 max-w-xs text-[12px] leading-relaxed text-muted">
@@ -440,7 +462,8 @@ export default function FindPage() {
                 locked.length === 0
                 ? "새 광고가 열리면 여기에 올라와요."
                 : needsXLink
-                  ? `모집 중 ${locked.length}건이 팔로워 수를 봐요. X 계정을 인증하면 팔로워가 확인돼서 조건을 채운 광고가 열려요.`
+                  ? /* `즉시 열립니다`로 쓰지 않는다. 연동해도 팔로워가 모자라면 안 열린다 */
+                    `모집 중인 광고 ${locked.length}건이 최소 팔로워 조건을 봐요. X 계정을 인증하면 팔로워가 확인돼서, 조건을 채운 광고가 열려요.`
                   : `모집 중 ${locked.length}건이 있지만 조건이 맞지 않아요. 아래에서 무엇이 모자란지 볼 수 있어요.`}
           </p>
           {searching ? (

@@ -9,6 +9,15 @@ export interface WalletState {
   connecting: boolean;
   error: string | null;
   connect: () => Promise<void>;
+  /**
+   * 연결을 끊는다.
+   *
+   * 지갑에 "끊기" 표준이 없다. `wallet_revokePermissions`는 메타마스크에만 있고
+   * 그마저 버전을 탄다. 그래서 되는 만큼 지갑 쪽 권한을 회수해 보고, 실패하든
+   * 말든 우리 쪽 상태는 반드시 비운다 — 화면에서 끊겼는데 지갑에 흔적이 남는 건
+   * 되돌릴 수 있지만, 눌렀는데 아무 일도 안 일어나는 건 고장으로 보인다.
+   */
+  disconnect: () => Promise<void>;
 }
 
 export function useWallet(): WalletState {
@@ -67,6 +76,21 @@ export function useWallet(): WalletState {
     }
   }, []);
 
+  const disconnect = useCallback(async () => {
+    const provider = getInjectedProvider();
+    try {
+      await provider?.request({
+        method: "wallet_revokePermissions",
+        params: [{eth_accounts: {}}],
+      });
+    } catch {
+      /* 지원하지 않는 지갑이다. 아래에서 우리 쪽 상태만 비운다 */
+    }
+    setAccount(null);
+    setChainId(null);
+    setError(null);
+  }, []);
+
   return {
     account,
     chainId,
@@ -75,5 +99,6 @@ export function useWallet(): WalletState {
     connecting,
     error,
     connect,
+    disconnect,
   };
 }

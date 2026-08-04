@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {useRouter} from "next/router";
 import {useEffect, useMemo, useState} from "react";
 import MeShell from "@/components/me/MeShell";
@@ -170,11 +171,8 @@ function PayoutWallet({me, onBound}: {me: Influencer; onBound: (a: string | null
   const [bound, setBound] = useState<string | null>(null);
 
   useEffect(() => {
-    void currentSession().then((s) => {
-      setBound(s?.address ?? null);
-      onBound(s?.address ?? null);
-    });
-  }, [onBound]);
+    void currentSession().then((s) => setBound(s?.address ?? null));
+  }, []);
 
   const connect = async () => {
     setBusy(true);
@@ -183,11 +181,21 @@ function PayoutWallet({me, onBound}: {me: Influencer; onBound: (a: string | null
     setBusy(false);
     if (!r.ok) return setNote(bindReason(r));
     setBound(r.address);
-    onBound(r.address);
     if (me.address !== r.address) dispatch({type: "SET_CREATOR_ADDRESS", address: r.address});
   };
 
-  const linked = bound ?? me.address;
+  const linked = bound ?? me.address ?? null;
+
+  /*
+   * 화면에 띄우는 주소와 위로 올려보내는 주소가 같아야 한다.
+   *
+   * 전에는 서버 세션 주소(`bound`)만 올려보내면서 화면에는 `me.address`까지 폴백해
+   * 띄웠다. 지갑 로그인 직후처럼 로컬에만 주소가 있는 동안, 이 줄에는 주소가 떠 있는데
+   * 바로 아래 X 인증 줄은 `지갑 연결 먼저`로 잠겼다 — 한 카드 안에서 서로 반대말을 했다.
+   */
+  useEffect(() => {
+    onBound(linked);
+  }, [linked, onBound]);
 
   return (
     <div className="px-5 py-3.5">
@@ -342,18 +350,36 @@ export default function ProfilePage() {
       <section className="mt-8">
         <h2 className="mb-3 text-[13px] font-semibold text-fg">계정</h2>
         <Card className="divide-y divide-line">
+          {/*
+            지갑으로 들어온 사람은 이메일이 없다. 전에는 이 줄이 오른쪽만 텅 빈 채로
+            남아서, 등록할 데가 없는 건지 불러오지 못한 건지 알 수 없었다.
+          */}
           <div className="flex items-center justify-between gap-3 px-5 py-3.5">
             <span className="text-[12px] text-dim">이메일</span>
-            <span className="truncate text-[13px] text-fg">{state.sessionEmail ?? me.email}</span>
+            {state.sessionEmail ?? me.email ? (
+              <span className="truncate text-[13px] text-fg">{state.sessionEmail ?? me.email}</span>
+            ) : (
+              <span className="text-[13px] text-dim">지갑으로 들어와서 등록된 이메일이 없어요</span>
+            )}
           </div>
           {/* 지갑이 먼저다 — 계정 인증 기록의 수신자가 그 주소다 */}
           <PayoutWallet me={me} onBound={setBoundAddress} />
           <XLinkPanel me={me} address={boundAddress} />
+          {/*
+            `아직 등록 전`은 막다른 말이었다 — 어디서 등록하는지가 없다.
+            계좌는 출금할 때 받으므로 그 화면으로 보낸다.
+          */}
           <div className="flex items-center justify-between gap-3 px-5 py-3.5">
             <span className="text-[12px] text-dim">받는 계좌</span>
-            <span className="text-[13px] text-fg">
-              {me.payout?.last4 ? `${me.payout.bank} ···${me.payout.last4}` : "아직 등록 전"}
-            </span>
+            {me.payout?.last4 ? (
+              <span className="text-[13px] text-fg">
+                {me.payout.bank} ···{me.payout.last4}
+              </span>
+            ) : (
+              <Link href="/me/earnings" className="text-[13px] text-tide hover:underline">
+                계좌 등록하기
+              </Link>
+            )}
           </div>
         </Card>
 

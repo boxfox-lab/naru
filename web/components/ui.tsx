@@ -51,10 +51,18 @@ export function TxBadge({hash}: {hash?: string}) {
   );
 }
 
+/*
+ * 등급이 아니라 출처를 적는다.
+ *
+ * `신뢰도 최상 / 상 / 하`는 우리가 매긴 점수처럼 읽히는데, 정작 왜 그 등급인지는
+ * 화면에 없었다. 실제로 갈리는 건 무엇으로 세느냐다 — 체인에서 직접 읽는가,
+ * 남의 API를 믿는가, 우리 서버가 재는가. 그걸 그대로 적으면 광고주가 스스로
+ * 판단한다. `100%` 같은 수치는 붙이지 않는다 — 근거 없는 숫자다.
+ */
 const TRUST_LABEL: Record<Trust, {text: string; tone: Tone}> = {
-  top: {text: "신뢰도 최상", tone: "good"},
-  high: {text: "신뢰도 상", tone: "neutral"},
-  low: {text: "신뢰도 하", tone: "bad"},
+  top: {text: "온체인 검증", tone: "good"},
+  high: {text: "외부 API 검증", tone: "neutral"},
+  low: {text: "참고 지표", tone: "bad"},
 };
 
 export function TrustBadge({trust}: {trust: Trust}) {
@@ -114,19 +122,32 @@ export function Eyebrow({children}: {children: React.ReactNode}) {
 export function Field({
   label,
   hint,
+  required,
+  error,
   children,
 }: {
   label: string;
   hint?: React.ReactNode;
+  /** 라벨 옆에 * 를 붙인다. 채우기 전에 필수인 걸 알아야 에러를 안 만난다 */
+  required?: boolean;
+  /**
+   * 이 칸의 문제. 폼 맨 아래가 아니라 칸 바로 밑에 붙인다 —
+   * 긴 폼에서는 아래에 몰아 두면 어느 칸 얘기인지 찾아 올라와야 한다.
+   */
+  error?: string | null;
   children: React.ReactNode;
 }) {
   return (
     <label className="block">
       <div className="mb-1.5 flex items-baseline justify-between gap-3">
-        <span className="text-[13px] font-medium text-muted">{label}</span>
+        <span className="text-[13px] font-medium text-muted">
+          {label}
+          {required ? <span className="ml-0.5 text-alert">*</span> : null}
+        </span>
         {hint ? <span className="text-[11px] text-dim">{hint}</span> : null}
       </div>
       {children}
+      {error ? <p className="mt-1.5 text-[12px] leading-relaxed text-alert">{error}</p> : null}
     </label>
   );
 }

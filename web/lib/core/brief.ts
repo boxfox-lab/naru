@@ -57,7 +57,7 @@ export function checkBrief(body: string, campaign: Campaign): RuleCheck[] {
         return {
           ...base,
           state: "fail",
-          note: lower.includes(code) ? "첫 3줄 밖에 있습니다" : undefined,
+          note: lower.includes(code) ? "첫 3줄 밖에 있어요" : undefined,
         };
       }
       case "ad_disclosure":

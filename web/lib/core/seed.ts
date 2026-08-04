@@ -302,7 +302,7 @@ const BASE_RULES: BriefRule[] = [
   {id: "r4", kind: "forbid", text: "경쟁 브랜드 언급 금지", check: "no_competitor_brand"},
   {id: "r5", kind: "forbid", text: "의학적 효능 표현(치료·완치) 금지", check: "no_medical_claim"},
   {id: "r6", kind: "tone", text: "실사용 후기 톤. 광고 카피체 지양", check: "manual"},
-  {id: "r7", kind: "retain", text: "게시물 30일 이상 유지", check: "retention"},
+  {id: "r7", kind: "retain", text: "게시 후 30일간 삭제·비공개 전환 금지", check: "retention"},
 ];
 
 /**
@@ -337,7 +337,7 @@ const WEB3_RULES: BriefRule[] = [
   /* 비방은 낱말로 못 가른다 */
   {id: "r5", kind: "forbid", text: "경쟁 프로토콜 비방 금지", check: "manual"},
   {id: "r6", kind: "tone", text: "직접 써 본 후기 톤. 시세 선동 지양", check: "manual"},
-  {id: "r7", kind: "retain", text: "게시물 30일 이상 유지", check: "retention"},
+  {id: "r7", kind: "retain", text: "게시 후 30일간 삭제·비공개 전환 금지", check: "retention"},
 ];
 
 export function draftFromGoal(goal: Goal, brandName: string): Campaign {
@@ -709,7 +709,7 @@ const BAKE_RULES: BriefRule[] = [
   {id: "r3", kind: "must", text: "광고 표기(#ad 또는 #광고) 필수"},
   {id: "r4", kind: "forbid", text: "경쟁 앱 언급 금지"},
   {id: "r6", kind: "tone", text: "실사용 후기 톤. 광고 카피체 지양"},
-  {id: "r7", kind: "retain", text: "게시물 30일 이상 유지"},
+  {id: "r7", kind: "retain", text: "게시 후 30일간 삭제·비공개 전환 금지"},
 ];
 
 /** 아직 참여하지 않은 광고들에 붙는 기본 요청사항 */
@@ -718,14 +718,14 @@ const OPEN_RULES: BriefRule[] = [
   {id: "r3", kind: "must", text: "광고 표기(#ad 또는 #광고) 필수"},
   {id: "r4", kind: "forbid", text: "경쟁 서비스 언급 금지"},
   {id: "r6", kind: "tone", text: "실사용 후기 톤. 광고 카피체 지양"},
-  {id: "r7", kind: "retain", text: "게시물 30일 이상 유지"},
+  {id: "r7", kind: "retain", text: "게시 후 30일간 삭제·비공개 전환 금지"},
 ];
 
 const LOOK_RULES: BriefRule[] = [
   {id: "r3", kind: "must", text: "광고 표기(#ad 또는 #광고) 필수"},
   {id: "r4", kind: "forbid", text: "경쟁 브랜드 언급 금지"},
   {id: "r6", kind: "tone", text: "실착 후기 톤"},
-  {id: "r7", kind: "retain", text: "게시물 30일 이상 유지"},
+  {id: "r7", kind: "retain", text: "게시 후 30일간 삭제·비공개 전환 금지"},
 ];
 
 /** 광고 표기가 빠졌다. Ana가 고쳐서 다시 보내야 하는 초안 */
@@ -1181,7 +1181,7 @@ export function seededState(): AppState {
       body: LINH_DRAFT,
       status: "draft_rejected",
       checks: checks(LINH_DRAFT),
-      rejectReason: "광고 표기(#광고 또는 #ad)가 빠져 있습니다. 넣어서 다시 보내주세요.",
+      rejectReason: "필수 광고 표기 누락 — 본문에 #광고 또는 #ad 를 넣어서 다시 보내주세요.",
     },
     {
       id: "sub_ana",
@@ -1200,7 +1200,7 @@ export function seededState(): AppState {
       body: ANA_SNACK_DRAFT,
       status: "draft_rejected",
       checks: checkBrief(ANA_SNACK_DRAFT, snack),
-      rejectReason: "광고 표기(#광고 또는 #ad)가 빠져 있습니다. 넣어서 다시 보내주세요.",
+      rejectReason: "필수 광고 표기 누락 — 본문에 #광고 또는 #ad 를 넣어서 다시 보내주세요.",
     },
     {
       id: "sub_dewi_snack",
