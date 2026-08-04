@@ -998,8 +998,11 @@ export function useCampaignView(campaignId: string) {
 /* 정의는 `tokens.ts` 에 있다. 토큰 표기 함수들과 한 곳에 두어야 갈라지지 않는다 */
 export {won} from "./tokens";
 
-/** 크리에이터에게는 현지 통화를 병기한다 */
-const BRL_PER_KRW = 1 / 184.6;
-export function brl(n: number) {
-  return `R$ ${(n * BRL_PER_KRW).toLocaleString("pt-BR", {maximumFractionDigits: 0})}`;
-}
+/*
+ * 현지 통화 병기(`R$ …`)는 지웠다.
+ *
+ * 환율이 코드에 박힌 고정값이라 갱신되지 않았고, 그 줄이 뜨는 건 표본 프로필
+ * (브라질 Ana)뿐이었다 — 지갑으로 만든 실제 계정은 `country`가 비어 있다.
+ * 살아 있는 출처 없이 금액을 환산해 보여주는 건 없는 걸 있는 척하는 것이다
+ * (UX.md §8.1). 환율 출처가 생기면 그때 다시 붙인다.
+ */

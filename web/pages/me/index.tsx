@@ -5,7 +5,6 @@ import CountUp from "@/components/landing/CountUp";
 import {Button, Card, Tag, cx} from "@/components/ui";
 import {useMe, useMyCampaigns} from "@/lib/core/store";
 import {amountText, resolveToken, won} from "@/lib/core/tokens";
-import {localAmount} from "@/lib/core/currency";
 import type {MyCampaign} from "@/lib/core/store";
 
 /**
@@ -94,7 +93,6 @@ function CampaignCard({row}: {row: MyCampaign}) {
 export default function MeHomePage() {
   const {me, balance} = useMe();
   const {live, done, todos} = useMyCampaigns();
-  const local = localAmount(me, balance);
 
   return (
     <MeShell>
@@ -108,8 +106,6 @@ export default function MeHomePage() {
           <div className="tnum display mt-1 text-[34px] text-fg">
             <CountUp value={balance} format={won} />
           </div>
-          {/* 원화만 있으면 상파울루에서 보는 사람은 이게 큰돈인지 모른다 (UX.md §6) */}
-          {local ? <div className="tnum mt-1 text-[13px] text-muted">≈ {local}</div> : null}
         </div>
         <div className="mt-4 flex gap-2 sm:mt-0 sm:shrink-0">
           <Link href="/me/earnings" className="flex-1 sm:flex-none">
