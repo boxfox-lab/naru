@@ -184,28 +184,22 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
         title="캠페인 정보"
         guide="크리에이터가 참여를 결정할 때 읽는 내용입니다. 배경을 적어 두면 규칙만 보고 쓴 글보다 원하시는 글이 올라옵니다."
       />
+
+      {/*
+        광고주 소개와 캠페인 설명을 따로 받는다.
+
+        한 칸에 섞어 받으면 크리에이터 화면에서도 섞여 나온다 — 회사가 뭐 하는
+        곳인지와 이번 광고로 뭘 하려는지는 다른 이야기라, 따로 받아야 따로 보여줄 수
+        있다 (`/me/c/[id]`의 `BrandCard` · `CampaignAboutCard`).
+
+        ⚠️ 소개는 캠페인마다 다시 적게 된다. 어테스테이션이 캠페인 단위라 그렇다.
+      */}
       <Card className="p-6">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="캠페인 이름" hint="크리에이터에게 노출">
-            <Input
-              value={draft.title}
-              onChange={(e) => setDraft({...draft, title: e.target.value})}
-              placeholder="예: 딥오션 세럼 글로벌 런칭"
-              className="h-11"
-            />
-          </Field>
-          <Field label="제품">
-            <Input
-              value={draft.product}
-              onChange={(e) => setDraft({...draft, product: e.target.value})}
-              placeholder="예: 딥오션 세럼 30ml"
-              className="h-11"
-            />
-          </Field>
-          {/*
-            크리에이터는 처음 보는 이름 앞에서 참여를 결정한다. 이름만 있으면 판단할 게
-            없어서 목록을 그냥 지나친다. 온체인 메타에 같이 실린다 (`campaignMeta.ts`).
-          */}
+        <div className="text-[13px] font-semibold text-fg">광고주 소개</div>
+        <p className="mt-1 text-[12px] text-dim">
+          회사가 어떤 곳인지. 캠페인이 아니라 브랜드 이야기로 따로 보입니다.
+        </p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Field label="어떤 곳인가요" hint="크리에이터 목록에 한 줄로 붙습니다">
               <Input
@@ -225,11 +219,26 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
               inputMode="url"
             />
           </Field>
-          <Field label="할인코드" hint="크리에이터별로 발급">
+        </div>
+      </Card>
+
+      <Card className="mt-4 p-6">
+        <div className="text-[13px] font-semibold text-fg">이 캠페인</div>
+        <p className="mt-1 text-[12px] text-dim">이번 광고에만 해당하는 내용입니다.</p>
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <Field label="캠페인 이름" hint="크리에이터에게 노출">
             <Input
-              value={draft.discountCode}
-              onChange={(e) => setDraft({...draft, discountCode: e.target.value.toUpperCase()})}
-              placeholder="MULGYEOL15"
+              value={draft.title}
+              onChange={(e) => setDraft({...draft, title: e.target.value})}
+              placeholder="예: 딥오션 세럼 글로벌 런칭"
+              className="h-11"
+            />
+          </Field>
+          <Field label="제품">
+            <Input
+              value={draft.product}
+              onChange={(e) => setDraft({...draft, product: e.target.value})}
+              placeholder="예: 딥오션 세럼 30ml"
               className="h-11"
             />
           </Field>
@@ -271,6 +280,15 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
               />
             </Field>
           </div>
+
+          <Field label="할인코드" hint="크리에이터별로 발급">
+            <Input
+              value={draft.discountCode}
+              onChange={(e) => setDraft({...draft, discountCode: e.target.value.toUpperCase()})}
+              placeholder="MULGYEOL15"
+              className="h-11"
+            />
+          </Field>
           <Field label="모집 기간" hint="일">
             <Input
               type="number"

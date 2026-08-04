@@ -396,7 +396,11 @@ function PostPanel({campaign, reviewed}: {campaign: Campaign; reviewed: boolean}
 }
 
 /**
- * 광고주가 적은 배경 — 왜 이 광고를 하고, 어떤 분을 찾나.
+ * 이 **캠페인**에 대한 설명 — 왜 이 광고를 하고, 어떤 분을 찾나.
+ *
+ * ⚠️ 광고주 소개(`BrandCard`)와 한 카드에 담지 않는다. 뭐 하는 회사인지와 이번
+ * 광고로 뭘 하려는지는 다른 이야기다. 섞어 놓으면 회사 소개를 캠페인 설명으로
+ * 읽고, 이번에만 해당하는 요구를 회사 성격으로 읽는다.
  *
  * ⚠️ **판정 기준이 아니라고 못 박는다.** 대금은 `rules`로만 판정되는데(§8.1),
  * 이 글이 조건처럼 읽히면 지킬 수 없는 것을 지키라는 광고가 된다.
@@ -404,16 +408,16 @@ function PostPanel({campaign, reviewed}: {campaign: Campaign; reviewed: boolean}
  * 적지 않은 광고주도 많다(온체인 캠페인 대부분이 그렇다). 그때는 카드를 그리지
  * 않는다 — "배경 없음" 카드로 자리를 채우지 않는다.
  */
-function BackgroundCard({campaign: c}: {campaign: Campaign}) {
+function CampaignAboutCard({campaign: c}: {campaign: Campaign}) {
   const why = c.why?.trim();
   const wanted = c.wanted?.trim();
   if (!why && !wanted) return null;
 
   return (
     <Card className="p-5">
-      <div className="text-[14px] font-bold text-fg">광고주가 남긴 배경</div>
+      <div className="text-[14px] font-bold text-fg">이 광고에 대해</div>
       <p className="mt-1 text-[11px] leading-relaxed text-dim">
-        참고하시라고 적어 둔 설명이에요. 대금 판정은 아래 지켜야 할 것으로만 해요.
+        광고주가 참고하시라고 적어 둔 설명이에요. 대금 판정은 아래 지켜야 할 것으로만 해요.
       </p>
       <dl className="mt-4 space-y-4">
         {why ? (
@@ -432,6 +436,55 @@ function BackgroundCard({campaign: c}: {campaign: Campaign}) {
           </div>
         ) : null}
       </dl>
+    </Card>
+  );
+}
+
+/**
+ * **광고주**가 어떤 곳인지 — 캠페인이 아니라 회사 이야기다.
+ *
+ * 전에는 이 한 줄이 캠페인 제목 바로 위에 얹혀 있어서 캠페인 설명으로 읽혔다.
+ * 회사 소개는 이번 광고와 상관없이 계속 같은 값이라, 캠페인 이야기와 섞이면
+ * 둘 다 흐려진다.
+ *
+ * 이름은 여기 다시 적는다 — 머리글에도 있지만, 카드만 떼어 봐도 누구 이야기인지
+ * 알 수 있어야 한다.
+ */
+function BrandCard({campaign: c}: {campaign: Campaign}) {
+  const about = c.about?.trim();
+  /* 광고주가 적은 주소다. 검사를 통과한 것만 링크가 된다 (`lib/core/url.ts`) */
+  const site = safeHttpUrl(c.site);
+
+  return (
+    <Card className="p-5">
+      <div className="text-[11px] text-dim">광고주</div>
+      <div className="mt-0.5 text-[15px] font-bold text-fg">{c.brand}</div>
+      {about ? (
+        <p className="mt-2 text-[13px] leading-relaxed whitespace-pre-line text-muted">{about}</p>
+      ) : (
+        /* 소개를 안 적은 광고주도 많다. 빈 카드로 두지 않고 그 사실을 적는다 */
+        <p className="mt-2 text-[12px] leading-relaxed text-dim">
+          소개를 따로 적지 않았어요. 아래 지켜야 할 것과 대금은 그대로 지켜져요.
+        </p>
+      )}
+      <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-3.5 text-[12px]">
+        {site ? (
+          <a
+            href={site}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="text-tide underline-offset-2 hover:underline"
+          >
+            {urlLabel(site)} ↗
+          </a>
+        ) : null}
+        <Link
+          href={`/me/find?brand=${encodeURIComponent(c.brand)}`}
+          className="text-muted hover:text-tide"
+        >
+          이 브랜드의 다른 광고 →
+        </Link>
+      </div>
     </Card>
   );
 }
@@ -647,8 +700,6 @@ export default function MyCampaignPage() {
   const c = row.campaign;
   /* 컨트랙트가 세는 단위. 원화는 예치 시점 기준값으로 환산한 표시다 */
   const token = resolveToken(c.token, c.tokenRate);
-  /* 광고주가 적은 주소다. 검사를 통과한 것만 링크가 된다 (`lib/core/url.ts`) */
-  const site = safeHttpUrl(c.site);
 
   /*
    * 돌아갈 곳은 들어온 곳에 맞춘다.
@@ -661,9 +712,11 @@ export default function MyCampaignPage() {
   return (
     <MeShell back={back}>
       {/*
-        누가 · 뭐 하는 곳인지 · 무엇을 하면 얼마.
-        브랜드 이름이 11px 흐린 글씨로 제목 위에 얹혀 있었다. 처음 보는 이름 앞에서
-        참여를 결정해야 하는데 이름조차 읽히지 않았다.
+        머리글은 **캠페인**만 말한다: 누구의 광고인지 · 제목 · 무엇을 하면 얼마.
+
+        광고주 소개는 아래 `BrandCard`로 내렸다. 여기 한 줄로 얹어 두면 캠페인 제목
+        바로 위에 붙어서 캠페인 설명으로 읽힌다 — 회사 소개와 이번 광고 이야기는
+        다른 것이다. 이름만 남긴다 (누구 광고인지는 제목보다 먼저 알아야 한다).
       */}
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span className="text-[15px] font-bold text-fg">{c.brand}</span>
@@ -672,35 +725,8 @@ export default function MyCampaignPage() {
         ) : null}
         <Tag tone={TONE[row.stage]}>{row.stageLabel}</Tag>
       </div>
-      {c.about ? (
-        <p className="mt-1 text-[12px] leading-relaxed text-muted">{c.about}</p>
-      ) : null}
 
-      {/*
-        브랜드를 더 알아볼 수 있는 곳.
-        처음 보는 이름이면 한 줄 소개로는 부족하다 — 나가서 확인할 길을 준다.
-        광고주 지갑은 맨 아래 `OnchainPanel`이 이미 익스플로러로 잇고 있다.
-      */}
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
-        {site ? (
-          <a
-            href={site}
-            target="_blank"
-            rel="noreferrer noopener"
-            className="text-tide underline-offset-2 hover:underline"
-          >
-            {urlLabel(site)} ↗
-          </a>
-        ) : null}
-        <Link
-          href={`/me/find?brand=${encodeURIComponent(c.brand)}`}
-          className="text-muted hover:text-tide"
-        >
-          이 브랜드의 다른 광고 →
-        </Link>
-      </div>
-
-      <h1 className="mt-3 text-[22px] leading-snug font-bold tracking-tight">{c.title}</h1>
+      <h1 className="mt-1.5 text-[22px] leading-snug font-bold tracking-tight">{c.title}</h1>
 
       {/*
         무엇을 하면 얼마인지 한 줄. 이 화면에서 제일 먼저 읽혀야 하는 문장이다.
@@ -727,16 +753,18 @@ export default function MyCampaignPage() {
       </ul>
 
       {/*
-        왼쪽 = 이 광고가 뭔지, 오른쪽 = 지금 할 일.
+        왼쪽 = 이 광고가 뭔지, 오른쪽 = 지금 할 일. 넓은 화면은 항상 이 배치다.
 
-        DOM은 할 일이 먼저다. 모바일에서는 한 줄로 쌓이는데, 정보를 먼저 두면
-        배경·금액·조건을 다 지나야 버튼이 나온다. `lg:order-*`로 넓은 화면에서만
-        좌우를 뒤집는다.
+        모바일에서는 한 줄로 쌓이므로 순서를 참여 여부로 가른다:
+        - 참여 전 → 설명이 먼저. 아직 무슨 광고인지 모르는 사람에게 `참여하기`를
+          먼저 들이밀면 판단할 재료 없이 버튼만 보게 된다. 광고주 소개를 머리글에서
+          카드로 내렸기 때문에 더 그렇다
+        - 참여 후 → 할 일이 먼저. 설명은 이미 읽었고 지금 궁금한 건 내 차례다
 
         `items-start` — 두 열 높이가 다르다. 안 주면 짧은 쪽 카드가 늘어난다.
       */}
       <div className="mt-5 grid items-start gap-4 lg:grid-cols-2">
-        <div className="space-y-4 lg:order-2">
+        <div className={cx("space-y-4 lg:order-2", row.joined ? "order-1" : "order-2")}>
           <Action row={row} />
 
           {/* 올린 게시물 — 내 행동의 결과라 할 일 옆에 둔다 */}
@@ -756,8 +784,10 @@ export default function MyCampaignPage() {
           ) : null}
         </div>
 
-        <div className="space-y-4 lg:order-1">
-          <BackgroundCard campaign={c} />
+        <div className={cx("space-y-4 lg:order-1", row.joined ? "order-2" : "order-1")}>
+          {/* 이 광고 이야기 → 광고주 이야기. 페이지의 주인공이 캠페인이라 그 순서다 */}
+          <CampaignAboutCard campaign={c} />
+          <BrandCard campaign={c} />
 
           {/* 내 상태와 내 대금 */}
           <Card className="p-5">
