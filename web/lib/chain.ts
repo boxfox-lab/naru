@@ -22,11 +22,12 @@ export const GIWA_SEPOLIA = {
 
 /** OP Stack predeploy — GIWA에 이미 배포되어 있다 (GIWA-INFRA.md 참조) */
 export const EAS_ADDRESS = "0x4200000000000000000000000000000000000021";
-export const SCHEMA_REGISTRY_ADDRESS = "0x4200000000000000000000000000000000000020";
-/** Dojang — 업비트가 발급하는 EAS 기반 신원 어테스테이션 */
-export const DOJANG_SCROLL_ADDRESS = "0xd5077b67dcb56caC8b270C7788FC3E6ee03F17B9";
-export const DOJANG_UPBIT_ATTESTER_ID =
-  "0xd99b42e778498aa3c9c1f6a012359130252780511687a35982e8e52735453034";
+/*
+ * `SCHEMA_REGISTRY_ADDRESS`·`DOJANG_*` 주소는 지웠다 (2026-08-05).
+ * 브라우저에서는 아무 데서도 읽지 않았다 — 스키마 등록은 `script/`가, Dojang은
+ * 아직 아무도 안 쓴다. 주소는 `GIWA-INFRA.md`와 `attestor/src/config.ts`에 있다.
+ * 안 쓰는 주소를 여기 두면 "화면이 이미 붙어 있다"로 읽힌다.
+ */
 
 export const ESCROW_ADDRESS = (process.env.NEXT_PUBLIC_ESCROW_ADDRESS ?? "").trim();
 

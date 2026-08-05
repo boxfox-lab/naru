@@ -20,9 +20,6 @@ import type {Session} from "./session";
  * 주소로 체인을 읽으면 그런 일이 없다.
  */
 
-/** zkTLS 제공자 설정이 있는가 (미연동) */
-export const ZKTLS_ENABLED = !!(process.env.RECLAIM_APP_ID ?? "").trim();
-
 export interface ResolvedQualification {
   set: QualificationSet;
   /**

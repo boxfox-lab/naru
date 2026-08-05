@@ -207,13 +207,9 @@ Instagram·TikTok 캠페인은 예전대로 광고주가 눈으로 확인한다.
 세 갈래(통과·규칙 미달·관측 실패)가 실제로 렌더되는 건 브라우저 확장이 끊겨 못 봤다.
 시연 전에 한 번 눌러 볼 것. 캠페인 플랫폼이 `X`여야 관측이 붙는다.
 
-### 3.4 `web/components/landing/StepChain.tsx`는 아무 데서도 import하지 않는다
+### 3.4 `DEMO_VIDEO`가 `null`
 
-되살릴지 지울지 미정.
-
-### 3.5 `DEMO_VIDEO`가 `null`
-
-촬영 후 `web/lib/demoVideo.ts`를 채운다 (`web/RECORDING.md`).
+촬영 후 `web/lib/introVideo.ts`를 채운다 (`web/RECORDING.md`).
 
 ### 3.6 ~~캠페인 3개 생성~~ → 온체인 5개가 됐다 (2026-08-03)
 
