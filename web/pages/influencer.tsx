@@ -374,10 +374,27 @@ function Footer() {
   );
 }
 
-export default function InfluencerLanding() {
-  /* 목록의 출처는 체인이다 (`AppProvider`가 `/api/campaigns`를 읽어 둔다) */
+/** 메인과 같은 이유로 서버에서 한 번 읽어 넣는다 (`pages/index.tsx` 주석) */
+export async function getStaticProps() {
+  const {listChainCampaigns} = await import("@/lib/onchain");
+  let campaigns: Campaign[] = [];
+  try {
+    campaigns = (await listChainCampaigns()).map((l) => ({
+      ...l.campaign,
+      metaMissing: l.metaMissing,
+      foreignAttestor: l.foreignAttestor,
+      fromChain: true,
+    }));
+  } catch {
+    /* 못 읽으면 빈 목록이다. 브라우저가 다시 시도한다 */
+  }
+  return {props: {initial: JSON.parse(JSON.stringify(campaigns)) as Campaign[]}, revalidate: 30};
+}
+
+export default function InfluencerLanding({initial}: {initial: Campaign[]}) {
   const {state} = useApp();
-  const list = openCampaigns(state.campaigns);
+  const fromStore = openCampaigns(state.campaigns);
+  const list = fromStore.length > 0 ? fromStore : openCampaigns(initial);
 
   return (
     <>

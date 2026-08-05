@@ -423,13 +423,41 @@ function Footer() {
   );
 }
 
-export default function Home() {
+/**
+ * 목록을 HTML 에 실어 보낸다.
+ *
+ * 브라우저가 `/api/campaigns` 를 읽어 채우기만 하면, 첫 화면이 잠깐 "모집 중인
+ * 광고가 없습니다"로 그려진다 — 검색엔진과 링크 미리보기가 보는 것도 그것이다.
+ * 그래서 서버에서 한 번 읽어 넣고, 브라우저는 그 위에 최신값을 덮는다.
+ *
+ * `revalidate` 30초는 `/api/campaigns` 의 캐시(20초)와 같은 급이다. 예치가
+ * 방금 끝난 캠페인은 다음 갱신에 올라온다.
+ */
+export async function getStaticProps() {
+  const {listChainCampaigns} = await import("@/lib/onchain");
+  let campaigns: Campaign[] = [];
+  try {
+    campaigns = (await listChainCampaigns()).map((l) => ({
+      ...l.campaign,
+      metaMissing: l.metaMissing,
+      foreignAttestor: l.foreignAttestor,
+      fromChain: true,
+    }));
+  } catch {
+    /* 못 읽으면 빈 목록이다. 지어내지 않는다 — 브라우저가 다시 시도한다 */
+  }
+  /* `undefined` 는 props 로 못 넘어간다 (`joined` 가 그렇다) */
+  return {props: {initial: JSON.parse(JSON.stringify(campaigns)) as Campaign[]}, revalidate: 30};
+}
+
+export default function Home({initial}: {initial: Campaign[]}) {
   /*
-   * 목록의 출처는 체인 하나다. `AppProvider`가 `/api/campaigns`를 30초마다 읽어
-   * 상태에 넣어 두므로 여기서는 그중 모집 중인 것만 추린다.
+   * 출처는 체인 하나다. `AppProvider` 가 `/api/campaigns` 를 30초마다 읽어 상태에
+   * 넣어 두고, 그게 들어오기 전까지는 서버가 실어 보낸 목록을 쓴다.
    */
   const {state} = useApp();
-  const list = openCampaigns(state.campaigns);
+  const fromStore = openCampaigns(state.campaigns);
+  const list = fromStore.length > 0 ? fromStore : openCampaigns(initial);
 
   return (
     <>
