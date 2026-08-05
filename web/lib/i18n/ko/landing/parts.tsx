@@ -9,39 +9,12 @@ import React from "react";
 
 /** 랜딩 페이지들이 나눠 쓰는 조각 (`components/landing/*`) */
 export const parts = {
-  /* ── 분야 칩 (lib/landing/campaigns.ts) ── */
+  /* ── 분야 칩 — 이름은 온체인 값(`CATEGORIES`)을 키로 꺼낸다 ── */
   category: {
     all: "전체",
-    web3: "Web3",
-    beauty: "뷰티",
-    skincare: "스킨케어",
-    lifestyle: "라이프스타일",
-    fashion: "패션",
-    gaming: "게임",
-    finance: "금융",
-    pets: "반려동물",
-  },
+  } as Record<string, string>,
 
-  /*
-   * 모집 광고 목록.
-   *
-   * 광고주 이름과 제목은 데이터가 아니라 문구다 — 목록 자체가 아직 실제 모집이
-   * 아니라서(`lib/landing/campaigns.ts` 머리말) 두 언어 판이 따로 있어도 된다.
-   */
-  campaign: {
-    cmp_giwa: {brand: "GIWA 생태계 프로젝트", title: "지갑 유입 · 예치금 유치"},
-    cmp_dex: {brand: "온체인 거래소", title: "거래량 유치 캠페인"},
-    cmp_derma: {brand: "루민 더마", title: "저자극 선크림 신제품 리뷰"},
-    cmp_hair: {brand: "결담", title: "두피 앰플 런칭"},
-    cmp_meal: {brand: "한끼밀", title: "저당 도시락 정기구독"},
-    cmp_pilates: {brand: "코어스팟", title: "홈 필라테스 앱 설치"},
-    cmp_cafe: {brand: "연남 로스터리", title: "원두 정기구독 전환"},
-    cmp_ledger: {brand: "가계부 앱", title: "설치 후 7일 잔존"},
-    cmp_street2: {brand: "SEOUL LOOP", title: "FW 프리오더 룩북"},
-    cmp_game: {brand: "픽셀레인", title: "방치형 RPG 사전예약"},
-    cmp_money: {brand: "머니플랜", title: "적금 비교 서비스 유입"},
-    cmp_pet: {brand: "포포펫", title: "반려견 화식 사료 리뷰"},
-  },
+
 
   /* ── 캠페인 그리드 (components/landing/CampaignGrid.tsx) ── */
   grid: {

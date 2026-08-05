@@ -238,6 +238,10 @@ const ATTESTED_EVENT = parseAbiItem(
   "event Attested(address indexed recipient, address indexed attester, bytes32 uid, bytes32 indexed schemaUID)",
 );
 
+const JOINED_EVENT = parseAbiItem(
+  "event Joined(uint256 indexed campaignId, address indexed influencer)",
+);
+
 /**
  * 로그를 10만 블록씩 나눠 훑는다.
  *
@@ -445,6 +449,39 @@ export interface ChainListed {
 }
 
 /**
+ * 캠페인별 참여 인원 — `Joined` 로그를 세서 만든다.
+ *
+ * 남은 자리를 화면에 적으려면 이 수가 필요하다. 컨트랙트에 카운터가 없어서
+ * (`joined(id, who)` 는 한 사람이 들어왔는지만 안다) 이벤트를 세는 게 유일한
+ * 방법이다. 실패하면 빈 Map 이다 — 세지 못한 걸 0으로 적으면 자리가 다 남은 것처럼
+ * 보인다. 부르는 쪽이 "모른다"와 "0명"을 구분한다.
+ */
+export async function readJoinedCounts(): Promise<Map<number, number>> {
+  const out = new Map<number, number>();
+  if (!CHAIN_ENABLED) return out;
+  const pub = client();
+  try {
+    const head = await pub.getBlockNumber();
+    const logs = await getLogsChunked(ESCROW_FROM_BLOCK, head, (fromBlock, toBlock) =>
+      pub.getLogs({
+        address: escrow(),
+        event: JOINED_EVENT,
+        fromBlock,
+        toBlock,
+      }),
+    );
+    /* 같은 사람이 두 번 들어올 수는 없다 (컨트랙트가 막는다). 로그 수가 곧 인원이다 */
+    for (const l of logs) {
+      const id = Number(l.args.campaignId);
+      out.set(id, (out.get(id) ?? 0) + 1);
+    }
+  } catch {
+    /* 못 읽으면 모르는 것으로 둔다 */
+  }
+  return out;
+}
+
+/**
  * 체인에 있는 캠페인 전부.
  *
  * 메타가 없거나 광고주가 아닌 사람이 붙인 것뿐이면 `metaMissing`으로 표시한다.
@@ -454,9 +491,10 @@ export async function listChainCampaigns(): Promise<ChainListed[]> {
   const count = await readCampaignCount();
   if (count <= 0) return [];
 
-  const [chains, metas] = await Promise.all([
+  const [chains, metas, joined] = await Promise.all([
     Promise.all(Array.from({length: count}, (_, i) => readChainCampaign(i))),
     readCampaignMetas(),
+    readJoinedCounts(),
   ]);
 
   const out: ChainListed[] = [];
@@ -474,7 +512,7 @@ export async function listChainCampaigns(): Promise<ChainListed[]> {
     const foreignAttestor =
       !!ATTESTOR_ADDRESS && chain.attestor.toLowerCase() !== ATTESTOR_ADDRESS.toLowerCase();
     out.push({
-      campaign: campaignFromChain(chain, meta ?? placeholderMeta(chain)),
+      campaign: {...campaignFromChain(chain, meta ?? placeholderMeta(chain)), joined: joined.get(chain.id)},
       metaMissing: !meta,
       foreignAttestor,
     });

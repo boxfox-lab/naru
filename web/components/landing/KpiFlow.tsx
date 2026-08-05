@@ -1,6 +1,6 @@
 import {useEffect, useMemo, useRef, useState} from "react";
 import {cx} from "@/components/ui";
-import {preset} from "@/lib/core/seed";
+import {preset} from "@/lib/core/presets";
 import {won} from "@/lib/core/store";
 import type {TermKind} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";

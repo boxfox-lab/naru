@@ -3,18 +3,16 @@ import type {AuthMethod} from "../auth";
 import {checkBrief} from "./brief";
 import {fetchChainCampaigns} from "@/remotes";
 import {eligibilityChecks} from "./eligibility";
-import {influencerByEmail, initialState, seededState} from "./seed";
+import {initialState} from "./initialState";
 import {type Dict, useT} from "@/lib/i18n";
 import type {
   AppState,
   BrandAccount,
   Campaign,
   Influencer,
-  PayoutAccount,
   PostObservation,
   Submission,
   Term,
-  Withdrawal,
 } from "./types";
 
 export {checkBrief};
@@ -32,7 +30,6 @@ export type Action =
   | {type: "UPDATE_CAMPAIGN"; id: string; patch: Partial<Campaign>}
   | {type: "FUND"; id: string; txHash?: string; onchainId?: number}
   | {type: "SET_CHAIN_CAMPAIGNS"; campaigns: Campaign[]}
-  | {type: "LOGIN"; email: string}
   /** 지갑 로그인. 주소가 신원이다 — 없는 주소면 프로필을 새로 만든다 */
   | {type: "LOGIN_WALLET"; id: string; address: string}
   | {type: "JOIN"; campaignId: string}
@@ -42,12 +39,8 @@ export type Action =
   | {type: "SUBMIT_POST"; campaignId: string; url: string; observation?: PostObservation; payTx?: string}
   | {type: "LINK_X"; handle: string; followers?: number | null}
   | {type: "SET_CREATOR_ADDRESS"; address: string}
-  | {type: "SET_PAYOUT_ACCOUNT"; account: PayoutAccount}
-  | {type: "WITHDRAW"; amount: number}
   | {type: "PAY"; campaignId: string; termId: string; units: number; influencerId: string}
-  | {type: "ADD_CONVERSIONS"; campaignId: string; influencerId: string; count: number}
   | {type: "HYDRATE"; state: AppState}
-  | {type: "SEED"}
   | {type: "RESET"};
 
 function patchCampaign(state: AppState, id: string, patch: Partial<Campaign>): AppState {
@@ -125,17 +118,12 @@ export function reducer(state: AppState, action: Action): AppState {
         lastCreatedId: action.state.lastCreatedId ?? null,
       };
     /*
-     * 리셋·시드는 표본 데이터만 갈아 끼운다. 체인에서 읽은 캠페인은 그대로 둔다 —
-     * 그건 우리가 넣은 표본이 아니라 컨트랙트에 있는 사실이라, 지워도 30초 뒤에
-     * 다시 들어온다. 지우면 그 사이 목록이 비어 보인다.
+     * 이 브라우저의 것을 비운다. 체인에서 읽은 캠페인은 남긴다 — 그건 우리가 넣은
+     * 데이터가 아니라 컨트랙트에 있는 사실이라, 지워도 30초 뒤에 다시 들어온다.
+     * 지우면 그 사이 목록만 비어 보인다.
      */
     case "RESET":
       return {...initialState(), campaigns: state.campaigns.filter((c) => c.fromChain)};
-    case "SEED": {
-      const chain = state.campaigns.filter((c) => c.fromChain);
-      const seeded = seededState();
-      return {...seeded, campaigns: [...seeded.campaigns, ...chain]};
-    }
 
     case "SIGNUP":
       return {
@@ -232,9 +220,6 @@ export function reducer(state: AppState, action: Action): AppState {
       );
       return {...state, campaigns: [...local, ...incoming]};
     }
-
-    case "LOGIN":
-      return {...state, session: influencerByEmail(action.email), sessionEmail: action.email};
 
     /*
      * 지갑 로그인.
@@ -436,39 +421,6 @@ export function reducer(state: AppState, action: Action): AppState {
         ),
       };
 
-    case "SET_PAYOUT_ACCOUNT":
-      return {
-        ...state,
-        influencers: state.influencers.map((i) =>
-          i.id === state.session ? {...i, payout: action.account} : i,
-        ),
-      };
-
-    /**
-     * 출금 — 잔액에서 빼고 기록을 남긴다.
-     * 잔액을 넘겨 뺄 수 없다. 계좌가 없으면 아무 일도 일어나지 않는다.
-     */
-    case "WITHDRAW": {
-      const me = state.influencers.find((i) => i.id === state.session);
-      if (!me?.payout) return state;
-      const amount = Math.min(action.amount, state.balances[me.id] ?? 0);
-      if (amount <= 0) return state;
-
-      const w: Withdrawal = {
-        id: `wd_${state.withdrawals.length + 1}`,
-        influencerId: me.id,
-        amount,
-        account: me.payout,
-        at: Date.now(),
-        status: "requested",
-      };
-      return {
-        ...state,
-        withdrawals: [...state.withdrawals, w],
-        balances: {...state.balances, [me.id]: (state.balances[me.id] ?? 0) - amount},
-      };
-    }
-
     /**
      * 성과가 확인되어 지급한다.
      * 받는 사람을 명시적으로 받는다 — 예전엔 `state.session`(폰에 로그인한 사람)에게
@@ -476,14 +428,6 @@ export function reducer(state: AppState, action: Action): AppState {
      */
     case "PAY":
       return payTerm(state, action.campaignId, action.termId, action.influencerId, action.units);
-
-    case "ADD_CONVERSIONS": {
-      const key = convKey(action.campaignId, action.influencerId);
-      return {
-        ...state,
-        conversions: {...state.conversions, [key]: (state.conversions[key] ?? 0) + action.count},
-      };
-    }
 
     default:
       return state;
@@ -821,6 +765,28 @@ export function useMe() {
  */
 export function hasSampleData(state: AppState): boolean {
   return state.campaigns.some((c) => !c.fromChain);
+}
+
+/**
+ * 지금 들어와 있는 게 둘러보기 표본인가 (2026-08-05).
+ *
+ * 둘러보기는 표본 계정으로 로그인한 뒤 그 상태를 localStorage 에 남긴다. 그래서
+ * 한 번 둘러본 브라우저는 다음에 와도 이미 로그인돼 있고, 그게 진짜 로그인과
+ * 생김새가 같았다 — 시작하기를 눌러도 지갑을 묻지 않고 남의 이력이 깔린 화면으로
+ * 통과했다. 표시할 수 있어야 그 상태를 벗어날 수 있다.
+ *
+ * 저장한 표식이 아니라 계정에서 읽는다. 표식을 새로 넣으면 이미 저장된 판에는
+ * 없어서 도장(`SEED_STAMP`)을 올려야 하고, 그러면 지갑으로 들어온 사람까지 로그아웃된다.
+ * 지갑으로 들어온 계정에는 반드시 주소가 붙는다는 게 실제 구분이다.
+ */
+export function isTourSession(state: AppState): boolean {
+  if (state.session) {
+    const me = state.influencers.find((i) => i.id === state.session);
+    return !me?.address;
+  }
+  /* 광고주는 지갑으로만 가입한다 (`/signup`). 지갑이 아닌 계정은 표본뿐이다 */
+  if (state.brand) return state.brand.authMethod !== "wallet";
+  return false;
 }
 
 /** 내가 참여한 광고 전부 — 진행 중이 먼저, 그중에서도 내 차례가 맨 위 */

@@ -24,15 +24,7 @@ const NAV: {href: string; key: "campaigns" | "billing" | "settings"; exact?: boo
  * 말까 한 것들이 캠페인 탭과 같은 높이에서 자리를 다퉜고, 옆에 `표본 리셋`까지
  * 붙어 있어서 화면 전체가 시연용으로 읽혔다. 계정에 딸린 것은 계정 안으로 넣는다.
  */
-function AccountMenu({
-  brand,
-  onSignOut,
-  onResetSample,
-}: {
-  brand: BrandAccount;
-  onSignOut: () => void;
-  onResetSample?: () => void;
-}) {
+function AccountMenu({brand, onSignOut}: {brand: BrandAccount; onSignOut: () => void}) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -118,24 +110,6 @@ function AccountMenu({
           <Link href="/app/settings" role="menuitem" className={item} onClick={() => setOpen(false)}>
             {t.common.action.settings}
           </Link>
-
-          {/*
-            반복 시연용 — 승인·지급을 한 번 누르면 되돌릴 방법이 없다 (UX.md §3.4).
-            시드 캠페인을 들고 있는 계정에만 보인다. 직접 만든 계정에는 없다.
-          */}
-          {onResetSample ? (
-            <button
-              type="button"
-              role="menuitem"
-              className={cx(item, "border-t border-line")}
-              onClick={() => {
-                onResetSample();
-                setOpen(false);
-              }}
-            >
-              {t.app.shared.resetSample}
-            </button>
-          ) : null}
 
           <button
             type="button"
@@ -233,15 +207,7 @@ export default function AppShell({
                 </Tag>
               </a>
             ) : null}
-            <AccountMenu
-              brand={brand}
-              onSignOut={() => dispatch({type: "SIGN_OUT"})}
-              onResetSample={
-                state.campaigns.some((c) => c.id === "cmp_seed")
-                  ? () => dispatch({type: "SEED"})
-                  : undefined
-              }
-            />
+            <AccountMenu brand={brand} onSignOut={() => dispatch({type: "SIGN_OUT"})} />
           </div>
         </div>
 

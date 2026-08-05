@@ -106,7 +106,7 @@ export default function IntroVideoPage() {
         </section>
 
         <div className="mt-12 flex flex-wrap gap-3">
-          <Link href="/tour">
+          <Link href="/start">
             <Button size="lg">{v.ctaTour}</Button>
           </Link>
           <Link href="/influencer">

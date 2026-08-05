@@ -5,8 +5,6 @@ export const shared = {
     billing: "정산·증빙",
     settings: "설정",
   },
-  /** 반복 시연용. 시드 캠페인을 들고 있는 계정에만 보인다 */
-  resetSample: "둘러보기 데이터 초기화",
 
   /* ── 캠페인 상태 ── */
   status: {

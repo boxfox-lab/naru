@@ -12,36 +12,9 @@ import type {parts as Ko} from "../../ko/landing/parts";
 export const parts: typeof Ko = {
   category: {
     all: "All",
-    web3: "Web3",
-    beauty: "Beauty",
-    skincare: "Skincare",
-    lifestyle: "Lifestyle",
-    fashion: "Fashion",
-    gaming: "Gaming",
-    finance: "Finance",
-    pets: "Pets",
-  },
+  } as Record<string, string>,
 
-  /*
-   * Advertiser names here are invented for the showcase list, not real
-   * customers (see `lib/landing/campaigns.ts`). Names that read as a
-   * description in Korean are translated; names that read as a wordmark
-   * (SEOUL LOOP) are left alone.
-   */
-  campaign: {
-    cmp_giwa: {brand: "A GIWA ecosystem project", title: "Wallet sign-ups and deposits"},
-    cmp_dex: {brand: "An onchain exchange", title: "Trading volume campaign"},
-    cmp_derma: {brand: "Lumin Derma", title: "Low-irritation sunscreen launch review"},
-    cmp_hair: {brand: "Gyeoldam", title: "Scalp ampoule launch"},
-    cmp_meal: {brand: "Hankkimeal", title: "Low-sugar meal box subscription"},
-    cmp_pilates: {brand: "CoreSpot", title: "Home pilates app installs"},
-    cmp_cafe: {brand: "Yeonnam Roastery", title: "Coffee bean subscription signups"},
-    cmp_ledger: {brand: "A budgeting app", title: "Still installed after 7 days"},
-    cmp_street2: {brand: "SEOUL LOOP", title: "FW pre-order lookbook"},
-    cmp_game: {brand: "Pixel Lane", title: "Idle RPG pre-registration"},
-    cmp_money: {brand: "MoneyPlan", title: "Savings comparison signups"},
-    cmp_pet: {brand: "PoPoPet", title: "Fresh-cooked dog food review"},
-  },
+
 
   grid: {
     seatsLeft: (n) => `${n} seats left`,

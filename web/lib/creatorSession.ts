@@ -2,7 +2,6 @@ import type {Dict} from "@/lib/i18n";
 import {toHex} from "viem";
 import {
   bindSessionAddress,
-  createTourSession,
   loginWithWallet,
   requestLoginNonce,
   destroySession,
@@ -27,11 +26,6 @@ import {bindMessage, loginMessage} from "./signedMessages";
  * 서명은 **묶을 때 한 번뿐**이다. 지급은 `pay()` 가 permissionless 라 서버가 대신
  * 부르고 돈은 어테스테이션의 recipient 로 간다 — 크리에이터가 매번 서명하지 않는다.
  */
-
-/** 둘러보기 세션. 실패해도 화면은 그대로 간다 */
-export async function openTourSession(email: string): Promise<void> {
-  await createTourSession(email);
-}
 
 export type LoginResult =
   | {ok: true; address: string; id: string}

@@ -1,11 +1,10 @@
 import Link from "next/link";
 import {useRouter} from "next/router";
 import {useEffect, useState} from "react";
-import {AuthLayout, Divider, SsoPending} from "@/components/auth";
+import {AuthLayout} from "@/components/auth";
 import {Button, Field, Input} from "@/components/ui";
-import {loginReason, loginWithWalletFlow, openTourSession} from "@/lib/creatorSession";
-import {SAMPLE_INFLUENCER_EMAIL} from "@/lib/core/seed";
-import {hasSampleData, useApp} from "@/lib/core/store";
+import {loginReason, loginWithWalletFlow} from "@/lib/creatorSession";
+import {useApp} from "@/lib/core/store";
 import {useT} from "@/lib/i18n";
 
 /**
@@ -25,7 +24,7 @@ export default function MeLoginPage() {
   const lg = t.auth.login;
   const {state, dispatch, ready} = useApp();
   const router = useRouter();
-  const [busy, setBusy] = useState<"wallet" | "tour" | null>(null);
+  const [busy, setBusy] = useState<"wallet" | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
@@ -63,15 +62,6 @@ export default function MeLoginPage() {
     dispatch({type: "LOGIN_WALLET", id: r.id, address: r.address});
   };
 
-  /** 둘러보기 — 표본 프로필로 화면만 본다. 주소가 없어 온체인은 못 한다 */
-  const withTour = () => {
-    setBusy("tour");
-    setNote(null);
-    if (!hasSampleData(state)) dispatch({type: "SEED"});
-    void openTourSession(SAMPLE_INFLUENCER_EMAIL);
-    dispatch({type: "LOGIN", email: SAMPLE_INFLUENCER_EMAIL});
-  };
-
   return (
     <AuthLayout
       title={lg.title}
@@ -92,11 +82,6 @@ export default function MeLoginPage() {
       ]}
       footer={
         <>
-          {lg.tourPrompt}{" "}
-          <button type="button" onClick={withTour} className="text-tide hover:underline">
-            {lg.tourLink}
-          </button>
-          <br />
           {lg.brandPrompt}{" "}
           <Link href="/signup" className="text-tide hover:underline">
             {lg.brandLink}
@@ -116,10 +101,6 @@ export default function MeLoginPage() {
           {lg.signOnce}
         </p>
       )}
-
-      <Divider>{lg.comingSoon}</Divider>
-      <SsoPending items={lg.pending} />
-      <p className="mt-3 text-center text-[11px] leading-relaxed text-dim">{lg.pendingNote}</p>
     </AuthLayout>
   );
 }

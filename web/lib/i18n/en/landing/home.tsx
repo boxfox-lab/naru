@@ -9,6 +9,7 @@ export const home: typeof Ko = {
     openUnit: "campaigns",
     seats: "Seats left",
     seatsUnit: "creators",
+    empty: "No campaigns are open right now. They appear here once an advertiser deposits the budget.",
   },
 
   what: {
@@ -52,7 +53,6 @@ export const home: typeof Ko = {
     title: "Either way, it starts with one campaign.",
     asBrand: "Open a campaign",
     asCreator: "Join as a creator",
-    tour: "Look around first, no sign-up \u2192",
   },
 
   footer: {

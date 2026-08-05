@@ -10,7 +10,7 @@ export const misc: typeof Ko = {
     frameTitle: "NARU intro video",
     spinnerLabel: "Video being prepared",
     chaptersTitle: "What you see",
-    ctaTour: "Look around yourself",
+    ctaTour: "Get started",
     ctaCreator: "For creators",
     who: {brand: "Advertiser"},
     chapters: [
@@ -27,17 +27,6 @@ export const misc: typeof Ko = {
     ],
   },
 
-  tour: {
-    title: "Take a look around",
-    lead: "You start with one campaign already in progress. Sign-up is skipped.",
-    opening: "Opening…",
-    asBrand: "View as an advertiser",
-    asBrandHint: "Create a campaign · deposit · review · pay",
-    asCreator: "View as a creator",
-    asCreatorHint: "Find campaigns · get reviewed · post · get paid",
-    note1: "Both views read the same data. When the advertiser pays,",
-    note2: "the creator's balance goes up right then. Try opening them in two windows.",
-  },
 
   start: {
     pageTitle: "Get started — NARU",
@@ -62,7 +51,7 @@ export const misc: typeof Ko = {
         "Only confirmed performance takes money out",
       ],
     },
-    peekPrefix: "You can just look at the screens first — ",
-    peekLink: "take a look around",
+    peekPrefix: "Want to see how it runs first — ",
+    peekLink: "watch the intro",
   },
 };

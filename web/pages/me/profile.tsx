@@ -381,42 +381,14 @@ export default function ProfilePage() {
           <PayoutWallet me={me} onBound={setBoundAddress} />
           <XLinkPanel me={me} address={boundAddress} />
           {/*
-            `아직 등록 전`은 막다른 말이었다 — 어디서 등록하는지가 없다.
-            계좌는 출금할 때 받으므로 그 화면으로 보낸다.
+            은행 계좌 칸이 있었다. 대금은 지갑으로 직접 가므로 받을 이유가 없다 —
+            받아 두면 언젠가 그리로 보내 준다는 약속이 된다 (2026-08-05에 지웠다).
           */}
-          <div className="flex items-center justify-between gap-3 px-5 py-3.5">
-            <span className="text-[12px] text-dim">{P.payoutAccount}</span>
-            {me.payout?.last4 ? (
-              <span className="text-[13px] text-fg">
-                {me.payout.bank} ···{me.payout.last4}
-              </span>
-            ) : (
-              <Link href="/me/earnings" className="text-[13px] text-tide hover:underline">
-                {P.registerAccount}
-              </Link>
-            )}
-          </div>
         </Card>
 
         <Button variant="ghost" size="sm" className="mt-4 w-full" onClick={signOut}>
           {P.signOut}
         </Button>
-
-        {/*
-          반복 시연용 — 승인·지급·출금은 되돌릴 방법이 없다 (UX.md §3.4).
-          헤더에 있었는데, 매 화면 맨 위에 붙어 있으니 앱 전체가 시연용으로 읽혔다.
-          시드 데이터를 들고 있는 계정에만 보인다.
-        */}
-        {state.campaigns.some((c) => c.id === "cmp_seed") ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="mt-1 w-full text-dim"
-            onClick={() => dispatch({type: "SEED"})}
-          >
-            {P.resetSample}
-          </Button>
-        ) : null}
       </section>
     </MeShell>
   );

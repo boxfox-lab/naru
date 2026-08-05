@@ -4,8 +4,9 @@ import CampaignGrid from "@/components/landing/CampaignGrid";
 import HowItWorks from "@/components/landing/HowItWorks";
 import {Button, cx} from "@/components/ui";
 import {GIWA_SEPOLIA} from "@/lib/chain";
-import {CAMPAIGNS, totalLocked, totalSeats} from "@/lib/landing/campaigns";
-import {won} from "@/lib/core/store";
+import {openCampaigns, totalLocked, totalSeats} from "@/lib/landing/campaigns";
+import {useApp, won} from "@/lib/core/store";
+import type {Campaign} from "@/lib/core/types";
 import {type Dict, useT} from "@/lib/i18n";
 
 /**
@@ -37,10 +38,10 @@ function H2({children}: {children: React.ReactNode}) {
 
 /* ─────────────────────────────── 히어로 ─────────────────────────────── */
 
-function Hero() {
+function Hero({list}: {list: Campaign[]}) {
   const t = useT();
-  const locked = totalLocked();
-  const seats = totalSeats();
+  const locked = totalLocked(list);
+  const seats = totalSeats(list);
 
   return (
     <div className="tide-bg relative overflow-hidden">
@@ -60,7 +61,7 @@ function Hero() {
           <div>
             <dt className="text-[14px] text-dim">{t.landing.home.stats.openCount}</dt>
             <dd className="tnum display mt-1.5 text-[38px] font-extrabold text-fg md:text-[48px]">
-              {CAMPAIGNS.length}
+              {list.length}
               <span className="ml-1 text-[22px] font-semibold text-muted">
                 {t.landing.home.stats.openUnit}
               </span>
@@ -84,10 +85,16 @@ function Hero() {
 
 /* ────────────────────────── 캠페인 (본문) ────────────────────────── */
 
-function Campaigns() {
+function Campaigns({list}: {list: Campaign[]}) {
+  const t = useT();
   return (
     <Section id="campaigns" className="pt-8 pb-16 md:pt-10 md:pb-20">
-      <CampaignGrid />
+      {list.length > 0 ? (
+        <CampaignGrid list={list} />
+      ) : (
+        /* 없으면 없다고 적는다. 지어낸 목록으로 채우지 않는다 (UX.md §8.1) */
+        <p className="text-[15px] leading-relaxed text-muted">{t.landing.home.stats.empty}</p>
+      )}
     </Section>
   );
 }
@@ -136,7 +143,7 @@ interface Orb {
    * "word"는 워드마크 원 — 로고 이미지가 없는 브랜드에 쓴다.
    * 색을 채우지 않는다. BitBake처럼 흰 원에 이름만 얹어야 다른 원들과 한 벌로 보인다.
    * 실존 기업 로고를 광고주 자리에 두면 그 회사가 우리 고객인 것처럼 읽힌다.
-   * 여기 브랜드는 전부 우리가 지어낸 것이고, 시드(`lib/core/seed.ts`)에도 같은 이름으로 있다.
+   * 여기 브랜드는 전부 우리가 지어낸 이름이다 — 실존 기업의 로고를 쓰지 않는다.
    */
   kind: "mark" | "face" | "pixel";
   /**
@@ -283,9 +290,9 @@ function OrbCluster({side, align}: {side: Side; align: "left" | "right"}) {
   );
 }
 
-function WhatItIs() {
+function WhatItIs({list}: {list: Campaign[]}) {
   const t = useT();
-  const locked = totalLocked();
+  const locked = totalLocked(list);
 
   return (
     <Section id="how-it-works" className="pt-4 md:pt-6">
@@ -381,13 +388,6 @@ function Start() {
           </Link>
         </div>
 
-        {/* 둘러보기는 결정이 아니라 확인이다. 버튼에서 빼고 조용한 링크로 내린다 */}
-        <Link
-          href="/tour"
-          className="mt-7 inline-block text-[14px] font-semibold text-muted transition-colors hover:text-tide"
-        >
-          {t.landing.home.start.tour}
-        </Link>
       </div>
     </Section>
   );
@@ -409,9 +409,6 @@ function Footer() {
           <Link href="/brand" className="text-muted hover:text-tide">
             {t.common.nav.advertiser}
           </Link>
-          <Link href="/tour" className="text-muted hover:text-tide">
-            {t.common.nav.tour}
-          </Link>
           <a
             href={GIWA_SEPOLIA.explorer}
             target="_blank"
@@ -427,13 +424,20 @@ function Footer() {
 }
 
 export default function Home() {
+  /*
+   * 목록의 출처는 체인 하나다. `AppProvider`가 `/api/campaigns`를 30초마다 읽어
+   * 상태에 넣어 두므로 여기서는 그중 모집 중인 것만 추린다.
+   */
+  const {state} = useApp();
+  const list = openCampaigns(state.campaigns);
+
   return (
     <>
       <Header />
       <main>
-        <Hero />
-        <Campaigns />
-        <WhatItIs />
+        <Hero list={list} />
+        <Campaigns list={list} />
+        <WhatItIs list={list} />
         <Steps />
         <Start />
       </main>

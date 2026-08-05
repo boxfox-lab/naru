@@ -8,8 +8,9 @@ import KpiFlow from "@/components/landing/KpiFlow";
 import CountUp from "@/components/landing/CountUp";
 import RotatingHeadline from "@/components/landing/RotatingHeadline";
 import {Button, Tag, cx} from "@/components/ui";
-import {CAMPAIGNS, totalLocked, totalSeats} from "@/lib/landing/campaigns";
-import {won} from "@/lib/core/store";
+import {openCampaigns, totalLocked, totalSeats} from "@/lib/landing/campaigns";
+import {useApp, won} from "@/lib/core/store";
+import type {Campaign} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
 
 /**
@@ -65,7 +66,7 @@ function Lead({children}: {children: React.ReactNode}) {
 
 /* ─────────────────────────────── 1. 히어로 ─────────────────────────────── */
 
-function Hero() {
+function Hero({list}: {list: Campaign[]}) {
   const h = useT().landing.creatorPage.hero;
   return (
     <div className="tide-bg relative overflow-hidden">
@@ -87,20 +88,20 @@ function Hero() {
           <div>
             <dt className="text-[13px] text-dim">{h.statBudget}</dt>
             <dd className="tnum display mt-1.5 text-[34px] font-extrabold text-fg md:text-[44px]">
-              <CountUp value={totalLocked()} format={won} />
+              <CountUp value={totalLocked(list)} format={won} />
             </dd>
           </div>
           <div>
             <dt className="text-[13px] text-dim">{h.statCount}</dt>
             <dd className="tnum display mt-1.5 text-[34px] font-extrabold text-fg md:text-[44px]">
-              <CountUp value={CAMPAIGNS.length} delay={120} />
+              <CountUp value={list.length} delay={120} />
               <span className="ml-1 text-[20px] font-semibold text-muted">{h.statCountUnit}</span>
             </dd>
           </div>
           <div>
             <dt className="text-[13px] text-dim">{h.statSeats}</dt>
             <dd className="tnum display mt-1.5 text-[34px] font-extrabold text-fg md:text-[44px]">
-              <CountUp value={totalSeats()} delay={240} />
+              <CountUp value={totalSeats(list)} delay={240} />
               <span className="ml-1 text-[20px] font-semibold text-muted">{h.statSeatsUnit}</span>
             </dd>
           </div>
@@ -127,11 +128,16 @@ function Hero() {
 
 /* ────────────────────────── 2. 캠페인 (본문) ────────────────────────── */
 
-function Campaigns() {
+function Campaigns({list}: {list: Campaign[]}) {
+  const t = useT();
   return (
     /* py-* 로 덮으면 기본값 py-28이 이긴다. 방향별(pt/pb) 유틸로 눌러야 한다 */
     <Section id="campaigns" className="pt-4 pb-12 md:pt-6 md:pb-14">
-      <EarningsFinder />
+      {list.length > 0 ? (
+        <EarningsFinder list={list} />
+      ) : (
+        <p className="text-[15px] leading-relaxed text-muted">{t.landing.home.stats.empty}</p>
+      )}
     </Section>
   );
 }
@@ -362,9 +368,6 @@ function Footer() {
           <Link href="/brand" className="text-muted hover:text-tide">
             {t.common.nav.advertiser}
           </Link>
-          <Link href="/tour" className="text-muted hover:text-tide">
-            {t.common.nav.tour}
-          </Link>
         </div>
       </div>
     </footer>
@@ -372,12 +375,16 @@ function Footer() {
 }
 
 export default function InfluencerLanding() {
+  /* 목록의 출처는 체인이다 (`AppProvider`가 `/api/campaigns`를 읽어 둔다) */
+  const {state} = useApp();
+  const list = openCampaigns(state.campaigns);
+
   return (
     <>
       <Header />
       <main>
-        <Hero />
-        <Campaigns />
+        <Hero list={list} />
+        <Campaigns list={list} />
         <Kpis />
         <Growth />
         <Review />

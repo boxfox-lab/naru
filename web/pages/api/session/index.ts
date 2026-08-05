@@ -1,7 +1,6 @@
 import type {NextApiRequest, NextApiResponse} from "next";
 import {recoverMessageAddress, type Address, type Hex} from "viem";
 import {isAddress} from "@/lib/chain";
-import {SEED_INFLUENCERS, influencerByEmail} from "@/lib/core/seed";
 import {findIdentity} from "@/lib/server/identity";
 import {
   SESSION_SECRET_SET,
@@ -15,17 +14,14 @@ import {
 import {loginMessage} from "@/lib/signedMessages";
 
 /**
- * 크리에이터 세션 — 두 갈래로 발급한다.
+ * 크리에이터 세션 — 지갑 서명으로만 발급한다.
  *
- * **지갑 로그인** (`{address, signature, nonce}`) — 진짜 로그인이다. 서버가 발급한
- * 1회용 nonce 를 그 지갑으로 서명하게 하고, 복구한 주소가 같은지 본다. 지갑이 곧
- * 신원이라 **주소가 세션에 처음부터 들어간다** — 따로 묶는 단계가 없어진다.
+ * 서버가 발급한 1회용 nonce 를 그 지갑으로 서명하게 하고, 복구한 주소가 같은지 본다.
+ * 지갑이 곧 신원이라 **주소가 세션에 처음부터 들어간다** — 따로 묶는 단계가 없다.
  *
- * **둘러보기** (`{email}`) — 표본 데이터를 보여주는 경로다. 주소가 없으므로 온체인
- * 참여·지급은 할 수 없다. 그게 맞다 — 남의 프로필로 돈을 움직일 수는 없어야 한다.
- *
- * ⚠️ 예전에는 이메일 한 줄이 유일한 발급 경로였다. 그래서 남으로 로그인할 수 있었다.
- * 지갑 로그인은 서명이 필요하므로 그게 막힌다.
+ * ⚠️ 이메일 한 줄로도 세션을 내주던 경로가 있었다 (표본 계정 둘러보기용). 지웠다
+ * (2026-08-05) — 서명 없이 발급되는 세션은 남의 이름으로 들어갈 수 있는 문이고,
+ * 실서비스에 그런 문을 열어 둘 이유가 없다.
  */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method === "GET") {
@@ -64,7 +60,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(405).json({error: "GET, POST, DELETE only"});
   }
 
-  const {address, signature, nonce, email} = (req.body ?? {}) as Record<string, unknown>;
+  const {address, signature, nonce} = (req.body ?? {}) as Record<string, unknown>;
 
   /* ── 지갑 로그인 ── */
   if (typeof address === "string" && typeof signature === "string") {
@@ -98,14 +94,5 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(200).json({session: {id, address: recovered}});
   }
 
-  /* ── 둘러보기 ── */
-  if (typeof email === "string" && email.trim()) {
-    const id = influencerByEmail(email.trim());
-    const who = SEED_INFLUENCERS.find((i) => i.id === id);
-    const session = newSession(id, who?.email ?? email.trim());
-    writeSession(res, session);
-    return res.status(200).json({session: {id: session.id, email: session.email}, tour: true});
-  }
-
-  return res.status(400).json({error: "a wallet signature or an email is required"});
+  return res.status(400).json({error: "a wallet signature is required"});
 }

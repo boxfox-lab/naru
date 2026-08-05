@@ -44,8 +44,5 @@ export const profile: typeof Ko = {
   accountTitle: "Account",
   email: "Email",
   noEmail: "You came in with a wallet, so there's no email on file",
-  payoutAccount: "Payout account",
-  registerAccount: "Add an account",
   signOut: "Sign out",
-  resetSample: "Reset tour data",
 };

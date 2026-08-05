@@ -86,12 +86,6 @@ export const campaign: typeof Ko = {
     noRecipient: "This creator has no payout address yet, so nothing was recorded on-chain.",
   },
 
-  conversions: {
-    title: (code) => `Orders via the discount code \u00b7 ${code}`,
-    noCode: "no code set",
-    note:
-      "In production Shopify sends the orders in, and payment follows confirmation automatically. Here the button stands in for an order arriving.",
-  },
 
   brief: {
     title: "Brief",

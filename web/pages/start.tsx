@@ -12,8 +12,8 @@ import {useT} from "@/lib/i18n";
  * 그 지갑으로 예치까지 서명한다. 무엇에 쓰는 지갑인지 말하기 전에 지갑 창부터
  * 띄우면, 취소한 사람은 왜 물었는지 모른 채로 남는다.
  *
- * 둘러보기(`/tour`)는 여기 카드와 나란히 두지 않는다 — 그건 표본 데이터로 화면만
- * 보는 길이라, 실제로 들어오는 두 길과 무게가 다르다. 아래에 한 줄로 둔다.
+ * 표본 데이터로 걷던 둘러보기는 없앴다 (2026-08-05). 아래 한 줄은 영상으로 보낸다 —
+ * 실제 화면을 찍은 것이라 지어낸 데이터가 없다.
  */
 
 /** 주소와 사전 키만 여기 둔다. 순서가 곧 화면 순서다 */
@@ -74,7 +74,7 @@ export default function StartPage() {
 
           <p className="mt-8 text-center text-[12px] leading-relaxed text-dim">
             {st.peekPrefix}
-            <Link href="/tour" className="font-medium text-muted underline underline-offset-2">
+            <Link href="/intro-video" className="font-medium text-muted underline underline-offset-2">
               {st.peekLink}
             </Link>
           </p>

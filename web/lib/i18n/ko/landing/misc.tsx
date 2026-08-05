@@ -1,4 +1,4 @@
-/** 나머지 공개 화면 — `/intro-video` · `/tour` · `/start` */
+/** 나머지 공개 화면 — `/intro-video` · `/start` */
 export const misc = {
   intro: {
     pageTitle: "소개 영상 — NARU",
@@ -9,7 +9,7 @@ export const misc = {
     frameTitle: "NARU 소개 영상",
     spinnerLabel: "영상 준비 중",
     chaptersTitle: "영상에서 보는 것",
-    ctaTour: "직접 둘러보기",
+    ctaTour: "시작하기",
     ctaCreator: "크리에이터 안내",
     who: {brand: "광고주"},
     /**
@@ -30,17 +30,6 @@ export const misc = {
     ],
   },
 
-  tour: {
-    title: "둘러보기",
-    lead: "캠페인 1건이 진행 중인 상태로 시작합니다. 가입 절차를 건너뜁니다.",
-    opening: "여는 중…",
-    asBrand: "광고주로 보기",
-    asBrandHint: "캠페인 만들기 · 예치 · 검수 · 지급",
-    asCreator: "크리에이터로 보기",
-    asCreatorHint: "광고 찾기 · 검수받기 · 게시 · 대금 받기",
-    note1: "두 화면은 같은 데이터를 봅니다. 광고주가 지급을 누르면",
-    note2: "크리에이터 대금이 그대로 오릅니다. 창 두 개로 같이 열어보세요.",
-  },
 
   start: {
     pageTitle: "시작하기 — NARU",
@@ -61,7 +50,7 @@ export const misc = {
         "확인된 성과만큼만 나갑니다",
       ],
     },
-    peekPrefix: "먼저 화면만 볼 수도 있습니다 — ",
-    peekLink: "둘러보기",
+    peekPrefix: "먼저 어떻게 도는지 보고 싶으면 — ",
+    peekLink: "소개 영상",
   },
 };

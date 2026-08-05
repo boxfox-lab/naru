@@ -2,7 +2,7 @@ import Link from "next/link";
 import {useRouter} from "next/router";
 import {useEffect} from "react";
 import {cx} from "../ui";
-import {currentSession, openTourSession} from "@/lib/creatorSession";
+import {currentSession} from "@/lib/creatorSession";
 import {useApp, useMe, won} from "@/lib/core/store";
 import {useT} from "@/lib/i18n";
 import LocaleSwitch from "../LocaleSwitch";
@@ -125,19 +125,22 @@ export default function MeShell({
   }, [ready, me, dispatch]);
 
   /*
-   * 서버 세션을 다시 세운다.
+   * 서버 세션이 끊겼으면 다시 로그인시킨다.
    *
    * 화면 로그인은 브라우저 저장소에 남지만 서버 쿠키는 만료되거나(2주),
-   * `SESSION_SECRET`이 없는 배포에서는 재시작 때 풀린다. 그러면 어제 로그인한
-   * 사람이 정산 단계에서 401을 맞는다. 켤 때 한 번 맞춰 둔다.
+   * `SESSION_SECRET`이 없는 배포에서는 재시작 때 풀린다. 그러면 화면은 로그인한
+   * 것처럼 보이는데 정산 단계에서 401을 맞는다. 조용히 되살릴 방법은 없다 —
+   * 세션은 서명으로만 나오기 때문이다. 그래서 로그인 화면으로 돌려보낸다.
    */
   useEffect(() => {
-    if (!ready || !state.sessionEmail) return;
-    void (async () => {
-      /* 둘러보기 세션만 이렇게 되살린다. 지갑 세션은 서명이 필요해 조용히 못 만든다 */
-      if (!(await currentSession())) await openTourSession(state.sessionEmail!);
-    })();
-  }, [ready, state.sessionEmail]);
+    if (!ready || !state.session) return;
+    void currentSession().then((s) => {
+      if (!s) {
+        dispatch({type: "SIGN_OUT"});
+        void router.replace("/me/login");
+      }
+    });
+  }, [ready, state.session, dispatch, router]);
 
   if (!ready || !me) {
     return (

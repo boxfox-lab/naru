@@ -1,194 +1,58 @@
-import type {TermKind} from "@/lib/core/types";
+import type {Campaign} from "@/lib/core/types";
 
 /**
- * 랜딩에 노출하는 모집 광고 목록.
+ * 랜딩이 보여주는 모집 광고 — **체인에서 읽어 온 것뿐이다.**
  *
- * ⚠️ 이 목록은 **`lib/core/seed.ts`의 모집 중 캠페인(`open`)을 그대로 옮긴 것**이다.
- * 랜딩에서 "물결 7명 참여"를 보고 들어갔는데 앱에서 "4명"이면 같은 서비스로 안 보인다.
- * seed.ts를 고치면 여기도 같이 고쳐야 한다.
+ * ⚠️ 예전에는 여기에 캠페인 12건이 손으로 적혀 있었다. 첫 화면의
+ * `₩15,430,000 · 12건 · 101명`이 그 합계였고, 어느 것도 실재하지 않았다.
+ * 전부 지웠다 (2026-08-05). 지금 이 파일에 남은 건 체인에서 온 `Campaign[]`을
+ * 랜딩이 쓰기 좋게 추리는 함수뿐이다 — 숫자를 만들어 내지 않는다 (UX.md §8.1).
  *
- * (원래는 seed.ts에서 파생시키는 게 맞다. 다만 `seededState()`가 `Date.now()`로
- *  캠페인을 조립해서 서버·클라이언트 렌더 값이 갈린다. 정적 목록으로 두는 이유다.)
- *
- * ⚠️ 아직 실제 모집이 아니다. 그래서 화면 문구는 "예치돼 있다"가 아니라
- * "모집 중인 광고 예산"으로 쓴다 — 컨트랙트 배포 전에는 실제로 잠긴 돈이 없다.
+ * 목록의 출처는 `/api/campaigns`(→ `listChainCampaigns`)이고, 앱 상태에
+ * `fromChain`으로 들어와 있다 (`lib/core/store.tsx`).
  */
+
+/** 랜딩에 세울 광고: 예치가 끝났고, 아직 열려 있고, 사람이 읽을 제목이 있는 것 */
+export function openCampaigns(all: Campaign[]): Campaign[] {
+  return all
+    .filter((c) => c.fromChain && c.status === "active" && c.funded > 0 && !c.metaMissing)
+    /* 어테스터가 우리가 아니면 성과를 채워도 지급을 못 부른다 — 헛일을 권하지 않는다 */
+    .filter((c) => !c.foreignAttestor)
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/** 이 목록에 실제로 예치돼 있는 금액 */
+export function totalLocked(list: Campaign[]): number {
+  return list.reduce((sum, c) => sum + c.funded, 0);
+}
 
 /**
- * 분야 칩.
+ * 남은 자리 합계.
  *
- * 이름이 아니라 **키**다. 이름을 값으로 쓰면 필터 상태(`useState<Category>("전체")`)가
- * 한국어에 묶여서, 언어를 바꾸는 순간 어떤 칩도 선택되지 않은 상태가 된다.
- * 이름은 사전에 있다 (`t.landing.parts.category`).
+ * 참여 인원(`joined`)은 체인의 `Joined` 로그를 센 값이다. 못 셌으면 `undefined`라
+ * 그 캠페인은 빼고 센다 — 0으로 치면 자리가 다 남은 것처럼 보인다.
  */
-export const CATEGORIES = [
-  "all",
-  "web3",
-  "beauty",
-  "skincare",
-  "lifestyle",
-  "fashion",
-  "gaming",
-  "finance",
-  "pets",
-] as const;
-export type Category = (typeof CATEGORIES)[number];
-
-export interface LandingCampaign {
-  id: string;
-  category: Exclude<Category, "all">;
-  termKinds: TermKind[];
-  /** 이 광고에 걸린 예산 (원) */
-  budget: number;
-  seats: number;
-  joined: number;
-  /** 마감까지 남은 일수 */
-  daysLeft: number;
-  minFollowers: number;
-  /** 플랫폼 이름은 상호라 번역하지 않는다 */
-  channel: string;
+export function totalSeats(list: Campaign[]): number {
+  return list.reduce((sum, c) => sum + seatsLeft(c), 0);
 }
 
-export const CAMPAIGNS: LandingCampaign[] = [
-  {
-    id: "cmp_giwa",
-    category: "web3",
-    termKinds: ["referral", "tvl"],
-    budget: 1_750_000,
-    seats: 15,
-    joined: 4,
-    daysLeft: 9,
-    minFollowers: 5_000,
-    channel: "X",
-  },
-  {
-    id: "cmp_dex",
-    category: "web3",
-    termKinds: ["referral", "volume"],
-    budget: 1_200_000,
-    seats: 12,
-    joined: 9,
-    daysLeft: 3,
-    minFollowers: 8_000,
-    channel: "X",
-  },
-  {
-    id: "cmp_derma",
-    category: "skincare",
-    termKinds: ["post", "conversion", "retention"],
-    budget: 2_110_000,
-    seats: 12,
-    joined: 7,
-    daysLeft: 26,
-    minFollowers: 20_000,
-    channel: "Instagram",
-  },
-  {
-    id: "cmp_hair",
-    category: "beauty",
-    termKinds: ["post", "conversion"],
-    budget: 1_200_000,
-    seats: 8,
-    joined: 6,
-    daysLeft: 6,
-    minFollowers: 10_000,
-    channel: "Instagram",
-  },
-  {
-    id: "cmp_meal",
-    category: "lifestyle",
-    termKinds: ["conversion", "retention"],
-    budget: 1_040_000,
-    seats: 16,
-    joined: 5,
-    daysLeft: 19,
-    minFollowers: 5_000,
-    channel: "Instagram",
-  },
-  {
-    id: "cmp_pilates",
-    category: "lifestyle",
-    termKinds: ["post", "install"],
-    budget: 1_050_000,
-    seats: 10,
-    joined: 1,
-    daysLeft: 28,
-    minFollowers: 20_000,
-    channel: "TikTok",
-  },
-  {
-    id: "cmp_cafe",
-    category: "lifestyle",
-    termKinds: ["conversion", "retention"],
-    budget: 700_000,
-    seats: 10,
-    joined: 3,
-    daysLeft: 14,
-    minFollowers: 2_000,
-    channel: "Instagram",
-  },
-  {
-    id: "cmp_ledger",
-    category: "lifestyle",
-    termKinds: ["install"],
-    budget: 900_000,
-    seats: 20,
-    joined: 2,
-    daysLeft: 21,
-    minFollowers: 1_000,
-    channel: "TikTok",
-  },
-  {
-    id: "cmp_street2",
-    category: "fashion",
-    termKinds: ["post", "engagement"],
-    budget: 1_650_000,
-    seats: 12,
-    joined: 8,
-    daysLeft: 17,
-    minFollowers: 15_000,
-    channel: "Instagram",
-  },
-  {
-    id: "cmp_game",
-    category: "gaming",
-    termKinds: ["post", "install"],
-    budget: 1_500_000,
-    seats: 25,
-    joined: 11,
-    daysLeft: 24,
-    minFollowers: 30_000,
-    channel: "YouTube",
-  },
-  {
-    id: "cmp_money",
-    category: "finance",
-    termKinds: ["conversion", "visitors"],
-    budget: 1_400_000,
-    seats: 20,
-    joined: 13,
-    daysLeft: 12,
-    minFollowers: 10_000,
-    channel: "YouTube",
-  },
-  {
-    id: "cmp_pet",
-    category: "pets",
-    termKinds: ["post", "conversion"],
-    budget: 930_000,
-    seats: 14,
-    joined: 4,
-    daysLeft: 10,
-    minFollowers: 3_000,
-    channel: "Instagram",
-  },
-];
-
-/** 이 목록에 걸린 예산 합계. "잠겨 있는 돈"이 아니다 — 배포 전에는 잠긴 돈이 없다 */
-export function totalLocked(list: LandingCampaign[] = CAMPAIGNS): number {
-  return list.reduce((sum, c) => sum + c.budget, 0);
+export function seatsLeft(c: Campaign): number {
+  if (c.joined === undefined) return 0;
+  return Math.max(0, c.seats - c.joined);
 }
 
-export function totalSeats(list: LandingCampaign[] = CAMPAIGNS): number {
-  return list.reduce((sum, c) => sum + (c.seats - c.joined), 0);
+/** 마감까지 남은 일수 — 개설일 + 모집 기간에서 잰다 */
+export function daysLeft(c: Campaign): number {
+  const end = c.createdAt + c.deadlineDays * 86_400_000;
+  return Math.max(0, Math.ceil((end - Date.now()) / 86_400_000));
+}
+
+/** 화면에 세울 분야 칩 — 실제로 올라와 있는 분야만 만든다 */
+export function categoriesOf(list: Campaign[]): string[] {
+  const seen: string[] = [];
+  for (const c of list) {
+    const v = c.eligibility.category;
+    if (v && !seen.includes(v)) seen.push(v);
+  }
+  return seen;
 }

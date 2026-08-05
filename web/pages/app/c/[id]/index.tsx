@@ -599,40 +599,12 @@ export default function CampaignDetailPage() {
             )}
           </Card>
 
-          {/* 외부 데이터 유입 — 실제로는 Shopify 웹훅이 넣는다 */}
-          {convTerm ? (
-            <Card className="p-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="text-[13px] font-semibold text-fg">
-                    {C.conversions.title(campaign.discountCode || C.conversions.noCode)}
-                  </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-dim">{C.conversions.note}</p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {participants
-                    .filter((p) => p.stage === "paid" || p.stage === "posted")
-                    .map((p) => (
-                      <Button
-                        key={p.influencer.id}
-                        size="sm"
-                        variant="ghost"
-                        onClick={() =>
-                          dispatch({
-                            type: "ADD_CONVERSIONS",
-                            campaignId: campaign.id,
-                            influencerId: p.influencer.id,
-                            count: 8,
-                          })
-                        }
-                      >
-                        {p.influencer.handle} +8
-                      </Button>
-                    ))}
-                </div>
-              </div>
-            </Card>
-          ) : null}
+          {/*
+            "전환 +8" 버튼이 여기 있었다 — 광고주가 눌러서 주문 수를 늘리는 장치였다.
+            실제 유입은 상점이 보내와야 하는 값이라 그건 시연 도구였을 뿐이고,
+            누르면 지급까지 이어져서 안 일어난 성과로 돈이 나갔다 (2026-08-05에 지웠다).
+            상점 연동이 붙으면 그 웹훅이 이 자리를 대신한다.
+          */}
 
           {/* 잠긴 요청사항 — 만들 때 정하고 나면 다시 볼 데가 없었다 */}
           <Card className="p-6">

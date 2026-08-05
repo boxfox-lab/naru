@@ -10,13 +10,13 @@ import {
   preset,
   presetToTerm,
   unitCap,
-} from "@/lib/core/seed";
+} from "@/lib/core/presets";
 import {CHAIN_ENABLED, tokenTarget} from "@/lib/chain";
 import {computeBriefHash, shortBrief} from "@/lib/core/brief";
 import {RULE_TONE} from "@/lib/core/labels";
 import {PAY_TOKENS, findToken, formatUnits, isVolatile, resolveToken} from "@/lib/core/tokens";
 import {useApp, won} from "@/lib/core/store";
-import type {Access, Campaign, Goal, Influencer, Term, TermKind} from "@/lib/core/types";
+import type {Access, Campaign, Goal, Term, TermKind} from "@/lib/core/types";
 import {type Dict, useT} from "@/lib/i18n";
 import {termCopy, tokenDesc, tokenName} from "@/lib/i18n/format";
 
@@ -323,149 +323,39 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
 
 /* ─────────────────────────── 3. 타겟 크리에이터 ─────────────────────────── */
 
-const ACCESS_ORDER: Access[] = ["open", "reputation", "allowlist"];
+/* `allowlist`(직접 지명)는 뺐다 — 고를 크리에이터 명단이 없으면 성립하지 않는다 */
+const ACCESS_ORDER = ["open", "reputation"] as const satisfies readonly Access[];
 
-/** 미리 보여줄 최대 인원. 목록은 확인용이지 열람용이 아니다 */
-const PREVIEW = 5;
+/*
+ * 크리에이터 얼굴·목록(`Avatar`·`Faces`·`Row`)이 여기 있었다. 그리려면 명단이
+ * 있어야 하는데 그 명단이 우리가 지어낸 60명이었다 (2026-08-05에 지웠다).
+ * 실제로 등록한 사람을 셀 수 있게 되면 그때 다시 만든다.
+ */
 
-function Avatar({inf, size = 28}: {inf: Influencer; size?: number}) {
-  return (
-    <span
-      className="grid shrink-0 place-items-center rounded-full text-[11px] font-bold text-ink"
-      style={{background: `hsl(${inf.hue} 60% 62%)`, width: size, height: size}}
-    >
-      {inf.name[0]}
-    </span>
-  );
-}
-
-/** 규모를 한 줄로 보여준다. 수천 명이어도 폭이 늘지 않는다 */
-function Faces({people}: {people: Influencer[]}) {
-  const shown = people.slice(0, 5);
-  const rest = people.length - shown.length;
-  return (
-    <div className="flex items-center">
-      {shown.map((i, n) => (
-        <span key={i.id} className={cx("rounded-full ring-2 ring-surface", n > 0 && "-ml-2")}>
-          <Avatar inf={i} />
-        </span>
-      ))}
-      {rest > 0 ? (
-        <span className="tnum -ml-2 grid size-7 place-items-center rounded-full bg-fg/8 text-[10px] font-bold text-muted ring-2 ring-surface">
-          +{rest > 99 ? "99" : rest}
-        </span>
-      ) : null}
-    </div>
-  );
-}
-
-function Row({inf, onPick}: {inf: Influencer; onPick?: () => void}) {
-  const T = useT().app.newCampaign.target;
-  const body = (
-    <>
-      <Avatar inf={inf} size={32} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-medium text-fg">
-          {inf.countryFlag} {inf.handle}
-        </span>
-        <span className="block truncate text-[11px] text-dim">
-          {T.rowMeta(
-            inf.city,
-            inf.followers.toLocaleString("en-US"),
-            inf.categories.map((c) => T.categoryName[c] ?? c).join(" · "),
-          )}
-        </span>
-      </span>
-      <span className="tnum shrink-0 text-[13px] font-semibold text-tide">
-        {inf.temp.toFixed(1)}°
-      </span>
-    </>
-  );
-  const cls = "flex w-full items-center gap-3 rounded-lg border border-line px-3 py-2.5 text-left";
-  return onPick ? (
-    <li>
-      <button onClick={onPick} className={cx(cls, "transition-colors hover:border-tide/50 hover:bg-tide/5")}>
-        {body}
-      </button>
-    </li>
-  ) : (
-    <li className={cls}>{body}</li>
-  );
-}
-
+/**
+ * 3 · 타게팅.
+ *
+ * ⚠️ 여기에 "조건에 맞는 41명" 같은 수와 얼굴 목록이 있었다. 그 명단은 우리가
+ * 지어낸 인플루언서 60명이었고, 실제로 등록한 사람과 아무 상관이 없었다
+ * (2026-08-05에 지웠다). 셀 수 있는 출처가 생기기 전에는 수를 적지 않는다.
+ *
+ * `직접 지명`도 같이 없앴다 — 고를 명단이 있어야 성립하는 모드다. 남은 건
+ * 전체 공개와 조건 타게팅 둘이고, 둘 다 체인에 그대로 실린다.
+ */
 function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) => void}) {
   const t = useT();
   const T = t.app.newCampaign.target;
-  const {state} = useApp();
-  const matching = useMemo(() => {
-    const el = draft.eligibility;
-    return state.influencers.filter(
-      (i) => i.temp >= el.minTemp && i.followers >= el.minFollowers && i.categories.includes(el.category),
-    );
-  }, [draft.eligibility, state.influencers]);
-
-  /** 이 캠페인이 실제로 도달하는 인원 */
-  const reach =
-    draft.access === "open"
-      ? state.influencers.length
-      : draft.access === "allowlist"
-        ? draft.allowlist.length
-        : matching.length;
-
-  /**
-   * 대상자와 비대상자를 나눠 둔다.
-   * 조건에 안 맞는 사람까지 흐리게 다 깔면, "2명 노출"이라면서 20줄이 보인다.
-   * 지명 모드에서는 전원이 후보이므로 나누지 않는다.
-   */
-  const isTarget = (id: string) =>
-    draft.access === "open"
-      ? true
-      : draft.access === "allowlist"
-        ? draft.allowlist.includes(id)
-        : matching.some((m) => m.id === id);
-
-  const [q, setQ] = useState("");
-  const targets = state.influencers.filter((i) => isTarget(i.id));
-  const picked = state.influencers.filter((i) => draft.allowlist.includes(i.id));
-
-  /** 지명 모드 검색. 이미 고른 사람은 결과에서 뺀다 */
-  const found = useMemo(() => {
-    const k = q.trim().toLowerCase();
-    if (!k) return [];
-    return state.influencers.filter(
-      (i) =>
-        !draft.allowlist.includes(i.id) &&
-        (i.handle.toLowerCase().includes(k) ||
-          i.name.toLowerCase().includes(k) ||
-          i.city.includes(k) ||
-          i.categories.some((c) => c.toLowerCase().includes(k))),
-    );
-  }, [q, state.influencers, draft.allowlist]);
-
-  const others = draft.access === "allowlist" ? [] : state.influencers.filter((i) => !isTarget(i.id));
 
   const setEl = (patch: Partial<Campaign["eligibility"]>) =>
     setDraft({...draft, eligibility: {...draft.eligibility, ...patch}});
 
-  const togglePick = (id: string) =>
-    setDraft({
-      ...draft,
-      allowlist: draft.allowlist.includes(id)
-        ? draft.allowlist.filter((x) => x !== id)
-        : [...draft.allowlist, id],
-    });
-
   return (
     <>
-      <Head
-        title={T.title}
-        guide={T.guide}
-        meter={<Tag tone={reach > 0 ? "good" : "bad"}>{T.reach(reach)}</Tag>}
-      />
+      <Head title={T.title} guide={T.guide} />
 
       <Card className="p-6">
         {/* 모집 방식 */}
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2">
           {ACCESS_ORDER.map((mode) => {
             const on = draft.access === mode;
             return (
@@ -534,112 +424,13 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
           </div>
         ) : null}
 
-        {/* 아무도 고르지 않는 모드다. 목록을 펼칠 이유가 없다 — 규모만 보여준다 */}
-        {draft.access === "open" ? (
-          <div className="mt-5 flex flex-wrap items-center gap-4 border-t border-line pt-5">
-            <Faces people={state.influencers} />
-            <p className="text-[13px] text-muted">
-              {T.openReach(
-                <strong className="text-fg">{T.openReachAll(state.influencers.length)}</strong>,
-                <strong className="text-fg">{T.openReachSeats(draft.seats)}</strong>,
-              )}
-            </p>
-          </div>
-        ) : null}
-
-        {/* 필터가 먹는지 확인하는 자리다. 전부 열람할 자리가 아니다 */}
-        {draft.access === "reputation" ? (
-          <div className="mt-5 border-t border-line pt-5">
-            {targets.length === 0 ? (
-              <p className="text-[13px] text-alert">{T.noMatch}</p>
-            ) : (
-              <>
-                <div className="mb-3 flex flex-wrap items-center gap-3">
-                  <Faces people={targets} />
-                  {/*
-                    `조건에 맞는 3명 중 20명 선착순`은 3명에서 20명을 뽑는다는 말이 된다.
-                    둘은 서로 다른 수다 — 지금 조건을 통과한 사람 수와, 이 캠페인이
-                    받을 정원. 접속사로 잇지 않고 끊어 적는다.
-                  */}
-                  <p className="text-[13px] text-muted">
-                    {T.matchCount(
-                      <strong className="text-fg">{T.matchCountValue(targets.length)}</strong>,
-                    )}
-                    <span className="text-dim">{T.seatsMid}</span>
-                    <strong className="text-fg">{T.seatsValue(draft.seats)}</strong>
-                    <span className="text-dim">{T.seatsTail}</span>
-                    {others.length > 0 ? (
-                      <span className="text-dim">{T.belowBar(others.length)}</span>
-                    ) : null}
-                  </p>
-                </div>
-                <ul className="space-y-1.5">
-                  {targets.slice(0, PREVIEW).map((i) => (
-                    <Row key={i.id} inf={i} />
-                  ))}
-                </ul>
-                {targets.length > PREVIEW ? (
-                  <p className="mt-2.5 text-[12px] text-dim">
-                    {T.moreTargets(targets.length - PREVIEW)}
-                  </p>
-                ) : null}
-              </>
-            )}
-          </div>
-        ) : null}
-
-        {/* 여기만 실제로 사람을 고른다. 목록이 아니라 검색이어야 한다 */}
-        {draft.access === "allowlist" ? (
-          <div className="mt-5 border-t border-line pt-5">
-            {picked.length > 0 ? (
-              <ul className="mb-3 flex flex-wrap gap-1.5">
-                {picked.map((i) => (
-                  <li key={i.id}>
-                    <button
-                      onClick={() => togglePick(i.id)}
-                      className="flex items-center gap-1.5 rounded-full border border-tide/30 bg-tide/8 py-1 pr-2 pl-2.5 text-[12px] text-tide transition-colors hover:border-alert/40 hover:bg-alert/8 hover:text-alert"
-                    >
-                      {i.countryFlag} {i.handle}
-                      <span className="text-[13px] leading-none">×</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-
-            <Input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder={T.searchPlaceholder}
-              className="h-11"
-            />
-
-            {q.trim() ? (
-              found.length === 0 ? (
-                <p className="mt-3 text-[13px] text-dim">{T.noResults}</p>
-              ) : (
-                <>
-                  <ul className="mt-3 space-y-1.5">
-                    {found.slice(0, PREVIEW).map((i) => (
-                      <Row key={i.id} inf={i} onPick={() => togglePick(i.id)} />
-                    ))}
-                  </ul>
-                  {found.length > PREVIEW ? (
-                    <p className="mt-2.5 text-[12px] text-dim">
-                      {T.moreResults(found.length - PREVIEW)}
-                    </p>
-                  ) : null}
-                </>
-              )
-            ) : (
-              <p className="mt-3 text-[13px] text-dim">{T.searchGuide}</p>
-            )}
-
-            {picked.length === 0 ? (
-              <p className="mt-3 text-[12px] text-alert">{T.pickAtLeastOne}</p>
-            ) : null}
-          </div>
-        ) : null}
+        {/*
+          조건이 무엇을 하는지만 적는다. 몇 명이 통과하는지는 세지 않는다 —
+          등록한 크리에이터를 셀 수 있는 출처가 아직 없다 (UX.md §8.1).
+        */}
+        <p className="mt-5 border-t border-line pt-5 text-[12px] leading-relaxed text-muted">
+          {draft.access === "open" ? T.openNote(draft.seats) : T.reputationNote}
+        </p>
       </Card>
     </>
   );

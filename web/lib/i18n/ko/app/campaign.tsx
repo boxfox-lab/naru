@@ -99,12 +99,6 @@ export const campaign = {
   },
 
   /* ── 외부 데이터 유입 ── */
-  conversions: {
-    title: (code: string) => `할인코드 주문 유입 · ${code}`,
-    noCode: "코드 미설정",
-    note:
-      "실제로는 Shopify가 주문을 보내오고, 확인되는 즉시 자동 지급됩니다. 여기서는 유입 시점을 버튼으로 대신합니다.",
-  },
 
   /* ── 브리프 ── */
   brief: {

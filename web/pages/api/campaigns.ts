@@ -39,7 +39,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(405).json({error: "GET only"});
   }
   if (!CHAIN_ENABLED) {
-    /* 컨트랙트 주소가 없으면 빈 목록이다. 화면은 표본 시드로 계속 간다 */
+    /* 컨트랙트 주소가 없으면 빈 목록이다. 대신 채워 넣을 것은 없다 */
     return res.status(200).json({chain: false, campaigns: []});
   }
 

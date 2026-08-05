@@ -18,10 +18,10 @@ export const common = {
   nav: {
     creator: "크리에이터",
     advertiser: "광고주",
-    tour: "둘러보기",
     introVideo: "소개 영상",
   },
   logoSub: "나루",
+
 
   /* ── 지갑 ── */
   wallet: {
@@ -124,7 +124,7 @@ export const common = {
     project: {name: "프로젝트 토큰", desc: "광고주가 발행한 토큰입니다. 기준값은 광고주가 정합니다."},
   },
 
-  /* ── 정산 조건 항목 (lib/core/seed.ts TERM_PRESETS) ──
+  /* ── 정산 조건 항목 (lib/core/presets.ts TERM_PRESETS) ──
    * `kind` 가 곧 뜻이다. 캠페인에 저장된 `label` 을 쓰지 않고 여기서 꺼낸다 —
    * 저장된 값은 만든 사람의 언어라, 영어 화면에 한국어가 그대로 실린다.
    */

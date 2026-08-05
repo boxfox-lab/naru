@@ -1,8 +1,9 @@
 import {useMemo, useState} from "react";
 import Link from "next/link";
 import {cx} from "@/components/ui";
-import {CAMPAIGNS, CATEGORIES, type Category, type LandingCampaign} from "@/lib/landing/campaigns";
+import {categoriesOf, daysLeft, seatsLeft} from "@/lib/landing/campaigns";
 import {won} from "@/lib/core/store";
+import type {Campaign} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
 import {termCopy} from "@/lib/i18n/format";
 
@@ -12,8 +13,8 @@ import {termCopy} from "@/lib/i18n/format";
  * "나는 지금 얼마짜리를 수락할 수 있나"에만 답한다. 그래서 조건 두 줄과 목록만 두고,
  * 큰 숫자판이나 설명 문단은 두지 않는다. 페이지의 주인공 자리를 차지하면 안 된다.
  *
- * 지어낸 숫자는 쓰지 않는다. 1인당 배정 대금 = 예치 대금 ÷ 모집 인원이고,
- * 단가(게시료·성과 단가)는 TERM_PRESETS에서 그대로 가져온다.
+ * 지어낸 숫자는 쓰지 않는다. 목록은 컨트랙트에 예치가 끝난 광고뿐이고
+ * (`openCampaigns`), 1인당 배정 대금 = 예치 대금 ÷ 모집 인원이다.
  */
 
 const TIERS = [1_000, 3_000, 5_000, 10_000, 50_000] as const;
@@ -21,8 +22,8 @@ const TIERS = [1_000, 3_000, 5_000, 10_000, 50_000] as const;
 const VISIBLE = 6;
 
 /** 모집 인원 1인당 배정된 대금 — 카드의 주인공이 되는 숫자 */
-function perSeat(c: LandingCampaign) {
-  return Math.round(c.budget / c.seats);
+function perSeat(c: Campaign) {
+  return c.seats > 0 ? Math.round(c.funded / c.seats) : 0;
 }
 
 function Chip({
@@ -49,14 +50,14 @@ function Chip({
   );
 }
 
-function Card({c}: {c: LandingCampaign}) {
+function Card({c}: {c: Campaign}) {
   const t = useT();
-  const copy = t.landing.parts.campaign[c.id as keyof typeof t.landing.parts.campaign];
-  const left = c.seats - c.joined;
-  const urgent = c.daysLeft <= 3;
+  const left = seatsLeft(c);
+  const days = daysLeft(c);
+  const urgent = days <= 3;
 
   return (
-    <Link href="/tour" className="group block">
+    <Link href="/me/login" className="group block">
       <article className="plate flex h-full flex-col p-4 transition-transform group-hover:-translate-y-0.5">
         <div className="flex items-baseline justify-between gap-3">
           <p className="tnum display text-[21px] text-fg">
@@ -70,49 +71,65 @@ function Card({c}: {c: LandingCampaign}) {
           </span>
         </div>
 
-        <p className="mt-2.5 text-[14px] leading-snug font-bold text-fg">{copy.title}</p>
+        <p className="mt-2.5 text-[14px] leading-snug font-bold text-fg">{c.title}</p>
         <p className="mt-1 text-[12px] text-dim">
-          {copy.brand}
-          <span className="mx-1.5">·</span>
-          {c.channel}
+          {c.brand}
+          {c.eligibility.platform ? (
+            <>
+              <span className="mx-1.5">·</span>
+              {c.eligibility.platform}
+            </>
+          ) : null}
         </p>
 
         <div className="flex-1" />
 
         <p className="mt-3 text-[12px] text-muted">
-          {c.termKinds.map((k) => termCopy(t, k).label).join(" · ")}
+          {c.terms.map((term) => termCopy(t, term.kind).label).join(" · ")}
         </p>
         <p className="tnum mt-1.5 text-[12px] text-dim">
-          <span className={urgent ? "font-bold text-alert" : "font-bold text-muted"}>
-            D-{c.daysLeft}
-          </span>
-          <span className="mx-1.5">·</span>
-          {t.landing.parts.finder.seatsLeft(left)}
-          <span className="mx-1.5">·</span>
-          {t.landing.parts.category[c.category]}
+          <span className={urgent ? "font-bold text-alert" : "font-bold text-muted"}>D-{days}</span>
+          {/* 인원을 못 셌으면 자리 수를 적지 않는다 — 0을 적으면 마감으로 읽힌다 */}
+          {c.joined === undefined ? null : (
+            <>
+              <span className="mx-1.5">·</span>
+              {t.landing.parts.finder.seatsLeft(left)}
+            </>
+          )}
+          {c.eligibility.category ? (
+            <>
+              <span className="mx-1.5">·</span>
+              {t.app.newCampaign.target.categoryName[c.eligibility.category] ?? c.eligibility.category}
+            </>
+          ) : null}
         </p>
       </article>
     </Link>
   );
 }
 
-export default function EarningsFinder() {
+export default function EarningsFinder({list}: {list: Campaign[]}) {
   const t = useT();
   const f = t.landing.parts.finder;
   const [followers, setFollowers] = useState<number>(5_000);
-  const [category, setCategory] = useState<Category>("all");
+  const [category, setCategory] = useState<string>("all");
+
+  const cats = useMemo(() => categoriesOf(list), [list]);
 
   const inCategory = useMemo(
-    () => (category === "all" ? CAMPAIGNS : CAMPAIGNS.filter((c) => c.category === category)),
-    [category],
+    () => (category === "all" ? list : list.filter((c) => c.eligibility.category === category)),
+    [category, list],
   );
 
   const open = useMemo(
-    () => inCategory.filter((c) => c.minFollowers <= followers).sort((a, b) => perSeat(b) - perSeat(a)),
+    () =>
+      inCategory
+        .filter((c) => c.eligibility.minFollowers <= followers)
+        .sort((a, b) => perSeat(b) - perSeat(a)),
     [inCategory, followers],
   );
 
-  const locked = open.reduce((s, c) => s + c.budget, 0);
+  const locked = open.reduce((s, c) => s + c.funded, 0);
   const hidden = Math.max(0, open.length - VISIBLE);
 
   return (
@@ -129,9 +146,11 @@ export default function EarningsFinder() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="mr-1 text-[13px] text-dim">{f.topic}</span>
-          {CATEGORIES.map((cat) => (
+          {["all", ...cats].map((cat) => (
             <Chip key={cat} on={category === cat} onClick={() => setCategory(cat)}>
-              {t.landing.parts.category[cat]}
+              {cat === "all"
+                ? t.landing.parts.category.all
+                : (t.app.newCampaign.target.categoryName[cat] ?? cat)}
             </Chip>
           ))}
         </div>

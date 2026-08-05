@@ -6,7 +6,6 @@ export const shared: typeof Ko = {
     billing: "Settlement",
     settings: "Settings",
   },
-  resetSample: "Reset tour data",
 
   status: {
     draft: "Draft",

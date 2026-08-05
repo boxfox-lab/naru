@@ -120,14 +120,10 @@ export const newCampaign = {
   /* ── 3. 타겟 ── */
   target: {
     title: "타겟 크리에이터",
-    guide: "참여할 수 있는 크리에이터의 자격 조건을 정합니다. 조건을 바꾸면 아래 대상자 목록이 바로 따라 바뀝니다.",
-    /* `매칭`으로 쓰지 않는다. 우리가 짝지어 주는 게 아니라 조건을 통과한 사람 수다 */
-    reach: (n: number) => `조건 충족 ${n}명`,
+    guide: "참여할 수 있는 크리에이터의 자격 조건을 정합니다. 이 조건은 예치와 함께 체인에 실려서, 조건을 못 채운 참여는 컨트랙트가 거절합니다.",
     access: {
       open: {label: "전체 공개", desc: "자격 조건 없이 모두에게 공개"},
       reputation: {label: "조건 타게팅", desc: "평판 온도 · 팔로워 · 분야로 필터"},
-      /* `초대 발송`으로 쓰지 않는다. 알림을 보내는 게 아니라 목록에서 가리는 것이다 */
-      allowlist: {label: "직접 지명", desc: "지정한 크리에이터에게만 노출"},
     },
     /* `기본 36.5°`가 무엇의 기본인지 없었다. 아무 기록 없는 사람의 출발점이다 */
     minTempLabel: "최소 평판 온도",
@@ -146,32 +142,14 @@ export const newCampaign = {
       패션: "패션",
       앱: "앱",
     } as Record<string, string>,
-    openReach: (all: React.ReactNode, seats: React.ReactNode) => (
-      <>
-        등록된 {all} 전원에게 보입니다. {seats} 선착순으로 마감됩니다.
-      </>
-    ),
-    openReachAll: (n: number) => `${n}명`,
-    openReachSeats: (n: number) => `${n}명`,
-    noMatch: "조건에 맞는 사람이 없습니다. 온도나 팔로워 기준을 낮춰 보세요.",
     /*
-     * `조건에 맞는 3명 중 20명 선착순`은 3명에서 20명을 뽑는다는 말이 된다.
-     * 둘은 서로 다른 수다 — 지금 조건을 통과한 사람 수와, 이 캠페인이 받을 정원.
+     * 몇 명이 조건을 통과하는지는 적지 않는다 — 등록한 크리에이터를 셀 수 있는
+     * 출처가 아직 없다. 대신 이 설정이 무엇을 하는지를 적는다.
      */
-    matchCount: (n: React.ReactNode) => <>조건 충족 {n}</>,
-    matchCountValue: (n: number) => `${n}명`,
-    seatsMid: " · 선착순 ",
-    seatsValue: (n: number) => `${n}명`,
-    seatsTail: " 모집",
-    belowBar: (n: number) => ` · ${n}명은 조건 미달`,
-    moreTargets: (n: number) => `외 ${n}명. 조건을 좁히면 줄어듭니다.`,
-    searchPlaceholder: "핸들 · 이름 · 분야로 검색",
-    noResults: "검색 결과가 없습니다.",
-    moreResults: (n: number) => `외 ${n}명. 검색어를 좁혀 보세요.`,
-    searchGuide: "부를 사람을 검색해서 고르세요. 고른 사람에게만 보입니다.",
-    pickAtLeastOne: "한 명 이상 골라주세요.",
-    rowMeta: (city: string, followers: string, categories: string) =>
-      `${city} · 팔로워 ${followers} · ${categories}`,
+    openNote: (seats: number) =>
+      `자격 조건 없이 누구나 참여할 수 있습니다. ${seats}명이 차면 마감됩니다.`,
+    reputationNote:
+      "조건은 예치할 때 체인에 고정됩니다. 팔로워 수와 플랫폼 계정은 참여할 때 검증되고, 못 채우면 컨트랙트가 참여를 거절합니다.",
   },
 
   /* ── 4. 정산 수단 ── */

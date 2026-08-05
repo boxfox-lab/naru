@@ -49,9 +49,6 @@ export const profile = {
   email: "이메일",
   /* 지갑으로 들어온 사람은 이메일이 없다. 오른쪽을 비워 두면 등록할 데가 없는 건지 모른다 */
   noEmail: "지갑으로 들어와서 등록된 이메일이 없어요",
-  payoutAccount: "받는 계좌",
-  registerAccount: "계좌 등록하기",
   signOut: "로그아웃",
   /* 반복 시연용 — 승인·지급·출금은 되돌릴 방법이 없다 (UX.md §3.4) */
-  resetSample: "둘러보기 데이터 초기화",
 };

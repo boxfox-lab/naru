@@ -216,6 +216,13 @@ export interface Campaign {
    */
   fromChain?: boolean;
   /**
+   * 지금까지 참여한 인원 — 체인의 `Joined` 로그를 센 값이다 (`readJoinedCounts`).
+   *
+   * 못 셌으면 `undefined` 다. 0 과 구분해야 한다 — 세지 못한 걸 0 으로 적으면
+   * 자리가 전부 남아 있는 것처럼 보인다.
+   */
+  joined?: number;
+  /**
    * 광고주가 제목·규칙을 아직 EAS에 올리지 않았다.
    * 금액과 조건만 체인에 있어서 사람이 읽을 이름이 없다 (`campaignMeta.ts`).
    */
@@ -228,13 +235,6 @@ export interface Campaign {
    * 권하지 않는다 — 헛일이 된다.
    */
   foreignAttestor?: boolean;
-}
-
-/** 대금을 받을 계좌. 번호는 뒤 네 자리만 들고 있는다 */
-export interface PayoutAccount {
-  bank: string;
-  last4: string;
-  holder: string;
 }
 
 export interface Influencer {
@@ -263,7 +263,6 @@ export interface Influencer {
   xVerifiedAt?: number;
   /** 대금을 받을 온체인 주소. 임베디드 지갑이 붙으면 여기 들어온다 */
   address?: string;
-  payout?: PayoutAccount;
 }
 
 export type SubmissionStatus = "draft_pending" | "draft_approved" | "draft_rejected" | "posted";
@@ -362,15 +361,6 @@ export interface Participation {
  * `sent`가 되기까지 얼마나 걸리는지는 아직 정해지지 않았다.
  * 화면에 소요 시간을 쓰지 않는다 (지키지 못할 약속이 된다).
  */
-export interface Withdrawal {
-  id: string;
-  influencerId: string;
-  amount: number;
-  account: PayoutAccount;
-  at: number;
-  status: "requested" | "sent";
-}
-
 /** 광고주 계정 */
 export interface BrandAccount {
   email: string;
@@ -402,11 +392,14 @@ export interface AppState {
   participations: Participation[];
   submissions: Submission[];
   payouts: Payout[];
-  withdrawals: Withdrawal[];
   /**
    * 할인코드로 발생한 주문 수. 코드는 크리에이터별로 다르게 발급되므로
    * 키도 `캠페인:크리에이터`다 (convKey). 캠페인 단위로 세면 누구에게
    * 지급할지 알 수 없다.
+   *
+   * ⚠️ **아직 아무도 여기 쓰지 않는다** (2026-08-05). 상점 연동(웹훅)이 들어올
+   * 자리다. 광고주가 버튼으로 숫자를 올리던 장치가 있었는데, 안 일어난 성과로
+   * 돈이 나가는 길이라 지웠다. 연동 전까지 이 값은 계속 비어 있다.
    */
   conversions: Record<string, number>;
   balances: Record<string, number>;

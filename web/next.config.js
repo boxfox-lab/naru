@@ -43,11 +43,12 @@ const nextConfig = {
       /* 오타로 적기 쉬운 주소도 같은 곳으로 */
       {source: "/deck", destination: `https://www.figma.com/deck/${DECKS["/deack"]}`, permanent: false},
       /*
-       * `demo` 라는 이름을 걷어냈다 (실제로 동작하는 제품이다). 그런데 `/demo` 는
-       * 덱·QR·외부 문서에 이미 나가 있을 수 있어서 주소만 갈면 그게 다 깨진다.
-       * 308이 아니라 307로 보낸다 — 영구로 캐시되면 나중에 되돌릴 수 없다.
+       * 표본 데이터로 걷던 둘러보기(`/tour`)를 지웠다 (2026-08-05) — 화면에 뜨는
+       * 값은 체인이나 사용자가 만든 것이어야 한다. 덱·QR에 이미 나간 주소는
+       * 시작 화면으로 보낸다. 308이 아니라 307이다 — 영구로 캐시되면 못 되돌린다.
        */
-      {source: "/demo", destination: "/tour", permanent: false},
+      {source: "/demo", destination: "/start", permanent: false},
+      {source: "/tour", destination: "/start", permanent: false},
       {source: "/demo-video", destination: "/intro-video", permanent: false},
     ];
   },

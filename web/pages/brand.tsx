@@ -6,7 +6,7 @@ import BriefChecker from "@/components/landing/BriefChecker";
 import Pricing from "@/components/landing/Pricing";
 import {Button, Tag, cx} from "@/components/ui";
 import {CHAIN_ENABLED, ESCROW_ADDRESS, GIWA_SEPOLIA, addressUrl, shortHash} from "@/lib/chain";
-import {TERM_PRESETS} from "@/lib/core/seed";
+import {TERM_PRESETS} from "@/lib/core/presets";
 import {useT} from "@/lib/i18n";
 import {termCopy} from "@/lib/i18n/format";
 
@@ -88,7 +88,7 @@ function Hero() {
           <Link href="/signup">
             <Button size="lg">{h.ctaPrimary}</Button>
           </Link>
-          <Link href="/tour">
+          <Link href="/intro-video">
             <Button size="lg" variant="outline">
               {h.ctaSecondary}
             </Button>
@@ -576,7 +576,7 @@ function FinalCta() {
             <Link href="/signup">
               <Button size="lg">{f.ctaPrimary}</Button>
             </Link>
-            <Link href="/tour">
+            <Link href="/intro-video">
               <Button size="lg" variant="outline">
                 {f.ctaSecondary}
               </Button>

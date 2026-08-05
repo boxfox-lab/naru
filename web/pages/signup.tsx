@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {useRouter} from "next/router";
 import {useEffect, useState} from "react";
-import {AuthLayout, Divider, SsoPending} from "@/components/auth";
+import {AuthLayout} from "@/components/auth";
 import {Button, Field, Input} from "@/components/ui";
 import {brandNameFromAddress} from "@/lib/auth";
 import {getInjectedProvider} from "@/lib/chain";
@@ -35,7 +35,7 @@ export default function SignupPage() {
   useEffect(() => {
     if (!ready || !state.brand) return;
     void router.replace(state.brand.onboarded ? "/app" : "/onboarding");
-  }, [ready, state.brand, router]);
+  }, [ready, state, router]);
 
   /**
    * 지갑으로 들어오면 이메일을 묻지 않는다. 브랜드명은 주소에서 임시로 만들고
@@ -87,11 +87,6 @@ export default function SignupPage() {
       ]}
       footer={
         <>
-          {su.tourPrompt}{" "}
-          <Link href="/tour" className="text-tide hover:underline">
-            {su.tourLink}
-          </Link>
-          <br />
           {su.creatorPrompt}{" "}
           <Link href="/me/login" className="text-tide hover:underline">
             {su.creatorLink}
@@ -125,10 +120,6 @@ export default function SignupPage() {
       {wallet.error ? (
         <p className="mt-2 text-center text-[11px] text-alert">{walletErrorText(t, wallet.error)}</p>
       ) : null}
-
-      <Divider>{su.comingSoon}</Divider>
-      <SsoPending items={su.pending} />
-      <p className="mt-3 text-center text-[11px] leading-relaxed text-dim">{su.pendingNote}</p>
     </AuthLayout>
   );
 }
