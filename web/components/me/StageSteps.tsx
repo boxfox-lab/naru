@@ -1,5 +1,6 @@
 import {cx} from "../ui";
 import type {MyStage} from "@/lib/core/store";
+import {useT} from "@/lib/i18n";
 
 /**
  * 어디까지 왔나 — 참여 · 검수 · 게시 · 정산.
@@ -12,8 +13,8 @@ import type {MyStage} from "@/lib/core/store";
  * 검수를 안 거는 광고에는 `검수` 칸을 그리지 않는다.
  * 지나갈 수 없는 칸을 그려 두면 "여기서 막힌 건가" 로 읽힌다.
  */
-const STEPS_REVIEW = ["참여", "검수", "게시", "정산"];
-const STEPS_DIRECT = ["참여", "게시", "정산"];
+const STEPS_REVIEW = ["join", "review", "post", "settle"] as const;
+const STEPS_DIRECT = ["join", "post", "settle"] as const;
 
 /** 몇 개까지 끝났는지 */
 const DONE: Record<MyStage, number> = {
@@ -45,19 +46,20 @@ export default function StageSteps({
   stage: MyStage;
   hasReview?: boolean;
 }) {
+  const t = useT();
   const STEPS = hasReview ? STEPS_REVIEW : STEPS_DIRECT;
   const done = (hasReview ? DONE[stage] : DONE_DIRECT[stage]) ?? DONE[stage];
   const failed = stage === "rejected";
 
   return (
     <div className="flex items-center">
-      {STEPS.map((label, i) => {
+      {STEPS.map((key, i) => {
         const complete = i < done;
         const current = i === done && stage !== "done";
         const bad = failed && i === 1;
 
         return (
-          <div key={label} className={cx("flex items-center", i > 0 && "flex-1")}>
+          <div key={key} className={cx("flex items-center", i > 0 && "flex-1")}>
             {i > 0 ? (
               <span
                 className={cx("mx-1.5 h-px flex-1", complete ? "bg-tide/45" : "bg-line")}
@@ -86,7 +88,7 @@ export default function StageSteps({
                   bad ? "font-semibold text-alert" : complete || current ? "text-fg" : "text-dim",
                 )}
               >
-                {label}
+                {t.me.shared.steps[key]}
               </span>
             </span>
           </div>

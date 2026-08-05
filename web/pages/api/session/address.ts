@@ -18,17 +18,17 @@ import {bindMessage} from "@/lib/signedMessages";
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
-    return res.status(405).json({error: "POST만 허용됩니다"});
+    return res.status(405).json({error: "POST only"});
   }
   const session = requireSession(req, res);
   if (!session) return;
 
   const {address, signature} = (req.body ?? {}) as {address?: unknown; signature?: unknown};
   if (typeof address !== "string" || !isAddress(address)) {
-    return res.status(400).json({error: "주소(0x…)가 필요합니다"});
+    return res.status(400).json({error: "address (0x…) is required"});
   }
   if (typeof signature !== "string" || !/^0x[0-9a-fA-F]+$/.test(signature)) {
-    return res.status(400).json({error: "서명이 필요합니다"});
+    return res.status(400).json({error: "signature is required"});
   }
 
   let recovered: string;
@@ -38,11 +38,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       signature: signature as Hex,
     });
   } catch {
-    return res.status(400).json({error: "서명을 확인할 수 없습니다"});
+    return res.status(400).json({error: "could not verify the signature"});
   }
 
   if (recovered.toLowerCase() !== address.toLowerCase()) {
-    return res.status(400).json({error: "서명이 그 주소의 것이 아닙니다"});
+    return res.status(400).json({error: "signature does not match that address"});
   }
 
   writeSession(res, {...session, address: recovered});

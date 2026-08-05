@@ -30,23 +30,23 @@ function mask(value: string) {
 export default function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
-    return res.status(405).json({error: "POST만 허용됩니다"});
+    return res.status(405).json({error: "POST only"});
   }
 
   const {role, name, contact, note} = (req.body ?? {}) as LeadBody;
 
-  if (!isRole(role)) return res.status(400).json({error: "role이 올바르지 않습니다"});
+  if (!isRole(role)) return res.status(400).json({error: "invalid role"});
   if (typeof name !== "string" || name.trim().length === 0) {
-    return res.status(400).json({error: "name은 필수입니다"});
+    return res.status(400).json({error: "name is required"});
   }
   if (typeof contact !== "string" || contact.trim().length === 0) {
-    return res.status(400).json({error: "contact는 필수입니다"});
+    return res.status(400).json({error: "contact is required"});
   }
   if (name.length > 100 || contact.length > 200) {
-    return res.status(400).json({error: "입력이 너무 깁니다"});
+    return res.status(400).json({error: "input is too long"});
   }
   if (typeof note !== "undefined" && (typeof note !== "string" || note.length > 2000)) {
-    return res.status(400).json({error: "note가 올바르지 않습니다"});
+    return res.status(400).json({error: "invalid note"});
   }
 
   console.log(

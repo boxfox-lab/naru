@@ -43,7 +43,7 @@ export function checkBrief(body: string, campaign: Campaign): RuleCheck[] {
 
   const forbid = (base: {ruleId: string; text: string}, words: string[]): RuleCheck => {
     const hit = words.find((w) => lower.includes(w.toLowerCase()));
-    return {...base, state: hit ? "fail" : "pass", note: hit ? `"${hit}" 발견` : undefined};
+    return {...base, state: hit ? "fail" : "pass", note: hit ? {code: "found", word: hit} : undefined};
   };
 
   return campaign.rules.map((rule): RuleCheck => {
@@ -52,12 +52,12 @@ export function checkBrief(body: string, campaign: Campaign): RuleCheck[] {
       case "vegan_mention":
         return {...base, state: /비건|vegan/i.test(body) ? "pass" : "fail"};
       case "code_in_head": {
-        if (!code) return {...base, state: "later", note: "코드·링크 미설정"};
+        if (!code) return {...base, state: "later", note: {code: "noCode"}};
         if (head.includes(code)) return {...base, state: "pass"};
         return {
           ...base,
           state: "fail",
-          note: lower.includes(code) ? "첫 3줄 밖에 있어요" : undefined,
+          note: lower.includes(code) ? {code: "outsideHead"} : undefined,
         };
       }
       case "ad_disclosure":
@@ -70,12 +70,12 @@ export function checkBrief(body: string, campaign: Campaign): RuleCheck[] {
         return forbid(base, RETURN_PROMISE);
       /* 톤·비방은 기계가 못 본다. 광고주가 초안 검수에서 판정하고, 승인하면 거기서 끝난다 */
       case "manual":
-        return {...base, state: "later", note: "광고주가 검수에서 판정"};
+        return {...base, state: "later", note: {code: "manual"}};
       case "retention":
-        return {...base, state: "later", note: "게시 30일 후 판정"};
+        return {...base, state: "later", note: {code: "retention"}};
       default:
         /* 기준이 안 적힌 규칙. 추측해서 거부하지 않는다 */
-        return {...base, state: "later", note: "판정 기준 미지정"};
+        return {...base, state: "later", note: {code: "unspecified"}};
     }
   });
 }

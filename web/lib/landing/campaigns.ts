@@ -14,24 +14,29 @@ import type {TermKind} from "@/lib/core/types";
  * "모집 중인 광고 예산"으로 쓴다 — 컨트랙트 배포 전에는 실제로 잠긴 돈이 없다.
  */
 
+/**
+ * 분야 칩.
+ *
+ * 이름이 아니라 **키**다. 이름을 값으로 쓰면 필터 상태(`useState<Category>("전체")`)가
+ * 한국어에 묶여서, 언어를 바꾸는 순간 어떤 칩도 선택되지 않은 상태가 된다.
+ * 이름은 사전에 있다 (`t.landing.parts.category`).
+ */
 export const CATEGORIES = [
-  "전체",
-  "Web3",
-  "뷰티",
-  "스킨케어",
-  "라이프스타일",
-  "패션",
-  "게임",
-  "금융",
-  "반려동물",
+  "all",
+  "web3",
+  "beauty",
+  "skincare",
+  "lifestyle",
+  "fashion",
+  "gaming",
+  "finance",
+  "pets",
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 export interface LandingCampaign {
   id: string;
-  brand: string;
-  category: Exclude<Category, "전체">;
-  title: string;
+  category: Exclude<Category, "all">;
   termKinds: TermKind[];
   /** 이 광고에 걸린 예산 (원) */
   budget: number;
@@ -40,15 +45,14 @@ export interface LandingCampaign {
   /** 마감까지 남은 일수 */
   daysLeft: number;
   minFollowers: number;
+  /** 플랫폼 이름은 상호라 번역하지 않는다 */
   channel: string;
 }
 
 export const CAMPAIGNS: LandingCampaign[] = [
   {
     id: "cmp_giwa",
-    brand: "GIWA 생태계 프로젝트",
-    category: "Web3",
-    title: "지갑 유입 · 예치금 유치",
+    category: "web3",
     termKinds: ["referral", "tvl"],
     budget: 1_750_000,
     seats: 15,
@@ -59,9 +63,7 @@ export const CAMPAIGNS: LandingCampaign[] = [
   },
   {
     id: "cmp_dex",
-    brand: "온체인 거래소",
-    category: "Web3",
-    title: "거래량 유치 캠페인",
+    category: "web3",
     termKinds: ["referral", "volume"],
     budget: 1_200_000,
     seats: 12,
@@ -72,9 +74,7 @@ export const CAMPAIGNS: LandingCampaign[] = [
   },
   {
     id: "cmp_derma",
-    brand: "루민 더마",
-    category: "스킨케어",
-    title: "저자극 선크림 신제품 리뷰",
+    category: "skincare",
     termKinds: ["post", "conversion", "retention"],
     budget: 2_110_000,
     seats: 12,
@@ -85,9 +85,7 @@ export const CAMPAIGNS: LandingCampaign[] = [
   },
   {
     id: "cmp_hair",
-    brand: "결담",
-    category: "뷰티",
-    title: "두피 앰플 런칭",
+    category: "beauty",
     termKinds: ["post", "conversion"],
     budget: 1_200_000,
     seats: 8,
@@ -98,9 +96,7 @@ export const CAMPAIGNS: LandingCampaign[] = [
   },
   {
     id: "cmp_meal",
-    brand: "한끼밀",
-    category: "라이프스타일",
-    title: "저당 도시락 정기구독",
+    category: "lifestyle",
     termKinds: ["conversion", "retention"],
     budget: 1_040_000,
     seats: 16,
@@ -111,9 +107,7 @@ export const CAMPAIGNS: LandingCampaign[] = [
   },
   {
     id: "cmp_pilates",
-    brand: "코어스팟",
-    category: "라이프스타일",
-    title: "홈 필라테스 앱 설치",
+    category: "lifestyle",
     termKinds: ["post", "install"],
     budget: 1_050_000,
     seats: 10,
@@ -124,9 +118,7 @@ export const CAMPAIGNS: LandingCampaign[] = [
   },
   {
     id: "cmp_cafe",
-    brand: "연남 로스터리",
-    category: "라이프스타일",
-    title: "원두 정기구독 전환",
+    category: "lifestyle",
     termKinds: ["conversion", "retention"],
     budget: 700_000,
     seats: 10,
@@ -137,9 +129,7 @@ export const CAMPAIGNS: LandingCampaign[] = [
   },
   {
     id: "cmp_ledger",
-    brand: "가계부 앱",
-    category: "라이프스타일",
-    title: "설치 후 7일 잔존",
+    category: "lifestyle",
     termKinds: ["install"],
     budget: 900_000,
     seats: 20,
@@ -150,9 +140,7 @@ export const CAMPAIGNS: LandingCampaign[] = [
   },
   {
     id: "cmp_street2",
-    brand: "SEOUL LOOP",
-    category: "패션",
-    title: "FW 프리오더 룩북",
+    category: "fashion",
     termKinds: ["post", "engagement"],
     budget: 1_650_000,
     seats: 12,
@@ -163,9 +151,7 @@ export const CAMPAIGNS: LandingCampaign[] = [
   },
   {
     id: "cmp_game",
-    brand: "픽셀레인",
-    category: "게임",
-    title: "방치형 RPG 사전예약",
+    category: "gaming",
     termKinds: ["post", "install"],
     budget: 1_500_000,
     seats: 25,
@@ -176,9 +162,7 @@ export const CAMPAIGNS: LandingCampaign[] = [
   },
   {
     id: "cmp_money",
-    brand: "머니플랜",
-    category: "금융",
-    title: "적금 비교 서비스 유입",
+    category: "finance",
     termKinds: ["conversion", "visitors"],
     budget: 1_400_000,
     seats: 20,
@@ -189,9 +173,7 @@ export const CAMPAIGNS: LandingCampaign[] = [
   },
   {
     id: "cmp_pet",
-    brand: "포포펫",
-    category: "반려동물",
-    title: "반려견 화식 사료 리뷰",
+    category: "pets",
     termKinds: ["post", "conversion"],
     budget: 930_000,
     seats: 14,

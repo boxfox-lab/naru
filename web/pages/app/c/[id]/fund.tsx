@@ -3,12 +3,21 @@ import {useCallback, useEffect, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Tag, cx} from "@/components/ui";
 import {CHAIN_ENABLED, getInjectedProvider, shortHash, tokenTarget} from "@/lib/chain";
-import {fundCampaign, mintTestTokens, publishCampaignMeta, readTokenBalance} from "@/lib/fund";
+import {
+  NOT_MINTABLE,
+  NO_WALLET,
+  fundCampaign,
+  mintTestTokens,
+  publishCampaignMeta,
+  readTokenBalance,
+} from "@/lib/fund";
 import {shortBrief} from "@/lib/core/brief";
-import {ACCESS_LABEL, RULE_LABEL, RULE_TONE} from "@/lib/core/labels";
+import {RULE_TONE} from "@/lib/core/labels";
 import {useApp, won} from "@/lib/core/store";
 import {formatAmount, formatUnits, isVolatile, resolveToken, toUnits} from "@/lib/core/tokens";
 import {useWallet} from "@/hooks/useWallet";
+import {useT} from "@/lib/i18n";
+import {termCopy} from "@/lib/i18n/format";
 
 /** 고정되는 값 한 줄. 라벨을 왼쪽에 두고 값을 오른쪽 끝에 붙여 훑어보게 한다 */
 function Fixed({k, v}: {k: string; v: string}) {
@@ -39,6 +48,8 @@ function FixedGroup({
 }
 
 export default function FundPage() {
+  const t = useT();
+  const f = t.app.fund;
   const router = useRouter();
   const id = typeof router.query.id === "string" ? router.query.id : "";
   const {state, campaignById, dispatch, ready} = useApp();
@@ -84,10 +95,8 @@ export default function FundPage() {
   if (!ready || !router.isReady) return <AppShell>{null}</AppShell>;
   if (!campaign) {
     return (
-      <AppShell title="캠페인을 찾을 수 없습니다" back={{href: "/app", label: "캠페인 목록"}}>
-        <Card className="p-8 text-center text-[14px] text-muted">
-          삭제되었거나 주소가 잘못되었습니다.
-        </Card>
+      <AppShell title={f.notFound} back={{href: "/app", label: f.backToList}}>
+        <Card className="p-8 text-center text-[14px] text-muted">{f.notFoundBody}</Card>
       </AppShell>
     );
   }
@@ -100,11 +109,22 @@ export default function FundPage() {
   /** 예치에 필요한 토큰 수량 */
   const need = toUnits(total, token);
 
+  /**
+   * `lib/fund.ts` 가 우리 말로 만든 두 가지만 옮긴다.
+   * 나머지는 지갑·체인이 준 원문이라 번역할 수 없다 — 그대로 흘린다.
+   */
+  const fundNote = (error: string) =>
+    error === NO_WALLET
+      ? t.auth.wallet.notFound
+      : error === NOT_MINTABLE
+        ? f.panel.notMintable
+        : error;
+
   const getTokens = async () => {
     setMinting(true);
     setNote(null);
     const r = await mintTestTokens(getInjectedProvider(), wallet.account, campaign);
-    if (r.error) setNote(r.error);
+    if (r.error) setNote(fundNote(r.error));
     await refreshBalance();
     setMinting(false);
   };
@@ -123,7 +143,7 @@ export default function FundPage() {
      * 캠페인이 예치된 척한다. 예치 대기로 남기고 이 화면에 이유를 띄운다.
      */
     if (result.error) {
-      setNote(result.error);
+      setNote(fundNote(result.error));
       return;
     }
     dispatch({type: "FUND", id: campaign.id, txHash: result.txHash, onchainId: result.onchainId});
@@ -150,7 +170,7 @@ export default function FundPage() {
       setStep(0);
       setBusy(false);
       if (meta.error) {
-        setNote(`예치는 끝났습니다. 캠페인 정보 공개만 실패했습니다 — ${meta.error}`);
+        setNote(f.panel.metaFailed(meta.error));
         return;
       }
     }
@@ -158,7 +178,7 @@ export default function FundPage() {
   };
 
   return (
-    <AppShell title="캠페인 예산 예치" back={{href: "/app", label: "캠페인 목록"}}>
+    <AppShell title={f.title} back={{href: "/app", label: f.backToList}}>
       <div className="grid gap-5 lg:grid-cols-[1fr_360px]">
         <div className="space-y-5">
           <Card className="p-6">
@@ -166,21 +186,24 @@ export default function FundPage() {
             <div className="text-[19px] font-bold text-fg">{campaign.title}</div>
 
             <div className="mt-6 space-y-3 border-t border-line pt-5">
-              {campaign.terms.map((t) => (
-                <div key={t.id} className="flex items-center justify-between gap-4">
-                  <div>
-                    <div className="text-[13px] text-fg">{t.label}</div>
-                    <div className="text-[11px] text-dim">
-                      {t.unitLabel}당 {won(t.unitPrice)}
+              {campaign.terms.map((term) => {
+                const copy = termCopy(t, term.kind);
+                return (
+                  <div key={term.id} className="flex items-center justify-between gap-4">
+                    <div>
+                      <div className="text-[13px] text-fg">{copy.label}</div>
+                      <div className="text-[11px] text-dim">
+                        {t.common.unit.perItem(won(term.unitPrice))} · {copy.unitLabel}
+                      </div>
                     </div>
+                    <div className="tnum text-[14px] text-muted">{won(term.budget)}</div>
                   </div>
-                  <div className="tnum text-[14px] text-muted">{won(t.budget)}</div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="mt-5 flex flex-wrap items-baseline justify-between gap-2 border-t border-line pt-5">
-              <span className="text-[14px] font-semibold text-fg">예치 금액</span>
+              <span className="text-[14px] font-semibold text-fg">{f.totalLabel}</span>
               <div className="text-right">
                 <div className="tnum text-[28px] font-bold text-tide">{won(total)}</div>
                 {/* 컨트랙트가 잠그는 건 토큰 수량이다. 원화는 환산 표시일 뿐 */}
@@ -190,8 +213,9 @@ export default function FundPage() {
 
             {isVolatile(token) ? (
               <p className="mt-4 rounded-lg border border-lantern/30 bg-lantern/6 p-3 text-[12px] leading-relaxed text-muted">
-                예치하는 순간 <strong className="text-fg">{formatUnits(total, token)}</strong>이
-                묶입니다. 이후 시세가 움직이면 원화로 환산한 값도 같이 움직입니다.
+                {f.volatileNote1}
+                <strong className="text-fg">{formatUnits(total, token)}</strong>
+                {f.volatileNote2}
               </p>
             ) : null}
           </Card>
@@ -203,23 +227,23 @@ export default function FundPage() {
             */}
           <Card className="p-6">
             {/* 제목이 목록을 가리켜야 한다. `여기까지`는 위인지 아래인지도 안 알려줬다 */}
-            <p className="text-[14px] font-semibold text-fg">예치하면 바꿀 수 없는 것</p>
-            <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
-              아래 값은 예치와 함께 컨트랙트에 들어갑니다. NARU도 광고주도 나중에 바꿔서 지급을
-              거부할 수 없습니다.
-            </p>
+            <p className="text-[14px] font-semibold text-fg">{f.fixedTitle}</p>
+            <p className="mt-1.5 text-[12px] leading-relaxed text-muted">{f.fixedLead}</p>
 
-            <FixedGroup title="참여 조건">
-              <Fixed k="타게팅" v={ACCESS_LABEL[campaign.access]} />
-              <Fixed k="최소 평판 온도" v={`${campaign.eligibility.minTemp}° 이상`} />
-              <Fixed k="최소 팔로워 수" v={`${campaign.eligibility.minFollowers.toLocaleString()} 이상`} />
+            <FixedGroup title={f.gates.title}>
+              <Fixed k={f.gates.access} v={t.common.access[campaign.access]} />
+              <Fixed k={f.gates.minTemp} v={f.gates.minTempValue(campaign.eligibility.minTemp)} />
               <Fixed
-                k="활동 분야 · 플랫폼"
+                k={f.gates.minFollowers}
+                v={f.gates.minFollowersValue(campaign.eligibility.minFollowers.toLocaleString("en-US"))}
+              />
+              <Fixed
+                k={f.gates.categoryPlatform}
                 v={`${campaign.eligibility.category} · ${campaign.eligibility.platform}`}
               />
-              <Fixed k="모집 인원" v={`${campaign.seats}명`} />
+              <Fixed k={f.gates.seats} v={f.gates.seatsValue(campaign.seats)} />
               {campaign.access === "allowlist" ? (
-                <Fixed k="지명" v={`${campaign.allowlist.length}명에게만 노출`} />
+                <Fixed k={f.gates.allowlist} v={f.gates.allowlistValue(campaign.allowlist.length)} />
               ) : null}
             </FixedGroup>
 
@@ -228,19 +252,16 @@ export default function FundPage() {
               * (PROTOCOL.md §7.1). 유예가 없으면 마감 직전 성과가 어테스테이션 전에
               * 회수돼서, 우리가 없앴다고 말하는 리스크가 그대로 살아난다.
               */}
-            <FixedGroup
-              title="기간"
-              note={`청구 유예가 끝나면 달성되지 않은 예산이 광고주에게 반환됩니다. 마감 +${campaign.claimGraceDays}일 이전에는 회수할 수 없습니다.`}
-            >
-              <Fixed k="모집 마감" v={`${campaign.deadlineDays}일 뒤`} />
-              <Fixed k="청구 유예" v={`마감 +${campaign.claimGraceDays}일`} />
-              <Fixed k="이의 제기" v={`마감 +${campaign.disputeWindowDays}일`} />
+            <FixedGroup title={f.period.title} note={f.period.note(campaign.claimGraceDays)}>
+              <Fixed k={f.period.deadline} v={f.period.deadlineValue(campaign.deadlineDays)} />
+              <Fixed k={f.period.grace} v={f.period.graceValue(campaign.claimGraceDays)} />
+              <Fixed k={f.period.dispute} v={f.period.disputeValue(campaign.disputeWindowDays)} />
             </FixedGroup>
 
             {campaign.rules.length > 0 ? (
               <div className="mt-5 border-t border-line pt-5">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[12px] font-semibold text-fg">원고 규칙</span>
+                  <span className="text-[12px] font-semibold text-fg">{f.rulesTitle}</span>
                   {/* 규칙 한 글자만 달라도 이 값이 바뀐다. "고정된다"는 말의 근거다 */}
                   <span className="font-mono text-[11px] text-dim">
                     briefHash {shortBrief(campaign.briefHash)}
@@ -249,7 +270,7 @@ export default function FundPage() {
                 <ul className="space-y-2">
                   {campaign.rules.map((r) => (
                     <li key={r.id} className="flex items-start gap-2.5 text-[13px] leading-relaxed">
-                      <Tag tone={RULE_TONE[r.kind]}>{RULE_LABEL[r.kind]}</Tag>
+                      <Tag tone={RULE_TONE[r.kind]}>{t.common.rule[r.kind]}</Tag>
                       <span className="text-muted">{r.text}</span>
                     </li>
                   ))}
@@ -262,23 +283,23 @@ export default function FundPage() {
         <div>
           <Card className={cx("p-6", onChain && "border-tide/30")}>
             <div className="mb-4 flex items-center justify-between">
-              <span className="text-[13px] font-semibold text-fg">{token.symbol} 예치</span>
-              {onChain ? <Tag tone="chain">실제 트랜잭션</Tag> : null}
+              <span className="text-[13px] font-semibold text-fg">{f.panel.title(token.symbol)}</span>
+              {onChain ? <Tag tone="chain">{f.panel.realTx}</Tag> : null}
             </div>
 
             {wallet.account ? (
               <div className="rounded-lg border border-line bg-ink/40 p-3">
-                <div className="text-[11px] text-dim">연결된 지갑</div>
+                <div className="text-[11px] text-dim">{t.common.wallet.connected}</div>
                 <div className="mt-0.5 font-mono text-[12px] text-fg">{shortHash(wallet.account, 10, 6)}</div>
                 {!wallet.onGiwa ? (
-                  <p className="mt-2 text-[11px] text-alert">GIWA Sepolia로 전환이 필요합니다</p>
+                  <p className="mt-2 text-[11px] text-alert">{f.panel.switchChain}</p>
                 ) : null}
 
                 {/* 잔액이 모자라면 예치가 InsufficientBalance로 죽는다. 여기서 바로 받게 한다 */}
                 {tokenBal !== null ? (
                   <div className="mt-3 border-t border-line pt-3">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[11px] text-dim">지갑 잔액</span>
+                      <span className="text-[11px] text-dim">{t.common.wallet.balance}</span>
                       <span
                         className={cx(
                           "tnum text-[12px] font-semibold",
@@ -291,7 +312,7 @@ export default function FundPage() {
                     {tokenBal < need ? (
                       <>
                         <p className="mt-1.5 text-[11px] leading-relaxed text-alert">
-                          {formatAmount(need - tokenBal, token)} 모자랍니다. 예치가 실패합니다.
+                          {f.panel.short(formatAmount(need - tokenBal, token))}
                         </p>
                         {/* 우리가 올린 대역이면 받아갈 수 있다. 광고주 자체 토큰은 직접 채워야 한다 */}
                         {target?.mintable ? (
@@ -303,11 +324,11 @@ export default function FundPage() {
                             disabled={minting}
                           >
                             {/* KRWx 말고도 받아갈 수 있게 됐다. 심볼을 박아 두지 않는다 */}
-                            {minting ? "받는 중…" : `테스트 ${token.symbol} 받기`}
+                            {minting ? f.panel.minting : f.panel.mint(token.symbol)}
                           </Button>
                         ) : (
                           <p className="mt-1.5 text-[11px] leading-relaxed text-dim">
-                            이 토큰은 지갑에 직접 채워야 합니다.
+                            {f.panel.notMintable}
                           </p>
                         )}
                       </>
@@ -322,7 +343,11 @@ export default function FundPage() {
                 onClick={wallet.connect}
                 disabled={wallet.connecting || !wallet.available}
               >
-                {wallet.available ? (wallet.connecting ? "연결 중…" : "지갑 연결") : "지갑을 찾을 수 없습니다"}
+                {wallet.available
+                  ? wallet.connecting
+                    ? t.auth.wallet.connecting
+                    : t.common.wallet.connect
+                  : f.panel.walletNotFound}
               </Button>
             )}
 
@@ -340,25 +365,24 @@ export default function FundPage() {
               */}
               {busy
                 ? step === 1
-                  ? `[1/3] ${token.symbol} 사용 승인 서명`
+                  ? f.panel.step1(token.symbol)
                   : step === 3
-                    ? "[3/3] 캠페인 정보 공개 서명"
-                    : "[2/3] 예치 트랜잭션 확정 중…"
-                : `${formatUnits(total, token)} 예치하기`}
+                    ? f.panel.step3
+                    : f.panel.step2
+                : f.panel.submit(formatUnits(total, token))}
             </Button>
 
             {!CHAIN_ENABLED ? (
               <p className="mt-3 text-[11px] leading-relaxed text-dim">
-                컨트랙트가 아직 배포되지 않아 이 예치는 화면에서만 처리됩니다. 배포 후 실제 트랜잭션으로
-                전환되며, 그때까지 거짓 트랜잭션 링크를 만들지 않습니다.
+                {f.panel.chainOff}
               </p>
             ) : !target ? (
               /* 고른 정산 수단이 GIWA에 없다. 없는 주소로 서명을 시키지 않는다 */
               <p className="mt-3 text-[11px] leading-relaxed text-dim">
                 {token.kind === "project"
-                  ? `${token.symbol}의 컨트랙트 주소가 없어 이 예치는 화면에서만 처리됩니다.`
-                  : `고른 정산 수단(${token.symbol})이 GIWA Sepolia에 배포돼 있지 않아 이 예치는 화면에서만 처리됩니다.`}{" "}
-                실제 트랜잭션으로 예치하려면 KRWx를 고르거나, 자체 토큰의 컨트랙트 주소를 넣으세요.
+                  ? f.panel.noTokenProject(token.symbol)
+                  : f.panel.noTokenListed(token.symbol)}
+                {f.panel.noTokenFix}
               </p>
             ) : null}
           </Card>

@@ -56,16 +56,19 @@ export interface Term extends Omit<TermPreset, "desc"> {
 /** 목표가 속한 시장. 초기 고객이 Web3라 두 갈래를 나눠 보여준다 */
 export type GoalSegment = "web3" | "commerce";
 
+/**
+ * 캠페인 목표.
+ *
+ * 이름·설명은 여기 없다 — 화면 문구라 사전에 있다 (`t.app.newCampaign.goal`).
+ * `id`가 사전의 키다.
+ */
 export interface Goal {
   id: string;
   segment: GoalSegment;
-  title: string;
   /** 이 목표를 고르면 참여 조건의 기본 분야가 된다 */
   category: string;
   /** 가장 많이 고르는 목표. 처음 오는 사람이 헤매지 않게 표시한다 */
   popular?: boolean;
-  desc: string;
-  forWhom: string;
   termKinds: TermKind[];
 }
 
@@ -272,11 +275,27 @@ export type SubmissionStatus = "draft_pending" | "draft_approved" | "draft_rejec
  */
 export type CheckState = "pass" | "fail" | "later";
 
+/**
+ * 왜 그렇게 판정했는지.
+ *
+ * 완성된 문장이 아니라 **코드**다. 이 값을 만드는 `checkBrief`는 서버(`/api/payout`)와
+ * 브라우저에서 같이 돌고, 서버는 보는 사람이 어느 언어로 읽는지 모른다.
+ * 문장으로 만들면 한국어가 그대로 영어 화면에 실린다.
+ * 화면에서 `ruleNoteText`로 옮긴다 (`lib/i18n/format.ts`).
+ */
+export type RuleNote =
+  | {code: "found"; word: string}
+  | {code: "noCode"}
+  | {code: "outsideHead"}
+  | {code: "manual"}
+  | {code: "retention"}
+  | {code: "unspecified"};
+
 export interface RuleCheck {
   ruleId: string;
   text: string;
   state: CheckState;
-  note?: string;
+  note?: RuleNote;
 }
 
 /**

@@ -3,7 +3,7 @@ import {keccak256, recoverMessageAddress, toHex, type Address, type Hex} from "v
 import {isAddress} from "@/lib/chain";
 import {readChainCampaign} from "@/lib/onchain";
 import {approveMessage} from "@/lib/signedMessages";
-import {REVERT_HELP, findPreApproval, issuePreApproval, preApprovalReady} from "@/lib/server/attestor";
+import {findPreApproval, issuePreApproval, preApprovalReady, revertCode} from "@/lib/server/attestor";
 
 /**
  * 초안 승인을 체인에 적는다.
@@ -29,26 +29,26 @@ interface Body {
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
-    return res.status(405).json({error: "POST만 허용됩니다"});
+    return res.status(405).json({error: "POST only"});
   }
   if (!preApprovalReady()) {
     /* 설정이 없으면 화면 승인만 한다. 거짓 어테스테이션을 만들지 않는다 */
-    return res.status(200).json({status: "disabled", reason: "사전승인 설정이 없습니다"});
+    return res.status(200).json({status: "disabled", code: "preapproval_disabled"});
   }
 
   const {campaignId, recipient, draft, signature} = (req.body ?? {}) as Body;
   if (typeof campaignId !== "number") {
-    return res.status(400).json({error: "campaignId가 필요합니다"});
+    return res.status(400).json({error: "campaignId is required"});
   }
   if (typeof recipient !== "string" || !isAddress(recipient)) {
-    return res.status(400).json({error: "크리에이터 수취 주소(0x…)가 필요합니다"});
+    return res.status(400).json({error: "creator payout address (0x…) is required"});
   }
   if (typeof draft !== "string" || typeof signature !== "string") {
-    return res.status(400).json({error: "초안 본문과 서명이 필요합니다"});
+    return res.status(400).json({error: "draft body and signature are required"});
   }
 
   const chain = await readChainCampaign(campaignId);
-  if (!chain) return res.status(400).json({error: "체인에 없는 캠페인입니다"});
+  if (!chain) return res.status(400).json({error: "no such campaign on chain"});
 
   const draftHash = keccak256(toHex(draft));
 
@@ -60,10 +60,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       signature: signature as Hex,
     });
   } catch {
-    return res.status(400).json({error: "서명을 확인할 수 없습니다"});
+    return res.status(400).json({error: "could not verify the signature"});
   }
   if (signer.toLowerCase() !== chain.brand.toLowerCase()) {
-    return res.status(403).json({error: "이 캠페인의 광고주 지갑이 아닙니다"});
+    return res.status(403).json({error: "not this campaign\u0027s advertiser wallet"});
   }
 
   /* 이 캠페인 항목들의 briefHash 는 모두 같다 (`fund.ts` 가 캠페인 브리프 하나를 넣는다) */
@@ -81,8 +81,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
     return res.status(200).json({status: "approved", uid});
   } catch (err) {
-    const message = (err as Error).message ?? "승인 기록에 실패했습니다";
-    const known = Object.keys(REVERT_HELP).find((name) => message.includes(name));
-    return res.status(200).json({status: "failed", reason: known ? REVERT_HELP[known] : message.slice(0, 200)});
+    const message = (err as Error).message ?? "failed to record the approval";
+    /* 아는 이름이면 코드로 넘긴다. 모르면 원문 — 번역할 수 없는 문장이다 */
+    return res.status(200).json({
+      status: "failed",
+      code: revertCode(message),
+      reason: message.slice(0, 200),
+    });
   }
 }

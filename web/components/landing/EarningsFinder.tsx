@@ -2,8 +2,9 @@ import {useMemo, useState} from "react";
 import Link from "next/link";
 import {cx} from "@/components/ui";
 import {CAMPAIGNS, CATEGORIES, type Category, type LandingCampaign} from "@/lib/landing/campaigns";
-import {preset} from "@/lib/core/seed";
 import {won} from "@/lib/core/store";
+import {useT} from "@/lib/i18n";
+import {termCopy} from "@/lib/i18n/format";
 
 /**
  * 크리에이터용 광고 찾기 — 목록이지 설득 섹션이 아니다.
@@ -18,10 +19,6 @@ import {won} from "@/lib/core/store";
 const TIERS = [1_000, 3_000, 5_000, 10_000, 50_000] as const;
 /** 한 화면에 두 줄까지만. 나머지는 숫자로만 알린다 */
 const VISIBLE = 6;
-
-function tierLabel(n: number) {
-  return n >= 10_000 ? `${n / 10_000}만+` : `${n / 1_000}천+`;
-}
 
 /** 모집 인원 1인당 배정된 대금 — 카드의 주인공이 되는 숫자 */
 function perSeat(c: LandingCampaign) {
@@ -53,6 +50,8 @@ function Chip({
 }
 
 function Card({c}: {c: LandingCampaign}) {
+  const t = useT();
+  const copy = t.landing.parts.campaign[c.id as keyof typeof t.landing.parts.campaign];
   const left = c.seats - c.joined;
   const urgent = c.daysLeft <= 3;
 
@@ -62,16 +61,18 @@ function Card({c}: {c: LandingCampaign}) {
         <div className="flex items-baseline justify-between gap-3">
           <p className="tnum display text-[21px] text-fg">
             {won(perSeat(c))}
-            <span className="ml-1 text-[12px] font-semibold text-dim">/ 1인</span>
+            <span className="ml-1 text-[12px] font-semibold text-dim">
+              {t.landing.parts.finder.perSeat}
+            </span>
           </p>
           <span className="text-[13px] text-dim transition-colors group-hover:text-tide" aria-hidden>
             →
           </span>
         </div>
 
-        <p className="mt-2.5 text-[14px] leading-snug font-bold text-fg">{c.title}</p>
+        <p className="mt-2.5 text-[14px] leading-snug font-bold text-fg">{copy.title}</p>
         <p className="mt-1 text-[12px] text-dim">
-          {c.brand}
+          {copy.brand}
           <span className="mx-1.5">·</span>
           {c.channel}
         </p>
@@ -79,16 +80,16 @@ function Card({c}: {c: LandingCampaign}) {
         <div className="flex-1" />
 
         <p className="mt-3 text-[12px] text-muted">
-          {c.termKinds.map((k) => preset(k).label).join(" · ")}
+          {c.termKinds.map((k) => termCopy(t, k).label).join(" · ")}
         </p>
         <p className="tnum mt-1.5 text-[12px] text-dim">
           <span className={urgent ? "font-bold text-alert" : "font-bold text-muted"}>
             D-{c.daysLeft}
           </span>
           <span className="mx-1.5">·</span>
-          {left}명 남음
+          {t.landing.parts.finder.seatsLeft(left)}
           <span className="mx-1.5">·</span>
-          {c.category}
+          {t.landing.parts.category[c.category]}
         </p>
       </article>
     </Link>
@@ -96,11 +97,13 @@ function Card({c}: {c: LandingCampaign}) {
 }
 
 export default function EarningsFinder() {
+  const t = useT();
+  const f = t.landing.parts.finder;
   const [followers, setFollowers] = useState<number>(5_000);
-  const [category, setCategory] = useState<Category>("전체");
+  const [category, setCategory] = useState<Category>("all");
 
   const inCategory = useMemo(
-    () => (category === "전체" ? CAMPAIGNS : CAMPAIGNS.filter((c) => c.category === category)),
+    () => (category === "all" ? CAMPAIGNS : CAMPAIGNS.filter((c) => c.category === category)),
     [category],
   );
 
@@ -117,18 +120,18 @@ export default function EarningsFinder() {
       {/* 조건 — 카드 없이 칩 두 줄로만 */}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-1 text-[13px] text-dim">팔로워</span>
-          {TIERS.map((t) => (
-            <Chip key={t} on={followers === t} onClick={() => setFollowers(t)}>
-              {tierLabel(t)}
+          <span className="mr-1 text-[13px] text-dim">{f.followers}</span>
+          {TIERS.map((tier) => (
+            <Chip key={tier} on={followers === tier} onClick={() => setFollowers(tier)}>
+              {f.tier(tier)}
             </Chip>
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-1 text-[13px] text-dim">주제</span>
+          <span className="mr-1 text-[13px] text-dim">{f.topic}</span>
           {CATEGORIES.map((cat) => (
             <Chip key={cat} on={category === cat} onClick={() => setCategory(cat)}>
-              {cat}
+              {t.landing.parts.category[cat]}
             </Chip>
           ))}
         </div>
@@ -136,14 +139,15 @@ export default function EarningsFinder() {
 
       {open.length === 0 ? (
         <p className="mt-8 text-[14px] leading-relaxed text-muted">
-          이 조건에 맞는 광고가 아직 없습니다. 아래에 연락처를 남겨주시면 열릴 때 먼저 알려드리겠습니다.
+          {f.none}
         </p>
       ) : (
         <>
           <p className="tnum mt-7 text-[14px] text-muted">
-            지금 지원 가능한 광고 <strong className="text-fg">{open.length}건</strong>
-            <span className="mx-2 text-dim">·</span>
-            예치된 대금 <strong className="text-fg">{won(locked)}</strong>
+            {f.summary(
+              <strong className="text-fg">{f.summaryCount(open.length)}</strong>,
+              <strong className="text-fg">{won(locked)}</strong>,
+            )}
           </p>
 
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -155,8 +159,8 @@ export default function EarningsFinder() {
       )}
 
       <p className="mt-5 text-[13px] text-dim">
-        {hidden > 0 ? `이 조건에 ${hidden}건이 더 있습니다. ` : ""}
-        표시된 대금은 이미 예치된 돈입니다.
+        {hidden > 0 ? f.more(hidden) : ""}
+        {f.deposited}
       </p>
     </div>
   );

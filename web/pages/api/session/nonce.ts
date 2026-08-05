@@ -10,7 +10,7 @@ import {issueNonce} from "@/lib/server/session";
 export default function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
-    return res.status(405).json({error: "GET만 허용됩니다"});
+    return res.status(405).json({error: "GET only"});
   }
   return res.status(200).json({nonce: issueNonce(res)});
 }

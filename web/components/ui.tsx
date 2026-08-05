@@ -1,6 +1,7 @@
 import React from "react";
 import {CHAIN_ENABLED, shortHash, txUrl} from "@/lib/chain";
 import type {Trust} from "@/lib/core/types";
+import {useT} from "@/lib/i18n";
 
 export function cx(...parts: (string | false | null | undefined)[]) {
   return parts.filter(Boolean).join(" ");
@@ -59,15 +60,11 @@ export function TxBadge({hash}: {hash?: string}) {
  * 남의 API를 믿는가, 우리 서버가 재는가. 그걸 그대로 적으면 광고주가 스스로
  * 판단한다. `100%` 같은 수치는 붙이지 않는다 — 근거 없는 숫자다.
  */
-const TRUST_LABEL: Record<Trust, {text: string; tone: Tone}> = {
-  top: {text: "온체인 검증", tone: "good"},
-  high: {text: "외부 API 검증", tone: "neutral"},
-  low: {text: "참고 지표", tone: "bad"},
-};
+const TRUST_TONE: Record<Trust, Tone> = {top: "good", high: "neutral", low: "bad"};
 
 export function TrustBadge({trust}: {trust: Trust}) {
-  const t = TRUST_LABEL[trust];
-  return <Tag tone={t.tone}>{t.text}</Tag>;
+  const t = useT();
+  return <Tag tone={TRUST_TONE[trust]}>{t.common.trust[trust]}</Tag>;
 }
 
 /* ───────────────────────────── 기본 요소 ───────────────────────────── */
@@ -107,15 +104,6 @@ export function Button({variant = "primary", size = "md", className, ...props}: 
         className,
       )}
     />
-  );
-}
-
-export function Eyebrow({children}: {children: React.ReactNode}) {
-  return (
-    <div className="mb-3 flex items-center gap-2 text-[11px] font-semibold tracking-[0.16em] text-tide uppercase">
-      <span className="h-px w-6 bg-tide/50" />
-      {children}
-    </div>
   );
 }
 

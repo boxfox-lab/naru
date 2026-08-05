@@ -553,7 +553,7 @@ async function send(
     })) as string;
     return {txHash};
   } catch (err) {
-    const message = (err as {message?: string})?.message ?? "트랜잭션이 실패했습니다";
+    const message = (err as {message?: string})?.message ?? "the transaction failed";
     return {error: message.slice(0, 160)};
   }
 }
@@ -582,26 +582,10 @@ export function joinCampaign(
   );
 }
 
-/**
- * 정산 청구.
- *
- * `ref`는 어테스터가 발급한 EAS 어테스테이션 UID다. 수취인도 거기서 나온다 —
- * 즉 이 트랜잭션을 누가 보내든 돈은 어테스테이션의 recipient에게 간다.
+/*
+ * 크리에이터가 자기 키로 직접 청구하는 `claimPayout`은 지웠다 (2026-08-05).
+ * 아무 데서도 부르지 않았고 한 번도 돌려 본 적이 없다. 지금 지급은 서버가
+ * 대신 부른다 — `pay()`가 permissionless라 누가 보내든 돈은 어테스테이션의
+ * recipient로 간다 (`lib/server/attestor.ts`). 직접 청구를 열려면 그때
+ * 다시 쓰는 편이 낫다. 안 도는 코드를 "이미 된다"의 근거로 두지 않는다.
  */
-export function claimPayout(
-  provider: EthereumProvider,
-  account: string,
-  campaignId: number,
-  termId: number,
-  refUid: string,
-) {
-  return send(
-    provider,
-    account,
-    encodeFunctionData({
-      abi: ESCROW_ABI,
-      functionName: "pay",
-      args: [BigInt(campaignId), BigInt(termId), refUid as Hex],
-    }),
-  );
-}

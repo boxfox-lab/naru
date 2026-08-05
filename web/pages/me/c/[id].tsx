@@ -6,9 +6,11 @@ import StageSteps from "@/components/me/StageSteps";
 import OnchainPanel from "@/components/me/OnchainPanel";
 import {Button, Card, Input, Meter, Tag, Textarea, cx} from "@/components/ui";
 import {bindPayoutAddress, bindReason} from "@/lib/creatorSession";
+import {type Dict, useT} from "@/lib/i18n";
+import {apiErrorText, gateLabel, ruleNoteText, termCopy} from "@/lib/i18n/format";
 import {joinCampaign, observePost, requestPayout} from "@/remotes";
 import type {ObserveResponse} from "@/remotes";
-import {RULE_LABEL, RULE_TONE} from "@/lib/core/labels";
+import {RULE_TONE} from "@/lib/core/labels";
 import {checkBrief, useApp, useMe, useMyCampaign} from "@/lib/core/store";
 import {amountText, resolveToken, won} from "@/lib/core/tokens";
 import {safeHttpUrl, urlLabel} from "@/lib/core/url";
@@ -41,18 +43,6 @@ import type {Campaign, RuleCheck, TermKind} from "@/lib/core/types";
  * 같은 이유로 주어를 지우면 안 된다. `올리신 게시물을 직접 확인해요`는
  * 누가 확인하는지가 없어서 "네가 확인해라"로 읽힌다 — 세는 쪽은 NARU다.
  */
-const HOW: Record<TermKind, string> = {
-  post: "주소를 넣으면 NARU가 게시물을 읽어서 확인해요",
-  retention: "게시물이 지워지지 않았는지 NARU가 주기적으로 확인해요",
-  conversion: "받으신 전용 할인코드로 들어온 주문을 건당 정산해요",
-  install: "설치가 확인된 수예요",
-  engagement: "X 게시물이 닿은 사람 수예요",
-  visitors: "링크를 타고 들어온 방문 수예요",
-  referral: "새로 생긴 지갑 수예요",
-  tvl: "레퍼럴로 들어온 예치 금액이에요",
-  volume: "데려오신 분들의 거래 금액이에요",
-  follower: "캠페인 기간에 늘어서 유지된 팔로워 수예요",
-};
 
 const TONE: Record<string, "good" | "bad" | "mock" | "neutral"> = {
   open: "neutral",
@@ -75,41 +65,36 @@ const TONE: Record<string, "good" | "bad" | "mock" | "neutral"> = {
  * `goalId`로 만들면 안 된다 — 체인 캠페인에서 실제로 엉뚱한 값(Web3 광고에 `뷰티`)이
  * 들어가 있었다. 여기 쓰는 값은 전부 체인에서 읽히는 것들이다.
  */
-function whatToDo(c: Campaign, token: PayToken): string {
+function whatToDo(t: Dict, c: Campaign, token: PayToken): string {
   const platform = c.eligibility.platform || "SNS";
   const post = c.terms.find((t) => t.kind === "post");
   if (post) {
-    return `${platform}에 글 ${post.perPerson}${post.unitLabel} 올리면 ${amountText(post.unitPrice, token)}`;
+    return t.me.campaign.whatToDo(
+      platform,
+      post.perPerson,
+      termCopy(t, post.kind).unitLabel,
+      amountText(post.unitPrice, token),
+    );
   }
   /* 게시 항목이 없는 광고도 있다(유지·전환만). 그때는 첫 항목의 단가를 말한다 */
   const first = c.terms[0];
   if (!first) return "";
-  return `${first.label} ${first.unitLabel}당 ${amountText(first.unitPrice, token)}`;
+  const copy = termCopy(t, first.kind);
+  return t.me.campaign.rate(copy.label, copy.unitLabel, amountText(first.unitPrice, token));
 }
 
 /** 초안 초기값 — 일부러 광고 표기를 빼 뒀다. 검수가 이걸 잡아낸다 */
-function seedDraft(c: Campaign) {
-  const code = c.discountCode || "코드";
-  return `${code} 코드로 15% 할인!
-
-한 달 써본 ${c.product || "제품"} 후기예요. 비건 인증 받은 제품이라
-민감성 피부인 저도 부담 없이 썼어요.
-
-밤에 3방울씩, 건조한 부위 위주로 발랐습니다.`;
+function seedDraft(t: Dict, c: Campaign) {
+  const d = t.me.campaign.draft;
+  return d.seed(c.discountCode || d.seedCode, c.product || d.seedProduct);
 }
 
 /*
  * 아이콘만으로는 상태가 안 읽힌다. ✓ 와 ✕ 는 색이 빠지면 구분이 안 되고,
  * 색맹이거나 화면이 밝으면 목록 전체가 그냥 회색 줄로 보인다. 말로도 적는다.
  */
-const CHECK_STATE: Record<RuleCheck["state"], string> = {
-  pass: "충족",
-  fail: "미충족",
-  /* 기계가 지금 판정할 수 없는 것. 왜 못 하는지는 옆의 note가 말한다 */
-  later: "판정 전",
-};
-
 function CheckRow({check}: {check: RuleCheck}) {
+  const t = useT();
   const icon = check.state === "pass" ? "✓" : check.state === "fail" ? "✕" : "◷";
   const tone =
     check.state === "pass" ? "text-tide" : check.state === "fail" ? "text-alert" : "text-dim";
@@ -118,8 +103,8 @@ function CheckRow({check}: {check: RuleCheck}) {
       <span className={cx("mt-px shrink-0 font-bold", tone)}>{icon}</span>
       <span className={check.state === "fail" ? "text-fg" : "text-muted"}>
         {check.text}
-        <span className={cx("ml-1", tone)}>({CHECK_STATE[check.state]})</span>
-        {check.note ? <span className="ml-1 text-dim">· {check.note}</span> : null}
+        <span className={cx("ml-1", tone)}>({t.me.campaign.checkState[check.state]})</span>
+        {check.note ? <span className="ml-1 text-dim">· {ruleNoteText(t, check.note)}</span> : null}
       </span>
     </li>
   );
@@ -129,9 +114,11 @@ function CheckRow({check}: {check: RuleCheck}) {
 
 /** 초안을 쓰고 검수받는 곳. 처음 쓸 때와 되돌아왔을 때 같은 화면을 쓴다 */
 function DraftPanel({row}: {row: MyCampaign}) {
+  const t = useT();
+  const D = t.me.campaign.draft;
   const {dispatch} = useApp();
   const c = row.campaign;
-  const [draft, setDraft] = useState(() => row.submission?.body ?? seedDraft(c));
+  const [draft, setDraft] = useState(() => row.submission?.body ?? seedDraft(t, c));
 
   const checks = useMemo(() => checkBrief(draft, c), [draft, c]);
   const failing = checks.filter((x) => x.state === "fail").length;
@@ -139,17 +126,17 @@ function DraftPanel({row}: {row: MyCampaign}) {
   return (
     <Card className="p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[14px] font-bold text-fg">올리기 전에 검수받기</span>
+        <span className="text-[14px] font-bold text-fg">{D.title}</span>
         {/*
           `자동 검수 통과`로 쓰지 않는다. 여기서 도는 건 기계 검사뿐이고 광고주 승인이
           남아 있다. 통과했다고 쓰면 이 버튼 다음에 오는 대기 화면이 배신으로 읽힌다.
         */}
         <Tag tone={failing ? "bad" : "good"}>
-          {failing ? `수정 사항 ${failing}건` : "규칙 검사 통과"}
+          {failing ? D.toFix(failing) : D.rulesPass}
         </Tag>
       </div>
       <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
-        여기서 통과한 내용 그대로 올리면 대금이 나가요. 올린 뒤에 말이 바뀌지 않아요.
+        {D.lead}
       </p>
 
       {row.submission?.rejectReason ? (
@@ -177,7 +164,7 @@ function DraftPanel({row}: {row: MyCampaign}) {
         disabled={failing > 0}
         onClick={() => dispatch({type: "SUBMIT_DRAFT", campaignId: c.id, body: draft})}
       >
-        {failing > 0 ? `${failing}곳 고치면 보낼 수 있어요` : "원고 검수 요청하기"}
+        {failing > 0 ? D.fixFirst(failing) : D.submit}
       </Button>
     </Card>
   );
@@ -201,6 +188,8 @@ const PLACEHOLDER: Record<string, string> = {
  * 눈으로 확인한다 — 못 하는 걸 하는 척하지 않는다 (UX.md §8.1).
  */
 function PostPanel({campaign, reviewed}: {campaign: Campaign; reviewed: boolean}) {
+  const t = useT();
+  const P = t.me.campaign.post;
   const {dispatch} = useApp();
   const {me} = useMe();
   const [url, setUrl] = useState("");
@@ -230,17 +219,20 @@ function PostPanel({campaign, reviewed}: {campaign: Campaign; reviewed: boolean}
     } catch {
       /* 우리 서버에 닿지 못한 것이다. 크리에이터 잘못이 아니니 접수는 받는다 */
       setBusy(false);
-      setResult({kind: "pending", reason: "확인 서버에 연결하지 못했어요"});
+      setResult({kind: "pending", reason: P.noServer});
       return;
     }
     setBusy(false);
 
     if (data.status === "error") return setResult({kind: "error", message: data.error});
     if (data.status === "deleted") {
-      return setResult({kind: "error", message: "그 주소에 게시물이 없어요. 주소를 확인해 주세요."});
+      return setResult({kind: "error", message: P.noPost});
     }
     if (data.status !== "ok") {
-      return setResult({kind: "pending", reason: "reason" in data ? (data.reason ?? "지금은 확인할 수 없어요") : "지금은 확인할 수 없어요"});
+      return setResult({
+        kind: "pending",
+        reason: "reason" in data ? (data.reason ?? P.cannotCheck) : P.cannotCheck,
+      });
     }
 
     const o = data.observation;
@@ -252,7 +244,7 @@ function PostPanel({campaign, reviewed}: {campaign: Campaign; reviewed: boolean}
     if (me?.xHandle && o.authorHandle.toLowerCase() !== me.xHandle.toLowerCase()) {
       return setResult({
         kind: "error",
-        message: `@${o.authorHandle} 이 올린 글이에요. 연결한 계정(@${me.xHandle})으로 올린 글의 주소를 넣어주세요.`,
+        message: P.authorMismatch(o.authorHandle, me.xHandle),
       });
     }
 
@@ -277,7 +269,7 @@ function PostPanel({campaign, reviewed}: {campaign: Campaign; reviewed: boolean}
        */
       const bound = await bindPayoutAddress(me.id);
       if (!bound.ok) {
-        setResult({kind: "error", message: bindReason(bound)});
+        setResult({kind: "error", message: bindReason(t, bound)});
         return;
       }
       if (me.address !== bound.address) {
@@ -294,17 +286,17 @@ function PostPanel({campaign, reviewed}: {campaign: Campaign; reviewed: boolean}
         });
         if (paid.status === "paid") payTx = paid.payTx;
         else if (paid.status === "failed" || paid.status === "error") {
-          setResult({kind: "error", message: paid.reason});
+          setResult({kind: "error", message: apiErrorText(t, paid, P.cannotCheck)});
         }
         else if (paid.status === "awaiting_approval") {
           setResult({
             kind: "error",
-            message: "광고주 승인이 아직 체인에 기록되지 않았어요. 기록되면 대금이 바로 나가요.",
+            message: P.awaitingApproval,
           });
         } else if (paid.status === "no_x_link") {
           setResult({
             kind: "error",
-            message: "X 계정 연결을 확인하지 못했어요. 내 기록 → 계정에서 다시 연결해 주세요.",
+            message: P.noXLink,
           });
         }
       } catch {
@@ -335,24 +327,21 @@ function PostPanel({campaign, reviewed}: {campaign: Campaign; reviewed: boolean}
   return (
     <Card className="border border-tide/25 p-5">
       <div className="text-[14px] font-bold text-tide">
-        {reviewed ? "검수를 통과했어요" : "바로 올리시면 돼요"}
+        {reviewed ? P.reviewedTitle : P.directTitle}
       </div>
       <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
-        {reviewed
-          ? "검수받은 그대로 올린 다음, 게시물 주소를 넣어주세요."
-          : /* 검수가 없다고 규칙이 없는 게 아니다. 아래 요청사항이 판정 기준이라고 못 박는다 */
-            "이 광고는 광고주 검수가 없어요. 아래 요청사항대로 올린 다음 게시물 주소를 넣어주세요."}
-        {observable ? " 넣는 즉시 확인하고, 통과하면 게시 대금이 바로 들어와요." : null}
+        {reviewed ? P.reviewedBody : P.directBody}
+        {observable ? P.observable : null}
       </p>
       {/* 계정을 안 묶으면 "이 사람이 올렸다"를 말할 수 없다. 한 번만 하면 된다 */}
       {observable && !me?.xHandle ? (
         <div className="mt-4 rounded-lg border border-lantern/30 bg-lantern/6 p-3">
-          <div className="text-[12px] font-semibold text-fg">X 계정을 먼저 연결해 주세요</div>
+          <div className="text-[12px] font-semibold text-fg">{P.needXTitle}</div>
           <p className="mt-1 text-[11px] leading-relaxed text-muted">
-            내 계정으로 올린 글이라는 걸 확인해야 대금이 나가요. 한 번만 하면 돼요.
+            {P.needXBody}
           </p>
           <Link href="/me/profile" className="mt-2 inline-block text-[12px] text-tide underline-offset-2 hover:underline">
-            내 기록 → 계정에서 연결하기
+            {P.needXLink}
           </Link>
         </div>
       ) : null}
@@ -376,7 +365,7 @@ function PostPanel({campaign, reviewed}: {campaign: Campaign; reviewed: boolean}
       {result?.kind === "failed" ? (
         <div className="mt-3 rounded-lg border border-alert/30 bg-alert/6 p-3">
           <div className="text-[12px] font-semibold text-alert">
-            올라온 글이 검수받은 내용과 달라요
+            {P.mismatch}
           </div>
           <ul className="mt-2 space-y-1.5">
             {result.checks
@@ -386,7 +375,7 @@ function PostPanel({campaign, reviewed}: {campaign: Campaign; reviewed: boolean}
               ))}
           </ul>
           <p className="mt-2 text-[11px] text-dim">
-            게시물을 고친 뒤 같은 주소를 다시 넣어주세요. @{result.author} 계정으로 확인했어요.
+            {P.mismatchHint(result.author)}
           </p>
         </div>
       ) : null}
@@ -394,18 +383,19 @@ function PostPanel({campaign, reviewed}: {campaign: Campaign; reviewed: boolean}
       {/* 관측 실패는 미달성이 아니다. 접수는 받고 광고주가 눈으로 확인한다 */}
       {result?.kind === "pending" ? (
         <div className="mt-3 rounded-lg border border-line bg-ink/40 p-3">
-          <div className="text-[12px] text-fg">지금은 X에서 게시물을 읽지 못했어요</div>
+          <div className="text-[12px] text-fg">{P.unreadTitle}</div>
           <p className="mt-1 text-[11px] leading-relaxed text-dim">
-            {result.reason} · 올리신 게 잘못된 게 아니에요. 그대로 접수하면 광고주가 눈으로 확인해요.
+            {result.reason}
+            {P.unreadBody}
           </p>
           <Button size="sm" variant="outline" className="mt-2 w-full" onClick={submitPlain}>
-            그대로 접수하기
+            {P.submitPlain}
           </Button>
         </div>
       ) : null}
 
       <Button size="lg" className="mt-3 w-full" disabled={!url.trim() || busy} onClick={submit}>
-        {busy ? "게시물 확인 중…" : observable ? "확인하고 정산받기" : "주소 보내기"}
+        {busy ? P.checking : observable ? P.verifyAndPay : P.sendUrl}
       </Button>
     </Card>
   );
@@ -425,27 +415,28 @@ function PostPanel({campaign, reviewed}: {campaign: Campaign; reviewed: boolean}
  * 않는다 — "배경 없음" 카드로 자리를 채우지 않는다.
  */
 function CampaignAboutCard({campaign: c}: {campaign: Campaign}) {
+  const A = useT().me.campaign.about;
   const why = c.why?.trim();
   const wanted = c.wanted?.trim();
   if (!why && !wanted) return null;
 
   return (
     <Card className="p-5">
-      <div className="text-[14px] font-bold text-fg">이 광고에 대해</div>
+      <div className="text-[14px] font-bold text-fg">{A.title}</div>
       <p className="mt-1 text-[11px] leading-relaxed text-dim">
-        광고주가 참고하시라고 적어 둔 설명이에요. 대금 판정은 아래 지켜야 할 것으로만 해요.
+        {A.lead}
       </p>
       <dl className="mt-4 space-y-4">
         {why ? (
           <div>
-            <dt className="text-[12px] font-semibold text-muted">이 광고를 왜 하나요</dt>
+            <dt className="text-[12px] font-semibold text-muted">{A.why}</dt>
             {/* 줄바꿈을 그대로 살린다. 광고주는 여러 줄로 적는다 */}
             <dd className="mt-1 text-[13px] leading-relaxed whitespace-pre-line text-fg">{why}</dd>
           </div>
         ) : null}
         {wanted ? (
           <div>
-            <dt className="text-[12px] font-semibold text-muted">어떤 분을 찾나요</dt>
+            <dt className="text-[12px] font-semibold text-muted">{A.wanted}</dt>
             <dd className="mt-1 text-[13px] leading-relaxed whitespace-pre-line text-fg">
               {wanted}
             </dd>
@@ -467,20 +458,21 @@ function CampaignAboutCard({campaign: c}: {campaign: Campaign}) {
  * 알 수 있어야 한다.
  */
 function BrandCard({campaign: c}: {campaign: Campaign}) {
+  const B = useT().me.campaign.brand;
   const about = c.about?.trim();
   /* 광고주가 적은 주소다. 검사를 통과한 것만 링크가 된다 (`lib/core/url.ts`) */
   const site = safeHttpUrl(c.site);
 
   return (
     <Card className="p-5">
-      <div className="text-[11px] text-dim">광고주</div>
+      <div className="text-[11px] text-dim">{B.label}</div>
       <div className="mt-0.5 text-[15px] font-bold text-fg">{c.brand}</div>
       {about ? (
         <p className="mt-2 text-[13px] leading-relaxed whitespace-pre-line text-muted">{about}</p>
       ) : (
         /* 소개를 안 적은 광고주도 많다. 빈 카드로 두지 않고 그 사실을 적는다 */
         <p className="mt-2 text-[12px] leading-relaxed text-dim">
-          소개를 따로 적지 않았어요. 대금은 이미 예치돼 있고, 아래 조건대로 나가요.
+          {B.noAbout}
         </p>
       )}
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line pt-3.5 text-[12px]">
@@ -498,7 +490,7 @@ function BrandCard({campaign: c}: {campaign: Campaign}) {
           href={`/me/find?brand=${encodeURIComponent(c.brand)}`}
           className="text-muted hover:text-tide"
         >
-          이 브랜드의 다른 광고 →
+          {B.others}
         </Link>
       </div>
     </Card>
@@ -515,6 +507,8 @@ function WaitPanel({title, body}: {title: string; body: string}) {
 }
 
 function JoinPanel({row}: {row: MyCampaign}) {
+  const t = useT();
+  const J = t.me.campaign.join;
   const {dispatch} = useApp();
   const {me} = useMe();
   const [busy, setBusy] = useState(false);
@@ -541,7 +535,7 @@ function JoinPanel({row}: {row: MyCampaign}) {
       const bound = await bindPayoutAddress(me.id);
       if (!bound.ok) {
         setBusy(false);
-        setNote(bindReason(bound));
+        setNote(bindReason(t, bound));
         return;
       }
       if (me.address !== bound.address) {
@@ -557,10 +551,15 @@ function JoinPanel({row}: {row: MyCampaign}) {
          */
         if (body.status === "unverifiable") {
           setBusy(false);
-          setNote(body.reason);
+          /* 항목 이름은 서버가 아니라 여기서 붙인다 — 서버는 읽는 언어를 모른다 */
+          setNote(
+            body.code === "unverifiable_other"
+              ? t.errors.unverifiable_other(body.fields.map((f) => gateLabel(t, f)).join(" · "))
+              : apiErrorText(t, body),
+          );
           return;
         }
-        if (body.status === "failed") setNote(body.reason);
+        if (body.status === "failed") setNote(apiErrorText(t, body));
       } catch {
         /* 서버에 못 붙어도 화면 참여는 시킨다 */
       }
@@ -572,7 +571,7 @@ function JoinPanel({row}: {row: MyCampaign}) {
 
   return (
     <Card className="p-5">
-      <div className="text-[14px] font-bold text-fg">참여할 수 있는지</div>
+      <div className="text-[14px] font-bold text-fg">{J.title}</div>
       <ul className="mt-3 space-y-2.5">
         {row.eligibility.checks.map((x) => (
           <li key={x.label} className="flex items-center justify-between gap-3 text-[12px]">
@@ -589,13 +588,14 @@ function JoinPanel({row}: {row: MyCampaign}) {
         </p>
       ) : null}
       <Button size="lg" className="mt-5 w-full" disabled={!ok || busy} onClick={join}>
-        {!ok ? "조건에 맞지 않아요" : busy ? "참여 중…" : "참여하기"}
+        {!ok ? J.blocked : busy ? J.busy : J.cta}
       </Button>
     </Card>
   );
 }
 
 function Action({row}: {row: MyCampaign}) {
+  const C = useT().me.campaign;
   if (!row.joined) return <JoinPanel row={row} />;
 
   switch (row.stage) {
@@ -605,8 +605,8 @@ function Action({row}: {row: MyCampaign}) {
     case "review":
       return (
         <WaitPanel
-          title="광고주가 초안을 보고 있어요"
-          body="통과하면 이 자리에 게시물 주소를 넣는 칸이 열려요. 고칠 곳이 있으면 어디를 고쳐야 하는지 같이 적혀서 돌아와요."
+          title={C.waitReview.title}
+          body={C.waitReview.body}
         />
       );
     case "approved":
@@ -616,9 +616,9 @@ function Action({row}: {row: MyCampaign}) {
     case "posted":
       return (
         <WaitPanel
-          title="올리신 게시물을 확인하는 중이에요"
+          title={C.waitPosted.title}
           /* 주소는 페이지 맨 아래 `올린 게시물` 카드가 이미 보여준다. 여기서 또 적지 않는다 */
-          body="확인이 끝나면 게시 대금이 바로 들어와요."
+          body={C.waitPosted.body}
         />
       );
     default:
@@ -629,17 +629,20 @@ function Action({row}: {row: MyCampaign}) {
 /* ─────────────────────── 지급 항목 ─────────────────────── */
 
 function TermRow({stat, token}: {stat: MyTermStat; token: PayToken}) {
-  const {term: t} = stat;
-  const poolLeft = Math.max(0, t.budget - t.spent);
+  const t = useT();
+  const C = t.me.campaign;
+  const {term} = stat;
+  const copy = termCopy(t, term.kind);
+  const poolLeft = Math.max(0, term.budget - term.spent);
 
   return (
     <div className="px-5 py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="text-[13px] font-semibold text-fg">{t.label}</span>
+        <span className="text-[13px] font-semibold text-fg">{copy.label}</span>
         <span className="tnum text-[13px] font-semibold text-fg">
           {/* 목록·홈과 같은 표기로 맞춘다. `/건`은 단위 기호처럼 보인다 */}
-          <span className="text-[11px] font-normal text-dim">{t.unitLabel}당 </span>
-          {amountText(t.unitPrice, token)}
+          <span className="text-[11px] font-normal text-dim">{C.terms.perUnit(copy.unitLabel)}</span>
+          {amountText(term.unitPrice, token)}
         </span>
       </div>
 
@@ -651,43 +654,50 @@ function TermRow({stat, token}: {stat: MyTermStat; token: PayToken}) {
           </div>
           <p className="mt-2 text-[11px] text-dim">
             {stat.myUnits > 0
-              ? `${amountText(stat.myAmount, token)} 받았어요`
+              ? C.terms.received(amountText(stat.myAmount, token))
               : stat.retention.passed > 0
-                ? `${stat.retention.needed}일 중 ${stat.retention.passed}일 지났어요 · ${stat.retention.needed - stat.retention.passed}일 더 두면 들어와요`
-                : `올리고 ${stat.retention.needed}일 그대로 두면 들어와요`}
+                ? C.terms.retentionProgress(
+                    stat.retention.needed,
+                    stat.retention.passed,
+                    stat.retention.needed - stat.retention.passed,
+                  )
+                : C.terms.retentionStart(stat.retention.needed)}
           </p>
         </>
       ) : stat.fixed ? (
         <p className="mt-2 text-[11px] text-dim">
           {stat.myUnits > 0 ? (
             <span className="font-semibold text-tide">
-              {amountText(stat.myAmount, token)} 받았어요
+              {C.terms.received(amountText(stat.myAmount, token))}
             </span>
           ) : (
-            "검수 통과한 원고 그대로 올리면 확정 지급돼요"
+            C.terms.fixedPending
           )}
         </p>
       ) : (
         <>
           <div className="mt-2">
-            <Meter value={t.spent} max={t.budget} />
+            <Meter value={term.spent} max={term.budget} />
           </div>
           <p className="mt-2 text-[11px] text-dim">
             {stat.myUnits > 0 ? (
               <>
                 <span className="font-semibold text-tide">
-                  {stat.myUnits}
-                  {t.unitLabel} 확인 · {amountText(stat.myAmount, token)} 받았어요
+                  {C.terms.confirmed(
+                    stat.myUnits,
+                    copy.unitLabel,
+                    amountText(stat.myAmount, token),
+                  )}
                 </span>
                 <span> · </span>
               </>
             ) : null}
-            남은 예산 {amountText(poolLeft, token)}
+            {C.terms.poolLeft(amountText(poolLeft, token))}
           </p>
         </>
       )}
 
-      <p className="mt-1.5 text-[11px] text-dim">{HOW[t.kind]}</p>
+      <p className="mt-1.5 text-[11px] text-dim">{C.how[term.kind]}</p>
     </div>
   );
 }
@@ -695,6 +705,8 @@ function TermRow({stat, token}: {stat: MyTermStat; token: PayToken}) {
 /* ─────────────────────── 페이지 ─────────────────────── */
 
 export default function MyCampaignPage() {
+  const t = useT();
+  const C = t.me.campaign;
   const router = useRouter();
   const id = typeof router.query.id === "string" ? router.query.id : "";
   const {ready} = useApp();
@@ -706,10 +718,8 @@ export default function MyCampaignPage() {
 
   if (!row) {
     return (
-      <MeShell title="광고를 찾을 수 없어요" back={{href: "/me", label: "내가 참여중인 광고"}}>
-        <Card className="p-8 text-center text-[13px] text-muted">
-          없어졌거나 주소가 잘못됐어요. 참여중인 광고 목록에서 다시 들어와 주세요.
-        </Card>
+      <MeShell title={C.notFound} back={{href: "/me", label: C.backJoined}}>
+        <Card className="p-8 text-center text-[13px] text-muted">{C.notFoundBody}</Card>
       </MeShell>
     );
   }
@@ -723,8 +733,8 @@ export default function MyCampaignPage() {
    * 참여 전이면 `/me`에 이 광고가 없어서, "내가 참여중인 광고"로 보내면 빈손으로 돌아간다.
    */
   const back = row.joined
-    ? {href: "/me", label: "내가 참여중인 광고"}
-    : {href: "/me/find", label: "광고 찾기"};
+    ? {href: "/me", label: C.backJoined}
+    : {href: "/me/find", label: C.backFind};
 
   return (
     <MeShell back={back}>
@@ -751,7 +761,7 @@ export default function MyCampaignPage() {
         스크롤 아래에 있었다.
       */}
       <p className="mt-2 text-[14px] leading-relaxed text-fg">
-        {whatToDo(c, token)}
+        {whatToDo(t, c, token)}
         {/*
           성과분에 단가가 없었다. `1,000,000 안에서 더`는 그 예산이 크다는 것만 알려주고
           내가 한 건 만들면 얼마인지는 안 알려준다. 결정에 쓰이는 숫자는 단가다.
@@ -761,9 +771,12 @@ export default function MyCampaignPage() {
             {" · "}
             {row.terms
               .filter((t) => !t.fixed)
-              .map((t) => `${t.term.label} ${t.term.unitLabel}당 ${amountText(t.term.unitPrice, token)}`)
+              .map((x) => {
+                const copy = termCopy(t, x.term.kind);
+                return C.rate(copy.label, copy.unitLabel, amountText(x.term.unitPrice, token));
+              })
               .join(" · ")}{" "}
-            (남은 예산 {amountText(row.pool, token)})
+            {C.poolLeft(amountText(row.pool, token))}
           </span>
         ) : null}
       </p>
@@ -771,10 +784,10 @@ export default function MyCampaignPage() {
         <li>{c.eligibility.platform}</li>
         {c.eligibility.category ? <li>{c.eligibility.category}</li> : null}
         {c.eligibility.minFollowers > 0 ? (
-          <li>팔로워 {c.eligibility.minFollowers.toLocaleString()} 이상</li>
+          <li>{C.minFollowers(c.eligibility.minFollowers.toLocaleString("en-US"))}</li>
         ) : null}
         <li>
-          모집 {c.seats}명 · {row.peers}명 참여 중
+          {C.seats(c.seats, row.peers)}
         </li>
       </ul>
 
@@ -802,10 +815,10 @@ export default function MyCampaignPage() {
               className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface px-5 py-4 transition-colors hover:border-fg/25"
             >
               <div className="min-w-0">
-                <div className="text-[13px] font-medium text-fg">올린 게시물</div>
+                <div className="text-[13px] font-medium text-fg">{C.postedTitle}</div>
                 <div className="truncate text-[11px] text-dim">{row.submission.postUrl}</div>
               </div>
-              <span className="shrink-0 text-[12px] text-dim">열기 ↗</span>
+              <span className="shrink-0 text-[12px] text-dim">{C.open}</span>
             </a>
           ) : null}
         </div>
@@ -827,7 +840,7 @@ export default function MyCampaignPage() {
             <div className="grid grid-cols-2 gap-4">
               {row.joined ? (
                 <div>
-                  <div className="text-[11px] text-dim">받은 대금</div>
+                  <div className="text-[11px] text-dim">{C.earned}</div>
                   <div className="tnum mt-0.5 text-[22px] font-bold text-tide">
                     {amountText(row.earned, token)}
                   </div>
@@ -835,7 +848,7 @@ export default function MyCampaignPage() {
               ) : (
                 <div>
                   {/* 이건 내 몫이 아니라 여럿이 나눠 갖는 예산이다. 라벨에서 그걸 말한다 */}
-                  <div className="text-[11px] text-dim">나눠 갖는 예산</div>
+                  <div className="text-[11px] text-dim">{C.pool}</div>
                   <div className="tnum mt-0.5 text-[22px] font-bold text-fg">
                     {amountText(row.pool, token)}
                   </div>
@@ -843,7 +856,7 @@ export default function MyCampaignPage() {
               )}
               <div>
                 <div className="text-[11px] text-dim">
-                  {row.joined ? "받을 확정 대금" : "조건만 채우면 내 몫"}
+                  {row.joined ? C.guaranteedJoined : C.guaranteedOpen}
                 </div>
                 <div
                   className={cx(
@@ -863,20 +876,20 @@ export default function MyCampaignPage() {
             {/* 모집 인원은 헤더 줄에 이미 있다. 여기서는 남은 기간만 말한다 */}
             <div className="mt-4 text-[11px] text-dim">
               {c.status === "closed"
-                ? "끝난 광고예요"
+                ? C.closed
                 : row.daysLeft > 0
-                  ? `캠페인 마감 D-${row.daysLeft}`
-                  : "모집이 마감됐어요"}
+                  ? C.dday(row.daysLeft)
+                  : C.recruitClosed}
             </div>
           </Card>
 
           {/* 지급 항목 */}
           <Card className="divide-y divide-line">
             <div className="px-5 py-3.5">
-              <div className="text-[14px] font-bold text-fg">받는 조건과 대금</div>
+              <div className="text-[14px] font-bold text-fg">{C.terms.title}</div>
               {/* §8.1.1 — 조건에 쓰는 동사는 `고정되다`다. 돈이 아니라 해시다 */}
               <p className="mt-1 text-[11px] leading-relaxed text-dim">
-                광고가 열릴 때 고정된 조건이에요. 광고주가 바꾸거나 정산을 거부할 수 없어요.
+                {C.terms.lead}
               </p>
             </div>
             {row.terms.map((t) => (
@@ -891,20 +904,20 @@ export default function MyCampaignPage() {
         판단(왼쪽)에도 행동(오른쪽)에도 걸리는 내용이라 한쪽에 넣으면 다른 쪽에서 놓친다.
       */}
       <Card className="mt-4 p-5">
-        <div className="text-[14px] font-bold text-fg">지켜야 할 것</div>
+        <div className="text-[14px] font-bold text-fg">{C.rules.title}</div>
         {/*
           "모두 지켜야 승인된다"로만 쓰면 이 목록이 조건표가 되고, 우리가 파는 보증이
           사라진다. 목록 밖의 이유로는 못 자른다는 게 이 제품의 약속이다. 둘 다 적는다.
         */}
         <p className="mt-1 text-[11px] leading-relaxed text-dim">
-          아래를 모두 지켜야 검수를 통과해요. 이 목록에 없는 이유로 대금을 못 받는 일은 없어요.
+          {C.rules.lead}
         </p>
         {/* 넓은 화면에서 한 줄에 하나씩 쌓으면 오른쪽이 통째로 빈다 */}
         <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">
           {c.rules.map((r) => (
             <li key={r.id} className="flex items-start gap-2.5 text-[12px] leading-relaxed">
               {/* 라벨·색은 `lib/core/labels.ts` 한 곳에서 정한다. 여기서 또 쓰면 광고주 화면과 갈린다 */}
-              <Tag tone={RULE_TONE[r.kind]}>{RULE_LABEL[r.kind]}</Tag>
+              <Tag tone={RULE_TONE[r.kind]}>{t.common.rule[r.kind]}</Tag>
               <span className="text-muted">{r.text}</span>
             </li>
           ))}

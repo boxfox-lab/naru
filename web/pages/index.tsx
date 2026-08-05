@@ -6,6 +6,7 @@ import {Button, cx} from "@/components/ui";
 import {GIWA_SEPOLIA} from "@/lib/chain";
 import {CAMPAIGNS, totalLocked, totalSeats} from "@/lib/landing/campaigns";
 import {won} from "@/lib/core/store";
+import {type Dict, useT} from "@/lib/i18n";
 
 /**
  * 메인 랜딩 — 캠페인이 주인공이다.
@@ -37,6 +38,7 @@ function H2({children}: {children: React.ReactNode}) {
 /* ─────────────────────────────── 히어로 ─────────────────────────────── */
 
 function Hero() {
+  const t = useT();
   const locked = totalLocked();
   const seats = totalSeats();
 
@@ -45,30 +47,32 @@ function Hero() {
       <div className="grid-bg absolute inset-0" aria-hidden />
       <div className="relative mx-auto max-w-6xl px-6 pt-10 pb-8 md:pt-12 md:pb-10">
         {/* 화면에는 안 보이지만 문서에는 남긴다 — h1 없는 페이지가 되지 않게 */}
-        <h1 className="sr-only">
-          NARU · 돈이 먼저 묶인 캠페인만 모았습니다
-        </h1>
+        <h1 className="sr-only">{t.landing.home.srTitle}</h1>
 
         {/* 설명문 없이 유동성 숫자부터 보여준다 — 지금 참여할 게 있는지가 먼저다 */}
         <dl className="flex flex-wrap gap-x-12 gap-y-6">
           <div>
-            <dt className="text-[14px] text-dim">모집 중인 광고 예산</dt>
+            <dt className="text-[14px] text-dim">{t.landing.home.stats.budget}</dt>
             <dd className="tnum display mt-1.5 text-[38px] font-extrabold text-fg md:text-[48px]">
               {won(locked)}
             </dd>
           </div>
           <div>
-            <dt className="text-[14px] text-dim">모집 중</dt>
+            <dt className="text-[14px] text-dim">{t.landing.home.stats.openCount}</dt>
             <dd className="tnum display mt-1.5 text-[38px] font-extrabold text-fg md:text-[48px]">
               {CAMPAIGNS.length}
-              <span className="text-[22px] font-semibold text-muted">건</span>
+              <span className="ml-1 text-[22px] font-semibold text-muted">
+                {t.landing.home.stats.openUnit}
+              </span>
             </dd>
           </div>
           <div>
-            <dt className="text-[14px] text-dim">남은 자리</dt>
+            <dt className="text-[14px] text-dim">{t.landing.home.stats.seats}</dt>
             <dd className="tnum display mt-1.5 text-[38px] font-extrabold text-fg md:text-[48px]">
               {seats}
-              <span className="text-[22px] font-semibold text-muted">명</span>
+              <span className="ml-1 text-[22px] font-semibold text-muted">
+                {t.landing.home.stats.seatsUnit}
+              </span>
             </dd>
           </div>
         </dl>
@@ -121,7 +125,12 @@ function VaultIcon({className}: {className?: string}) {
 interface Orb {
   /** kind가 "letter"면 비운다 */
   src?: string;
-  alt: string;
+  /**
+   * 상호는 번역하지 않는다 — `EIDER`·`LG전자`는 그 회사가 쓰는 표기다.
+   * 사람 사진처럼 설명이 필요한 원만 사전 키(`altKey`)를 쓴다.
+   */
+  alt?: string;
+  altKey?: keyof Dict["landing"]["home"]["orbAlt"];
   /**
    * 브랜드 마크는 흰 원 안에 여백을 두고, 얼굴/픽셀아트는 원을 꽉 채운다.
    * "word"는 워드마크 원 — 로고 이미지가 없는 브랜드에 쓴다.
@@ -143,21 +152,16 @@ interface Orb {
 }
 
 interface Side {
-  role: string;
-  /** 실제 제휴가 아님을 밝히는 라벨 (UX.md §8) */
-  note?: string;
-  line: string;
+  /** 사전(`t.landing.home.sides`)의 어느 쪽인가 */
+  key: "advertiser" | "creator";
   href: string;
-  cta: string;
   orbs: Orb[];
 }
 
 const SIDES: Side[] = [
   {
-    role: "광고주",
-    line: "예산을 미리 맡기고, 확인된 성과만큼만 냅니다.",
+    key: "advertiser",
     href: "/brand",
-    cta: "광고주 안내",
     orbs: [
       // 가장 큰 원을 금고 쪽(오른쪽)에 붙여 시선이 가운데로 흐르게 한다
       // 파트너 에이전시 고객사. 로고 원본은 deck/assets/logos/mono_*.png
@@ -169,15 +173,13 @@ const SIDES: Side[] = [
     ],
   },
   {
-    role: "크리에이터",
-    line: "조건을 보고 수락하고, 달성한 만큼 받습니다.",
+    key: "creator",
     href: "/influencer",
-    cta: "크리에이터 안내",
     orbs: [
       // 좌우 대칭 — 큰 원을 금고 쪽(왼쪽)에 붙인다
       {
         src: "/people/kr.webp",
-        alt: "국내 라이프스타일 크리에이터",
+        altKey: "krCreator",
         kind: "face",
         size: 104,
         x: "12%",
@@ -187,7 +189,7 @@ const SIDES: Side[] = [
       },
       {
         src: "/people/web3.webp",
-        alt: "Web3 KOL",
+        altKey: "web3Kol",
         kind: "face",
         size: 76,
         x: "68%",
@@ -197,7 +199,7 @@ const SIDES: Side[] = [
       },
       {
         src: "/people/degen.webp",
-        alt: "디젠 PFP",
+        altKey: "degen",
         kind: "face",
         size: 68,
         x: "2%",
@@ -207,7 +209,7 @@ const SIDES: Side[] = [
       },
       {
         src: "/people/trader.webp",
-        alt: "크립토 트레이더",
+        altKey: "trader",
         kind: "face",
         size: 56,
         x: "52%",
@@ -217,7 +219,7 @@ const SIDES: Side[] = [
       },
       {
         src: "/people/punk.webp",
-        alt: "CryptoPunk PFP",
+        altKey: "punk",
         kind: "pixel",
         size: 60,
         x: "16%",
@@ -230,12 +232,16 @@ const SIDES: Side[] = [
 ];
 
 function OrbCluster({side, align}: {side: Side; align: "left" | "right"}) {
+  const t = useT();
+  const copy = t.landing.home.sides[side.key];
+  const altOf = (o: Orb) => (o.altKey ? t.landing.home.orbAlt[o.altKey] : (o.alt ?? ""));
+
   return (
     <div className={align === "right" ? "text-right" : ""}>
       <div className="relative h-[300px]">
         {side.orbs.map((o) => (
           <div
-            key={o.alt}
+            key={o.src}
             className="bob orb absolute overflow-hidden"
             style={{
               left: o.x,
@@ -248,7 +254,7 @@ function OrbCluster({side, align}: {side: Side; align: "left" | "right"}) {
           >
             <img
               src={o.src}
-              alt={o.alt}
+              alt={altOf(o)}
               width={o.size}
               height={o.size}
               loading="lazy"
@@ -265,35 +271,30 @@ function OrbCluster({side, align}: {side: Side; align: "left" | "right"}) {
         ))}
       </div>
 
-      <p className="text-[20px] font-bold text-fg">
-        {side.role}
-        {side.note && (
-          <span className="ml-2 align-middle text-[11px] font-semibold text-dim">
-            {side.note}
-          </span>
-        )}
-      </p>
-      <p className="mt-2 text-[14px] leading-snug text-muted">{side.line}</p>
+      <p className="text-[20px] font-bold text-fg">{copy.role}</p>
+      <p className="mt-2 text-[14px] leading-snug text-muted">{copy.line}</p>
       <Link
         href={side.href}
         className="mt-4 inline-block text-[14px] font-bold text-tide transition-opacity hover:opacity-70"
       >
-        {side.cta} →
+        {copy.cta} →
       </Link>
     </div>
   );
 }
 
 function WhatItIs() {
+  const t = useT();
   const locked = totalLocked();
 
   return (
     <Section id="how-it-works" className="pt-4 md:pt-6">
       <H2>
-        <span className="text-tide">NARU</span>, 돈과 콘텐츠가 오가는 곳을
+        <span className="text-tide">NARU</span>
+        {t.landing.home.what.title1}
         {/* 좁은 화면에서는 자연 줄바꿈에 맡긴다 — 강제하면 3행이 된다 */}
         <br className="hidden md:block" />{" "}
-        안심할 수 있게
+        {t.landing.home.what.title2}
       </H2>
       {/*
        * 헤드라인이 "안심"을 주장했으므로 이 문단은 그 근거만 댄다.
@@ -301,8 +302,7 @@ function WhatItIs() {
        * 양쪽이 각각 무엇을 안 겪는지를 왼쪽 열(광고주) → 오른쪽 열(크리에이터) 순으로 적는다.
        */}
       <p className="mt-6 max-w-2xl text-[16px] leading-[1.7] text-muted md:text-[19px]">
-        미리 정한 기준으로 성과를 측정하고, 그만큼만 정산합니다. 성과 없이 나가는 돈도, 달성하고
-        못 받는 일도 없습니다.
+        {t.landing.home.what.lead}
       </p>
 
       {/*
@@ -321,7 +321,7 @@ function WhatItIs() {
 
             <div className="plate w-[184px] shrink-0 px-5 py-5 text-center">
               <VaultIcon className="mx-auto size-6 text-tide" />
-              <p className="mt-3 text-[12px] text-dim">모집 중인 광고 예산</p>
+              <p className="mt-3 text-[12px] text-dim">{t.landing.home.what.vaultLabel}</p>
               <p className="tnum display mt-1 text-[19px] font-extrabold text-fg">{won(locked)}</p>
             </div>
 
@@ -340,13 +340,14 @@ function WhatItIs() {
 /* ────────────────────────────── 3단계 ────────────────────────────── */
 
 function Steps() {
+  const t = useT();
   return (
     <Section id="how">
       <H2>
-        광고주와 크리에이터 모두
+        {t.landing.home.steps.title1}
         {/* 좁은 화면에서는 자연 줄바꿈에 맡긴다 — 위 섹션 H2와 같은 처리 */}
         <br className="hidden md:block" />{" "}
-        편리하게
+        {t.landing.home.steps.title2}
       </H2>
       <HowItWorks />
     </Section>
@@ -356,11 +357,12 @@ function Steps() {
 /* ──────────────────────────── 닫는 CTA ──────────────────────────── */
 
 function Start() {
+  const t = useT();
   return (
     <Section id="start" className="pt-0 md:pt-0">
       <div className="border-t border-line-soft pt-14">
         <p className="text-[18px] leading-snug font-bold text-fg md:text-[22px]">
-          어느 쪽이든 캠페인 한 건으로 시작합니다.
+          {t.landing.home.start.title}
         </p>
 
         {/*
@@ -370,11 +372,11 @@ function Start() {
          */}
         <div className="mt-8 flex flex-wrap items-center gap-3">
           <Link href="/signup">
-            <Button size="lg">광고주로 캠페인 열기</Button>
+            <Button size="lg">{t.landing.home.start.asBrand}</Button>
           </Link>
           <Link href="/influencer">
             <Button size="lg" variant="outline">
-              크리에이터로 참여하기
+              {t.landing.home.start.asCreator}
             </Button>
           </Link>
         </div>
@@ -384,7 +386,7 @@ function Start() {
           href="/tour"
           className="mt-7 inline-block text-[14px] font-semibold text-muted transition-colors hover:text-tide"
         >
-          가입 없이 먼저 둘러보기 →
+          {t.landing.home.start.tour}
         </Link>
       </div>
     </Section>
@@ -394,20 +396,21 @@ function Start() {
 /* ─────────────────────────────── 푸터 ─────────────────────────────── */
 
 function Footer() {
+  const t = useT();
   return (
     <footer className="border-t border-line-soft">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-4 px-6 py-12">
         <Logo />
-        <p className="text-[12px] text-dim">GIWA GASOK 2차 지원 · 2026-07</p>
+        <p className="text-[12px] text-dim">{t.landing.home.footer.grant}</p>
         <div className="ml-auto flex gap-6 text-[13px]">
           <Link href="/influencer" className="text-muted hover:text-tide">
-            크리에이터
+            {t.common.nav.creator}
           </Link>
           <Link href="/brand" className="text-muted hover:text-tide">
-            광고주
+            {t.common.nav.advertiser}
           </Link>
           <Link href="/tour" className="text-muted hover:text-tide">
-            둘러보기
+            {t.common.nav.tour}
           </Link>
           <a
             href={GIWA_SEPOLIA.explorer}

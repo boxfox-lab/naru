@@ -6,6 +6,7 @@ import {Button, Field, Input} from "@/components/ui";
 import {loginReason, loginWithWalletFlow, openTourSession} from "@/lib/creatorSession";
 import {SAMPLE_INFLUENCER_EMAIL} from "@/lib/core/seed";
 import {hasSampleData, useApp} from "@/lib/core/store";
+import {useT} from "@/lib/i18n";
 
 /**
  * 크리에이터 로그인 — 광고주(`/signup`)와 같은 뼈대(`components/auth`)를 쓴다.
@@ -19,13 +20,9 @@ import {hasSampleData, useApp} from "@/lib/core/store";
  * 대기 목록 맨 위가 텔레그램인 이유: 대부분 텔레그램 링크를 타고 들어온다.
  */
 
-const PENDING = [
-  {id: "telegram" as const, label: "텔레그램으로 계속"},
-  {id: "google" as const, label: "Google로 계속"},
-  {id: "apple" as const, label: "Apple로 계속"},
-];
-
 export default function MeLoginPage() {
+  const t = useT();
+  const lg = t.auth.login;
   const {state, dispatch, ready} = useApp();
   const router = useRouter();
   const [busy, setBusy] = useState<"wallet" | "tour" | null>(null);
@@ -53,7 +50,7 @@ export default function MeLoginPage() {
     const r = await loginWithWalletFlow();
     if (!r.ok) {
       setBusy(null);
-      return setNote(loginReason(r));
+      return setNote(loginReason(t, r));
     }
     /*
      * 표본 데이터를 심지 않는다.
@@ -77,36 +74,38 @@ export default function MeLoginPage() {
 
   return (
     <AuthLayout
-      title="크리에이터로 시작하기"
+      title={lg.title}
       lead={
         <>
-          광고주가 미리 예치해 둔 대금을 조회수·방문·앱 설치·구매 등{" "}
-          <strong className="text-fg">제시된 목표를 채운 만큼</strong> 정산받습니다.
+          {lg.lead1}
+          <strong className="text-fg">{lg.leadStrong}</strong>
+          {lg.lead2}
         </>
       }
       points={[
         <>
-          참여 <strong className="text-muted">수수료가 없습니다</strong>
+          {lg.point1a}
+          <strong className="text-muted">{lg.point1Strong}</strong>
         </>,
-        "대금은 광고가 열릴 때 이미 예치돼 있습니다",
-        "목표가 확인되면 승인을 기다리지 않고 정산됩니다",
+        lg.point2,
+        lg.point3,
       ]}
       footer={
         <>
-          그냥 둘러보시겠어요?{" "}
+          {lg.tourPrompt}{" "}
           <button type="button" onClick={withTour} className="text-tide hover:underline">
-            표본 데이터로 둘러보기
+            {lg.tourLink}
           </button>
           <br />
-          광고주 쪽이신가요?{" "}
+          {lg.brandPrompt}{" "}
           <Link href="/signup" className="text-tide hover:underline">
-            광고주로 시작하기
+            {lg.brandLink}
           </Link>
         </>
       }
     >
       <Button size="lg" className="w-full" onClick={withWallet} disabled={busy !== null}>
-        {busy === "wallet" ? "서명 확인 중…" : "지갑으로 시작"}
+        {busy === "wallet" ? lg.signing : lg.startWithWallet}
       </Button>
       {note ? (
         <p className="mt-3 rounded-lg border border-alert/30 bg-alert/8 p-3 text-[12px] leading-relaxed text-alert">
@@ -114,15 +113,13 @@ export default function MeLoginPage() {
         </p>
       ) : (
         <p className="mt-2 text-center text-[11px] leading-relaxed text-dim">
-          서명은 한 번뿐입니다. 대금은 그 지갑으로 들어오고, 정산할 때는 서명하지 않습니다.
+          {lg.signOnce}
         </p>
       )}
 
-      <Divider>곧 열립니다</Divider>
-      <SsoPending items={PENDING} />
-      <p className="mt-3 text-center text-[11px] leading-relaxed text-dim">
-        쓰시던 계정으로 바로 들어오는 방법을 준비하고 있습니다
-      </p>
+      <Divider>{lg.comingSoon}</Divider>
+      <SsoPending items={lg.pending} />
+      <p className="mt-3 text-center text-[11px] leading-relaxed text-dim">{lg.pendingNote}</p>
     </AuthLayout>
   );
 }

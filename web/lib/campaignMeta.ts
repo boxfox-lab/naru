@@ -247,8 +247,12 @@ export function campaignFromChain(chain: ChainCampaign, meta: CampaignMeta): Cam
     return {
       id: m?.id ?? `term_${i}`,
       kind: m?.kind ?? "post",
-      label: m?.label ?? `항목 ${i + 1}`,
-      unitLabel: m?.unitLabel ?? "건",
+      /*
+       * 화면은 이 값을 쓰지 않는다 — 이름·단위는 `kind` 로 사전에서 꺼낸다
+       * (`termCopy`). 여기 채우는 건 저장 모양을 맞추기 위한 자리다.
+       */
+      label: m?.label ?? `term ${i + 1}`,
+      unitLabel: m?.unitLabel ?? "unit",
       schema: m?.schema ?? "",
       source: m?.source ?? "",
       trust: m?.trust ?? "low",

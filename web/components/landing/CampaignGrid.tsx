@@ -4,6 +4,8 @@ import {Tag, cx} from "@/components/ui";
 import {CAMPAIGNS, CATEGORIES, type Category} from "@/lib/landing/campaigns";
 import {preset} from "@/lib/core/seed";
 import {won} from "@/lib/core/store";
+import {useT} from "@/lib/i18n";
+import {termCopy} from "@/lib/i18n/format";
 
 /**
  * 캠페인 그리드 — 메인 랜딩의 본문.
@@ -21,6 +23,8 @@ import {won} from "@/lib/core/store";
  */
 
 function Card({c}: {c: (typeof CAMPAIGNS)[number]}) {
+  const t = useT();
+  const copy = t.landing.parts.campaign[c.id as keyof typeof t.landing.parts.campaign];
   const left = c.seats - c.joined;
   const urgent = c.daysLeft <= 3;
 
@@ -29,7 +33,7 @@ function Card({c}: {c: (typeof CAMPAIGNS)[number]}) {
       <article className="plate flex h-full flex-col p-5 transition-transform group-hover:-translate-y-0.5">
         {/* ① 무엇을 하는 캠페인인가 — 제목을 맨 위에 둔다 */}
         <div className="flex items-start justify-between gap-3">
-          <p className="text-[16px] leading-snug font-bold text-fg">{c.title}</p>
+          <p className="text-[16px] leading-snug font-bold text-fg">{copy.title}</p>
           <span
             className="mt-0.5 shrink-0 text-[15px] text-dim transition-colors group-hover:text-tide"
             aria-hidden
@@ -37,18 +41,19 @@ function Card({c}: {c: (typeof CAMPAIGNS)[number]}) {
             →
           </span>
         </div>
-        <p className="mt-1.5 text-[12px] text-dim">{c.brand}</p>
+        <p className="mt-1.5 text-[12px] text-dim">{copy.brand}</p>
 
         {/* ② 얼마 받나 — 단가가 카드의 주인공이다 */}
         <dl className="mt-5 space-y-2">
           {c.termKinds.map((k) => {
             const p = preset(k);
+            const name = termCopy(t, k);
             return (
               <div key={k} className="flex items-baseline justify-between gap-3">
-                <dt className="text-[13px] text-muted">{p.label}</dt>
+                <dt className="text-[13px] text-muted">{name.label}</dt>
                 <dd className="tnum text-[17px] leading-none font-bold text-fg">
                   {won(p.unitPrice)}
-                  <span className="text-[12px] font-medium text-dim">/{p.unitLabel}</span>
+                  <span className="text-[12px] font-medium text-dim">/{name.unitLabel}</span>
                 </dd>
               </div>
             );
@@ -64,16 +69,18 @@ function Card({c}: {c: (typeof CAMPAIGNS)[number]}) {
               D-{c.daysLeft}
             </span>
             <span className="mx-1.5 text-dim">·</span>
-            {left}자리 남음
+            {t.landing.parts.grid.seatsLeft(left)}
             <span className="mx-1.5 text-dim">·</span>
-            팔로워 {c.minFollowers.toLocaleString()}+
+            {t.landing.parts.grid.minFollowers(c.minFollowers.toLocaleString("en-US"))}
           </p>
           <div className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            <Tag tone={c.category === "Web3" ? "chain" : "neutral"}>{c.category}</Tag>
+            <Tag tone={c.category === "web3" ? "chain" : "neutral"}>
+              {t.landing.parts.category[c.category]}
+            </Tag>
             <p className="tnum text-[12px] text-dim">
               {c.channel}
               <span className="mx-1.5">·</span>
-              예산 {won(c.budget)}
+              {t.landing.parts.grid.budget(won(c.budget))}
             </p>
           </div>
         </div>
@@ -83,10 +90,11 @@ function Card({c}: {c: (typeof CAMPAIGNS)[number]}) {
 }
 
 export default function CampaignGrid() {
-  const [active, setActive] = useState<Category>("전체");
+  const t = useT();
+  const [active, setActive] = useState<Category>("all");
 
   const list = useMemo(
-    () => (active === "전체" ? CAMPAIGNS : CAMPAIGNS.filter((c) => c.category === active)),
+    () => (active === "all" ? CAMPAIGNS : CAMPAIGNS.filter((c) => c.category === active)),
     [active],
   );
 
@@ -105,7 +113,7 @@ export default function CampaignGrid() {
                 : "bg-surface text-muted hover:text-fg",
             )}
           >
-            {cat}
+            {t.landing.parts.category[cat]}
           </button>
         ))}
       </div>
@@ -119,8 +127,9 @@ export default function CampaignGrid() {
       <p className="mt-8 text-[14px] leading-[1.75] text-muted">
         {/* 이 목록의 예산이 "지금 잠겨 있다"고는 쓰지 않는다 — 아직 온체인에 올라간 광고가 아니다.
             대신 규칙을 말한다. 규칙은 컨트랙트에 실제로 그렇게 적혀 있다 */}
-        광고는 <strong className="text-fg">대금을 컨트랙트에 넣어야</strong> 열립니다. 조건을 채우면
-        브랜드의 결심과 무관하게 컨트랙트가 지급합니다.
+        {t.landing.parts.grid.note(
+          <strong className="text-fg">{t.landing.parts.grid.noteStrong}</strong>,
+        )}
       </p>
     </div>
   );

@@ -17,12 +17,12 @@ import {observeXPost, parseXPostId} from "@/lib/observe/x";
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
-    return res.status(405).json({error: "POST만 허용됩니다"});
+    return res.status(405).json({error: "POST only"});
   }
 
   const {url} = (req.body ?? {}) as {url?: unknown};
   if (typeof url !== "string" || !url.trim()) {
-    return res.status(400).json({error: "게시물 주소가 필요합니다"});
+    return res.status(400).json({error: "post url is required"});
   }
 
   let postId: string;

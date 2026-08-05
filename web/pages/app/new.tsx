@@ -5,7 +5,6 @@ import {Button, Card, Field, Input, Select, Tag, Textarea, TrustBadge, cx} from 
 import {
   CATEGORIES,
   GOALS,
-  SEGMENT_LABEL,
   TERM_PRESETS,
   draftFromGoal,
   preset,
@@ -14,10 +13,12 @@ import {
 } from "@/lib/core/seed";
 import {CHAIN_ENABLED, tokenTarget} from "@/lib/chain";
 import {computeBriefHash, shortBrief} from "@/lib/core/brief";
-import {RULE_LABEL, RULE_TONE} from "@/lib/core/labels";
+import {RULE_TONE} from "@/lib/core/labels";
 import {PAY_TOKENS, findToken, formatUnits, isVolatile, resolveToken} from "@/lib/core/tokens";
 import {useApp, won} from "@/lib/core/store";
 import type {Access, Campaign, Goal, Influencer, Term, TermKind} from "@/lib/core/types";
+import {type Dict, useT} from "@/lib/i18n";
+import {termCopy, tokenDesc, tokenName} from "@/lib/i18n/format";
 
 /**
  * 단계는 주소에 있다.
@@ -27,14 +28,15 @@ import type {Access, Campaign, Goal, Influencer, Term, TermKind} from "@/lib/cor
  * 슬러그를 쓰는 건 `?step=2`보다 읽히기도 하고, 나중에 단계 순서를 바꿔도
  * 남이 열어 둔 주소가 엉뚱한 화면을 가리키지 않기 때문이다.
  */
+/** 이름은 사전에 있다 (`t.app.newCampaign.steps`) — 슬러그가 곧 키다 */
 const STEPS = [
-  {slug: "goal", label: "목표"},
-  {slug: "basics", label: "캠페인 정보"},
-  {slug: "target", label: "타겟"},
-  {slug: "pay", label: "정산 수단"},
-  {slug: "kpi", label: "KPI"},
-  {slug: "brief", label: "브리프"},
-  {slug: "review", label: "검토"},
+  {slug: "goal"},
+  {slug: "basics"},
+  {slug: "target"},
+  {slug: "pay"},
+  {slug: "kpi"},
+  {slug: "brief"},
+  {slug: "review"},
 ] as const;
 
 type Slug = (typeof STEPS)[number]["slug"];
@@ -54,10 +56,11 @@ function stepIndex(slug: unknown): number {
  * 왼쪽에 붙여 두면 항상 보이고 세로 공간도 돌려받는다.
  */
 function Steps({step, onJump}: {step: number; onJump: (i: number) => void}) {
+  const t = useT();
   return (
     <nav className="md:sticky md:top-20">
       <ol className="flex gap-x-4 gap-y-2 overflow-x-auto md:block md:space-y-1 md:overflow-visible">
-        {STEPS.map(({slug, label}, i) => {
+        {STEPS.map(({slug}, i) => {
           const done = i < step;
           const now = i === step;
           return (
@@ -87,7 +90,7 @@ function Steps({step, onJump}: {step: number; onJump: (i: number) => void}) {
                 >
                   {done ? "✓" : i + 1}
                 </span>
-                {label}
+                {t.app.newCampaign.steps[slug]}
               </button>
             </li>
           );
@@ -119,18 +122,19 @@ function Head({title, guide, meter}: {title: string; guide: ReactNode; meter?: R
 /* ─────────────────────────── 1. 목표 선택 ─────────────────────────── */
 
 function GoalStep({onPick}: {onPick: (goal: Goal) => void}) {
+  const t = useT();
+  const N = t.app.newCampaign;
   return (
     <>
-      <Head
-        title="목표"
-        guide="목표만 고르시면 KPI가 자동으로 채워집니다. 단가와 예산은 다음 단계에서 정합니다."
-      />
+      <Head title={N.goalStep.title} guide={N.goalStep.guide} />
 
       {(["web3", "commerce"] as const).map((seg) => (
         <section key={seg} className="mb-7 last:mb-0">
-          <h2 className="mb-2.5 text-[12px] font-semibold text-dim">{SEGMENT_LABEL[seg]}</h2>
+          <h2 className="mb-2.5 text-[12px] font-semibold text-dim">{N.segment[seg]}</h2>
           <div className="space-y-2.5">
-        {GOALS.filter((g) => g.segment === seg).map((goal) => (
+        {GOALS.filter((g) => g.segment === seg).map((goal) => {
+          const g = N.goal[goal.id as keyof typeof N.goal];
+          return (
           <button
             key={goal.id}
             onClick={() => onPick(goal)}
@@ -139,11 +143,11 @@ function GoalStep({onPick}: {onPick: (goal: Goal) => void}) {
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <span className="text-[16px] font-bold text-fg">{goal.title}</span>
-                  <span className="text-[11px] text-dim">{goal.forWhom}</span>
-                  {goal.popular ? <Tag tone="good">많이 선택</Tag> : null}
+                  <span className="text-[16px] font-bold text-fg">{g.title}</span>
+                  <span className="text-[11px] text-dim">{g.forWhom}</span>
+                  {goal.popular ? <Tag tone="good">{N.goalStep.popular}</Tag> : null}
                 </div>
-                <p className="mt-1.5 text-[13px] text-muted">{goal.desc}</p>
+                <p className="mt-1.5 text-[13px] text-muted">{g.desc}</p>
               </div>
               {/* 눌리는 줄이라는 표시. 한국 서비스 목록은 화살표가 관습이다 */}
               <span
@@ -157,17 +161,18 @@ function GoalStep({onPick}: {onPick: (goal: Goal) => void}) {
             {/* 이 목표가 조립하는 KPI와 각각의 검증 방법 */}
             <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-2 border-t border-line-soft pt-3.5">
               {goal.termKinds.map((kind) => {
-                const p = preset(kind);
+                const copy = termCopy(t, kind);
                 return (
                   <div key={kind} className="flex items-baseline gap-2">
-                    <dt className="text-[12px] font-medium text-fg">{p.label}</dt>
-                    <dd className="text-[11px] text-dim">{p.source}</dd>
+                    <dt className="text-[12px] font-medium text-fg">{copy.label}</dt>
+                    <dd className="text-[11px] text-dim">{copy.source}</dd>
                   </div>
                 );
               })}
             </dl>
           </button>
-        ))}
+          );
+        })}
           </div>
         </section>
       ))}
@@ -178,12 +183,10 @@ function GoalStep({onPick}: {onPick: (goal: Goal) => void}) {
 /* ─────────────────────────── 2. 캠페인 정보 ─────────────────────────── */
 
 function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) => void}) {
+  const B = useT().app.newCampaign.basics;
   return (
     <>
-      <Head
-        title="캠페인 정보"
-        guide="크리에이터가 참여를 결정할 때 읽는 내용입니다. 자세히 적을수록 규칙만 보고 쓴 글보다 기획 의도에 맞는 원고가 올라옵니다."
-      />
+      <Head title={B.title} guide={B.guide} />
 
       {/*
         광고주 소개와 캠페인 설명을 따로 받는다.
@@ -195,26 +198,24 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
         ⚠️ 소개는 캠페인마다 다시 적게 된다. 어테스테이션이 캠페인 단위라 그렇다.
       */}
       <Card className="p-6">
-        <div className="text-[13px] font-semibold text-fg">광고주 소개</div>
-        <p className="mt-1 text-[12px] text-dim">
-          회사 소개입니다. 캠페인이 아니라 브랜드 이야기로 따로 보입니다.
-        </p>
+        <div className="text-[13px] font-semibold text-fg">{B.brandSection}</div>
+        <p className="mt-1 text-[12px] text-dim">{B.brandSectionHint}</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <Field label="브랜드 한 줄 소개" hint="크리에이터 목록에 대표 문구로 노출됩니다">
+            <Field label={B.aboutLabel} hint={B.aboutHint}>
               <Input
                 value={draft.about ?? ""}
                 onChange={(e) => setDraft({...draft, about: e.target.value})}
-                placeholder="예: 민감성 피부용 스킨케어를 만드는 브랜드예요"
+                placeholder={B.aboutPlaceholder}
                 className="h-11"
               />
             </Field>
           </div>
-          <Field label="홈페이지 · 스토어" hint="선택 · 크리에이터가 제품을 둘러볼 링크">
+          <Field label={B.siteLabel} hint={B.siteHint}>
             <Input
               value={draft.site ?? ""}
               onChange={(e) => setDraft({...draft, site: e.target.value})}
-              placeholder="naru.compounding.co.kr"
+              placeholder={B.sitePlaceholder}
               className="h-11"
               inputMode="url"
             />
@@ -223,28 +224,28 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
       </Card>
 
       <Card className="mt-4 p-6">
-        <div className="text-[13px] font-semibold text-fg">캠페인 상세</div>
-        <p className="mt-1 text-[12px] text-dim">이번 광고에만 해당하는 내용입니다.</p>
+        <div className="text-[13px] font-semibold text-fg">{B.campaignSection}</div>
+        <p className="mt-1 text-[12px] text-dim">{B.campaignSectionHint}</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           {/* 필수 표시와 문제 안내를 이 칸에 붙인다. 폼 맨 아래에 있던 것을 옮겼다 */}
           <Field
-            label="캠페인 이름"
-            hint="크리에이터에게 노출"
+            label={B.titleLabel}
+            hint={B.titleHint}
             required
-            error={draft.title.trim() ? null : "필수 항목입니다. 캠페인 이름을 입력해주세요."}
+            error={draft.title.trim() ? null : B.titleError}
           >
             <Input
               value={draft.title}
               onChange={(e) => setDraft({...draft, title: e.target.value})}
-              placeholder="예: 딥오션 세럼 글로벌 런칭"
+              placeholder={B.titlePlaceholder}
               className="h-11"
             />
           </Field>
-          <Field label="홍보 제품 · 서비스명">
+          <Field label={B.productLabel}>
             <Input
               value={draft.product}
               onChange={(e) => setDraft({...draft, product: e.target.value})}
-              placeholder="예: 딥오션 세럼 30ml"
+              placeholder={B.productPlaceholder}
               className="h-11"
             />
           </Field>
@@ -263,31 +264,31 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
             길이가 곧 가스다.
           */}
           <div className="sm:col-span-2">
-            <Field label="캠페인 목적 · 배경" hint="선택 · 판정 기준이 아니라 배경 설명입니다">
+            <Field label={B.whyLabel} hint={B.whyHint}>
               <Textarea
                 rows={3}
                 maxLength={400}
                 value={draft.why ?? ""}
                 onChange={(e) => setDraft({...draft, why: e.target.value})}
-                placeholder={"예: 이번에 처음 해외로 나가는 제품이에요. 판매보다 먼저,\n민감성 피부에도 쓸 수 있다는 걸 실제 후기로 알리고 싶어요."}
+                placeholder={B.whyPlaceholder}
                 className="text-[13px]"
               />
             </Field>
           </div>
           <div className="sm:col-span-2">
-            <Field label="선호하는 크리에이터 유형" hint="선택 · 자격 조건이 아니라 참고 사항입니다">
+            <Field label={B.wantedLabel} hint={B.wantedHint}>
               <Textarea
                 rows={3}
                 maxLength={400}
                 value={draft.wanted ?? ""}
                 onChange={(e) => setDraft({...draft, wanted: e.target.value})}
-                placeholder={"예: 화장품 리뷰를 꾸준히 올리시는 분이면 좋겠어요.\n짧은 광고 문구보다 2주쯤 써 보고 쓴 후기를 원해요."}
+                placeholder={B.wantedPlaceholder}
                 className="text-[13px]"
               />
             </Field>
           </div>
 
-          <Field label="대표 할인코드" hint="크리에이터별 코드가 자동 생성됩니다">
+          <Field label={B.codeLabel} hint={B.codeHint}>
             <Input
               value={draft.discountCode}
               onChange={(e) => setDraft({...draft, discountCode: e.target.value.toUpperCase()})}
@@ -295,7 +296,7 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
               className="h-11"
             />
           </Field>
-          <Field label="모집 기간" hint="일">
+          <Field label={B.deadlineLabel} hint={B.deadlineHint}>
             <Input
               type="number"
               value={draft.deadlineDays}
@@ -303,7 +304,7 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
               className="h-11"
             />
           </Field>
-          <Field label="모집 인원" hint="명">
+          <Field label={B.seatsLabel} hint={B.seatsHint}>
             <Input
               type="number"
               min={1}
@@ -323,13 +324,6 @@ function BasicsStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
 /* ─────────────────────────── 3. 타겟 크리에이터 ─────────────────────────── */
 
 const ACCESS_ORDER: Access[] = ["open", "reputation", "allowlist"];
-
-const ACCESS: Record<Access, {label: string; desc: string}> = {
-  open: {label: "전체 공개", desc: "자격 조건 없이 모두에게 공개"},
-  reputation: {label: "조건 타게팅", desc: "평판 온도 · 팔로워 · 분야로 필터"},
-  /* `초대 발송`으로 쓰지 않는다. 알림을 보내는 게 아니라 목록에서 가리는 것이다 */
-  allowlist: {label: "직접 지명", desc: "지정한 크리에이터에게만 노출"},
-};
 
 /** 미리 보여줄 최대 인원. 목록은 확인용이지 열람용이 아니다 */
 const PREVIEW = 5;
@@ -366,6 +360,7 @@ function Faces({people}: {people: Influencer[]}) {
 }
 
 function Row({inf, onPick}: {inf: Influencer; onPick?: () => void}) {
+  const T = useT().app.newCampaign.target;
   const body = (
     <>
       <Avatar inf={inf} size={32} />
@@ -374,7 +369,11 @@ function Row({inf, onPick}: {inf: Influencer; onPick?: () => void}) {
           {inf.countryFlag} {inf.handle}
         </span>
         <span className="block truncate text-[11px] text-dim">
-          {inf.city} · 팔로워 {inf.followers.toLocaleString()} · {inf.categories.join("·")}
+          {T.rowMeta(
+            inf.city,
+            inf.followers.toLocaleString("en-US"),
+            inf.categories.map((c) => T.categoryName[c] ?? c).join(" · "),
+          )}
         </span>
       </span>
       <span className="tnum shrink-0 text-[13px] font-semibold text-tide">
@@ -395,6 +394,8 @@ function Row({inf, onPick}: {inf: Influencer; onPick?: () => void}) {
 }
 
 function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) => void}) {
+  const t = useT();
+  const T = t.app.newCampaign.target;
   const {state} = useApp();
   const matching = useMemo(() => {
     const el = draft.eligibility;
@@ -457,10 +458,9 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
   return (
     <>
       <Head
-        title="타겟 크리에이터"
-        guide="참여할 수 있는 크리에이터의 자격 조건을 정합니다. 조건을 바꾸면 아래 대상자 목록이 바로 따라 바뀝니다."
-        /* `매칭`으로 쓰지 않는다. 우리가 짝지어 주는 게 아니라 조건을 통과한 사람 수다 */
-        meter={<Tag tone={reach > 0 ? "good" : "bad"}>조건 충족 {reach}명</Tag>}
+        title={T.title}
+        guide={T.guide}
+        meter={<Tag tone={reach > 0 ? "good" : "bad"}>{T.reach(reach)}</Tag>}
       />
 
       <Card className="p-6">
@@ -487,10 +487,10 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
                     {on ? <span className="size-1.5 rounded-full bg-ink" /> : null}
                   </span>
                   <span className={cx("text-[13px] font-semibold", on ? "text-tide" : "text-fg")}>
-                    {ACCESS[mode].label}
+                    {T.access[mode].label}
                   </span>
                 </div>
-                <p className="mt-2 text-[11px] leading-relaxed text-dim">{ACCESS[mode].desc}</p>
+                <p className="mt-2 text-[11px] leading-relaxed text-dim">{T.access[mode].desc}</p>
               </button>
             );
           })}
@@ -500,7 +500,7 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
         {draft.access === "reputation" ? (
           <div className="mt-5 grid gap-4 border-t border-line pt-5 sm:grid-cols-3">
             {/* `기본 36.5°`가 무엇의 기본인지 없었다. 아무 기록 없는 사람의 출발점이다 */}
-            <Field label="최소 평판 온도" hint="시작값 36.5°">
+            <Field label={T.minTempLabel} hint={T.minTempHint}>
               <Input
                 type="number"
                 step="0.5"
@@ -509,7 +509,7 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
                 className="h-11"
               />
             </Field>
-            <Field label="최소 팔로워 수">
+            <Field label={T.minFollowersLabel}>
               <Input
                 type="number"
                 step="1000"
@@ -518,14 +518,16 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
                 className="h-11"
               />
             </Field>
-            <Field label="활동 분야">
+            <Field label={T.categoryLabel}>
               <Select
                 value={draft.eligibility.category}
                 onChange={(e) => setEl({category: e.target.value})}
                 className="h-11"
               >
                 {CATEGORIES.map((c) => (
-                  <option key={c}>{c}</option>
+                  <option key={c} value={c}>
+                    {T.categoryName[c] ?? c}
+                  </option>
                 ))}
               </Select>
             </Field>
@@ -537,8 +539,10 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
           <div className="mt-5 flex flex-wrap items-center gap-4 border-t border-line pt-5">
             <Faces people={state.influencers} />
             <p className="text-[13px] text-muted">
-              등록된 <strong className="text-fg">{state.influencers.length}명</strong> 전원에게
-              보입니다. <strong className="text-fg">{draft.seats}명</strong> 선착순으로 마감됩니다.
+              {T.openReach(
+                <strong className="text-fg">{T.openReachAll(state.influencers.length)}</strong>,
+                <strong className="text-fg">{T.openReachSeats(draft.seats)}</strong>,
+              )}
             </p>
           </div>
         ) : null}
@@ -547,9 +551,7 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
         {draft.access === "reputation" ? (
           <div className="mt-5 border-t border-line pt-5">
             {targets.length === 0 ? (
-              <p className="text-[13px] text-alert">
-                조건에 맞는 사람이 없습니다. 온도나 팔로워 기준을 낮춰 보세요.
-              </p>
+              <p className="text-[13px] text-alert">{T.noMatch}</p>
             ) : (
               <>
                 <div className="mb-3 flex flex-wrap items-center gap-3">
@@ -560,12 +562,14 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
                     받을 정원. 접속사로 잇지 않고 끊어 적는다.
                   */}
                   <p className="text-[13px] text-muted">
-                    조건 충족 <strong className="text-fg">{targets.length}명</strong>
-                    <span className="text-dim"> · 선착순 </span>
-                    <strong className="text-fg">{draft.seats}명</strong>
-                    <span className="text-dim"> 모집</span>
+                    {T.matchCount(
+                      <strong className="text-fg">{T.matchCountValue(targets.length)}</strong>,
+                    )}
+                    <span className="text-dim">{T.seatsMid}</span>
+                    <strong className="text-fg">{T.seatsValue(draft.seats)}</strong>
+                    <span className="text-dim">{T.seatsTail}</span>
                     {others.length > 0 ? (
-                      <span className="text-dim"> · {others.length}명은 조건 미달</span>
+                      <span className="text-dim">{T.belowBar(others.length)}</span>
                     ) : null}
                   </p>
                 </div>
@@ -576,7 +580,7 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
                 </ul>
                 {targets.length > PREVIEW ? (
                   <p className="mt-2.5 text-[12px] text-dim">
-                    외 {targets.length - PREVIEW}명. 조건을 좁히면 줄어듭니다.
+                    {T.moreTargets(targets.length - PREVIEW)}
                   </p>
                 ) : null}
               </>
@@ -606,13 +610,13 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
             <Input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="핸들 · 이름 · 분야로 검색"
+              placeholder={T.searchPlaceholder}
               className="h-11"
             />
 
             {q.trim() ? (
               found.length === 0 ? (
-                <p className="mt-3 text-[13px] text-dim">검색 결과가 없습니다.</p>
+                <p className="mt-3 text-[13px] text-dim">{T.noResults}</p>
               ) : (
                 <>
                   <ul className="mt-3 space-y-1.5">
@@ -622,19 +626,17 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
                   </ul>
                   {found.length > PREVIEW ? (
                     <p className="mt-2.5 text-[12px] text-dim">
-                      외 {found.length - PREVIEW}명. 검색어를 좁혀 보세요.
+                      {T.moreResults(found.length - PREVIEW)}
                     </p>
                   ) : null}
                 </>
               )
             ) : (
-              <p className="mt-3 text-[13px] text-dim">
-                부를 사람을 검색해서 고르세요. 고른 사람에게만 보입니다.
-              </p>
+              <p className="mt-3 text-[13px] text-dim">{T.searchGuide}</p>
             )}
 
             {picked.length === 0 ? (
-              <p className="mt-3 text-[12px] text-alert">한 명 이상 골라주세요.</p>
+              <p className="mt-3 text-[12px] text-alert">{T.pickAtLeastOne}</p>
             ) : null}
           </div>
         ) : null}
@@ -646,34 +648,35 @@ function TargetStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign)
 /* ─────────────────────────── 4. 정산 수단 ─────────────────────────── */
 
 function PayStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) => void}) {
-  /** 등록 토큰 목록에 없으면 브랜드가 직접 넣는 자체 토큰이다 */
+  const t = useT();
+  const P = t.app.newCampaign.pay;
+  /** 등록 토큰 목록에 없으면 광고주가 직접 넣는 자체 토큰이다 */
   const isProject = !findToken(draft.token);
   const payToken = resolveToken(draft.token, draft.tokenRate);
 
   return (
     <>
-      <Head
-        title="정산 수단"
-        guide="예치와 지급에 쓰이는 토큰입니다. 예치하는 순간 이 토큰의 수량이 컨트랙트에 묶입니다."
-      />
+      <Head title={P.title} guide={P.guide} />
 
       <Card className="p-6">
         <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6">
-          {PAY_TOKENS.map((t) => {
-            const on = draft.token === t.symbol;
+          {PAY_TOKENS.map((tk) => {
+            const on = draft.token === tk.symbol;
             return (
               <button
-                key={t.symbol}
-                onClick={() => setDraft({...draft, token: t.symbol, tokenRate: t.krw, tokenAddress: undefined})}
+                key={tk.symbol}
+                onClick={() =>
+                  setDraft({...draft, token: tk.symbol, tokenRate: tk.krw, tokenAddress: undefined})
+                }
                 className={cx(
                   "rounded-xl border p-3 text-left transition-colors",
                   on ? "border-tide bg-tide/6" : "border-line bg-surface hover:border-tide/40",
                 )}
               >
                 <div className={cx("text-[13px] font-bold", on ? "text-tide" : "text-fg")}>
-                  {t.symbol}
+                  {tk.symbol}
                 </div>
-                <div className="mt-0.5 text-[11px] text-dim">{t.name}</div>
+                <div className="mt-0.5 text-[11px] text-dim">{tokenName(t, tk)}</div>
               </button>
             );
           })}
@@ -688,16 +691,16 @@ function PayStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) =>
             )}
           >
             <div className={cx("text-[13px] font-bold", isProject ? "text-tide" : "text-fg")}>
-              자체 토큰
+              {P.projectToken}
             </div>
-            <div className="mt-0.5 text-[11px] text-dim">직접 등록</div>
+            <div className="mt-0.5 text-[11px] text-dim">{P.projectTokenHint}</div>
           </button>
         </div>
 
         {/* 자체 토큰은 시세가 없다. 심볼·주소·기준값을 직접 받는다 */}
         {isProject ? (
           <div className="mt-4 grid gap-4 border-t border-line pt-4 sm:grid-cols-3">
-            <Field label="심볼">
+            <Field label={P.symbolLabel}>
               <Input
                 value={draft.token}
                 onChange={(e) => setDraft({...draft, token: e.target.value.toUpperCase()})}
@@ -705,7 +708,7 @@ function PayStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) =>
                 className="h-11"
               />
             </Field>
-            <Field label="컨트랙트 주소" hint="GIWA">
+            <Field label={P.addressLabel} hint={P.addressHint}>
               <Input
                 value={draft.tokenAddress ?? ""}
                 onChange={(e) => setDraft({...draft, tokenAddress: e.target.value})}
@@ -713,7 +716,7 @@ function PayStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) =>
                 className="h-11 font-mono text-base sm:text-[12px]"
               />
             </Field>
-            <Field label="기준값" hint="1 토큰 = ?원">
+            <Field label={P.rateLabel} hint={P.rateHint}>
               <Input
                 type="number"
                 value={draft.tokenRate || ""}
@@ -726,25 +729,19 @@ function PayStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) =>
         ) : null}
 
         <p className="mt-4 text-[12px] leading-relaxed text-muted">
-          {payToken.desc}
+          {tokenDesc(t, payToken)}
           {isVolatile(payToken) ? (
             <span className="mt-1.5 block text-dim">
-              예치하는 순간 <strong className="text-fg">토큰 수량</strong>이 묶입니다. 이후 시세가
-              내리면 원화로 환산한 지급액도 같이 내려갑니다.
+              {P.volatileNote1}
+              <strong className="text-fg">{P.volatileNoteStrong}</strong>
+              {P.volatileNote2}
             </span>
           ) : null}
-          {isProject ? (
-            <span className="mt-1.5 block text-dim">
-              전송할 때 수수료가 붙는 토큰은 예치가 거부됩니다. 컨트랙트가 입금 전후 잔액을
-              대조합니다.
-            </span>
-          ) : null}
+          {isProject ? <span className="mt-1.5 block text-dim">{P.feeOnTransfer}</span> : null}
           {/* 고른 토큰이 곧 예치되는 토큰이다. GIWA에 없으면 서명할 대상이 없다 */}
           {CHAIN_ENABLED && !tokenTarget(draft) ? (
             <span className="mt-1.5 block text-lantern">
-              {isProject
-                ? "컨트랙트 주소를 넣어야 실제로 예치됩니다. 없으면 예치가 화면에서만 처리됩니다."
-                : "이 토큰은 GIWA Sepolia에 배포돼 있지 않습니다. 예치가 화면에서만 처리됩니다."}
+              {isProject ? P.noAddress : P.notDeployed}
             </span>
           ) : null}
         </p>
@@ -752,9 +749,9 @@ function PayStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) =>
 
       {/* 자체 토큰은 심볼과 기준값이 있어야 예치 금액을 환산할 수 있다 */}
       {isProject && !draft.token.trim() ? (
-        <p className="mt-3 text-[12px] text-alert">토큰 심볼을 적어주세요.</p>
+        <p className="mt-3 text-[12px] text-alert">{P.needSymbol}</p>
       ) : isProject && draft.tokenRate <= 0 ? (
-        <p className="mt-3 text-[12px] text-alert">1 토큰이 몇 원인지 적어주세요.</p>
+        <p className="mt-3 text-[12px] text-alert">{P.needRate}</p>
       ) : null}
     </>
   );
@@ -763,6 +760,8 @@ function PayStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) =>
 /* ─────────────────────────── 5. KPI 설정 ─────────────────────────── */
 
 function KpiStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) => void}) {
+  const t = useT();
+  const K = t.app.newCampaign.kpi;
   /** 예산이나 단가가 바뀌면 상한도 같이 움직여야 한다 */
   const patchTerm = (id: string, patch: Partial<Term>) =>
     setDraft({
@@ -790,27 +789,30 @@ function KpiStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) =>
   /** 아직 안 넣은 항목들. 비어 있을 때는 펼쳐 두고, 아닐 때는 접어 둔다 */
   const picker = (
     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-      {TERM_PRESETS.filter((p) => !draft.terms.some((t) => t.kind === p.kind)).map((p) => (
-        <button
-          key={p.kind}
-          onClick={() => toggle(p.kind)}
-          className="rounded-lg border border-line bg-ink/40 p-3 text-left hover:border-tide/40"
-        >
-          <div className="text-[13px] font-semibold text-fg">{p.label}</div>
-          <div className="mt-1 text-[11px] leading-relaxed text-dim">{p.desc}</div>
-        </button>
-      ))}
+      {TERM_PRESETS.filter((p) => !draft.terms.some((x) => x.kind === p.kind)).map((p) => {
+        const copy = termCopy(t, p.kind);
+        return (
+          <button
+            key={p.kind}
+            onClick={() => toggle(p.kind)}
+            className="rounded-lg border border-line bg-ink/40 p-3 text-left hover:border-tide/40"
+          >
+            <div className="text-[13px] font-semibold text-fg">{copy.label}</div>
+            <div className="mt-1 text-[11px] leading-relaxed text-dim">{copy.desc}</div>
+          </button>
+        );
+      })}
     </div>
   );
 
   return (
     <>
       <Head
-        title="KPI 설정"
-        guide="확인된 성과에만 예산이 차감됩니다. 항목마다 단가와 예산 한도를 정하면, 그 한도의 합이 예치 금액이 됩니다."
+        title={K.title}
+        guide={K.guide}
         meter={
           <span className="tnum shrink-0 text-[13px] text-muted">
-            예치 예정 <strong className="text-fg">{won(termTotal)}</strong>
+            {K.plannedDeposit} <strong className="text-fg">{won(termTotal)}</strong>
             {payToken.kind !== "krw" ? (
               <span className="text-dim"> · {formatUnits(termTotal, payToken)}</span>
             ) : null}
@@ -820,33 +822,35 @@ function KpiStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) =>
 
       <Card className="p-6">
         <div className="space-y-3">
-          {draft.terms.map((t) => (
-            <div key={t.id} className="rounded-lg border border-line bg-ink/40 p-4">
+          {draft.terms.map((term) => {
+            const copy = termCopy(t, term.kind);
+            return (
+            <div key={term.id} className="rounded-lg border border-line bg-ink/40 p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="text-[14px] font-semibold text-fg">{t.label}</span>
-                    <TrustBadge trust={t.trust} />
+                    <span className="text-[14px] font-semibold text-fg">{copy.label}</span>
+                    <TrustBadge trust={term.trust} />
                   </div>
                   <div className="mt-1 text-[11px] text-dim">
-                    검증: {t.source}
-                    {t.retentionDays > 0 ? ` · ${t.retentionDays}일 유지 조건` : ""}
+                    {K.verifiedBy(copy.source)}
+                    {term.retentionDays > 0 ? K.retention(term.retentionDays) : ""}
                   </div>
                 </div>
                 <button
-                  onClick={() => toggle(t.kind)}
+                  onClick={() => toggle(term.kind)}
                   className="text-[12px] text-dim hover:text-alert"
                 >
-                  삭제
+                  {t.common.action.remove}
                 </button>
               </div>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <Field label={`${t.unitLabel}당 단가`}>
+                <Field label={K.unitPriceLabel(copy.unitLabel)}>
                   <Input
                     type="number"
                     step="1000"
-                    value={t.unitPrice}
-                    onChange={(e) => patchTerm(t.id, {unitPrice: +e.target.value})}
+                    value={term.unitPrice}
+                    onChange={(e) => patchTerm(term.id, {unitPrice: +e.target.value})}
                     className="tnum h-10"
                   />
                 </Field>
@@ -856,35 +860,28 @@ function KpiStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) =>
                   숫자를 고치는 동안 눈이 가는 자리(칸 안)와 답이 있는 자리가 어긋났다.
                   칸 아래 한 문장으로 내린다.
                 */}
-                <Field
-                  label="예산 한도"
-                  error={
-                    t.unitPrice > 0
-                      ? null
-                      : "단가를 먼저 채워야 몇 건까지 정산되는지 계산됩니다."
-                  }
-                >
+                <Field label={K.budgetLabel} error={term.unitPrice > 0 ? null : K.budgetError}>
                   <Input
                     type="number"
                     step="100000"
-                    value={t.budget}
-                    onChange={(e) => patchTerm(t.id, {budget: +e.target.value})}
+                    value={term.budget}
+                    onChange={(e) => patchTerm(term.id, {budget: +e.target.value})}
                     className="tnum h-10"
                   />
-                  {t.unitPrice > 0 ? (
+                  {term.unitPrice > 0 ? (
                     <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
-                      최대{" "}
+                      {K.capBefore}
                       <strong className="tnum text-fg">
-                        {t.maxUnits}
-                        {t.unitLabel}
+                        {K.capValue(term.maxUnits, copy.unitLabel)}
                       </strong>
-                      까지 정산됩니다. 한도에 닿으면 그 항목은 거기서 멈춥니다.
+                      {K.capAfter}
                     </p>
                   ) : null}
                 </Field>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {/*
@@ -894,13 +891,13 @@ function KpiStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) =>
         */}
         {draft.terms.length === 0 ? (
           <>
-            <p className="mb-3 text-[13px] text-alert">KPI를 하나 이상 고르세요.</p>
+            <p className="mb-3 text-[13px] text-alert">{K.needOne}</p>
             {picker}
           </>
         ) : (
           <details className="mt-4 group">
             <summary className="cursor-pointer list-none text-[13px] text-muted hover:text-tide">
-              + 정산 조건 항목 추가
+              {K.addTerm}
             </summary>
             <div className="mt-3">{picker}</div>
           </details>
@@ -913,19 +910,21 @@ function KpiStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) =>
 /* ─────────────────────────── 6. 요청사항 ─────────────────────────── */
 
 function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) => void}) {
-  /* 규칙이 바뀌면 해시도 바뀐다. 이게 안 움직이면 "잠긴다"는 말이 거짓이 된다 */
+  const t = useT();
+  const BR = t.app.newCampaign.brief;
+  /* 규칙이 바뀌면 해시도 바뀐다. 이게 안 움직이면 "고정된다"는 말이 거짓이 된다 */
   const setRules = (rules: Campaign["rules"]) =>
     setDraft({...draft, rules, briefHash: computeBriefHash(rules)});
 
   return (
     <>
       <Head
-        title="브리프 — 검수 기준"
+        title={BR.title}
         guide={
           <>
-            여기 적은 것이 <strong className="text-fg">자동 검수의 기준</strong>이 됩니다. 예치하면
-            해시로 고정돼서 나중에 조건을 바꿔 지급을 거부할 수 없습니다. 크리에이터는 올리기 전에
-            이 기준으로 검토받습니다.
+            {BR.guide1}
+            <strong className="text-fg">{BR.guideStrong}</strong>
+            {BR.guide2}
           </>
         }
         /*
@@ -936,7 +935,7 @@ function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) 
         meter={
           <span className="shrink-0 text-right text-[11px] text-dim">
             <span className="font-mono">briefHash {shortBrief(draft.briefHash)}</span>
-            <span className="mt-0.5 block">예치할 때 이 값이 컨트랙트에 들어갑니다</span>
+            <span className="mt-0.5 block">{BR.hashNote}</span>
           </span>
         }
       />
@@ -948,7 +947,7 @@ function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) 
               key={rule.id}
               className="flex items-start gap-3 rounded-lg border border-line bg-ink/40 p-3"
             >
-              <Tag tone={RULE_TONE[rule.kind]}>{RULE_LABEL[rule.kind]}</Tag>
+              <Tag tone={RULE_TONE[rule.kind]}>{t.common.rule[rule.kind]}</Tag>
               <input
                 value={rule.text}
                 onChange={(e) =>
@@ -960,7 +959,7 @@ function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) 
                 onClick={() => setRules(draft.rules.filter((r) => r.id !== rule.id))}
                 className="shrink-0 text-[12px] text-dim hover:text-alert"
               >
-                삭제
+                {t.common.action.remove}
               </button>
             </div>
           ))}
@@ -972,7 +971,7 @@ function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) 
           className="mt-3"
           onClick={() => setRules([...draft.rules, {id: `r${Date.now()}`, kind: "must", text: ""}])}
         >
-          + 검수 기준 추가
+          {BR.addRule}
         </Button>
       </Card>
     </>
@@ -982,36 +981,43 @@ function BriefStep({draft, setDraft}: {draft: Campaign; setDraft: (c: Campaign) 
 /* ─────────────────────────── 7. 검토 ─────────────────────────── */
 
 function ReviewStep({draft}: {draft: Campaign}) {
-  const total = draft.terms.reduce((s, t) => s + t.budget, 0);
+  const t = useT();
+  const R = t.app.newCampaign.review;
+  const total = draft.terms.reduce((s, x) => s + x.budget, 0);
   /* 고른 정산 수단이 GIWA에 있어야 실제 서명이 일어난다 */
   const onChain = CHAIN_ENABLED && !!tokenTarget(draft);
   return (
     <>
-      <Head
-        title="검토"
-        guide="예치하면 여기 적힌 조건이 컨트랙트에 그대로 들어갑니다. 지금이 고칠 수 있는 마지막입니다."
-      />
+      <Head title={R.title} guide={R.guide} />
       <div className="space-y-4">
       <Card className="p-6">
         <div className="text-[13px] text-dim">{draft.brand}</div>
-        <div className="text-[19px] font-bold text-fg">{draft.title || "제목 없음"}</div>
+        <div className="text-[19px] font-bold text-fg">{draft.title || R.untitled}</div>
         <div className="mt-1 text-[13px] text-muted">{draft.product}</div>
 
         <dl className="mt-6 grid gap-4 border-t border-line pt-5 sm:grid-cols-2">
           {[
-            ["모집 방식", ACCESS[draft.access].label],
+            [R.accessLabel, t.common.access[draft.access]],
             [
-              "참여 조건",
+              R.gatesLabel,
               draft.access === "reputation"
-                ? `${draft.eligibility.minTemp}° 이상 · 팔로워 ${draft.eligibility.minFollowers.toLocaleString()}+ · ${draft.eligibility.category}`
+                ? R.gatesReputation(
+                    draft.eligibility.minTemp,
+                    draft.eligibility.minFollowers.toLocaleString("en-US"),
+                    t.app.newCampaign.target.categoryName[draft.eligibility.category] ??
+                      draft.eligibility.category,
+                  )
                 : draft.access === "allowlist"
-                  ? `지명 ${draft.allowlist.length}명`
-                  : "조건 없음",
+                  ? R.gatesAllowlist(draft.allowlist.length)
+                  : R.gatesOpen,
             ],
-            ["모집", `${draft.deadlineDays}일 · ${draft.seats}명`],
-            ["할인코드", draft.discountCode || "미설정"],
-            ["브리프", `${draft.rules.length}개 · 확정`],
-            ["정산 수단", `${draft.token || "미지정"}${draft.tokenAddress ? " · 자체 토큰" : ""}`],
+            [R.recruitLabel, R.recruitValue(draft.deadlineDays, draft.seats)],
+            [R.codeLabel, draft.discountCode || R.codeUnset],
+            [R.briefLabel, R.briefValue(draft.rules.length)],
+            [
+              R.tokenLabel,
+              `${draft.token || R.tokenUnset}${draft.tokenAddress ? R.tokenProject : ""}`,
+            ],
           ].map(([k, v]) => (
             <div key={k}>
               <dt className="text-[12px] text-dim">{k}</dt>
@@ -1022,21 +1028,28 @@ function ReviewStep({draft}: {draft: Campaign}) {
       </Card>
 
       <Card className="overflow-hidden">
-        <div className="border-b border-line px-5 py-3 text-[13px] font-semibold text-fg">지급 항목</div>
-        {draft.terms.map((t) => (
-          <div key={t.id} className="flex items-center justify-between gap-4 border-b border-line px-5 py-3 last:border-0">
-            <div>
-              <div className="text-[13px] text-fg">{t.label}</div>
-              <div className="text-[11px] text-dim">
-                {won(t.unitPrice)} / {t.unitLabel} · 최대 {t.maxUnits}
-                {t.unitLabel} · {t.source}
+        <div className="border-b border-line px-5 py-3 text-[13px] font-semibold text-fg">
+          {R.termsTitle}
+        </div>
+        {draft.terms.map((term) => {
+          const copy = termCopy(t, term.kind);
+          return (
+            <div
+              key={term.id}
+              className="flex items-center justify-between gap-4 border-b border-line px-5 py-3 last:border-0"
+            >
+              <div>
+                <div className="text-[13px] text-fg">{copy.label}</div>
+                <div className="text-[11px] text-dim">
+                  {R.termLine(won(term.unitPrice), copy.unitLabel, term.maxUnits, copy.source)}
+                </div>
               </div>
+              <div className="tnum text-[14px] font-semibold text-fg">{won(term.budget)}</div>
             </div>
-            <div className="tnum text-[14px] font-semibold text-fg">{won(t.budget)}</div>
-          </div>
-        ))}
+          );
+        })}
         <div className="flex items-center justify-between bg-surface-2 px-5 py-4">
-          <span className="text-[13px] font-semibold text-fg">예치 금액</span>
+          <span className="text-[13px] font-semibold text-fg">{R.depositLabel}</span>
           <span className="tnum text-[22px] font-bold text-tide">{won(total)}</span>
         </div>
       </Card>
@@ -1045,21 +1058,21 @@ function ReviewStep({draft}: {draft: Campaign}) {
       <Card className="p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <span className="text-[14px] font-semibold text-fg">
-            {onChain ? "다음 화면에서 서명 2회" : "다음 화면에서 예치"}
+            {onChain ? R.signTitleOn : R.signTitleOff}
           </span>
           {onChain ? <Tag tone="chain">GIWA Sepolia</Tag> : null}
         </div>
         <ol className="space-y-2.5">
           {[
-            ["1", `${draft.token} 사용 승인`, "예치금을 에스크로로 옮길 수 있게 승인합니다"],
-            ["2", "캠페인 생성 · 예치", "조건과 예산이 컨트랙트에 확정됩니다"],
-          ].map(([n, t, d]) => (
+            ["1", R.sign1(draft.token), R.sign1Desc],
+            ["2", R.sign2, R.sign2Desc],
+          ].map(([n, label, d]) => (
             <li key={n} className="flex gap-3">
               <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border border-tide font-mono text-[10px] font-bold text-tide">
                 {n}
               </span>
               <span className="text-[13px] leading-snug">
-                <strong className="text-fg">{t}</strong>
+                <strong className="text-fg">{label}</strong>
                 <span className="mt-0.5 block text-[12px] text-muted">{d}</span>
               </span>
             </li>
@@ -1067,15 +1080,15 @@ function ReviewStep({draft}: {draft: Campaign}) {
         </ol>
         <p className="mt-4 border-t border-line pt-3 text-[12px] leading-relaxed text-dim">
           {onChain
-            ? "서명하면 실제 트랜잭션이 실행됩니다. 예치금이 에스크로에 잠기고, 가스는 GIWA ETH로 냅니다."
+            ? R.signNoteOn
             : CHAIN_ENABLED
-              ? `고른 정산 수단(${draft.token})이 GIWA Sepolia에 배포돼 있지 않아 이번 예치는 화면에서만 처리됩니다.`
-              : "컨트랙트가 아직 배포되지 않아 이번 예치는 화면에서만 처리됩니다. 배포 후 실제 서명으로 바뀝니다."}
+              ? R.signNoteNoToken(draft.token)
+              : R.signNoteOff}
         </p>
       </Card>
 
       <p className="text-[12px] leading-relaxed text-dim">
-        예치 전까지 비용이 들지 않고, 성과 미달분은 모집 기간이 끝나면 돌려받습니다.
+        {R.footNote}
       </p>
       </div>
     </>
@@ -1085,6 +1098,8 @@ function ReviewStep({draft}: {draft: Campaign}) {
 /* ─────────────────────────────── 페이지 ─────────────────────────────── */
 
 export default function NewCampaignPage() {
+  const t = useT();
+  const N = t.app.newCampaign;
   const {state, dispatch, ready} = useApp();
   const router = useRouter();
   /** 초안은 저장소에 있다. 이 화면을 떠났다 와도, 새로고침해도 남는다 */
@@ -1150,7 +1165,13 @@ export default function NewCampaignPage() {
    */
   const pickGoal = (goal: Goal) => {
     if (!draft || draft.goalId !== goal.id) {
-      setDraft(draftFromGoal(goal, state.brand?.brandName ?? "브랜드"));
+      setDraft(
+        draftFromGoal(
+          goal,
+          state.brand?.brandName ?? N.defaultBrandName,
+          goal.segment === "web3" ? N.brief.defaultRules.web3 : N.brief.defaultRules.base,
+        ),
+      );
     }
     goStep(1);
   };
@@ -1207,7 +1228,7 @@ export default function NewCampaignPage() {
             : true;
 
   return (
-    <AppShell title="새 캠페인" back={{href: "/app", label: "캠페인 목록"}}>
+    <AppShell title={N.title} back={{href: "/app", label: N.backToList}}>
       <div className="grid gap-6 md:grid-cols-[168px_minmax(0,1fr)] md:gap-10">
         <Steps step={step} onJump={goStep} />
 
@@ -1223,16 +1244,16 @@ export default function NewCampaignPage() {
           {draft && step > 0 ? (
             <div className="mt-8 flex items-center justify-between gap-3 border-t border-line pt-6">
               <Button variant="ghost" onClick={() => goStep(step - 1)}>
-                이전 단계
+                {N.prev}
               </Button>
               {step < LAST ? (
                 /* 왼쪽 단계 목록이 좁은 화면에서는 접힌다. 어디까지 왔는지 버튼에도 적는다 */
                 <Button onClick={() => goStep(step + 1)} disabled={!canNext}>
-                  다음 단계 ({step + 2}/{LAST + 1} {STEPS[step + 1].label})
+                  {N.next(step + 2, LAST + 1, N.steps[STEPS[step + 1].slug])}
                 </Button>
               ) : (
                 <Button size="lg" onClick={save}>
-                  예치하기
+                  {N.deposit}
                 </Button>
               )}
             </div>

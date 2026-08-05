@@ -3,7 +3,7 @@ import type {Address} from "viem";
 import {b32ToString} from "@/lib/campaignMeta";
 import {readChainCampaign} from "@/lib/onchain";
 import {unverifiedGates} from "@/lib/qualification";
-import {REVERT_HELP, attestorReady, joinOnchain} from "@/lib/server/attestor";
+import {attestorReady, joinOnchain, revertCode} from "@/lib/server/attestor";
 import {resolveQualification} from "@/lib/server/qualification";
 import {requireSession} from "@/lib/server/session";
 
@@ -29,26 +29,26 @@ interface Body {
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
-    return res.status(405).json({error: "POST만 허용됩니다"});
+    return res.status(405).json({error: "POST only"});
   }
   const session = requireSession(req, res);
   if (!session) return;
 
   if (!attestorReady()) {
     /* 설정이 없으면 화면 참여만 한다. 거짓 트랜잭션을 만들지 않는다 */
-    return res.status(200).json({status: "disabled", reason: "어테스터 설정이 없습니다"});
+    return res.status(200).json({status: "disabled", code: "attestor_disabled"});
   }
   if (!session.address) {
-    return res.status(400).json({error: "받을 주소가 세션에 없습니다"});
+    return res.status(400).json({error: "no payout address in session", code: "no_session_address"});
   }
 
   const {campaignId} = (req.body ?? {}) as Body;
   if (typeof campaignId !== "number") {
-    return res.status(400).json({error: "campaignId가 필요합니다"});
+    return res.status(400).json({error: "campaignId is required"});
   }
 
   const chain = await readChainCampaign(campaignId);
-  if (!chain) return res.status(400).json({error: "체인에 없는 캠페인입니다"});
+  if (!chain) return res.status(400).json({error: "no such campaign on chain"});
 
   const q = await resolveQualification(session);
 
@@ -64,11 +64,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (missing.length > 0) {
     return res.status(200).json({
       status: "unverifiable",
-      fields: missing.map((g) => g.label),
+      /*
+       * 항목 이름이 아니라 **필드 코드**를 돌려준다. 화면이 `gateLabel` 로 옮긴다 —
+       * 여기서 이름을 만들면 영어 화면에 한국어 항목명이 실린다.
+       */
+      fields: missing.map((g) => g.field),
       /* 무엇을 해야 하는지 적는다. "확인할 수 없다"만 쓰면 크리에이터가 할 게 없다 */
-      reason: missing.some((g) => g.field === "platform" || g.field === "followers")
-        ? "내 기록에서 지갑을 연결하고 X 계정을 인증해 주세요. 인증되면 팔로워도 같이 확인됩니다."
-        : `${missing.map((g) => g.label).join("·")}는 지금 확인할 방법이 없어서, 이 광고에는 참여를 기록할 수 없습니다.`,
+      code: missing.some((g) => g.field === "platform" || g.field === "followers")
+        ? "unverifiable_platform"
+        : "unverifiable_other",
     });
   }
 
@@ -85,7 +89,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       sourceHash: q.sourceHash,
     });
     if (result.skipped === "not_reputation") {
-      return res.status(200).json({status: "skipped", reason: "이 캠페인은 참여 기록을 체인에 두지 않습니다"});
+      return res.status(200).json({status: "skipped", code: "not_reputation"});
     }
     if (result.already) return res.status(200).json({status: "already"});
     return res.status(200).json({
@@ -95,8 +99,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       followers: q.set.followers.source === "platform_api" ? q.set.followers.value : null,
     });
   } catch (err) {
-    const message = (err as Error).message ?? "참여에 실패했습니다";
-    const known = Object.keys(REVERT_HELP).find((name) => message.includes(name));
-    return res.status(200).json({status: "failed", reason: known ? REVERT_HELP[known] : message.slice(0, 200)});
+    const message = (err as Error).message ?? "failed to join";
+    /* 아는 이름이면 코드로 넘긴다. 모르면 원문 — 번역할 수 없는 문장이다 */
+    return res.status(200).json({
+      status: "failed",
+      code: revertCode(message),
+      reason: message.slice(0, 200),
+    });
   }
 }

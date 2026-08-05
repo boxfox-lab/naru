@@ -15,21 +15,25 @@
 
 export type TokenKind = "krw" | "usd" | "volatile" | "project";
 
+/** 사전(`t.common.token`)의 어느 항목을 쓸지 */
+export type TokenNameKey = "KRWx" | "USDT" | "USDC" | "WBTC" | "WETH" | "project";
+
 export interface PayToken {
   symbol: string;
-  name: string;
+  /**
+   * 이름·설명은 여기 두지 않는다.
+   *
+   * 이름이 문자열로 박혀 있으면 영어 화면에도 `원화 스테이블코인`이 뜬다.
+   * 대신 사전 키만 들고 다니고, 화면에서 `tokenName`·`tokenDesc`로 옮긴다.
+   */
+  nameKey: TokenNameKey;
+  /** 광고주가 직접 등록한 토큰 이름. 번역 대상이 아니다 — 그 사람이 적은 값이다 */
+  customName?: string;
   kind: TokenKind;
   /** 1 토큰 = 몇 원인가 */
   krw: number;
   /** 화면 표시 소수 자리 */
   decimals: number;
-  /**
-   * 고르기 전에 알아야 하는 성질. 없으면 안 쓴다.
-   *
-   * 달러 스테이블(USDT·USDC)에는 두지 않는다 — "달러에 고정"은 이름이 이미 말하고,
-   * 환율이 움직인다는 건 광고주가 아는 얘기다. 줄이 하나 더 있어도 결정이 안 바뀐다.
-   */
-  desc?: string;
 }
 
 /**
@@ -38,48 +42,12 @@ export interface PayToken {
  * 지어낸 실시간 시세를 실시간인 척 띄우지 않는다.
  */
 export const PAY_TOKENS: PayToken[] = [
-  {
-    symbol: "KRWx",
-    name: "원화 스테이블코인",
-    kind: "krw",
-    krw: 1,
-    decimals: 0,
-    desc: "1원에 고정. 예치액과 지급액이 원화 그대로입니다.",
-  },
-  {
-    symbol: "USDT",
-    name: "테더",
-    kind: "usd",
-    krw: 1_400,
-    decimals: 2,
-  },
-  {
-    symbol: "USDC",
-    name: "서클 USD",
-    kind: "usd",
-    krw: 1_400,
-    decimals: 2,
-  },
-  {
-    symbol: "WBTC",
-    name: "비트코인 (래핑)",
-    kind: "volatile",
-    krw: 150_000_000,
-    decimals: 6,
-    desc: "시세가 움직입니다. 예치한 수량이 고정되고 원화 가치는 변합니다.",
-  },
-  {
-    symbol: "WETH",
-    name: "이더리움 (래핑)",
-    kind: "volatile",
-    krw: 5_500_000,
-    decimals: 4,
-    desc: "시세가 움직입니다. 예치한 수량이 고정되고 원화 가치는 변합니다.",
-  },
+  {symbol: "KRWx", nameKey: "KRWx", kind: "krw", krw: 1, decimals: 0},
+  {symbol: "USDT", nameKey: "USDT", kind: "usd", krw: 1_400, decimals: 2},
+  {symbol: "USDC", nameKey: "USDC", kind: "usd", krw: 1_400, decimals: 2},
+  {symbol: "WBTC", nameKey: "WBTC", kind: "volatile", krw: 150_000_000, decimals: 6},
+  {symbol: "WETH", nameKey: "WETH", kind: "volatile", krw: 5_500_000, decimals: 4},
 ];
-
-/** 브랜드가 직접 등록하는 자체 토큰 — 시세가 없으니 기준값을 직접 넣는다 */
-export const PROJECT_TOKEN_SYMBOL = "__project__";
 
 export function findToken(symbol: string): PayToken | undefined {
   return PAY_TOKENS.find((t) => t.symbol === symbol);
@@ -90,11 +58,11 @@ export function resolveToken(symbol: string, rate: number, name?: string): PayTo
   return (
     findToken(symbol) ?? {
       symbol: symbol || "TOKEN",
-      name: name || "프로젝트 토큰",
+      nameKey: "project",
+      customName: name || undefined,
       kind: "project",
       krw: rate > 0 ? rate : 1,
       decimals: 2,
-      desc: "브랜드가 발행한 토큰입니다. 기준값은 브랜드가 정합니다.",
     }
   );
 }
@@ -106,7 +74,8 @@ export function toUnits(krwAmount: number, token: PayToken) {
 
 /** `1,071.43 USDT` — 토큰 수량을 그대로 적는다. 자리수는 토큰마다 다르다 */
 export function formatAmount(units: number, token: PayToken) {
-  return `${units.toLocaleString("ko-KR", {
+  /* 정수 자릿수 구분은 두 언어가 같다(콤마). 로케일을 넘기지 않아도 표기가 갈리지 않는다 */
+  return `${units.toLocaleString("en-US", {
     minimumFractionDigits: token.decimals,
     maximumFractionDigits: token.decimals,
   })} ${token.symbol}`;
@@ -136,7 +105,7 @@ export function isVolatile(token: PayToken) {
 
 /** 원화 표기. 환산값이라는 걸 아는 자리에서만 단독으로 쓴다 */
 export function won(amount: number) {
-  return `₩${Math.round(amount).toLocaleString("ko-KR")}`;
+  return `₩${Math.round(amount).toLocaleString("en-US")}`;
 }
 
 /**
@@ -148,9 +117,4 @@ export function won(amount: number) {
 export function amountText(krwAmount: number, token: PayToken) {
   const main = formatUnits(krwAmount, token);
   return token.krw === 1 ? main : `${main} · ${won(krwAmount)}`;
-}
-
-/** 원화 환산을 따로 붙일 때. 1원 고정 토큰이면 빈 문자열 */
-export function wonHint(krwAmount: number, token: PayToken) {
-  return token.krw === 1 ? "" : won(krwAmount);
 }

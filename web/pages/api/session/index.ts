@@ -61,16 +61,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   if (req.method !== "POST") {
     res.setHeader("Allow", "GET, POST, DELETE");
-    return res.status(405).json({error: "GET·POST·DELETE만 허용됩니다"});
+    return res.status(405).json({error: "GET, POST, DELETE only"});
   }
 
   const {address, signature, nonce, email} = (req.body ?? {}) as Record<string, unknown>;
 
   /* ── 지갑 로그인 ── */
   if (typeof address === "string" && typeof signature === "string") {
-    if (!isAddress(address)) return res.status(400).json({error: "주소(0x…)가 올바르지 않습니다"});
+    if (!isAddress(address)) return res.status(400).json({error: "invalid address (0x…)"});
     if (typeof nonce !== "string" || !checkNonce(req, nonce)) {
-      return res.status(400).json({error: "로그인 요청이 만료됐습니다. 다시 시도해 주세요"});
+      return res.status(400).json({error: "the sign-in request expired; try again"});
     }
 
     let recovered: string;
@@ -80,10 +80,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         signature: signature as Hex,
       });
     } catch {
-      return res.status(400).json({error: "서명을 확인할 수 없습니다"});
+      return res.status(400).json({error: "could not verify the signature"});
     }
     if (recovered.toLowerCase() !== address.toLowerCase()) {
-      return res.status(400).json({error: "서명이 그 주소의 것이 아닙니다"});
+      return res.status(400).json({error: "signature does not match that address"});
     }
 
     /*
@@ -107,5 +107,5 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(200).json({session: {id: session.id, email: session.email}, tour: true});
   }
 
-  return res.status(400).json({error: "지갑 서명 또는 이메일이 필요합니다"});
+  return res.status(400).json({error: "a wallet signature or an email is required"});
 }

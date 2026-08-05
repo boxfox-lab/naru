@@ -1,0 +1,164 @@
+import type {common as Ko} from "../ko/common";
+
+/**
+ * Shared strings. Mirrors `../ko/common` — the type below fails to compile
+ * the moment a key is missing or an argument list drifts.
+ *
+ * Register: plain, declarative English. No "instantly", "100%", "guaranteed",
+ * "fully secure" — the Korean original avoids unfounded claims and so does this
+ * (UX.md §8.1). Money terms: escrow, deposit, payout, settle.
+ */
+export const common: typeof Ko = {
+  meta: {
+    title: "NARU — creator marketing budgets that pay out as agreed",
+    description:
+      "The advertiser deposits the budget up front, and the contract releases only what verified performance earns. The advertiser cannot refuse, and whatever is left comes back. Running on GIWA.",
+  },
+
+  nav: {
+    creator: "Creators",
+    advertiser: "Advertisers",
+    tour: "Tour",
+    introVideo: "Intro video",
+  },
+  /* 한글 워드마크는 번역하지 않는다 — 로고의 일부다 */
+  logoSub: "나루",
+
+  wallet: {
+    connected: "Connected wallet",
+    disconnect: "Disconnect",
+    connect: "Connect wallet",
+    balance: "Wallet balance",
+    escrow: (short) => `Escrow ${short}`,
+    escrowTitle: (address) => `Escrow contract ${address}`,
+    otherNetwork: "Wrong network",
+    switchNetwork: "Switch",
+    copyAddress: "Copy address",
+    viewOnExplorer: "View on explorer",
+  },
+
+  action: {
+    start: "Get started",
+    next: "Next",
+    prev: "Back",
+    cancel: "Cancel",
+    close: "Close",
+    save: "Save",
+    saved: "Saved",
+    remove: "Remove",
+    signOut: "Sign out",
+    settings: "Settings",
+    retry: "Try again",
+    copy: "Copy",
+    copied: "Copied",
+    viewAll: "View all",
+  },
+  loading: "Loading…",
+  empty: "Nothing here yet",
+
+  access: {
+    open: "Open to all",
+    reputation: "Targeted by criteria",
+    allowlist: "Invited creators only",
+  },
+
+  rule: {
+    must: "Required",
+    forbid: "Not allowed",
+    tone: "Tone",
+    retain: "Keep up",
+  },
+
+  ruleNote: {
+    found: (word) => `Found "${word}"`,
+    noCode: "No code or link set",
+    outsideHead: "It's below the first 3 lines",
+    manual: "Decided by the advertiser at draft review",
+    retention: "Checked 30 days after posting",
+    unspecified: "No check defined",
+  },
+
+  trust: {
+    top: "Read from the chain",
+    high: "Verified via external API",
+    low: "Reference figure",
+  },
+
+  temp: {
+    great: "Excellent",
+    good: "Good",
+    base: "Starting value",
+    low: "Needs attention",
+    scaleBase: "Base 36.5",
+    label: "Reputation temperature",
+  },
+
+  gate: {
+    temp: "Reputation temperature",
+    followers: "Followers",
+    followerCount: "Follower count",
+    category: "Category",
+    platform: "Platform account",
+    atLeast: (value) => `${value} or more`,
+    tempValue: (mine, need) => `${mine}° of ${need}° required`,
+    followersValue: (mine, need) => `${mine} of ${need} required`,
+    tempShort: (gap) => `${gap}° short on reputation temperature`,
+    followersShort: (gap) => `${gap} followers short`,
+    categoryMiss: (category) => `Not in the ${category} category`,
+  },
+
+  token: {
+    KRWx: {name: "Korean won stablecoin", desc: "Pegged to ₩1. Deposits and payouts stay in won."},
+    USDT: {name: "Tether", desc: ""},
+    USDC: {name: "Circle USD", desc: ""},
+    WBTC: {name: "Bitcoin (wrapped)", desc: "The price moves. The deposited quantity is fixed; its won value is not."},
+    WETH: {name: "Ethereum (wrapped)", desc: "The price moves. The deposited quantity is fixed; its won value is not."},
+    project: {name: "Project token", desc: "Issued by the advertiser. The advertiser sets the reference rate."},
+  },
+
+  term: {
+    post: {label: "Content post", desc: "Flat fee once it goes up per the brief", unitLabel: "post", source: "X post"},
+    conversion: {
+      label: "Purchase",
+      desc: "Paid per order that came through the discount code",
+      unitLabel: "order",
+      source: "Shopify order data",
+    },
+    retention: {
+      label: "Post kept up",
+      desc: "Balance paid if it stays up for the set period",
+      unitLabel: "post",
+      source: "Periodic check of the public URL",
+    },
+    install: {label: "App install", desc: "Paid per confirmed install", unitLabel: "install", source: "App attribution"},
+    referral: {
+      label: "New wallets",
+      desc: "Paid per wallet created that is still around after a set period",
+      unitLabel: "wallet",
+      source: "On-chain",
+    },
+    tvl: {label: "Deposits brought in", desc: "Based on deposits from your referral", unitLabel: "$K", source: "On-chain"},
+    volume: {label: "Trading volume", desc: "Cumulative volume from users you brought", unitLabel: "$K", source: "On-chain"},
+    visitors: {
+      label: "Visitors",
+      desc: "Sessions that arrived through the link",
+      unitLabel: "K sessions",
+      source: "NARU link server",
+    },
+    follower: {
+      label: "Follower growth",
+      desc: "Paid per follower gained and kept during the campaign",
+      unitLabel: "follower",
+      source: "X profile \u00b7 period comparison",
+    },
+    engagement: {label: "Reach and saves", desc: "Post reach and save counts", unitLabel: "K reach", source: "X post metrics"},
+  },
+
+  unit: {
+    people: (n) => `${n} people`,
+    items: (n) => `${n} items`,
+    days: (n) => `${n} days`,
+    perItem: (amount) => `${amount} each`,
+    dday: (n) => (n > 0 ? `${n} days left` : n === 0 ? "Closes today" : "Closed"),
+  },
+};

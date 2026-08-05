@@ -17,7 +17,8 @@ const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : us
 
 export default function CountUp({
   value,
-  format = (n) => n.toLocaleString("ko-KR"),
+  /* 정수 자릿수 구분은 한국어·영어가 같다(콤마). 로케일을 넘길 이유가 없다 */
+  format = (n) => n.toLocaleString("en-US"),
   duration = 1100,
   delay = 0,
   className,

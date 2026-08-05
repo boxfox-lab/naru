@@ -3,6 +3,8 @@ import {cx} from "@/components/ui";
 import {preset} from "@/lib/core/seed";
 import {won} from "@/lib/core/store";
 import type {TermKind} from "@/lib/core/types";
+import {useT} from "@/lib/i18n";
+import {termCopy} from "@/lib/i18n/format";
 
 /**
  * 정산 흐름 — 목표가 하나씩 확인되고, 그때마다 잔액이 오른다.
@@ -16,9 +18,8 @@ import type {TermKind} from "@/lib/core/types";
  */
 
 interface KpiOrb {
-  kind: TermKind;
-  /** 원 안에 들어갈 짧은 이름 — 프리셋 라벨은 길다 */
-  short: string;
+  /** 짧은 이름은 사전에 있다 (`t.landing.parts.kpi.short`) — 프리셋 라벨은 길다 */
+  kind: keyof ReturnType<typeof useT>["landing"]["parts"]["kpi"]["short"];
   size: number;
   x: string;
   y: string;
@@ -27,11 +28,11 @@ interface KpiOrb {
 }
 
 const ORBS: KpiOrb[] = [
-  {kind: "post", short: "게시", size: 128, x: "22%", y: "2%", delay: "0s", dur: "5.2s"},
-  {kind: "engagement", short: "도달", size: 104, x: "0%", y: "40%", delay: "-1.7s", dur: "6.1s"},
-  {kind: "conversion", short: "구매", size: 116, x: "48%", y: "24%", delay: "-3.4s", dur: "4.6s"},
-  {kind: "install", short: "앱 설치", size: 96, x: "26%", y: "62%", delay: "-2.3s", dur: "5.7s"},
-  {kind: "retention", short: "게시 유지", size: 100, x: "70%", y: "58%", delay: "-4.1s", dur: "6.4s"},
+  {kind: "post", size: 128, x: "22%", y: "2%", delay: "0s", dur: "5.2s"},
+  {kind: "engagement", size: 104, x: "0%", y: "40%", delay: "-1.7s", dur: "6.1s"},
+  {kind: "conversion", size: 116, x: "48%", y: "24%", delay: "-3.4s", dur: "4.6s"},
+  {kind: "install", size: 96, x: "26%", y: "62%", delay: "-2.3s", dur: "5.7s"},
+  {kind: "retention", size: 100, x: "70%", y: "58%", delay: "-4.1s", dur: "6.4s"},
 ];
 
 const STEP_MS = 1400;
@@ -70,6 +71,8 @@ function useCountUp(value: number) {
 }
 
 export default function KpiFlow() {
+  const t = useT();
+  const kpi = t.landing.parts.kpi;
   const ref = useRef<HTMLDivElement>(null);
   const [done, setDone] = useState<TermKind[]>([]);
   const [auto, setAuto] = useState(false);
@@ -166,7 +169,7 @@ export default function KpiFlow() {
                 type="button"
                 onClick={() => toggle(o.kind)}
                 aria-pressed={on}
-                aria-label={`${p.label} ${on ? "확인됨" : "확인 전"}`}
+                aria-label={kpi.orbLabel(termCopy(t, o.kind).label, on)}
                 className={cx(
                   "bob orb absolute grid place-items-center text-center transition-[box-shadow,transform,opacity] duration-500",
                   "group-hover:[animation-play-state:paused]",
@@ -182,7 +185,7 @@ export default function KpiFlow() {
                 }}
               >
                 <div className="px-2">
-                  <p className="text-[11px] text-dim">{o.short}</p>
+                  <p className="text-[11px] text-dim">{kpi.short[o.kind]}</p>
                   <p
                     className={cx(
                       "tnum mt-0.5 text-[14px] leading-none font-bold transition-colors",
@@ -191,7 +194,7 @@ export default function KpiFlow() {
                   >
                     {won(p.unitPrice)}
                   </p>
-                  <p className="mt-1 text-[10px] text-dim">/ {p.unitLabel}</p>
+                  <p className="mt-1 text-[10px] text-dim">/ {termCopy(t, o.kind).unitLabel}</p>
                 </div>
 
                 {/* 확인 도장 — 켜질 때만 나타난다 */}
@@ -222,7 +225,7 @@ export default function KpiFlow() {
       </div>
 
       <div className="plate mx-auto w-[248px] px-6 py-6 text-center">
-        <p className="text-[12px] text-dim">내 잔액</p>
+        <p className="text-[12px] text-dim">{kpi.balance}</p>
         <p className="tnum display mt-1.5 text-[28px] text-fg">{won(shown)}</p>
 
         {/* 배지 자리는 항상 잡아 둔다. 나타났다 사라질 때 카드 높이가 흔들리면 안 된다 */}
@@ -233,12 +236,12 @@ export default function KpiFlow() {
               flash ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0",
             )}
           >
-            방금 +{won(last)}
+            {kpi.justAdded(won(last))}
           </p>
         </div>
 
         <p className="mt-1 text-[12px] leading-relaxed text-dim">
-          {all ? "다섯 가지 모두 확인됐습니다" : `${done.length}/${ORBS.length} 확인됨`}
+          {all ? kpi.allDone : kpi.progress(done.length, ORBS.length)}
         </p>
       </div>
     </div>

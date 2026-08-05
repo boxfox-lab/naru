@@ -20,6 +20,19 @@ const DECKS = {
 
 const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
+  /**
+   * 한국어가 기본이고 영어는 `/en/…` 에 붙는다.
+   *
+   * `localeDetection` 을 끈 이유: 켜 두면 브라우저 언어가 한국어가 아닌 사람이
+   * `naru.compounding.co.kr` 을 열자마자 `/en` 으로 튕긴다. 덱·QR로 뿌린 주소가
+   * 그대로 열리지 않으면 시연 중에 설명할 게 하나 늘어난다.
+   * 언어는 헤더의 전환기로 고르고, 고른 값은 `NEXT_LOCALE` 쿠키에 남는다.
+   */
+  i18n: {
+    locales: ["ko", "en"],
+    defaultLocale: "ko",
+    localeDetection: false,
+  },
   async redirects() {
     return [
       ...Object.entries(DECKS).map(([source, key]) => ({

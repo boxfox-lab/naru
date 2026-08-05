@@ -4,7 +4,7 @@ import {isAddress} from "@/lib/chain";
 import {checkBrief} from "@/lib/core/brief";
 import {observeXPost, parseXPostId} from "@/lib/observe/x";
 import {readCampaignMetaFor, readChainCampaign} from "@/lib/onchain";
-import {REVERT_HELP, attestorReady, payOnchain} from "@/lib/server/attestor";
+import {attestorReady, payOnchain, revertCode} from "@/lib/server/attestor";
 import {resolveQualification} from "@/lib/server/qualification";
 import {requireSession} from "@/lib/server/session";
 
@@ -31,34 +31,34 @@ interface Body {
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
-    return res.status(405).json({error: "POST만 허용됩니다"});
+    return res.status(405).json({error: "POST only"});
   }
   const session = requireSession(req, res);
   if (!session) return;
 
   if (!attestorReady()) {
     /* 설정이 없으면 조용히 거절한다. 화면은 표본 정산으로 계속 간다 */
-    return res.status(200).json({status: "disabled", reason: "어테스터 설정이 없습니다"});
+    return res.status(200).json({status: "disabled", code: "attestor_disabled"});
   }
 
   /* 돈이 갈 곳은 세션에 서명으로 묶인 주소뿐이다 */
   const recipient = session.address;
   if (!recipient || !isAddress(recipient)) {
-    return res.status(400).json({error: "받을 주소가 세션에 없습니다"});
+    return res.status(400).json({error: "no payout address in session", code: "no_session_address"});
   }
   /* 서버가 확인한 X 계정. 없으면 "이 사람이 올렸다"를 말할 수 없어 지급하지 않는다 */
   const handle = session.xHandle;
   if (!handle) {
-    return res.status(200).json({status: "no_x_link", reason: "X 계정 연결이 확인되지 않았습니다"});
+    return res.status(200).json({status: "no_x_link", code: "no_x_link"});
   }
 
   const {url, campaignId, termId, units} = (req.body ?? {}) as Body;
 
   if (typeof url !== "string" || !url.trim()) {
-    return res.status(400).json({error: "게시물 주소가 필요합니다"});
+    return res.status(400).json({error: "post url is required"});
   }
   if (typeof campaignId !== "number" || typeof termId !== "number") {
-    return res.status(400).json({error: "campaignId·termId가 필요합니다"});
+    return res.status(400).json({error: "campaignId and termId are required"});
   }
 
   let postId: string;
@@ -71,7 +71,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const seen = await observeXPost(postId);
   if (seen.status !== "ok") {
     /* 관측이 안 되면 지급하지 않는다. 미달성으로 기록하지도 않는다 (RULES.md §3.2) */
-    return res.status(200).json({status: seen.status, reason: seen.status === "deleted" ? "게시물이 없습니다" : seen.reason});
+    return res.status(200).json({
+      status: seen.status,
+      code: seen.status === "deleted" ? "post_deleted" : undefined,
+      reason: seen.status === "deleted" ? undefined : seen.reason,
+    });
   }
   /* 세션에 묶인 계정이 올린 글이어야 한다. 남의 글로는 통과하지 못한다 */
   if (seen.observation.authorHandle.toLowerCase() !== handle.replace(/^@/, "").toLowerCase()) {
@@ -89,19 +93,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
    * "나중에 규칙을 바꿔 지급을 거부할 수 없다"가 이 대조로 성립한다.
    */
   const chain = await readChainCampaign(campaignId);
-  if (!chain) return res.status(400).json({error: "체인에 없는 캠페인입니다"});
+  if (!chain) return res.status(400).json({error: "no such campaign on chain"});
 
   const found = await readCampaignMetaFor(chain);
   if (!found) {
     return res.status(200).json({
       status: "no_brief",
-      reason: "이 캠페인의 요청사항이 체인에 없어 규칙을 확인할 수 없습니다",
+      code: "brief_missing",
     });
   }
   if (!found.verified) {
     return res.status(200).json({
       status: "brief_mismatch",
-      reason: "체인에 공개된 요청사항이 예치할 때 고정된 해시와 다릅니다",
+      code: "brief_mismatch",
     });
   }
 
@@ -140,16 +144,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
     return res.status(200).json({status: "paid", ...result});
   } catch (err) {
-    const message = (err as Error).message ?? "지급에 실패했습니다";
+    const message = (err as Error).message ?? "payout failed";
     /* 승인이 아직 체인에 없으면 오류가 아니라 "기다려야 하는 상태"다 */
     if (message.includes("PreApprovalMissing")) {
       return res.status(200).json({
         status: "awaiting_approval",
-        reason: "광고주 승인이 아직 체인에 기록되지 않았습니다. 승인 후 다시 시도해 주세요.",
+        code: "awaiting_approval",
       });
     }
     /* viem이 커스텀 에러 이름을 문장에 넣어 준다. 아는 이름이면 사람 말로 바꾼다 */
-    const known = Object.keys(REVERT_HELP).find((name) => message.includes(name));
-    return res.status(200).json({status: "failed", reason: known ? REVERT_HELP[known] : message.slice(0, 200)});
+    /* 아는 이름이면 코드로 넘긴다. 모르면 원문 — 번역할 수 없는 문장이다 */
+    return res.status(200).json({
+      status: "failed",
+      code: revertCode(message),
+      reason: message.slice(0, 200),
+    });
   }
 }

@@ -219,6 +219,14 @@ export function presetToTerm(p: TermPreset, budget: number): Term {
  * 참여 조건의 분야 선택지.
  * Web3 셋이 앞에 온다 — 초기 고객이 그쪽이다.
  */
+/**
+ * 활동 분야.
+ *
+ * ⚠️ **번역하지 않는다.** 이 값은 `Eligibility.category`로 온체인에 bytes32로
+ * 들어가고, 크리에이터 프로필의 분야와 글자 그대로 대조된다. 화면 언어에 따라
+ * 값이 바뀌면 이미 올라간 캠페인이 아무와도 안 맞는다.
+ * 화면에 적는 이름은 사전에 있다 (`t.app.newCampaign.categoryName`).
+ */
 export const CATEGORIES = [
   "Web3",
   "디파이",
@@ -235,74 +243,60 @@ export const GOALS: Goal[] = [
   {
     id: "token_launch",
     segment: "web3",
-    title: "토큰 런칭 · TGE",
     popular: true,
-    desc: "KOL이 알리고, 실제로 들어온 지갑까지 셉니다",
-    forWhom: "신규 토큰 · 메인넷 오픈",
     category: "Web3",
     termKinds: ["post", "follower", "referral", "retention"],
   },
   {
     id: "onchain_users",
     segment: "web3",
-    title: "온체인 사용자 유입",
-    desc: "지갑 유입과 예치금을 온체인에서 직접 확인합니다",
-    forWhom: "디파이 · 스테이킹 · 브릿지",
     category: "디파이",
     termKinds: ["referral", "tvl"],
   },
   {
     id: "trading_volume",
     segment: "web3",
-    title: "거래량 · 유동성",
-    desc: "데려온 사용자가 실제로 거래한 양만큼 지급합니다",
-    forWhom: "DEX · 퍼프 · 런치패드",
     category: "트레이딩",
     termKinds: ["volume", "tvl"],
   },
   {
     id: "launch",
     segment: "commerce",
-    title: "신제품 런칭",
-    desc: "게시부터 실제 주문까지 한 번에 묶습니다",
-    forWhom: "신제품 · 리뉴얼",
     category: "뷰티",
     termKinds: ["post", "conversion", "retention"],
   },
   {
     id: "sales",
     segment: "commerce",
-    title: "매출 확대",
-    desc: "주문이 들어온 만큼만 지급합니다",
-    forWhom: "재구매 · 시즌 프로모션",
     category: "뷰티",
     termKinds: ["conversion"],
   },
   {
     id: "install",
     segment: "commerce",
-    title: "앱 설치",
-    desc: "설치가 확인된 수만큼 지급합니다",
-    forWhom: "앱 서비스",
     category: "앱",
     termKinds: ["post", "install"],
   },
 ];
 
-export const SEGMENT_LABEL: Record<GoalSegment, string> = {
-  web3: "Web3 프로젝트",
-  commerce: "커머스 · 앱",
-};
-
-/* `check`가 판정 기준이다. id는 순서·해시용이라 캠페인마다 뜻이 다르다 (types.ts) */
-const BASE_RULES: BriefRule[] = [
-  {id: "r1", kind: "must", text: '"비건 인증" 문구를 본문에 포함', check: "vegan_mention"},
-  {id: "r2", kind: "must", text: "할인코드를 캡션 첫 3줄 안에 노출", check: "code_in_head"},
-  {id: "r3", kind: "must", text: "광고 표기(#ad 또는 #광고) 필수", check: "ad_disclosure"},
-  {id: "r4", kind: "forbid", text: "경쟁 브랜드 언급 금지", check: "no_competitor_brand"},
-  {id: "r5", kind: "forbid", text: "의학적 효능 표현(치료·완치) 금지", check: "no_medical_claim"},
-  {id: "r6", kind: "tone", text: "실사용 후기 톤. 광고 카피체 지양", check: "manual"},
-  {id: "r7", kind: "retain", text: "게시 후 30일간 삭제·비공개 전환 금지", check: "retention"},
+/*
+ * 브리프 기본값의 **뼈대**.
+ *
+ * `check`가 판정 기준이다. id는 순서·해시용이라 캠페인마다 뜻이 다르다 (types.ts).
+ *
+ * ⚠️ 규칙 **본문은 여기 없다.** 그건 광고주가 쓰는 글이고, 예치할 때
+ * `briefHash`로 고정돼 온체인 어테스테이션에 실린다 — 만드는 사람의 언어로
+ * 적혀야 한다. 기본 문구는 사전에 있고(`t.app.newCampaign.defaultRules`),
+ * `draftFromGoal`이 캠페인을 만들 때 한 번 채워 넣는다. 그 뒤로는 데이터다.
+ */
+const BASE_RULE_SHAPE: Omit<BriefRule, "text">[] = [
+  {id: "r1", kind: "must", check: "vegan_mention"},
+  {id: "r2", kind: "must", check: "code_in_head"},
+  {id: "r3", kind: "must", check: "ad_disclosure"},
+  {id: "r4", kind: "forbid", check: "no_competitor_brand"},
+  {id: "r5", kind: "forbid", check: "no_medical_claim"},
+  {id: "r6", kind: "tone", check: "manual"},
+  {id: "r7", kind: "retain", check: "retention"},
 ];
 
 /**
@@ -328,19 +322,46 @@ const GOAL_BUDGET: Record<TermKind, number> = {
  * 할인코드·비건 같은 커머스 규칙이 들어갈 자리가 아니다.
  * 미등록 증권 표현과 수익 보장은 규제 위험이라 금지 항목으로 못박는다.
  */
-const WEB3_RULES: BriefRule[] = [
-  {id: "r1", kind: "must", text: "레퍼럴 링크를 본문 첫 3줄 안에 노출", check: "code_in_head"},
+const WEB3_RULE_SHAPE: Omit<BriefRule, "text">[] = [
+  {id: "r1", kind: "must", check: "code_in_head"},
   /* 컨트랙트 주소는 캠페인마다 달라서 대조할 기준값이 없다. 광고주가 검수에서 본다 */
-  {id: "r2", kind: "must", text: "컨트랙트 주소 원문 그대로 표기", check: "manual"},
-  {id: "r3", kind: "must", text: "광고 표기(#ad 또는 #광고) 필수", check: "ad_disclosure"},
-  {id: "r4", kind: "forbid", text: "수익률·가격 상승 보장 표현 금지", check: "no_return_promise"},
+  {id: "r2", kind: "must", check: "manual"},
+  {id: "r3", kind: "must", check: "ad_disclosure"},
+  {id: "r4", kind: "forbid", check: "no_return_promise"},
   /* 비방은 낱말로 못 가른다 */
-  {id: "r5", kind: "forbid", text: "경쟁 프로토콜 비방 금지", check: "manual"},
-  {id: "r6", kind: "tone", text: "직접 써 본 후기 톤. 시세 선동 지양", check: "manual"},
+  {id: "r5", kind: "forbid", check: "manual"},
+  {id: "r6", kind: "tone", check: "manual"},
+  {id: "r7", kind: "retain", check: "retention"},
+];
+
+/**
+ * 표본 캠페인이 쓰는 커머스 기본 규칙.
+ *
+ * 위저드 기본값(`BASE_RULE_SHAPE` + 사전)과 달리 문구가 여기 박혀 있다 —
+ * 표본은 만들어진 캠페인이라 이미 확정된 데이터고, 화면 언어를 따라 바뀌면 안 된다.
+ */
+const SEED_BASE_RULES: BriefRule[] = [
+  {id: "r1", kind: "must", text: '"비건 인증" 문구를 본문에 포함', check: "vegan_mention"},
+  {id: "r2", kind: "must", text: "할인코드를 캡션 첫 3줄 안에 노출", check: "code_in_head"},
+  {id: "r3", kind: "must", text: "광고 표기(#ad 또는 #광고) 필수", check: "ad_disclosure"},
+  {id: "r4", kind: "forbid", text: "경쟁 브랜드 언급 금지", check: "no_competitor_brand"},
+  {id: "r5", kind: "forbid", text: "의학적 효능 표현(치료·완치) 금지", check: "no_medical_claim"},
+  {id: "r6", kind: "tone", text: "실사용 후기 톤. 광고 카피체 지양", check: "manual"},
   {id: "r7", kind: "retain", text: "게시 후 30일간 삭제·비공개 전환 금지", check: "retention"},
 ];
 
-export function draftFromGoal(goal: Goal, brandName: string): Campaign {
+/** 뼈대에 사전의 문구를 붙여 실제 규칙으로 만든다 */
+function rulesFor(segment: GoalSegment, text: Record<string, string>): BriefRule[] {
+  const shape = segment === "web3" ? WEB3_RULE_SHAPE : BASE_RULE_SHAPE;
+  return shape.map((r) => ({...r, text: text[r.id] ?? ""}));
+}
+
+export function draftFromGoal(
+  goal: Goal,
+  brandName: string,
+  ruleText: Record<string, string>,
+): Campaign {
+  const rules = rulesFor(goal.segment, ruleText);
   return {
     id: `cmp_${Date.now().toString(36)}`,
     goalId: goal.id,
@@ -363,9 +384,9 @@ export function draftFromGoal(goal: Goal, brandName: string): Campaign {
     },
     allowlist: [],
     terms: goal.termKinds.map((k) => presetToTerm(preset(k), GOAL_BUDGET[k])),
-    rules: goal.segment === "web3" ? WEB3_RULES : BASE_RULES,
+    rules,
     /* 지어낸 값이 아니다. 규칙에서 계산한다 — 규칙이 바뀌면 해시도 바뀐다 */
-    briefHash: computeBriefHash(goal.segment === "web3" ? WEB3_RULES : BASE_RULES),
+    briefHash: computeBriefHash(rules),
     discountCode: "",
     status: "draft",
     funded: 0,
@@ -763,7 +784,12 @@ export function seededState(): AppState {
    */
   const goal = GOALS.find((g) => g.id === "launch") ?? GOALS[0];
 
-  const base = draftFromGoal(goal, "물결 MULGYEOL");
+  /* 표본이라 규칙 문구를 여기서 그대로 준다 — 사전을 끌어오면 시드가 화면에 묶인다 */
+  const base = draftFromGoal(
+    goal,
+    "물결 MULGYEOL",
+    Object.fromEntries(SEED_BASE_RULES.map((r) => [r.id, r.text])),
+  );
 
   const spent: Record<string, number> = {
     term_post: 300_000, // 2명 × 150,000
@@ -963,7 +989,7 @@ export function seededState(): AppState {
       seats: 12,
       discountCode: "LUMIN15",
       budgets: {post: 750_000, conversion: 960_000, retention: 400_000},
-      rules: goal.segment === "web3" ? WEB3_RULES : BASE_RULES,
+      rules: SEED_BASE_RULES,
       eligibility: {minTemp: 40, minFollowers: 20_000, category: "스킨케어", platform: "Instagram"},
       status: "active",
       createdAt: now - 4 * DAY,

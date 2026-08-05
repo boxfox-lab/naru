@@ -6,6 +6,8 @@ import {Button, Card, Tag, cx} from "@/components/ui";
 import {useMe, useMyCampaigns} from "@/lib/core/store";
 import {amountText, resolveToken, won} from "@/lib/core/tokens";
 import type {MyCampaign} from "@/lib/core/store";
+import {type Dict, useT} from "@/lib/i18n";
+import {termCopy} from "@/lib/i18n/format";
 
 /**
  * 크리에이터 홈.
@@ -26,19 +28,24 @@ const TONE: Record<string, "good" | "bad" | "mock" | "neutral"> = {
 };
 
 /** 성과에 따라 붙는 단가 — 공유 항목만. 확정분은 따로 크게 쓴다 */
-function rateLine(row: MyCampaign) {
+function rateLine(t: Dict, row: MyCampaign) {
   const token = resolveToken(row.campaign.token, row.campaign.tokenRate);
   return row.terms
-    .filter((t) => !t.fixed)
-    .map((t) => `${t.term.label} ${t.term.unitLabel}당 ${amountText(t.term.unitPrice, token)}`)
+    .filter((x) => !x.fixed)
+    .map((x) => {
+      const copy = termCopy(t, x.term.kind);
+      return t.me.home.card.rate(copy.label, copy.unitLabel, amountText(x.term.unitPrice, token));
+    })
     .join(" · ");
 }
 
 function CampaignCard({row}: {row: MyCampaign}) {
+  const t = useT();
+  const H = t.me.home;
   const {campaign: c} = row;
   /* 광고마다 정산 토큰이 다르다. 이 카드의 금액은 이 광고의 토큰으로 적는다 */
   const token = resolveToken(c.token, c.tokenRate);
-  const rates = rateLine(row);
+  const rates = rateLine(t, row);
 
   return (
     <Card className={cx("p-5", row.myTurn && "ring-1 ring-tide/25")}>
@@ -59,20 +66,21 @@ function CampaignCard({row}: {row: MyCampaign}) {
           <div className="tnum text-[13px]">
             {row.earned > 0 ? (
               <span className="font-semibold text-tide">
-                {amountText(row.earned, token)} 받았어요
+                {H.card.earned(amountText(row.earned, token))}
               </span>
             ) : null}
             {row.earned > 0 && row.guaranteed > 0 ? <span className="text-dim"> · </span> : null}
             {row.guaranteed > 0 ? (
               /* 아직 안 받았지만 조건만 채우면 내 몫이다. `남음`이라 쓰면 공유 예산과 헷갈린다 */
-              <span className="text-fg">{amountText(row.guaranteed, token)} 받을 차례</span>
+              <span className="text-fg">{H.card.guaranteed(amountText(row.guaranteed, token))}</span>
             ) : null}
             {row.earned === 0 && row.guaranteed === 0 ? (
-              <span className="text-dim">아직 들어온 대금이 없어요</span>
+              <span className="text-dim">{H.card.nothingYet}</span>
             ) : null}
           </div>
           <div className="text-[11px] text-dim">
-            {row.daysLeft > 0 ? `${row.daysLeft}일 남음` : "모집 마감"} · {row.peers}명 참여
+            {row.daysLeft > 0 ? H.card.daysLeft(row.daysLeft) : H.card.closed} ·{" "}
+            {H.card.peers(row.peers)}
           </div>
         </div>
 
@@ -91,6 +99,8 @@ function CampaignCard({row}: {row: MyCampaign}) {
 }
 
 export default function MeHomePage() {
+  const t = useT();
+  const H = t.me.home;
   const {me, balance} = useMe();
   const {live, done, todos} = useMyCampaigns();
 
@@ -102,7 +112,7 @@ export default function MeHomePage() {
       <Card className="p-6 sm:flex sm:items-end sm:justify-between sm:gap-8">
         <div>
           {/* `/me/earnings`의 같은 숫자와 라벨을 맞춘다. 다르게 부르면 다른 돈으로 읽힌다 */}
-          <div className="text-[12px] text-dim">지금 뺄 수 있는 대금</div>
+          <div className="text-[12px] text-dim">{H.balance}</div>
           <div className="tnum display mt-1 text-[34px] text-fg">
             <CountUp value={balance} format={won} />
           </div>
@@ -110,12 +120,12 @@ export default function MeHomePage() {
         <div className="mt-4 flex gap-2 sm:mt-0 sm:shrink-0">
           <Link href="/me/earnings" className="flex-1 sm:flex-none">
             <Button size="sm" className="w-full" disabled={balance === 0}>
-              출금하기
+              {H.withdraw}
             </Button>
           </Link>
           <Link href="/me/earnings" className="flex-1 sm:flex-none">
             <Button size="sm" variant="outline" className="w-full">
-              내역 보기
+              {H.history}
             </Button>
           </Link>
         </div>
@@ -126,24 +136,24 @@ export default function MeHomePage() {
       <section className="mt-8">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="text-[13px] font-semibold text-fg">
-            진행 중 {live.length}건
+            {H.live(live.length)}
             {todos.length > 0 ? (
-              <span className="ml-1.5 font-semibold text-tide">· 내 차례 {todos.length}건</span>
+              <span className="ml-1.5 font-semibold text-tide">{H.myTurn(todos.length)}</span>
             ) : null}
           </h2>
           <Link href="/me/find" className="text-[12px] text-muted hover:text-tide">
-            광고 더 찾기 →
+            {H.findMore}
           </Link>
         </div>
 
         {live.length === 0 ? (
           <Card className="px-6 py-12 text-center">
-            <p className="text-[14px] font-semibold text-fg">참여 중인 광고가 없어요</p>
+            <p className="text-[14px] font-semibold text-fg">{H.emptyTitle}</p>
             <p className="mx-auto mt-2 max-w-xs text-[12px] leading-relaxed text-muted">
-              대금이 미리 예치된 광고만 올라와요. 조건에 맞는 것부터 보여드려요.
+              {H.emptyBody}
             </p>
             <Link href="/me/find" className="mt-5 inline-block">
-              <Button size="sm">광고 찾아보기</Button>
+              <Button size="sm">{H.emptyCta}</Button>
             </Link>
           </Card>
         ) : (
@@ -158,7 +168,7 @@ export default function MeHomePage() {
 
       {done.length > 0 ? (
         <section className="mt-8">
-          <h2 className="mb-3 text-[13px] font-semibold text-fg">끝난 광고 {done.length}건</h2>
+          <h2 className="mb-3 text-[13px] font-semibold text-fg">{H.doneSection(done.length)}</h2>
           <Card className="divide-y divide-line">
             {done.map((row) => (
               <Link
@@ -181,7 +191,7 @@ export default function MeHomePage() {
 
       {me ? (
         <p className="mt-8 text-center text-[11px] text-dim">
-          {me.handle} · 지금까지 {me.completed + done.length}건 완주했어요
+          {H.footer(me.handle, me.completed + done.length)}
         </p>
       ) : null}
     </MeShell>

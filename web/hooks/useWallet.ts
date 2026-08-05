@@ -1,13 +1,22 @@
 import {useCallback, useEffect, useState} from "react";
 import {GIWA_SEPOLIA, getInjectedProvider, switchToGiwa} from "@/lib/chain";
 
+/**
+ * 무엇이 잘못됐는가.
+ *
+ * 완성된 문장이 아니라 코드다 — 이 훅은 한국어 화면과 영어 화면에서 같이 돌고,
+ * 어느 쪽에서 쓰이는지 여기서는 알 수 없다. 문장은 `walletErrorText`가 만든다.
+ * `raw` 는 지갑이 준 메시지 그대로다. 번역할 수 없으니 그대로 흘린다.
+ */
+export type WalletError = {code: "notFound"} | {code: "connectFailed"} | {code: "raw"; message: string};
+
 export interface WalletState {
   account: string | null;
   chainId: number | null;
   onGiwa: boolean;
   available: boolean;
   connecting: boolean;
-  error: string | null;
+  error: WalletError | null;
   connect: () => Promise<void>;
   /**
    * 연결을 끊는다.
@@ -25,7 +34,7 @@ export function useWallet(): WalletState {
   const [chainId, setChainId] = useState<number | null>(null);
   const [available, setAvailable] = useState(false);
   const [connecting, setConnecting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<WalletError | null>(null);
 
   useEffect(() => {
     const provider = getInjectedProvider();
@@ -57,7 +66,7 @@ export function useWallet(): WalletState {
   const connect = useCallback(async () => {
     const provider = getInjectedProvider();
     if (!provider) {
-      setError("브라우저 지갑을 찾을 수 없습니다");
+      setError({code: "notFound"});
       return;
     }
     setConnecting(true);
@@ -69,8 +78,8 @@ export function useWallet(): WalletState {
       const id = (await provider.request({method: "eth_chainId"})) as string;
       setChainId(parseInt(id, 16));
     } catch (err) {
-      const message = (err as {message?: string})?.message ?? "연결에 실패했습니다";
-      setError(message.slice(0, 120));
+      const message = (err as {message?: string})?.message;
+      setError(message ? {code: "raw", message: message.slice(0, 120)} : {code: "connectFailed"});
     } finally {
       setConnecting(false);
     }

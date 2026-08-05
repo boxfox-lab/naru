@@ -43,9 +43,15 @@ export interface QualificationSet {
   platform: QualifiedValue<string>;
 }
 
+/**
+ * 조건 항목.
+ *
+ * 이름을 들고 다니지 않는다 — 이 함수는 서버(`/api/join`)에서도 돌고, 서버는
+ * 보는 사람이 어느 언어로 읽는지 모른다. 이름은 화면에서 `gateLabel`로 붙인다
+ * (`lib/i18n/format.ts`).
+ */
 export interface GateCheck {
   field: keyof QualificationSet;
-  label: string;
 }
 
 /**
@@ -56,10 +62,10 @@ export interface GateCheck {
  */
 export function gatedFields(el: Eligibility): GateCheck[] {
   const out: GateCheck[] = [];
-  if (el.minFollowers > 0) out.push({field: "followers", label: "팔로워 수"});
-  if (el.minTemp > 0) out.push({field: "score", label: "평판 온도"});
-  if (el.category) out.push({field: "category", label: "분야"});
-  if (el.platform) out.push({field: "platform", label: "플랫폼 계정"});
+  if (el.minFollowers > 0) out.push({field: "followers"});
+  if (el.minTemp > 0) out.push({field: "score"});
+  if (el.category) out.push({field: "category"});
+  if (el.platform) out.push({field: "platform"});
   return out;
 }
 

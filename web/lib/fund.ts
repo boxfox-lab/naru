@@ -15,6 +15,17 @@ import {
 import {readCampaignId} from "./onchain";
 import type {Campaign} from "./core/types";
 
+/*
+ * 여기서 돌려주는 `error` 는 **번역하지 않는다.**
+ *
+ * 대부분 지갑·체인이 준 원문이고(`err.message`), 그건 우리가 만든 문장이 아니라
+ * 옮길 수 있는 대상이 아니다. 우리가 만드는 두 가지만 상수로 둬서, 화면이
+ * 그때만 자기 말로 바꿔 쓸 수 있게 한다.
+ */
+export const NO_WALLET = "wallet is not connected";
+export const NOT_MINTABLE = "this token cannot be minted from the screen";
+
+
 const ERC20 = parseAbi([
   "function approve(address spender, uint256 amount) returns (bool)",
   "function allowance(address owner, address spender) view returns (uint256)",
@@ -36,12 +47,12 @@ async function waitMined(provider: EthereumProvider, txHash: string, tries = 60)
       params: [txHash],
     })) as {status?: string} | null;
     if (r) {
-      if (r.status === "0x0") throw new Error("승인 트랜잭션이 실패했습니다");
+      if (r.status === "0x0") throw new Error("the approval transaction failed");
       return;
     }
     await new Promise((f) => setTimeout(f, 1500));
   }
-  throw new Error("승인 트랜잭션이 확정되지 않았습니다");
+  throw new Error("the approval transaction never confirmed");
 }
 
 /** 문자열을 bytes32로 (스키마 이름·카테고리 등) */
@@ -51,7 +62,7 @@ function b32(value: string) {
 
 /** 0x 접두 문자열을 viem이 요구하는 리터럴 타입으로 좁힌다 */
 function hex(value: string): `0x${string}` {
-  if (!value.startsWith("0x")) throw new Error(`0x로 시작해야 합니다: ${value}`);
+  if (!value.startsWith("0x")) throw new Error(`must start with 0x: ${value}`);
   return value as `0x${string}`;
 }
 
@@ -249,7 +260,7 @@ export async function fundCampaign(
     const onchainId = (await readCampaignId(txHash)) ?? undefined;
     return {txHash, onChain: true, onchainId, decimals};
   } catch (err) {
-    const message = (err as {message?: string})?.message ?? "트랜잭션이 실패했습니다";
+    const message = (err as {message?: string})?.message ?? "the transaction failed";
     return {onChain: false, error: message.slice(0, 140)};
   }
 }
@@ -284,7 +295,7 @@ export async function publishCampaignMeta(
   /** 예치할 때 읽은 값. 없으면 토큰에서 다시 읽는다 (나중에 다시 시도하는 경우) */
   decimals?: number,
 ): Promise<{txHash?: string; error?: string}> {
-  if (!CHAIN_ENABLED || !provider || !account) return {error: "지갑이 연결되지 않았습니다"};
+  if (!CHAIN_ENABLED || !provider || !account) return {error: NO_WALLET};
   try {
     const target = tokenTarget(campaign);
     const dec = decimals ?? (target ? await readDecimals(provider, target.address) : 18);
@@ -321,7 +332,7 @@ export async function publishCampaignMeta(
     await waitMined(provider, txHash);
     return {txHash};
   } catch (err) {
-    const message = (err as {message?: string})?.message ?? "캠페인 정보 공개가 실패했습니다";
+    const message = (err as {message?: string})?.message ?? "publishing the campaign details failed";
     return {error: message.slice(0, 140)};
   }
 }
@@ -374,8 +385,8 @@ export async function mintTestTokens(
   campaign: Campaign,
 ): Promise<{txHash?: string; error?: string}> {
   const target = tokenTarget(campaign);
-  if (!CHAIN_ENABLED || !provider || !account) return {error: "지갑을 먼저 연결해 주세요"};
-  if (!target?.mintable) return {error: "이 토큰은 화면에서 받을 수 없습니다"};
+  if (!CHAIN_ENABLED || !provider || !account) return {error: NO_WALLET};
+  if (!target?.mintable) return {error: NOT_MINTABLE};
   try {
     const txHash = (await provider.request({
       method: "eth_sendTransaction",
@@ -394,6 +405,6 @@ export async function mintTestTokens(
     await waitMined(provider, txHash);
     return {txHash};
   } catch (err) {
-    return {error: ((err as {message?: string})?.message ?? "발행에 실패했습니다").slice(0, 140)};
+    return {error: ((err as {message?: string})?.message ?? "minting failed").slice(0, 140)};
   }
 }

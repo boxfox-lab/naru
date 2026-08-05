@@ -36,7 +36,7 @@ async function load(): Promise<ChainListed[]> {
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "GET") {
     res.setHeader("Allow", "GET");
-    return res.status(405).json({error: "GET만 허용됩니다"});
+    return res.status(405).json({error: "GET only"});
   }
   if (!CHAIN_ENABLED) {
     /* 컨트랙트 주소가 없으면 빈 목록이다. 화면은 표본 시드로 계속 간다 */
@@ -61,7 +61,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(200).json({
       chain: true,
       campaigns: [],
-      error: ((err as Error)?.message ?? "체인을 읽지 못했습니다").slice(0, 200),
+      error: ((err as Error)?.message ?? "could not read the chain").slice(0, 200),
     });
   }
 }

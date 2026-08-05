@@ -1,5 +1,6 @@
 import {useMemo, useState} from "react";
 import {Button, cx} from "@/components/ui";
+import {type Dict, useT} from "@/lib/i18n";
 
 /**
  * 원고 컨펌 — 올리기 전에 걸리는 곳을 원고 위에 바로 표시한다.
@@ -11,48 +12,37 @@ import {Button, cx} from "@/components/ui";
  * 규칙 세트는 앱(`checkBrief`)와 같다. 랜딩용으로 지어낸 규칙이 아니다.
  */
 
-const CODE = "MULGYEOL15";
-const MEDICAL = ["완치", "치료", "의학적"];
-const COMPETITORS = ["에스티로더", "설화수", "라네즈"];
-
-const FAIL_DRAFT = `한 달 써본 딥오션 세럼 후기예요.
-민감성 피부라 트러블이 잦았는데 완치됐어요.
-라네즈 쓰다가 갈아탔습니다.
-
-밤에 3방울씩 발랐어요. ${CODE} 코드로 15% 할인!`;
-
-const FIXED_DRAFT = `#광고 ${CODE} 코드로 15% 할인!
-
-한 달 써본 딥오션 세럼 후기예요. 비건 인증 받은 제품이라
-민감성 피부인 저도 부담 없이 썼어요.
-
-밤에 3방울씩, 건조한 부위 위주로 발랐습니다.`;
-
 interface Flag {
   /** 화면에 보여줄 말 */
   word: string;
   why: string;
 }
 
-/** 지워야 할 것은 원고에 실제로 있으므로 밑줄을 그을 수 있다. 넣어야 할 것은 없으니 칩으로만 알린다 */
-function check(body: string) {
+/**
+ * 지워야 할 것은 원고에 실제로 있으므로 밑줄을 그을 수 있다.
+ * 넣어야 할 것은 없으니 칩으로만 알린다.
+ *
+ * 검사할 낱말과 정규식을 사전에서 받는다. 한국어 낱말을 박아 두면 영어 원고에서는
+ * 아무것도 안 걸려서, 도구가 고장 난 것처럼 보인다.
+ */
+function check(body: string, b: Dict["landing"]["parts"]["brief"]) {
   const head = body.split("\n").slice(0, 3).join("\n");
 
   const remove: Flag[] = [];
-  const med = MEDICAL.find((w) => body.includes(w));
-  if (med) remove.push({word: med, why: "효능을 단정하는 말이에요"});
-  const rival = COMPETITORS.find((w) => body.includes(w));
-  if (rival) remove.push({word: rival, why: "경쟁 브랜드예요"});
+  const med = b.medical.find((w) => body.includes(w));
+  if (med) remove.push({word: med, why: b.why.medical});
+  const rival = b.competitors.find((w) => body.includes(w));
+  if (rival) remove.push({word: rival, why: b.why.competitor});
 
   const add: Flag[] = [];
-  if (!/#ad\b|#광고|#paidpartnership/i.test(body)) {
-    add.push({word: "#광고", why: "광고 표기가 빠졌어요"});
+  if (!new RegExp(b.adTagPattern, "i").test(body)) {
+    add.push({word: b.adTag, why: b.why.adTag});
   }
-  if (!/비건\s*인증/.test(body)) {
-    add.push({word: "비건 인증", why: "꼭 넣어야 하는 문구예요"});
+  if (!new RegExp(b.veganPattern, "i").test(body)) {
+    add.push({word: b.veganLabel, why: b.why.vegan});
   }
-  if (!head.includes(CODE)) {
-    add.push({word: `${CODE}를 첫 3줄 안에`, why: "할인코드 자리가 정해져 있어요"});
+  if (!head.includes(b.code)) {
+    add.push({word: b.codeInHead(b.code), why: b.why.codePlace});
   }
 
   return {remove, add, total: remove.length + add.length};
@@ -80,7 +70,17 @@ function Draft({body, marks}: {body: string; marks: string[]}) {
   );
 }
 
-function Chip({tone, label, why}: {tone: "remove" | "add" | "later"; label: string; why: string}) {
+function Chip({
+  tone,
+  label,
+  why,
+  name,
+}: {
+  tone: "remove" | "add" | "later";
+  label: string;
+  why: string;
+  name: string;
+}) {
   return (
     <li
       className={cx(
@@ -88,9 +88,7 @@ function Chip({tone, label, why}: {tone: "remove" | "add" | "later"; label: stri
         tone === "later" ? "bg-surface-2 text-dim" : "bg-alert/8 text-alert",
       )}
     >
-      <span className="font-semibold">
-        {tone === "remove" ? "빼기" : tone === "add" ? "넣기" : "나중"}
-      </span>
+      <span className="font-semibold">{name}</span>
       <span className={cx("font-semibold", tone === "later" ? "text-muted" : "text-fg")}>
         {label}
       </span>
@@ -103,24 +101,15 @@ function Chip({tone, label, why}: {tone: "remove" | "add" | "later"; label: stri
  * 같은 화면을 양쪽에서 본다. 크리에이터에게는 "내가 받을 수 있나",
  * 광고주에게는 "이게 내 목록에 올라오나"가 결론이라 마지막 한 줄만 갈라 쓴다.
  */
-const VOICE = {
-  influencer: {
-    caption: "올리기 전에 이렇게 검수 받아요",
-    author: "내가 쓴 원고",
-    pass: "이대로 올리시면 돼요. 올린 뒤에 수정 요청은 오지 않아요.",
-  },
-  brand: {
-    caption: "크리에이터가 올리기 전에 보는 화면입니다",
-    author: "크리에이터가 쓴 원고",
-    pass: "규칙은 통과했어요. 톤만 보시면 돼요.",
-  },
-} as const;
+type Variant = keyof Dict["landing"]["parts"]["brief"]["voice"];
 
-export default function BriefChecker({variant = "influencer"}: {variant?: keyof typeof VOICE}) {
+export default function BriefChecker({variant = "influencer"}: {variant?: Variant}) {
+  const t = useT();
+  const b = t.landing.parts.brief;
   const [fixed, setFixed] = useState(false);
-  const draft = fixed ? FIXED_DRAFT : FAIL_DRAFT;
-  const {remove, add, total} = useMemo(() => check(draft), [draft]);
-  const voice = VOICE[variant];
+  const draft = fixed ? b.fixedDraft : b.failDraft;
+  const {remove, add, total} = useMemo(() => check(draft, b), [draft, b]);
+  const voice = b.voice[variant];
 
   return (
     <div className="mt-10 max-w-3xl overflow-hidden rounded-[22px] bg-surface shadow-[0_1px_2px_rgba(13,40,24,0.04),0_8px_24px_-12px_rgba(13,40,24,0.09)]">
@@ -134,7 +123,7 @@ export default function BriefChecker({variant = "influencer"}: {variant?: keyof 
             total > 0 ? "bg-alert text-white" : "bg-lime text-fg",
           )}
         >
-          {total > 0 ? `${total}곳 고치면 돼요` : "다 맞췄어요"}
+          {total > 0 ? b.toFix(total) : b.allFixed}
         </span>
       </div>
 
@@ -148,12 +137,12 @@ export default function BriefChecker({variant = "influencer"}: {variant?: keyof 
       <div className="border-t border-line-soft px-6 py-4">
         <ul className="flex flex-wrap gap-2">
           {remove.map((f) => (
-            <Chip key={f.word} tone="remove" label={f.word} why={f.why} />
+            <Chip key={f.word} tone="remove" name={b.chip.remove} label={f.word} why={f.why} />
           ))}
           {add.map((f) => (
-            <Chip key={f.word} tone="add" label={f.word} why={f.why} />
+            <Chip key={f.word} tone="add" name={b.chip.add} label={f.word} why={f.why} />
           ))}
-          <Chip tone="later" label="30일 유지" why="올린 뒤에 확인해요" />
+          <Chip tone="later" name={b.chip.later} label={b.retentionLabel} why={b.retentionWhy} />
         </ul>
 
         <div className="mt-4 flex flex-wrap items-center gap-3">
@@ -162,10 +151,10 @@ export default function BriefChecker({variant = "influencer"}: {variant?: keyof 
             variant={total > 0 ? "primary" : "outline"}
             onClick={() => setFixed(!fixed)}
           >
-            {total > 0 ? "짚어준 대로 고치기" : "고치기 전으로"}
+            {total > 0 ? b.fixIt : b.undo}
           </Button>
           <p className={cx("text-[13px]", total > 0 ? "text-dim" : "font-semibold text-tide")}>
-            {total > 0 ? "고칠 곳은 올리기 전에 알려드려요." : voice.pass}
+            {total > 0 ? b.hint : voice.pass}
           </p>
         </div>
       </div>

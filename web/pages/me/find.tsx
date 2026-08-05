@@ -7,6 +7,8 @@ import {eligibilityMissing} from "@/lib/core/eligibility";
 import {useApp, useMe} from "@/lib/core/store";
 import {amountText, resolveToken, won} from "@/lib/core/tokens";
 import type {AppState, Campaign, Influencer, TermKind} from "@/lib/core/types";
+import {type Dict, useT} from "@/lib/i18n";
+import {termCopy} from "@/lib/i18n/format";
 
 /**
  * 참여할 수 있는 광고.
@@ -23,12 +25,8 @@ import type {AppState, Campaign, Influencer, TermKind} from "@/lib/core/types";
 
 type SortKey = "deadline" | "guaranteed" | "total" | "fresh";
 
-const SORTS: {key: SortKey; label: string}[] = [
-  {key: "deadline", label: "마감 임박"},
-  {key: "guaranteed", label: "확정 대금 높은 순"},
-  {key: "total", label: "전체 대금 큰 순"},
-  {key: "fresh", label: "새로 올라온 순"},
-];
+/** 이름은 사전에 있다 (`t.me.find.sorts`) */
+const SORT_KEYS: SortKey[] = ["deadline", "guaranteed", "total", "fresh"];
 
 interface Row {
   campaign: Campaign;
@@ -46,16 +44,16 @@ interface Row {
    * 같은 종류 광고에서 내가 실제로 낸 실적을, 이 광고 단가로 환산한 것.
    * 금액을 그대로 옮기면 단가가 다른 광고에도 같은 숫자가 붙는다.
    */
-  history: {label: string; unitLabel: string; avgUnits: number; est: number} | null;
+  history: {kind: TermKind; unitLabel: string; avgUnits: number; est: number} | null;
 }
 
 /** 내가 지금까지 이 종류로 확인받은 건수 — 캠페인 수와 함께 */
 function historyByKind(state: AppState, meId: string) {
-  const map = new Map<TermKind, {units: number; campaigns: Set<string>; label: string}>();
+  const map = new Map<TermKind, {units: number; campaigns: Set<string>}>();
   for (const p of state.payouts) {
     if (p.influencerId !== meId) continue;
     const kind = p.termId.replace("term_", "") as TermKind;
-    const cur = map.get(kind) ?? {units: 0, campaigns: new Set<string>(), label: p.termLabel};
+    const cur = map.get(kind) ?? {units: 0, campaigns: new Set<string>()};
     cur.units += p.units;
     cur.campaigns.add(p.campaignId);
     map.set(kind, cur);
@@ -63,7 +61,7 @@ function historyByKind(state: AppState, meId: string) {
   return map;
 }
 
-function build(state: AppState, me: Influencer): Row[] {
+function build(t: Dict, state: AppState, me: Influencer): Row[] {
   const joined = new Set(
     state.participations.filter((p) => p.influencerId === me.id).map((p) => p.campaignId),
   );
@@ -85,7 +83,7 @@ function build(state: AppState, me: Influencer): Row[] {
     )
     .map((c): Row => {
       /* 안 걸어 둔 조건은 검사하지 않는다. 상세 화면과 같은 함수를 쓴다 */
-      const missing = eligibilityMissing(me, c.eligibility);
+      const missing = eligibilityMissing(t, me, c.eligibility);
 
       const taken = state.participations.filter((p) => p.campaignId === c.id).length;
       const elapsed = Math.floor((Date.now() - c.createdAt) / 86_400_000);
@@ -107,8 +105,8 @@ function build(state: AppState, me: Influencer): Row[] {
         history:
           hit && hitTerm && avgUnits > 0
             ? {
-                label: hit.label,
-                unitLabel: hitTerm.unitLabel,
+                kind: hitTerm.kind,
+                unitLabel: termCopy(t, hitTerm.kind).unitLabel,
                 avgUnits,
                 est: avgUnits * hitTerm.unitPrice,
               }
@@ -130,6 +128,8 @@ function sortRows(rows: Row[], key: SortKey) {
 /* ─────────────────────────── 카드 ─────────────────────────── */
 
 function AdCard({row}: {row: Row}) {
+  const t = useT();
+  const F = t.me.find;
   const {dispatch} = useApp();
   const router = useRouter();
   const c = row.campaign;
@@ -167,9 +167,9 @@ function AdCard({row}: {row: Row}) {
         </div>
         <div className="flex shrink-0 flex-col items-end gap-1">
           {/* `/me/c/[id]` 상세와 같은 표기를 쓴다. 목록과 상세가 날짜를 다르게 부르면 안 된다 */}
-          {urgent ? <Tag tone="bad">마감 D-{row.daysLeft}</Tag> : null}
+          {urgent ? <Tag tone="bad">{t.common.unit.dday(row.daysLeft)}</Tag> : null}
           {/* 이 카드의 금액은 컨트랙트에서 읽은 값이다. 표본 시드와 구분해 준다 */}
-          {c.fromChain ? <Tag tone="chain">예치 확인됨</Tag> : null}
+          {c.fromChain ? <Tag tone="chain">{F.card.depositConfirmed}</Tag> : null}
         </div>
       </div>
 
@@ -182,7 +182,7 @@ function AdCard({row}: {row: Row}) {
             </span>
             {/* 게시 항목이 없는 광고도 있다(유지만 있는 경우). "올리면"으로 못 박지 않는다.
                 라벨은 `/me/c/[id]` 상세와 같은 말을 쓴다 */}
-            <span className="ml-1.5 text-[11px] text-dim">조건 채우면 내 몫</span>
+            <span className="ml-1.5 text-[11px] text-dim">{F.card.guaranteed}</span>
           </div>
         ) : null}
         {row.pool > 0 ? (
@@ -190,7 +190,7 @@ function AdCard({row}: {row: Row}) {
             <span className="tnum text-[15px] font-semibold text-fg">
               {amountText(row.pool, token)}
             </span>
-            <span className="ml-1.5 text-[11px] text-dim">나눠 갖는 예산</span>
+            <span className="ml-1.5 text-[11px] text-dim">{F.card.pool}</span>
           </div>
         ) : null}
       </div>
@@ -200,12 +200,15 @@ function AdCard({row}: {row: Row}) {
         `/건`은 단위가 붙은 기호처럼 보인다 — 말로 읽는 `건당`으로 쓴다.
       */}
       <ul className="mt-2.5 flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-[11px] text-dim">
-        {c.terms.map((t, i) => (
-          <li key={t.id}>
-            {i > 0 ? <span className="mr-1.5 text-dim/60">+</span> : null}
-            {t.label} {t.unitLabel}당 {amountText(t.unitPrice, token)}
-          </li>
-        ))}
+        {c.terms.map((term, i) => {
+          const copy = termCopy(t, term.kind);
+          return (
+            <li key={term.id}>
+              {i > 0 ? <span className="mr-1.5 text-dim/60">+</span> : null}
+              {F.card.rate(copy.label, copy.unitLabel, amountText(term.unitPrice, token))}
+            </li>
+          );
+        })}
       </ul>
 
       {/*
@@ -217,12 +220,14 @@ function AdCard({row}: {row: Row}) {
         <p className="mt-3 rounded-lg bg-tide/6 px-3 py-2 text-[11px] leading-relaxed text-tide">
           {/* `예상`을 빼면 확정 금액으로 읽힌다. 이건 지난 실적을 이 단가로 환산한 추정이다 */}
           <span className="tnum font-semibold">
-            내 실적이면 예상 {amountText(row.history.est, token)}
+            {F.card.estimate(amountText(row.history.est, token))}
           </span>
           <span className="text-tide/70">
-            {" "}
-            · 지난 {row.history.label} 평균 {row.history.avgUnits}
-            {row.history.unitLabel}
+            {F.card.estimateBasis(
+              termCopy(t, row.history.kind).label,
+              row.history.avgUnits,
+              row.history.unitLabel,
+            )}
           </span>
         </p>
       ) : null}
@@ -235,8 +240,8 @@ function AdCard({row}: {row: Row}) {
             {c.eligibility.platform} · {c.eligibility.category}
           </span>
           <span className={almostFull ? "font-semibold text-lantern" : undefined}>
-            {row.seatsLeft > 0 ? `${c.seats}자리 중 ${row.seatsLeft}자리 남음` : "자리 마감"}
-            {!urgent ? ` · ${row.daysLeft}일 남음` : ""}
+            {row.seatsLeft > 0 ? F.card.seatsLeft(c.seats, row.seatsLeft) : F.card.seatsFull}
+            {!urgent ? F.card.daysLeft(row.daysLeft) : ""}
           </span>
         </div>
       </div>
@@ -246,11 +251,11 @@ function AdCard({row}: {row: Row}) {
           <div className="flex gap-2">
             <Link href={`/me/c/${c.id}`} className="flex-1">
               <Button size="sm" variant="outline" className="w-full">
-                자세히 보기
+                {F.card.detail}
               </Button>
             </Link>
             <Button size="sm" className="flex-[2]" disabled={row.seatsLeft === 0} onClick={join}>
-              {row.seatsLeft === 0 ? "자리가 찼어요" : "참여하기"}
+              {row.seatsLeft === 0 ? F.card.joinFull : F.card.join}
             </Button>
           </div>
         ) : (
@@ -266,10 +271,13 @@ function AdCard({row}: {row: Row}) {
 /* ─────────────────────────── 페이지 ─────────────────────────── */
 
 export default function FindPage() {
+  const t = useT();
+  const F = t.me.find;
   const {state} = useApp();
   const {me} = useMe();
   const router = useRouter();
-  const [cat, setCat] = useState("전체");
+  /** 빈 문자열이 전체다 — 이름을 값으로 쓰면 언어를 바꿀 때 필터가 풀린다 */
+  const [cat, setCat] = useState("");
   const [sort, setSort] = useState<SortKey>("deadline");
   const [q, setQ] = useState("");
   const [showLocked, setShowLocked] = useState(false);
@@ -288,11 +296,11 @@ export default function FindPage() {
     if (typeof brand === "string" && brand.trim()) setQ(brand.trim());
   }, [router.isReady, router.query.brand]);
 
-  const rows = useMemo(() => (me ? build(state, me) : []), [state, me]);
+  const rows = useMemo(() => (me ? build(t, state, me) : []), [t, state, me]);
 
   /* 분야 목록은 실제 데이터에서 뽑는다. 하드코딩하면 광고가 늘 때 목록만 낡는다 */
   const cats = useMemo(
-    () => ["전체", ...new Set(rows.map((r) => r.campaign.eligibility.category))],
+    () => ["", ...new Set(rows.map((r) => r.campaign.eligibility.category))],
     [rows],
   );
 
@@ -300,7 +308,7 @@ export default function FindPage() {
     const needle = q.trim().toLowerCase();
     return rows.filter((r) => {
       const c = r.campaign;
-      if (cat !== "전체" && c.eligibility.category !== cat) return false;
+      if (cat && c.eligibility.category !== cat) return false;
       if (!needle) return true;
       return [c.brand, c.title, c.product, c.eligibility.platform, c.eligibility.category]
         .join(" ")
@@ -313,7 +321,7 @@ export default function FindPage() {
   const locked = sortRows(filtered.filter((r) => !r.ok), sort);
 
   /** 검색·분야로 걸러서 빈 것인지, 원래 없는 것인지 구분한다 */
-  const searching = !!q || cat !== "전체";
+  const searching = !!q || !!cat;
   /**
    * 팔로워 때문에 잠겼는데 X 인증을 아직 안 했나.
    * 이때만 "인증하면 열린다" 고 말할 수 있다 — 인증했는데도 모자란 사람에게
@@ -330,17 +338,19 @@ export default function FindPage() {
   const notOurs = hidden.filter((c) => !c.metaMissing && c.foreignAttestor).length;
 
   return (
-    <MeShell title="광고 찾기">
+    <MeShell title={F.title}>
       {/* 요약 — 여기 돈이 얼마나 걸려 있나.
           좁은 화면에서 3단으로 쌓으면 그것만 210px를 먹고 광고가 안 보인다.
           한 문장으로 줄이고, 넓어지면 숫자를 펼친다 */}
       <Card className="p-4 sm:hidden">
         <p className="text-[13px] leading-relaxed text-muted">
-          모집 중 {rows.length}건 · 지금 참여할 수 있는 건{" "}
-          <strong className="text-fg">{rows.filter((r) => r.ok).length}건</strong>이에요.
+          {F.summaryMobile1(rows.length)}
+          <strong className="text-fg">{F.summaryMobileFit(rows.filter((r) => r.ok).length)}</strong>
+          {F.summaryMobile2}
           <br />
-          예치돼 기다리는 대금 <strong className="text-fg">{won(totalLocked)}</strong>
-          <span className="text-dim"> (원화 환산)</span>.
+          {F.summaryMobile3}
+          <strong className="text-fg">{won(totalLocked)}</strong>
+          <span className="text-dim">{F.summaryMobile4}</span>
         </p>
       </Card>
 
@@ -348,23 +358,22 @@ export default function FindPage() {
         {[
           /* 광고마다 정산 토큰이 달라서 수량을 더할 수 없다. 합계만 원화로 환산한다 */
           {
-            k: "예치돼 기다리는 대금",
+            k: F.statLocked,
             v: won(totalLocked),
-            hint: `모집 중인 광고 ${rows.length}건 · 원화 환산`,
+            hint: F.statLockedHint(rows.length),
           },
           {
-            k: "지금 참여할 수 있는 광고",
-            v: `${rows.filter((r) => r.ok).length}건`,
-            /* 0건일 때 왜 0인지가 여기 없으면 목록이 빈 이유를 아래까지 내려가야 안다 */
+            k: F.statOpen,
+            v: F.statOpenValue(rows.filter((r) => r.ok).length),
             hint:
               rows.filter((r) => r.ok).length === 0
-                ? `참여 조건을 채워야 열려요 (전체 ${rows.length}건)`
-                : `전체 ${rows.length}건 중`,
+                ? F.statOpenNone(rows.length)
+                : F.statOpenSome(rows.length),
           },
           {
-            k: "전부 참여하면 받는 확정 대금",
+            k: F.statGuaranteed,
             v: won(fitGuaranteed),
-            hint: "성과분 제외 · 원화 환산",
+            hint: F.statGuaranteedHint,
             good: true,
           },
         ].map((s) => (
@@ -385,7 +394,7 @@ export default function FindPage() {
         <Input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="브랜드, 제품, 플랫폼으로 찾기"
+          placeholder={F.searchPlaceholder}
           type="search"
         />
 
@@ -404,7 +413,7 @@ export default function FindPage() {
                     : "border-line bg-surface text-muted hover:border-fg/30",
                 )}
               >
-                {c}
+                {c ? (t.app.newCampaign.target.categoryName[c] ?? c) : F.allCategories}
               </button>
             ))}
           </div>
@@ -412,22 +421,22 @@ export default function FindPage() {
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <span className="text-[13px] font-semibold text-fg">
-            참여할 수 있는 광고 {fit.length}건
+            {F.fitCount(fit.length)}
           </span>
           {/* 정렬도 줄바꿈 대신 옆으로 민다 */}
           <div className="-mx-5 overflow-x-auto px-5 sm:mx-0 sm:overflow-visible sm:px-0">
             <div className="flex w-max gap-1.5">
-              {SORTS.map((s) => (
+              {SORT_KEYS.map((key) => (
                 <button
-                  key={s.key}
+                  key={key}
                   type="button"
-                  onClick={() => setSort(s.key)}
+                  onClick={() => setSort(key)}
                   className={cx(
                     "rounded-full px-3 py-1.5 text-[12px] whitespace-nowrap transition-colors",
-                    sort === s.key ? "bg-fg/8 font-semibold text-fg" : "text-dim hover:text-fg",
+                    sort === key ? "bg-fg/8 font-semibold text-fg" : "text-dim hover:text-fg",
                   )}
                 >
-                  {s.label}
+                  {F.sorts[key]}
                 </button>
               ))}
             </div>
@@ -440,31 +449,25 @@ export default function FindPage() {
         <Card className="mt-3 px-6 py-12 text-center">
           <p className="text-[14px] font-semibold text-fg">
             {searching
-              ? "찾으시는 조건에 맞는 광고가 없어요"
-              : /*
-                 * 빈 화면의 제목은 상태가 아니라 다음 행동이어야 한다.
-                 * `조건이 맞아야 열리는 광고만 있어요`는 사실이지만, 읽고 나서
-                 * 뭘 해야 하는지는 그 아래 두 문단을 더 읽어야 알 수 있었다.
-                 */
-                locked.length > 0
+              ? F.emptySearch
+              : locked.length > 0
                 ? needsXLink
-                  ? "X 계정을 인증하고 더 많은 캠페인에 참여해보세요"
-                  : "조건이 맞아야 열리는 광고만 있어요"
-                : "지금은 참여할 광고가 없어요"}
+                  ? F.emptyNeedsX
+                  : F.emptyLocked
+                : F.emptyNone}
           </p>
           <p className="mx-auto mt-2 max-w-xs text-[12px] leading-relaxed text-muted">
+            {/*
+              잠긴 게 있는데 "새 광고가 열리면" 이라고 쓰면 거짓말이다.
+              무엇 때문에 잠겼는지, 내가 풀 수 있는 것인지 알려 준다.
+            */}
             {searching
-              ? "분야를 바꾸거나 검색어를 지워보세요."
-              : /*
-                 * 잠긴 게 있는데 "새 광고가 열리면" 이라고 쓰면 거짓말이다.
-                 * 무엇 때문에 잠겼는지, 내가 풀 수 있는 것인지 알려 준다.
-                 */
-                locked.length === 0
-                ? "새 광고가 열리면 여기에 올라와요."
+              ? F.emptySearchBody
+              : locked.length === 0
+                ? F.emptyNoneBody
                 : needsXLink
-                  ? /* `즉시 열립니다`로 쓰지 않는다. 연동해도 팔로워가 모자라면 안 열린다 */
-                    `모집 중인 광고 ${locked.length}건이 최소 팔로워 조건을 봐요. X 계정을 인증하면 팔로워가 확인돼서, 조건을 채운 광고가 열려요.`
-                  : `모집 중 ${locked.length}건이 있지만 조건이 맞지 않아요. 아래에서 무엇이 모자란지 볼 수 있어요.`}
+                  ? F.emptyNeedsXBody(locked.length)
+                  : F.emptyLockedBody(locked.length)}
           </p>
           {searching ? (
             <Button
@@ -473,18 +476,18 @@ export default function FindPage() {
               className="mt-5"
               onClick={() => {
                 setQ("");
-                setCat("전체");
+                setCat("");
               }}
             >
-              조건 지우기
+              {F.clearFilters}
             </Button>
           ) : needsXLink ? (
             <Button size="sm" className="mt-5" onClick={() => void router.push("/me/profile")}>
-              X 계정 인증하기
+              {F.verifyX}
             </Button>
           ) : locked.length > 0 ? (
             <Button size="sm" variant="outline" className="mt-5" onClick={() => setShowLocked(true)}>
-              잠긴 광고 보기
+              {F.showLocked}
             </Button>
           ) : null}
         </Card>
@@ -506,13 +509,13 @@ export default function FindPage() {
           >
             <div>
               <div className="text-[13px] font-semibold text-fg">
-                아직 조건이 안 맞는 광고 {locked.length}건
+                {F.lockedTitle(locked.length)}
               </div>
-              <div className="mt-0.5 text-[11px] text-dim">
-                무엇이 얼마나 모자란지 적어 뒀어요
-              </div>
+              <div className="mt-0.5 text-[11px] text-dim">{F.lockedHint}</div>
             </div>
-            <span className="shrink-0 text-[12px] text-dim">{showLocked ? "접기" : "펼치기"}</span>
+            <span className="shrink-0 text-[12px] text-dim">
+              {showLocked ? F.collapse : F.expand}
+            </span>
           </button>
 
           {showLocked ? (
@@ -529,16 +532,10 @@ export default function FindPage() {
       {noMeta > 0 || notOurs > 0 ? (
         <div className="mt-6 space-y-1 text-[11px] leading-relaxed text-dim">
           {noMeta > 0 ? (
-            <p>
-              체인에 예치된 광고 {noMeta}건은 광고주가 아직 상세를 공개하지 않아 목록에 없어요.
-              공개되면 여기 올라와요.
-            </p>
+            <p>{F.hiddenNoMeta(noMeta)}</p>
           ) : null}
           {notOurs > 0 ? (
-            <p>
-              {notOurs}건은 NARU가 성과를 확인해 줄 수 없는 광고예요. 조건을 채워도 대금이
-              자동으로 나가지 않아서 권하지 않아요.
-            </p>
+            <p>{F.hiddenNotOurs(notOurs)}</p>
           ) : null}
         </div>
       ) : null}

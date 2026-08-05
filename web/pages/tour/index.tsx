@@ -4,6 +4,7 @@ import {Logo} from "@/components/Header";
 import {Button, Card} from "@/components/ui";
 import {SAMPLE_INFLUENCER_EMAIL} from "@/lib/core/seed";
 import {hasSampleData, useApp} from "@/lib/core/store";
+import {useT} from "@/lib/i18n";
 
 /**
  * 둘러보기 진입.
@@ -16,6 +17,7 @@ import {hasSampleData, useApp} from "@/lib/core/store";
  * 처음 온 사람이 제일 먼저 정해야 하는 게 그거다.
  */
 export default function TourPage() {
+  const tr = useT().landing.misc.tour;
   const {state, dispatch, ready} = useApp();
   const router = useRouter();
   const [busy, setBusy] = useState<"brand" | "influencer" | null>(null);
@@ -51,17 +53,15 @@ export default function TourPage() {
       <div className="w-full max-w-[420px]">
         <Logo />
 
-        <h1 className="mt-8 text-[28px] leading-tight font-bold tracking-tight">둘러보기</h1>
-        <p className="mt-3 text-[14px] leading-relaxed text-muted">
-          캠페인 1건이 진행 중인 상태로 시작합니다. 가입 절차를 건너뜁니다.
-        </p>
+        <h1 className="mt-8 text-[28px] leading-tight font-bold tracking-tight">{tr.title}</h1>
+        <p className="mt-3 text-[14px] leading-relaxed text-muted">{tr.lead}</p>
 
         <Card className="mt-7 space-y-2 p-6">
           <Button size="lg" className="w-full" disabled={!ready || busy !== null} onClick={asBrand}>
-            {busy === "brand" ? "여는 중…" : "광고주로 보기"}
+            {busy === "brand" ? tr.opening : tr.asBrand}
           </Button>
           <p className="pb-2 text-center text-[11px] leading-relaxed text-dim">
-            캠페인 만들기 · 예치 · 검수 · 지급
+            {tr.asBrandHint}
           </p>
 
           <Button
@@ -71,17 +71,17 @@ export default function TourPage() {
             disabled={!ready || busy !== null}
             onClick={asInfluencer}
           >
-            {busy === "influencer" ? "여는 중…" : "크리에이터로 보기"}
+            {busy === "influencer" ? tr.opening : tr.asCreator}
           </Button>
           <p className="text-center text-[11px] leading-relaxed text-dim">
-            광고 찾기 · 검수받기 · 게시 · 대금 받기
+            {tr.asCreatorHint}
           </p>
         </Card>
 
         <p className="mt-6 text-center text-[12px] leading-relaxed text-dim">
-          두 화면은 같은 데이터를 봅니다. 광고주가 지급을 누르면
+          {tr.note1}
           <br />
-          크리에이터 대금이 그대로 오릅니다. 창 두 개로 같이 열어보세요.
+          {tr.note2}
         </p>
       </div>
     </div>

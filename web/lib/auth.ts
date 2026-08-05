@@ -1,3 +1,5 @@
+import type {Dict} from "@/lib/i18n";
+
 /**
  * 광고주 로그인 방식.
  *
@@ -32,7 +34,10 @@ export interface AuthResult {
   email?: string;
 }
 
-/** 주소에서 브랜드명 기본값을 만든다 — 지갑으로 들어오면 이름을 모른다 */
-export function brandNameFromAddress(address: string) {
-  return `브랜드 ${address.slice(2, 6).toUpperCase()}`;
+/**
+ * 주소에서 광고주명 기본값을 만든다 — 지갑으로 들어오면 이름을 모른다.
+ * 문구는 사전에 있다 (`t.auth.signup.defaultBrandName`).
+ */
+export function brandNameFromAddress(t: Dict, address: string) {
+  return t.auth.signup.defaultBrandName(address.slice(2, 6).toUpperCase());
 }

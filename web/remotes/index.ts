@@ -1,3 +1,5 @@
+import type {GateField} from "@/lib/i18n/format";
+
 /**
  * 서버 호출을 한 곳에 모은다.
  *
@@ -7,6 +9,11 @@
  *
  * 여기서 응답을 타입으로 좁혀 돌려준다. 화면은 상태만 보고 문장을 고른다 —
  * 어떤 문장을 쓸지는 화면이 정하고(맥락마다 달라서), 어떤 상태가 있는지는 여기가 정한다.
+ *
+ * ⚠️ **`reason` 을 화면에 그대로 쓰지 않는다.** 서버는 보는 사람의 언어를 모른다.
+ * 옮길 수 있는 응답에는 `code` 가 같이 오고, 화면은 `apiErrorText` 로 옮긴다
+ * (`lib/i18n/format.ts`). `reason` 은 코드가 없을 때의 원문이다 — 체인·지갑이
+ * 준 문장이라 번역할 수 없는 것들이다.
  */
 
 /**
@@ -30,7 +37,7 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
     return normalize<T>(await res.json());
   } catch (err) {
     /* 서버에 닿지 못한 것도 상태의 하나다. 예외로 던지면 부르는 쪽마다 try 가 생긴다 */
-    return {status: "error", reason: (err as Error)?.message ?? "서버에 연결하지 못했습니다"} as T;
+    return {status: "error", reason: (err as Error)?.message ?? "could not reach the server"} as T;
   }
 }
 
@@ -74,12 +81,12 @@ export function observePost(url: string) {
 export type JoinResponse =
   | {status: "joined"; joinTx?: string; followers?: number | null}
   | {status: "already"}
-  | {status: "skipped"; reason: string}
-  /** 캠페인이 조건으로 건 값을 서버가 확인하지 못했다 */
-  | {status: "unverifiable"; fields: string[]; reason: string}
-  | {status: "disabled"; reason: string}
-  | {status: "failed"; reason: string}
-  | {status: "error"; reason: string};
+  | {status: "skipped"; code?: string}
+  /** 캠페인이 조건으로 건 값을 서버가 확인하지 못했다. `fields` 는 항목 코드다 */
+  | {status: "unverifiable"; fields: GateField[]; code?: string}
+  | {status: "disabled"; code?: string}
+  | {status: "failed"; code?: string; reason?: string}
+  | {status: "error"; code?: string; reason?: string};
 
 /**
  * 참여를 체인에 올린다.
@@ -97,14 +104,14 @@ export type PayoutResponse =
   | {status: "paid"; payTx?: string; attestationUid?: string; preApprovalUid?: string}
   | {status: "rules_failed"; checks: {text: string; note?: string}[]}
   | {status: "author_mismatch"; author: string}
-  | {status: "awaiting_approval"; reason: string}
-  | {status: "no_x_link"; reason: string}
-  | {status: "no_brief"; reason: string}
-  | {status: "brief_mismatch"; reason: string}
-  | {status: "deleted" | "unavailable"; reason?: string}
-  | {status: "disabled"; reason: string}
-  | {status: "failed"; reason: string}
-  | {status: "error"; reason: string};
+  | {status: "awaiting_approval"; code?: string}
+  | {status: "no_x_link"; code?: string}
+  | {status: "no_brief"; code?: string}
+  | {status: "brief_mismatch"; code?: string}
+  | {status: "deleted" | "unavailable"; code?: string; reason?: string}
+  | {status: "disabled"; code?: string}
+  | {status: "failed"; code?: string; reason?: string}
+  | {status: "error"; code?: string; reason?: string};
 
 /** 게시물을 근거로 지급을 요청한다. 서버가 다시 관측하고 규칙까지 판정한다 */
 export function requestPayout(args: {url: string; campaignId: number; termId: number; units?: number}) {
@@ -116,9 +123,9 @@ export function requestPayout(args: {url: string; campaignId: number; termId: nu
 export type ApproveResponse =
   | {status: "approved"; uid: string}
   | {status: "already"; uid: string}
-  | {status: "disabled"; reason: string}
-  | {status: "failed"; reason: string}
-  | {status: "error"; reason: string};
+  | {status: "disabled"; code?: string}
+  | {status: "failed"; code?: string; reason?: string}
+  | {status: "error"; code?: string; reason?: string};
 
 /**
  * 초안 승인을 체인에 적는다.
@@ -228,9 +235,9 @@ export type XLinkResponse =
     }
   | {status: "deleted" | "no_code"}
   /** 지갑을 먼저 묶어야 한다 — 신원 기록의 수신자가 그 주소다 */
-  | {status: "no_wallet"; reason: string}
+  | {status: "no_wallet"; code?: string}
   | {status: "unavailable"; reason?: string}
-  | {status: "error"; reason: string};
+  | {status: "error"; code?: string; reason?: string};
 
 /** X 계정 연결 — 코드 확인을 서버가 한다 */
 export function linkXAccount(url: string) {

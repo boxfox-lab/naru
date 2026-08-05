@@ -91,11 +91,11 @@ export function normalizeHandle(handle: string): string {
 export async function observeXProfile(handle: string): Promise<ProfileResult> {
   const screenName = normalizeHandle(handle);
   if (!/^[A-Za-z0-9_]{1,15}$/.test(screenName)) {
-    return {status: "unavailable", reason: "핸들 형식이 아닙니다"};
+    return {status: "unavailable", reason: "not a handle"};
   }
 
   const token = await guestToken();
-  if (!token) return {status: "unavailable", reason: "게스트 토큰을 받지 못했습니다"};
+  if (!token) return {status: "unavailable", reason: "could not get a guest token"};
 
   const url = new URL(`https://api.twitter.com/graphql/${USER_BY_SCREEN_NAME}/UserByScreenName`);
   url.searchParams.set(
@@ -116,11 +116,11 @@ export async function observeXProfile(handle: string): Promise<ProfileResult> {
     if (!res.ok) {
       /* 토큰이 만료됐을 수 있다. 다음 호출에서 새로 받게 버린다 */
       cachedToken = null;
-      return {status: "unavailable", reason: `X 응답 ${res.status}`};
+      return {status: "unavailable", reason: `X responded ${res.status}`};
     }
     raw = await res.text();
   } catch (err) {
-    return {status: "unavailable", reason: (err as Error)?.message ?? "X에 연결하지 못했습니다"};
+    return {status: "unavailable", reason: (err as Error)?.message ?? "could not reach X"};
   }
 
   try {
@@ -131,7 +131,7 @@ export async function observeXProfile(handle: string): Promise<ProfileResult> {
     /* 없는 핸들은 user.result 가 비어서 온다. 읽기 실패와 구분해야 한다 */
     if (!legacy || typeof legacy.followers_count !== "number") {
       if (data.data && !data.data.user?.result) return {status: "missing"};
-      return {status: "unavailable", reason: "응답에서 팔로워 수를 찾지 못했습니다"};
+      return {status: "unavailable", reason: "no follower count in the response"};
     }
 
     const {keccak256, toHex} = await import("viem");
@@ -148,6 +148,6 @@ export async function observeXProfile(handle: string): Promise<ProfileResult> {
       },
     };
   } catch {
-    return {status: "unavailable", reason: "응답을 해석하지 못했습니다"};
+    return {status: "unavailable", reason: "could not parse the response"};
   }
 }

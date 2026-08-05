@@ -1,0 +1,83 @@
+import type {Dict} from ".";
+import type {PayToken} from "@/lib/core/tokens";
+import type {RuleNote, TermKind} from "@/lib/core/types";
+import type {WalletError} from "@/hooks/useWallet";
+
+/**
+ * 코드를 문장으로 옮기는 자리.
+ *
+ * 서버와 도메인 로직은 **코드**만 만든다 (`RuleNote`, 자격 항목 이름, 토큰 키).
+ * 완성된 한국어 문장을 만들어 두면 영어 화면에 그대로 실리기 때문이다.
+ * 코드를 문장으로 바꾸는 일은 전부 여기 모아 둔다 — 흩어지면 어느 코드가
+ * 아직 옮겨지지 않았는지 셀 수가 없다.
+ */
+
+export function ruleNoteText(t: Dict, note: RuleNote | undefined): string | null {
+  if (!note) return null;
+  return note.code === "found" ? t.common.ruleNote.found(note.word) : t.common.ruleNote[note.code];
+}
+
+/** 정산 수단 이름. 광고주가 등록한 자체 토큰은 그 사람이 적은 이름을 그대로 쓴다 */
+export function tokenName(t: Dict, token: PayToken): string {
+  return token.customName ?? t.common.token[token.nameKey].name;
+}
+
+/** 고르기 전에 알아야 하는 성질. 없으면 빈 문자열이라 그대로 조건에 쓸 수 있다 */
+export function tokenDesc(t: Dict, token: PayToken): string {
+  return t.common.token[token.nameKey].desc;
+}
+
+/**
+ * 정산 조건 항목의 이름·단위·출처.
+ *
+ * ⚠️ `Term.label`·`Term.unitLabel`·`Term.source`를 화면에 그대로 쓰지 않는다.
+ * 그 값들은 캠페인이 만들어질 때 박혀서 온체인 메타에 실린 것이라, 만든 사람의
+ * 언어 그대로다. 뜻을 정하는 건 `kind`이고 그건 두 언어가 공유한다.
+ */
+export function termCopy(t: Dict, kind: TermKind) {
+  return t.common.term[kind];
+}
+
+/**
+ * 서버가 돌려준 것을 문장으로.
+ *
+ * API 응답은 `{code?, error?, reason?}` 꼴이다. **코드가 있으면 코드가 이긴다** —
+ * `error`·`reason` 은 curl 로 두드리는 사람을 위한 영어 한 줄이고, 화면에 그대로
+ * 실리면 한쪽 언어에서 반드시 어긋난다. 코드가 없을 때만 그 문장을 흘린다
+ * (지갑·체인이 준 원문이 그렇다 — 번역할 수 없다).
+ */
+export function apiErrorText(
+  t: Dict,
+  body: {code?: string; error?: string; reason?: string} | null | undefined,
+  fallback = "",
+): string {
+  if (!body) return fallback;
+  const {code} = body;
+  if (code) {
+    const known = (t.errors as Record<string, unknown>)[code];
+    if (typeof known === "string") return known;
+    const revert = t.errors.revert[code];
+    if (revert) return revert;
+  }
+  return body.reason ?? body.error ?? fallback;
+}
+
+/** 지갑 오류. `raw`는 지갑이 준 문장이라 그대로 흘린다 */
+export function walletErrorText(t: Dict, err: WalletError | null): string | null {
+  if (!err) return null;
+  if (err.code === "raw") return err.message;
+  return err.code === "notFound" ? t.auth.wallet.notFound : t.auth.wallet.connectFailed;
+}
+
+/** 자격 항목 이름 — `unverifiedGates`가 돌려주는 필드 코드를 옮긴다 */
+export type GateField = "followers" | "score" | "category" | "platform";
+
+export function gateLabel(t: Dict, field: GateField): string {
+  const map = {
+    followers: t.common.gate.followerCount,
+    score: t.common.gate.temp,
+    category: t.common.gate.category,
+    platform: t.common.gate.platform,
+  };
+  return map[field];
+}

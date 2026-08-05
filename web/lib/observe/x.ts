@@ -42,16 +42,16 @@ export function parseXPostId(input: string): string {
   try {
     url = new URL(trimmed);
   } catch {
-    throw new Error("게시물 주소가 아닙니다");
+    throw new Error("not a post url");
   }
 
   const host = url.hostname.replace(/^www\./, "");
   if (!["x.com", "twitter.com", "mobile.x.com", "mobile.twitter.com"].includes(host)) {
-    throw new Error("X(트위터) 게시물 주소가 아닙니다");
+    throw new Error("not an X (Twitter) post url");
   }
 
   const match = url.pathname.match(/\/status(?:es)?\/(\d{1,25})/);
-  if (!match?.[1]) throw new Error("주소에서 게시물 번호를 찾지 못했습니다");
+  if (!match?.[1]) throw new Error("no post id found in the url");
   return match[1];
 }
 
@@ -137,28 +137,28 @@ async function fetchOnce(postId: string): Promise<ObserveResult> {
       signal: AbortSignal.timeout(10_000),
     });
   } catch (err) {
-    return {status: "unavailable", reason: `네트워크 오류: ${(err as Error).message}`};
+    return {status: "unavailable", reason: `network error: ${(err as Error).message}`};
   }
 
   /* 404는 삭제·비공개·없음. 셋을 구분할 수 없으므로 같이 다룬다 (PROTOCOL.md §6.5) */
   if (res.status === 404) return {status: "deleted", postId};
-  if (res.status === 429) return {status: "unavailable", reason: "요청이 몰렸습니다 (429)"};
+  if (res.status === 429) return {status: "unavailable", reason: "rate limited (429)"};
   if (!res.ok) return {status: "unavailable", reason: `HTTP ${res.status}`};
 
   const buf = new Uint8Array(await res.arrayBuffer());
   /* ⚠️ 빈 200 — 이 엔드포인트의 알려진 결함이다. 삭제가 아니라 관측 실패다 */
-  if (buf.byteLength === 0) return {status: "unavailable", reason: "빈 응답 (200)"};
+  if (buf.byteLength === 0) return {status: "unavailable", reason: "empty response (200)"};
 
   let json: TweetResult;
   try {
     json = JSON.parse(new TextDecoder().decode(buf)) as TweetResult;
   } catch {
-    return {status: "unavailable", reason: "응답을 읽지 못했습니다"};
+    return {status: "unavailable", reason: "could not read the response"};
   }
 
   if (json.__typename === "TweetTombstone" || json.tombstone) return {status: "deleted", postId};
   if (!json.user?.screen_name || typeof json.text !== "string") {
-    return {status: "unavailable", reason: "예상과 다른 응답"};
+    return {status: "unavailable", reason: "unexpected response shape"};
   }
 
   const urls = (json.entities?.urls ?? [])
@@ -193,5 +193,5 @@ export async function observeXPost(postId: string, retries = 3): Promise<Observe
     last = result.reason;
     if (attempt < retries) await new Promise((f) => setTimeout(f, 400 * attempt));
   }
-  return {status: "unavailable", reason: `${retries}회 시도 실패: ${last}`};
+  return {status: "unavailable", reason: `failed after ${retries} attempts: ${last}`};
 }

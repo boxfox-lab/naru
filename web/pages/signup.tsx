@@ -7,6 +7,8 @@ import {brandNameFromAddress} from "@/lib/auth";
 import {getInjectedProvider} from "@/lib/chain";
 import {useApp} from "@/lib/core/store";
 import {useWallet} from "@/hooks/useWallet";
+import {useT} from "@/lib/i18n";
+import {walletErrorText} from "@/lib/i18n/format";
 
 /**
  * 광고주 가입 — 크리에이터(`/me/login`)와 같은 뼈대(`components/auth`)를 쓴다.
@@ -16,13 +18,9 @@ import {useWallet} from "@/hooks/useWallet";
  * 광고주에게 지갑을 먼저 묻는 이유는 예치 트랜잭션에 본인이 서명하기 때문이다.
  */
 
-const PENDING = [
-  {id: "google" as const, label: "Google로 계속"},
-  {id: "apple" as const, label: "Apple로 계속"},
-  {id: "email" as const, label: "이메일로 계속"},
-];
-
 export default function SignupPage() {
+  const t = useT();
+  const su = t.auth.signup;
   const {state, dispatch, ready} = useApp();
   const router = useRouter();
   const wallet = useWallet();
@@ -54,7 +52,7 @@ export default function SignupPage() {
     dispatch({
       type: "SIGNUP",
       email: "",
-      brandName: brandName.trim() || brandNameFromAddress(address),
+      brandName: brandName.trim() || brandNameFromAddress(t, address),
       method: "wallet",
       address,
     });
@@ -71,40 +69,42 @@ export default function SignupPage() {
 
   return (
     <AuthLayout
-      title="광고주 계정 만들기"
+      title={su.title}
       lead={
         <>
-          해외 크리에이터에게 <strong className="text-fg">성과가 확인된 만큼만</strong> 지급하세요.
-          예치한 돈은 조건을 충족해야 지급됩니다.
+          {su.lead1}
+          <strong className="text-fg">{su.leadStrong}</strong>
+          {su.lead2}
         </>
       }
       points={[
         <>
-          <strong className="text-muted">실제 지급된 금액에만</strong> 수수료가 붙습니다
+          <strong className="text-muted">{su.point1Strong}</strong>
+          {su.point1Rest}
         </>,
-        "성과가 미달하면 남은 예치금은 돌려받습니다",
-        "해외 송금 서류·환전 절차가 없습니다",
+        su.point2,
+        su.point3,
       ]}
       footer={
         <>
-          둘러보기만 하시겠어요?{" "}
+          {su.tourPrompt}{" "}
           <Link href="/tour" className="text-tide hover:underline">
-            바로 둘러보기
+            {su.tourLink}
           </Link>
           <br />
-          크리에이터 쪽이신가요?{" "}
+          {su.creatorPrompt}{" "}
           <Link href="/me/login" className="text-tide hover:underline">
-            크리에이터로 시작하기
+            {su.creatorLink}
           </Link>
         </>
       }
     >
       {/* 주소에서 만든 이름은 온보딩에서 못 고친다. 여기서 받아 둔다 */}
-      <Field label="브랜드명">
+      <Field label={su.brandNameLabel}>
         <Input
           value={brandName}
           onChange={(e) => setBrandName(e.target.value)}
-          placeholder="예: 물결 MULGYEOL"
+          placeholder={su.brandNamePlaceholder}
           className="h-11"
         />
       </Field>
@@ -116,23 +116,19 @@ export default function SignupPage() {
         disabled={busy || wallet.connecting || !wallet.available || !brandName.trim()}
       >
         {!wallet.available
-          ? "브라우저 지갑을 찾을 수 없습니다"
+          ? t.auth.wallet.notFound
           : wallet.connecting
-            ? "연결 중…"
-            : "지갑으로 시작"}
+            ? t.auth.wallet.connecting
+            : su.startWithWallet}
       </Button>
-      <p className="mt-2 text-center text-[11px] leading-relaxed text-dim">
-        GIWA Sepolia가 자동으로 추가됩니다
-      </p>
+      <p className="mt-2 text-center text-[11px] leading-relaxed text-dim">{su.autoAddChain}</p>
       {wallet.error ? (
-        <p className="mt-2 text-center text-[11px] text-alert">{wallet.error}</p>
+        <p className="mt-2 text-center text-[11px] text-alert">{walletErrorText(t, wallet.error)}</p>
       ) : null}
 
-      <Divider>곧 열립니다</Divider>
-      <SsoPending items={PENDING} />
-      <p className="mt-3 text-center text-[11px] leading-relaxed text-dim">
-        지갑 없이 시작하는 방법을 준비하고 있습니다
-      </p>
+      <Divider>{su.comingSoon}</Divider>
+      <SsoPending items={su.pending} />
+      <p className="mt-3 text-center text-[11px] leading-relaxed text-dim">{su.pendingNote}</p>
     </AuthLayout>
   );
 }

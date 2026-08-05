@@ -6,12 +6,15 @@ import {Tag, cx} from "../ui";
 import {CHAIN_ENABLED, ESCROW_ADDRESS, addressUrl, shortHash} from "@/lib/chain";
 import {useApp} from "@/lib/core/store";
 import {useWallet} from "@/hooks/useWallet";
+import {useT} from "@/lib/i18n";
+import LocaleSwitch from "../LocaleSwitch";
 import type {BrandAccount} from "@/lib/core/types";
 
-const NAV = [
-  {href: "/app", label: "캠페인", exact: true},
-  {href: "/app/billing", label: "정산·증빙"},
-  {href: "/app/settings", label: "설정"},
+/** 이름은 사전에서 꺼낸다 (`t.app.shared.nav`) */
+const NAV: {href: string; key: "campaigns" | "billing" | "settings"; exact?: boolean}[] = [
+  {href: "/app", key: "campaigns", exact: true},
+  {href: "/app/billing", key: "billing"},
+  {href: "/app/settings", key: "settings"},
 ];
 
 /**
@@ -30,6 +33,7 @@ function AccountMenu({
   onSignOut: () => void;
   onResetSample?: () => void;
 }) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const wallet = useWallet();
@@ -93,7 +97,7 @@ function AccountMenu({
             */}
             {wallet.account ? (
               <div className="mt-2.5 border-t border-line pt-2.5">
-                <div className="text-[11px] text-dim">연결된 지갑</div>
+                <div className="text-[11px] text-dim">{t.common.wallet.connected}</div>
                 <div className="mt-0.5 truncate font-mono text-[12px] text-fg">
                   {shortHash(wallet.account, 10, 6)}
                 </div>
@@ -105,14 +109,14 @@ function AccountMenu({
                   }}
                   className="mt-2 text-[12px] font-medium text-alert transition-opacity hover:opacity-70"
                 >
-                  연결 끊기
+                  {t.common.wallet.disconnect}
                 </button>
               </div>
             ) : null}
           </div>
 
           <Link href="/app/settings" role="menuitem" className={item} onClick={() => setOpen(false)}>
-            설정
+            {t.common.action.settings}
           </Link>
 
           {/*
@@ -129,7 +133,7 @@ function AccountMenu({
                 setOpen(false);
               }}
             >
-              둘러보기 데이터 초기화
+              {t.app.shared.resetSample}
             </button>
           ) : null}
 
@@ -139,7 +143,7 @@ function AccountMenu({
             className={cx(item, "border-t border-line")}
             onClick={onSignOut}
           >
-            로그아웃
+            {t.common.action.signOut}
           </button>
         </div>
       ) : null}
@@ -165,6 +169,7 @@ export default function AppShell({
   back?: {href: string; label: string};
   action?: React.ReactNode;
 }) {
+  const t = useT();
   const {state, ready, dispatch} = useApp();
   const router = useRouter();
   const brand = state.brand;
@@ -178,7 +183,11 @@ export default function AppShell({
   }, [ready, brand, router]);
 
   if (!ready || !brand) {
-    return <div className="grid min-h-screen place-items-center text-[13px] text-dim">불러오는 중…</div>;
+    return (
+      <div className="grid min-h-screen place-items-center text-[13px] text-dim">
+        {t.common.loading}
+      </div>
+    );
   }
 
   return (
@@ -200,25 +209,26 @@ export default function AppShell({
                     on ? "bg-fg/6 text-fg" : "text-muted hover:text-fg",
                   )}
                 >
-                  {item.label}
+                  {t.app.shared.nav[item.key]}
                 </Link>
               );
             })}
           </nav>
 
           <div className="ml-auto flex items-center gap-2 sm:gap-3">
+            <LocaleSwitch className="hidden sm:flex" />
             {/* 에스크로가 실재한다는 증거는 1클릭 거리에 둔다 (UX.md §2) */}
             {CHAIN_ENABLED ? (
               <a
                 href={addressUrl(ESCROW_ADDRESS)}
                 target="_blank"
                 rel="noreferrer"
-                title={`에스크로 컨트랙트 ${ESCROW_ADDRESS}`}
+                title={t.common.wallet.escrowTitle(ESCROW_ADDRESS)}
                 className="hidden md:block"
               >
                 <Tag tone="chain" className="transition-colors hover:bg-tide/20">
                   <span className="size-1.5 rounded-full bg-tide" />
-                  에스크로 {shortHash(ESCROW_ADDRESS)}
+                  {t.common.wallet.escrow(shortHash(ESCROW_ADDRESS))}
                   <span className="opacity-50">↗</span>
                 </Tag>
               </a>
@@ -253,7 +263,7 @@ export default function AppShell({
                   on ? "bg-fg/6 text-fg" : "text-muted",
                 )}
               >
-                {item.label}
+                {t.app.shared.nav[item.key]}
               </Link>
             );
           })}

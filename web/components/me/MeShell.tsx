@@ -4,6 +4,8 @@ import {useEffect} from "react";
 import {cx} from "../ui";
 import {currentSession, openTourSession} from "@/lib/creatorSession";
 import {useApp, useMe, won} from "@/lib/core/store";
+import {useT} from "@/lib/i18n";
+import LocaleSwitch from "../LocaleSwitch";
 
 /**
  * 크리에이터 전용 레이아웃.
@@ -23,7 +25,8 @@ import {useApp, useMe, won} from "@/lib/core/store";
 
 interface Tab {
   href: string;
-  label: string;
+  /** 이름은 사전에 있다 (`t.me.shared.tabs`) */
+  key: "home" | "find" | "earnings" | "profile";
   icon: React.ReactNode;
   exact?: boolean;
 }
@@ -39,7 +42,7 @@ const S = {
 const TABS: Tab[] = [
   {
     href: "/me",
-    label: "내 광고",
+    key: "home",
     exact: true,
     icon: (
       <svg viewBox="0 0 20 20" className="size-[21px]" {...S}>
@@ -50,7 +53,7 @@ const TABS: Tab[] = [
   },
   {
     href: "/me/find",
-    label: "광고 찾기",
+    key: "find",
     icon: (
       <svg viewBox="0 0 20 20" className="size-[21px]" {...S}>
         <circle cx="9" cy="9" r="5.5" />
@@ -60,7 +63,7 @@ const TABS: Tab[] = [
   },
   {
     href: "/me/earnings",
-    label: "대금",
+    key: "earnings",
     icon: (
       <svg viewBox="0 0 20 20" className="size-[21px]" {...S}>
         <rect x="2.5" y="5" width="15" height="11" rx="2" />
@@ -70,7 +73,7 @@ const TABS: Tab[] = [
   },
   {
     href: "/me/profile",
-    label: "내 기록",
+    key: "profile",
     icon: (
       <svg viewBox="0 0 20 20" className="size-[21px]" {...S}>
         <circle cx="10" cy="7" r="3.2" />
@@ -89,6 +92,7 @@ export default function MeShell({
   title?: string;
   back?: {href: string; label: string};
 }) {
+  const T = useT();
   const {state, ready, dispatch} = useApp();
   const {me, balance} = useMe();
   const router = useRouter();
@@ -136,7 +140,11 @@ export default function MeShell({
   }, [ready, state.sessionEmail]);
 
   if (!ready || !me) {
-    return <div className="grid min-h-screen place-items-center text-[13px] text-dim">불러오는 중…</div>;
+    return (
+      <div className="grid min-h-screen place-items-center text-[13px] text-dim">
+        {T.common.loading}
+      </div>
+    );
   }
 
   return (
@@ -160,20 +168,21 @@ export default function MeShell({
                     on ? "bg-fg/6 text-fg" : "text-muted hover:text-fg",
                   )}
                 >
-                  {t.label}
+                  {T.me.shared.tabs[t.key]}
                 </Link>
               );
             })}
           </nav>
 
           <div className="ml-auto flex items-center gap-3">
+            <LocaleSwitch />
             {/* 표본 데이터 초기화는 `/me/profile` 계정 칸으로 내렸다 — 헤더에 두면
                 모든 화면 맨 위에 시연 도구가 붙어 있는 앱이 된다 (UX.md §3.4) */}
 
             {/* 홈에서는 큰 숫자가 바로 아래 있다. 같은 금액을 두 번 쓰지 않는다 */}
             {router.pathname === "/me" ? null : (
               <Link href="/me/earnings" className="text-right">
-                <div className="text-[10px] text-dim">내 대금</div>
+                <div className="text-[10px] text-dim">{T.me.shared.balanceLabel}</div>
                 <div className="tnum text-[14px] leading-tight font-bold text-tide">
                   {won(balance)}
                 </div>
@@ -208,7 +217,7 @@ export default function MeShell({
                 )}
               >
                 {t.icon}
-                <span className="text-[10px] font-medium">{t.label}</span>
+                <span className="text-[10px] font-medium">{T.me.shared.tabs[t.key]}</span>
               </Link>
             );
           })}

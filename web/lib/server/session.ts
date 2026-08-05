@@ -178,7 +178,7 @@ export function clearSession(res: NextApiResponse): void {
 export function requireSession(req: NextApiRequest, res: NextApiResponse): Session | null {
   const session = readSession(req);
   if (!session) {
-    res.status(401).json({error: "로그인이 필요합니다"});
+    res.status(401).json({error: "sign-in required"});
     return null;
   }
   return session;

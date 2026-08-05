@@ -1,0 +1,186 @@
+/**
+ * 여러 화면이 같이 쓰는 문구.
+ *
+ * 여기 있는 건 전부 **두 군데 이상에서 쓰인다.** 한 화면에서만 쓰는 문구는
+ * 그 화면의 사전(landing·app·me)에 둔다. 여기가 커지면 어느 화면 얘긴지
+ * 몰라서 고치기가 무서워진다.
+ */
+
+export const common = {
+  /* ── 문서 메타 (pages/_app.tsx) ── */
+  meta: {
+    title: "NARU — 크리에이터 마케팅 대금, 약속한 대로 지급됩니다",
+    description:
+      "광고주가 대금을 먼저 넣어두고, 성과가 확인된 만큼만 컨트랙트가 지급합니다. 광고주는 거부할 수 없고, 남은 돈은 돌려받습니다. GIWA 위에서 동작합니다.",
+  },
+
+  /* ── 헤더 ── */
+  nav: {
+    creator: "크리에이터",
+    advertiser: "광고주",
+    tour: "둘러보기",
+    introVideo: "소개 영상",
+  },
+  logoSub: "나루",
+
+  /* ── 지갑 ── */
+  wallet: {
+    connected: "연결된 지갑",
+    disconnect: "연결 끊기",
+    connect: "지갑 연결",
+    balance: "지갑 잔액",
+    escrow: (short: string) => `에스크로 ${short}`,
+    escrowTitle: (address: string) => `에스크로 컨트랙트 ${address}`,
+    otherNetwork: "다른 네트워크",
+    switchNetwork: "바꾸기",
+    copyAddress: "주소 복사",
+    viewOnExplorer: "익스플로러에서 보기",
+  },
+
+  /* ── 버튼·상태 ── */
+  action: {
+    start: "시작하기",
+    next: "다음 단계",
+    prev: "이전 단계",
+    cancel: "취소",
+    close: "닫기",
+    save: "저장",
+    saved: "저장했습니다",
+    remove: "삭제",
+    signOut: "로그아웃",
+    settings: "설정",
+    retry: "다시 시도",
+    copy: "복사",
+    copied: "복사했습니다",
+    viewAll: "전체 보기",
+  },
+  loading: "불러오는 중…",
+  empty: "아직 없습니다",
+
+  /* ── 캠페인 공개 범위 (lib/core/labels.ts) ── */
+  access: {
+    open: "전체 공개",
+    reputation: "조건 타게팅",
+    allowlist: "직접 지명",
+  },
+
+  /* ── 원고 규칙 종류 ── */
+  rule: {
+    must: "필수",
+    forbid: "금지",
+    tone: "톤",
+    retain: "유지",
+  },
+
+  /* ── 규칙 판정 메모 (lib/core/brief.ts) ── */
+  ruleNote: {
+    found: (word: string) => `"${word}" 발견`,
+    noCode: "코드·링크 미설정",
+    outsideHead: "첫 3줄 밖에 있어요",
+    manual: "광고주가 검수에서 판정",
+    retention: "게시 30일 후 판정",
+    unspecified: "판정 기준 미지정",
+  },
+
+  /* ── 지표의 출처 (components/ui.tsx) ── */
+  trust: {
+    top: "온체인 검증",
+    high: "외부 API 검증",
+    low: "참고 지표",
+  },
+
+  /* ── 평판 온도 (components/TempGauge.tsx) ── */
+  temp: {
+    great: "매우 좋음",
+    good: "양호",
+    base: "시작값",
+    low: "주의",
+    scaleBase: "기준 36.5",
+    label: "평판 온도",
+  },
+
+  /* ── 참여 자격 (lib/core/eligibility.ts · lib/qualification.ts) ── */
+  gate: {
+    temp: "평판 온도",
+    followers: "팔로워",
+    followerCount: "팔로워 수",
+    category: "분야",
+    platform: "플랫폼 계정",
+    atLeast: (value: string) => `${value} 이상`,
+    tempValue: (mine: string, need: string) => `${mine}° / ${need}° 이상`,
+    followersValue: (mine: string, need: string) => `${mine} / ${need} 이상`,
+    tempShort: (gap: string) => `평판 온도 ${gap}° 부족`,
+    followersShort: (gap: string) => `팔로워 ${gap}명 부족`,
+    categoryMiss: (category: string) => `${category} 분야가 아님`,
+  },
+
+  /* ── 정산 수단 (lib/core/tokens.ts) ── */
+  token: {
+    KRWx: {name: "원화 스테이블코인", desc: "1원에 고정. 예치액과 지급액이 원화 그대로입니다."},
+    USDT: {name: "테더", desc: ""},
+    USDC: {name: "서클 USD", desc: ""},
+    WBTC: {name: "비트코인 (래핑)", desc: "시세가 움직입니다. 예치한 수량이 고정되고 원화 가치는 변합니다."},
+    WETH: {name: "이더리움 (래핑)", desc: "시세가 움직입니다. 예치한 수량이 고정되고 원화 가치는 변합니다."},
+    project: {name: "프로젝트 토큰", desc: "광고주가 발행한 토큰입니다. 기준값은 광고주가 정합니다."},
+  },
+
+  /* ── 정산 조건 항목 (lib/core/seed.ts TERM_PRESETS) ──
+   * `kind` 가 곧 뜻이다. 캠페인에 저장된 `label` 을 쓰지 않고 여기서 꺼낸다 —
+   * 저장된 값은 만든 사람의 언어라, 영어 화면에 한국어가 그대로 실린다.
+   */
+  term: {
+    post: {label: "콘텐츠 게시", desc: "브리프대로 올리면 정액 지급", unitLabel: "건", source: "X 게시물"},
+    conversion: {
+      label: "구매 전환",
+      desc: "할인코드로 들어온 주문 1건당 지급",
+      unitLabel: "건",
+      source: "Shopify 주문 데이터",
+    },
+    retention: {
+      label: "게시물 유지",
+      desc: "정해진 기간 지우지 않으면 잔금 지급",
+      unitLabel: "건",
+      source: "공개 URL 정기 확인",
+    },
+    install: {label: "앱 설치", desc: "설치가 확인된 1건당 지급", unitLabel: "설치", source: "앱 어트리뷰션"},
+    referral: {
+      label: "신규 지갑 유입",
+      desc: "새로 만든 뒤 일정 기간 남아 있는 지갑당 지급",
+      unitLabel: "지갑",
+      source: "온체인",
+    },
+    tvl: {label: "예치금 유치", desc: "레퍼럴로 들어온 예치액 기준", unitLabel: "천 USD", source: "온체인"},
+    volume: {label: "거래량", desc: "데려온 사용자가 쌓은 누적 거래량", unitLabel: "천 USD", source: "온체인"},
+    visitors: {
+      label: "방문자 유입",
+      desc: "링크를 타고 들어온 세션",
+      unitLabel: "천 세션",
+      source: "NARU 링크 서버",
+    },
+    follower: {
+      label: "팔로워 증가",
+      desc: "캠페인 기간에 늘고 유지된 팔로워당 지급",
+      unitLabel: "명",
+      source: "X 프로필 · 기간 대조",
+    },
+    engagement: {label: "도달·저장", desc: "게시물 도달과 저장 수", unitLabel: "천 도달", source: "X 게시물 지표"},
+  },
+
+  /* ── 단위 ── */
+  unit: {
+    people: (n: string) => `${n}명`,
+    items: (n: string) => `${n}건`,
+    days: (n: string) => `${n}일`,
+    perItem: (amount: string) => `건당 ${amount}`,
+    dday: (n: number) => (n > 0 ? `마감 D-${n}` : n === 0 ? "오늘 마감" : "마감됨"),
+  },
+};
+
+/*
+ * `as const` 를 붙이지 않는다.
+ *
+ * 붙이면 문자열이 리터럴 타입이 되고, 영어 사전이 `typeof ko` 를 만족하려면
+ * 한국어와 **같은 글자**를 써야 한다. 여기서 원하는 건 모양(키·인자)만 같고
+ * 내용은 다른 것이라, 문자열은 `string` 으로 넓어져야 한다.
+ */
+

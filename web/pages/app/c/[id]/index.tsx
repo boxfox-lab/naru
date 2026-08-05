@@ -7,24 +7,28 @@ import {useApp, useCampaignView} from "@/lib/core/store";
 import {keccak256, toHex} from "viem";
 import {getInjectedProvider, shortHash} from "@/lib/chain";
 import {shortBrief} from "@/lib/core/brief";
-import {ACCESS_LABEL, RULE_LABEL, RULE_TONE} from "@/lib/core/labels";
+import {RULE_TONE} from "@/lib/core/labels";
 import {amountText, formatAmount, formatUnits, resolveToken, won} from "@/lib/core/tokens";
 import {publishCampaignMeta} from "@/lib/fund";
 import {approveMessage} from "@/lib/signedMessages";
 import {approveDraft} from "@/remotes";
 import {useWallet} from "@/hooks/useWallet";
+import {BCP47, useLocale, useT} from "@/lib/i18n";
+import {apiErrorText, ruleNoteText, termCopy} from "@/lib/i18n/format";
 import type {ParticipantRow, TermStat} from "@/lib/core/store";
 import type {PayToken} from "@/lib/core/tokens";
 import type {Campaign, CampaignStatus, RuleCheck} from "@/lib/core/types";
 
-const STATUS: Record<CampaignStatus, {label: string; tone: "good" | "mock" | "neutral" | "proto"}> = {
-  draft: {label: "작성 중", tone: "proto"},
-  funding: {label: "예치 대기", tone: "mock"},
-  active: {label: "진행 중", tone: "good"},
-  closed: {label: "종료", tone: "neutral"},
+/** 이름은 사전에 있다 (`t.app.shared.status`) */
+const STATUS_TONE: Record<CampaignStatus, "good" | "mock" | "neutral" | "proto"> = {
+  draft: "proto",
+  funding: "mock",
+  active: "good",
+  closed: "neutral",
 };
 
 function CheckList({checks}: {checks: RuleCheck[]}) {
+  const t = useT();
   return (
     <ul className="space-y-1.5">
       {checks.map((c) => (
@@ -39,7 +43,7 @@ function CheckList({checks}: {checks: RuleCheck[]}) {
           </span>
           <span className={c.state === "fail" ? "text-fg" : "text-muted"}>
             {c.text}
-            {c.note ? <span className="ml-1 text-dim">— {c.note}</span> : null}
+            {c.note ? <span className="ml-1 text-dim">— {ruleNoteText(t, c.note)}</span> : null}
           </span>
         </li>
       ))}
@@ -49,12 +53,15 @@ function CheckList({checks}: {checks: RuleCheck[]}) {
 
 /** 예치는 끝났는데 아직 안 나간 돈이 얼마인지, 몇 건까지 더 받을 수 있는지 */
 function TermRow({stat, token, right}: {stat: TermStat; token: PayToken; right?: React.ReactNode}) {
+  const t = useT();
+  const c = t.app.campaign.terms;
   const {term, paidUnits, remainingUnits} = stat;
+  const copy = termCopy(t, term.kind);
   return (
     <div className="px-5 py-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="text-[13px] font-medium text-fg">{term.label}</span>
+          <span className="text-[13px] font-medium text-fg">{copy.label}</span>
           <TrustBadge trust={term.trust} />
         </div>
         <span className="tnum text-[12px] text-muted">
@@ -67,11 +74,9 @@ function TermRow({stat, token, right}: {stat: TermStat; token: PayToken; right?:
       </div>
       <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
         <div className="text-[11px] text-dim">
-          {amountText(term.unitPrice, token)}/{term.unitLabel} · {paidUnits}
-          {term.unitLabel} 지급 · {remainingUnits}
-          {term.unitLabel} 더 가능
-          {term.retentionDays > 0 ? ` · ${term.retentionDays}일 유지 후 판정` : ""}
-          <span className="ml-1">· 검증 {term.source}</span>
+          {c.unitLine(amountText(term.unitPrice, token), copy.unitLabel, paidUnits, remainingUnits)}
+          {term.retentionDays > 0 ? c.retention(term.retentionDays) : ""}
+          <span className="ml-1">{c.source(copy.source)}</span>
         </div>
         {right}
       </div>
@@ -100,6 +105,9 @@ function ParticipantCard({
   open: boolean;
   onToggle: () => void;
 }) {
+  const t = useT();
+  const locale = useLocale();
+  const P = t.app.campaign.participants;
   const {dispatch} = useApp();
   const wallet = useWallet();
   const {influencer: inf, submission: sub} = row;
@@ -128,7 +136,7 @@ function ParticipantCard({
         const provider = getInjectedProvider();
         const account = wallet.account;
         if (!provider || !account) {
-          setApproveNote("지갑을 연결하면 승인을 체인에도 남깁니다.");
+          setApproveNote(P.needWallet);
         } else {
           const signature = (await provider.request({
             method: "personal_sign",
@@ -141,15 +149,15 @@ function ParticipantCard({
             signature,
           });
           if (body.status === "failed" || body.status === "error") {
-            setApproveNote(body.reason);
+            setApproveNote(apiErrorText(t, body, P.onchainFailed));
           }
         }
       } catch {
-        setApproveNote("승인을 체인에 남기지 못했습니다. 지급 전에 다시 시도해 주세요.");
+        setApproveNote(P.onchainFailed);
       }
     } else if (onchainId != null && !inf.address) {
       /* 크리에이터가 받을 주소를 아직 안 만들었다. 그 사람이 앱을 한 번 열면 생긴다 */
-      setApproveNote("이 크리에이터의 수취 주소가 아직 없어 체인에는 남기지 못했습니다.");
+      setApproveNote(P.noRecipient);
     }
 
     setApproving(false);
@@ -183,14 +191,14 @@ function ParticipantCard({
             <Tag tone={tone}>{row.stageLabel}</Tag>
           </div>
           <div className="mt-0.5 text-[11px] text-dim">
-            {inf.city} · {inf.temp.toFixed(1)}° · 팔로워 {inf.followers.toLocaleString()}
-            {row.conversions > 0 ? ` · 주문 ${row.conversions}건` : ""}
+            {P.meta(inf.city, inf.temp.toFixed(1), inf.followers.toLocaleString("en-US"))}
+            {row.conversions > 0 ? P.orders(row.conversions) : ""}
           </div>
         </div>
 
         <div className="text-right">
           <div className="tnum text-[14px] font-semibold text-fg">{formatAmount(row.paid, token)}</div>
-          <div className="text-[11px] text-dim">지급됨</div>
+          <div className="text-[11px] text-dim">{P.paidLabel}</div>
         </div>
       </div>
 
@@ -202,11 +210,11 @@ function ParticipantCard({
       {sub?.observation ? (
         <div className="mt-3 ml-12 rounded-lg border border-tide/25 bg-tide/5 p-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[12px] font-semibold text-tide">게시물 자동 확인됨</span>
+            <span className="text-[12px] font-semibold text-tide">{P.observed}</span>
             <span className="text-[11px] text-dim">
               @{sub.observation.authorHandle}
               {sub.observation.createdAt
-                ? ` · ${new Date(sub.observation.createdAt * 1000).toLocaleString("ko-KR")}`
+                ? ` · ${new Date(sub.observation.createdAt * 1000).toLocaleString(BCP47[locale])}`
                 : ""}
             </span>
           </div>
@@ -226,14 +234,12 @@ function ParticipantCard({
                 rel="noreferrer"
                 className="text-[11px] text-dim hover:text-tide"
               >
-                게시물 열기 ↗
+                {P.openPost}
               </a>
             ) : null}
           </div>
-          {/* 계정 연결이 없으면 "이 사람이 올렸다"까지는 말할 수 없다 */}
           <p className="mt-2 border-t border-tide/15 pt-2 text-[10px] leading-relaxed text-dim">
-            글의 내용과 존재는 확인했습니다. 크리에이터의 X 계정 연결은 아직이라 계정
-            소유까지는 확인하지 못합니다.
+            {P.ownershipNote}
           </p>
         </div>
       ) : null}
@@ -242,7 +248,7 @@ function ParticipantCard({
       <div className="mt-3 flex flex-wrap items-center gap-2 pl-12">
         {row.stage === "review" ? (
           <Button size="sm" variant={open ? "ghost" : "outline"} onClick={onToggle}>
-            {open ? "접기" : "초안 검토하기"}
+            {open ? P.collapse : P.reviewDraft}
           </Button>
         ) : null}
 
@@ -260,7 +266,7 @@ function ParticipantCard({
                 })
               }
             >
-              게시 확인하고 지급
+              {P.payForPost}
             </Button>
             {sub?.postUrl ? (
               <a
@@ -269,7 +275,7 @@ function ParticipantCard({
                 rel="noreferrer"
                 className="text-[11px] text-dim hover:text-tide"
               >
-                게시물 열기 ↗
+                {P.openPost}
               </a>
             ) : null}
           </>
@@ -289,7 +295,7 @@ function ParticipantCard({
               })
             }
           >
-            주문 {row.unsettled}건 정산
+            {P.settleOrders(row.unsettled)}
           </Button>
         ) : null}
 
@@ -300,20 +306,20 @@ function ParticipantCard({
             rel="noreferrer"
             className="text-[11px] text-dim hover:text-tide"
           >
-            게시물 열기 ↗
+            {P.openPost}
           </a>
         ) : null}
 
         {row.stage === "rejected" && sub?.rejectReason ? (
-          <span className="text-[11px] text-dim">보낸 사유: {sub.rejectReason}</span>
+          <span className="text-[11px] text-dim">{P.rejectSent(sub.rejectReason)}</span>
         ) : null}
 
         {row.stage === "joined" ? (
-          <span className="text-[11px] text-dim">초안을 기다리는 중입니다</span>
+          <span className="text-[11px] text-dim">{P.waitingDraft}</span>
         ) : null}
 
         {row.stage === "approved" ? (
-          <span className="text-[11px] text-dim">승인했습니다. 게시를 기다리는 중입니다</span>
+          <span className="text-[11px] text-dim">{P.waitingPost}</span>
         ) : null}
       </div>
 
@@ -321,13 +327,13 @@ function ParticipantCard({
       {open && sub ? (
         <div className="mt-4 grid gap-5 rounded-lg border border-line bg-ink/50 p-4 lg:grid-cols-2">
           <div>
-            <div className="mb-2 text-[12px] font-medium text-muted">보내온 초안</div>
+            <div className="mb-2 text-[12px] font-medium text-muted">{P.draftTitle}</div>
             <pre className="rounded-lg border border-line bg-surface p-4 text-[12px] leading-relaxed whitespace-pre-wrap text-muted">
               {sub.body}
             </pre>
           </div>
           <div>
-            <div className="mb-2 text-[12px] font-medium text-muted">브리프 대조</div>
+            <div className="mb-2 text-[12px] font-medium text-muted">{P.checksTitle}</div>
             <CheckList checks={sub.checks} />
             {approveNote ? (
               <p className="mt-4 rounded-lg border border-lantern/30 bg-lantern/6 p-3 text-[11px] leading-relaxed text-muted">
@@ -339,7 +345,7 @@ function ParticipantCard({
                 disabled={blocking > 0 || approving}
                 onClick={approve}
               >
-                승인
+                {P.approve}
               </Button>
               <Button
                 variant="danger"
@@ -347,17 +353,15 @@ function ParticipantCard({
                   dispatch({
                     type: "REJECT_DRAFT",
                     submissionId: sub.id,
-                    reason: "요청사항을 다시 확인해 주세요",
+                    reason: P.defaultRejectReason,
                   })
                 }
               >
-                수정 요청
+                {P.requestChanges}
               </Button>
             </div>
             <p className="mt-3 text-[11px] leading-relaxed text-dim">
-              {blocking > 0
-                ? "충족하지 못한 항목이 있어 승인할 수 없습니다."
-                : "승인만으로는 지급되지 않습니다. 게시물이 확인돼야 지급됩니다."}
+              {blocking > 0 ? P.blocked : P.approveNote}
             </p>
           </div>
         </div>
@@ -374,6 +378,8 @@ function ParticipantCard({
  * 크리에이터 목록에 이름 없이 남는다 — 여기서 마무리한다.
  */
 function PublishMetaCard({campaign}: {campaign: Campaign}) {
+  const t = useT();
+  const pm = t.app.campaign.publishMeta;
   const wallet = useWallet();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -389,25 +395,22 @@ function PublishMetaCard({campaign}: {campaign: Campaign}) {
     );
     setBusy(false);
     /* 성공하면 다음 목록 갱신(30초 주기)에서 이 카드가 사라진다 */
-    setNote(r.error ?? "공개했습니다. 잠시 뒤 크리에이터 목록에 올라옵니다.");
+    setNote(r.error ?? pm.done);
   };
 
   return (
     <Card className="border border-lantern/30 bg-lantern/6 p-5">
-      <p className="text-[14px] font-bold text-fg">크리에이터에게 아직 안 보입니다</p>
-      <p className="mt-1 text-[12px] leading-relaxed text-muted">
-        대금은 예치됐지만 캠페인 제목과 요청사항이 체인에 올라가지 않았습니다. 컨트랙트는 금액과
-        조건만 담고, 사람이 읽는 내용은 따로 올려야 합니다. 서명 한 번이면 됩니다.
-      </p>
+      <p className="text-[14px] font-bold text-fg">{pm.title}</p>
+      <p className="mt-1 text-[12px] leading-relaxed text-muted">{pm.body}</p>
       {note ? <p className="mt-3 text-[12px] leading-relaxed text-muted">{note}</p> : null}
       <div className="mt-4">
         {wallet.account ? (
           <Button onClick={publish} disabled={busy}>
-            {busy ? "공개 중…" : "캠페인 정보 공개"}
+            {busy ? pm.publishing : pm.publish}
           </Button>
         ) : (
           <Button variant="outline" onClick={wallet.connect} disabled={!wallet.available}>
-            {wallet.available ? "지갑 연결" : "지갑을 찾을 수 없습니다"}
+            {wallet.available ? t.common.wallet.connect : pm.walletNotFound}
           </Button>
         )}
       </div>
@@ -416,6 +419,8 @@ function PublishMetaCard({campaign}: {campaign: Campaign}) {
 }
 
 export default function CampaignDetailPage() {
+  const t = useT();
+  const C = t.app.campaign;
   const router = useRouter();
   const id = typeof router.query.id === "string" ? router.query.id : "";
   const {state, dispatch, ready} = useApp();
@@ -434,34 +439,33 @@ export default function CampaignDetailPage() {
   /* 남의 브랜드 캠페인은 주소를 알아도 열리지 않는다 */
   if (!view || view.campaign.brand !== state.brand?.brandName) {
     return (
-      <AppShell title="캠페인을 찾을 수 없습니다" back={{href: "/app", label: "캠페인 목록"}}>
-        <Card className="p-8 text-center text-[14px] text-muted">주소를 확인해 주세요.</Card>
+      <AppShell title={C.notFound} back={{href: "/app", label: C.backToList}}>
+        <Card className="p-8 text-center text-[14px] text-muted">{C.notFoundBody}</Card>
       </AppShell>
     );
   }
 
   const {campaign, participants, termStats, postTerm, convTerm} = view;
-  const status = STATUS[campaign.status];
   const funded = campaign.status === "active" || campaign.status === "closed";
   const token = resolveToken(campaign.token, campaign.tokenRate);
 
   return (
-    <AppShell title={campaign.title} back={{href: "/app", label: "캠페인 목록"}}>
+    <AppShell title={campaign.title} back={{href: "/app", label: C.backToList}}>
       <div className="grid gap-8">
         <div className="min-w-0 space-y-5">
           {/* 아직 예치 전이면 다른 건 아무 의미가 없다. 이것부터 띄운다 */}
           {!funded ? (
             <Card className="flex flex-wrap items-center justify-between gap-4 border border-lantern/30 bg-lantern/6 p-5">
               <div>
-                <p className="text-[14px] font-bold text-fg">아직 예치하지 않았습니다</p>
+                <p className="text-[14px] font-bold text-fg">{C.needsFunding.title}</p>
                 <p className="mt-1 text-[12px] leading-relaxed text-muted">
-                  예치해야 크리에이터에게 보이고, 참여를 받을 수 있습니다.
+                  {C.needsFunding.body1}
                   <br />
-                  예치 전까지 비용이 들지 않습니다.
+                  {C.needsFunding.body2}
                 </p>
               </div>
               <Link href={`/app/c/${campaign.id}/fund`}>
-                <Button>{formatUnits(view.budget, token)} 예치하기</Button>
+                <Button>{C.needsFunding.cta(formatUnits(view.budget, token))}</Button>
               </Link>
             </Card>
           ) : null}
@@ -475,9 +479,9 @@ export default function CampaignDetailPage() {
           <Card className="p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                <Tag tone={status.tone}>{status.label}</Tag>
+                <Tag tone={STATUS_TONE[campaign.status]}>{t.app.shared.status[campaign.status]}</Tag>
                 <span className="text-[12px] text-dim">
-                  {campaign.product} · 참여 {participants.length}명
+                  {campaign.product} · {C.summary.joined(participants.length)}
                 </span>
               </div>
               <TxBadge hash={campaign.txHash} />
@@ -486,9 +490,9 @@ export default function CampaignDetailPage() {
             {/* 360px에서 3단이면 칸당 77px인데 ₩2,130,000은 108px를 먹는다 */}
             <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5">
               {[
-                {k: "예치", v: campaign.funded, tone: "text-fg"},
-                {k: "집행", v: campaign.released, tone: "text-tide"},
-                {k: "남은 금액", v: view.remaining, tone: "text-muted"},
+                {k: C.summary.funded, v: campaign.funded, tone: "text-fg"},
+                {k: C.summary.released, v: campaign.released, tone: "text-tide"},
+                {k: C.summary.remaining, v: view.remaining, tone: "text-muted"},
               ].map((s) => (
                 <div key={s.k}>
                   <div className="text-[12px] text-dim">{s.k}</div>
@@ -507,18 +511,26 @@ export default function CampaignDetailPage() {
             {/* 컨트랙트가 잠근 건 토큰 수량이다. 원화는 환산 표시다 */}
             {funded && token.kind !== "krw" ? (
               <p className="tnum mt-2.5 text-[11px] text-dim">
-                예치 {formatUnits(campaign.funded, token)} · 집행{" "}
-                {formatUnits(campaign.released, token)} · 남음 {formatUnits(view.remaining, token)}
+                {C.summary.onchainLine(
+                  formatUnits(campaign.funded, token),
+                  formatUnits(campaign.released, token),
+                  formatUnits(view.remaining, token),
+                )}
               </p>
             ) : null}
 
             {/* 모델에는 있는데 그동안 화면에 없던 기간들 */}
             <dl className="mt-5 grid gap-4 border-t border-line pt-5 sm:grid-cols-4">
               {[
-                ["모집 마감", funded ? `${view.daysLeft}일 남음` : `${campaign.deadlineDays}일`],
-                ["청구 유예", `${campaign.claimGraceDays}일`],
-                ["이의제기", `${campaign.disputeWindowDays}일`],
-                ["정산 수단", token.symbol],
+                [
+                  C.summary.deadline,
+                  funded
+                    ? C.summary.deadlineLeft(view.daysLeft)
+                    : C.summary.deadlineDays(campaign.deadlineDays),
+                ],
+                [C.summary.grace, C.summary.days(campaign.claimGraceDays)],
+                [C.summary.dispute, C.summary.days(campaign.disputeWindowDays)],
+                [C.summary.token, token.symbol],
               ].map(([k, v]) => (
                 <div key={k}>
                   <dt className="text-[11px] text-dim">{k}</dt>
@@ -529,8 +541,7 @@ export default function CampaignDetailPage() {
 
             {funded ? (
               <p className="mt-4 text-[11px] leading-relaxed text-dim">
-                남은 {formatAmount(view.remaining, token)}은 모집 마감과 청구 유예가 끝나면 그대로 돌아옵니다.
-                채운 만큼만 지급됩니다.
+                {C.summary.refundNote(formatAmount(view.remaining, token))}
               </p>
             ) : null}
           </Card>
@@ -538,8 +549,8 @@ export default function CampaignDetailPage() {
           {/* 지급 항목 */}
           <Card className="divide-y divide-line">
             <div className="flex items-center justify-between px-5 py-3">
-              <span className="text-[13px] font-semibold text-fg">KPI</span>
-              <span className="text-[11px] text-dim">{campaign.terms.length}개 · 확정</span>
+              <span className="text-[13px] font-semibold text-fg">{C.terms.title}</span>
+              <span className="text-[11px] text-dim">{C.terms.count(campaign.terms.length)}</span>
             </div>
             {termStats.map((s) => (
               <TermRow key={s.term.id} stat={s} token={token} />
@@ -549,21 +560,25 @@ export default function CampaignDetailPage() {
           {/* 참여자 */}
           <Card className="divide-y divide-line">
             <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
-              <span className="text-[13px] font-semibold text-fg">참여자 {participants.length}명</span>
+              <span className="text-[13px] font-semibold text-fg">
+                {C.participants.title(participants.length)}
+              </span>
               <div className="flex flex-wrap items-center gap-2">
-                {view.pendingReview > 0 ? <Tag tone="mock">검토 대기 {view.pendingReview}</Tag> : null}
-                {view.awaitingPayout > 0 ? <Tag tone="mock">지급 대기 {view.awaitingPayout}</Tag> : null}
+                {view.pendingReview > 0 ? (
+                  <Tag tone="mock">{C.participants.pendingReview(view.pendingReview)}</Tag>
+                ) : null}
+                {view.awaitingPayout > 0 ? (
+                  <Tag tone="mock">{C.participants.awaitingPayout(view.awaitingPayout)}</Tag>
+                ) : null}
                 {view.unsettledConversions > 0 ? (
-                  <Tag tone="neutral">미정산 주문 {view.unsettledConversions}건</Tag>
+                  <Tag tone="neutral">{C.participants.unsettled(view.unsettledConversions)}</Tag>
                 ) : null}
               </div>
             </div>
 
             {participants.length === 0 ? (
               <p className="px-5 py-12 text-center text-[13px] text-dim">
-                {funded
-                  ? "아직 참여한 사람이 없습니다"
-                  : "예치하면 조건에 맞는 크리에이터에게 노출됩니다"}
+                {funded ? C.participants.emptyFunded : C.participants.emptyUnfunded}
               </p>
             ) : (
               participants.map((row) => (
@@ -590,12 +605,9 @@ export default function CampaignDetailPage() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   <div className="text-[13px] font-semibold text-fg">
-                    할인코드 주문 유입 · {campaign.discountCode || "코드 미설정"}
+                    {C.conversions.title(campaign.discountCode || C.conversions.noCode)}
                   </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-dim">
-                    실제로는 Shopify가 주문을 보내오고, 확인되는 즉시 자동 지급됩니다.
-                    여기서는 유입 시점을 버튼으로 대신합니다.
-                  </p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-dim">{C.conversions.note}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {participants
@@ -625,16 +637,16 @@ export default function CampaignDetailPage() {
           {/* 잠긴 요청사항 — 만들 때 정하고 나면 다시 볼 데가 없었다 */}
           <Card className="p-6">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[15px] font-bold text-fg">브리프</span>
+              <span className="text-[15px] font-bold text-fg">{C.brief.title}</span>
               <span className="font-mono text-[11px] text-dim">briefHash {shortBrief(campaign.briefHash)}</span>
             </div>
             <p className="mb-4 text-[12px] leading-relaxed text-muted">
-              예치할 때 확정됐습니다. 지금은 바꿀 수 없습니다.
+              {C.brief.note}
             </p>
             <ul className="space-y-2">
               {campaign.rules.map((r) => (
                 <li key={r.id} className="flex items-start gap-2.5 text-[13px] leading-relaxed">
-                  <Tag tone={RULE_TONE[r.kind]}>{RULE_LABEL[r.kind]}</Tag>
+                  <Tag tone={RULE_TONE[r.kind]}>{t.common.rule[r.kind]}</Tag>
                   <span className="text-muted">{r.text}</span>
                 </li>
               ))}
@@ -643,13 +655,19 @@ export default function CampaignDetailPage() {
 
           {/* 참여 조건 */}
           <Card className="p-6">
-            <div className="mb-4 text-[15px] font-bold text-fg">타겟 크리에이터</div>
+            <div className="mb-4 text-[15px] font-bold text-fg">{C.gates.title}</div>
             <dl className="grid gap-4 sm:grid-cols-4">
               {[
-                ["타게팅", ACCESS_LABEL[campaign.access]],
-                ["평판 온도", `${campaign.eligibility.minTemp}° 이상`],
-                ["팔로워", `${campaign.eligibility.minFollowers.toLocaleString()} 이상`],
-                ["분야 · 플랫폼", `${campaign.eligibility.category} · ${campaign.eligibility.platform}`],
+                [C.gates.access, t.common.access[campaign.access]],
+                [C.gates.temp, C.gates.tempValue(campaign.eligibility.minTemp)],
+                [
+                  C.gates.followers,
+                  C.gates.followersValue(campaign.eligibility.minFollowers.toLocaleString("en-US")),
+                ],
+                [
+                  C.gates.categoryPlatform,
+                  `${campaign.eligibility.category} · ${campaign.eligibility.platform}`,
+                ],
               ].map(([k, v]) => (
                 <div key={k}>
                   <dt className="text-[11px] text-dim">{k}</dt>
@@ -659,7 +677,7 @@ export default function CampaignDetailPage() {
             </dl>
             {campaign.access === "allowlist" ? (
               <p className="mt-4 border-t border-line pt-4 text-[12px] text-muted">
-                지명한 {campaign.allowlist.length}명에게만 보입니다.
+                {C.gates.allowlistNote(campaign.allowlist.length)}
               </p>
             ) : null}
           </Card>

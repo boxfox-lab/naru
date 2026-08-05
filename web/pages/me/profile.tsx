@@ -5,9 +5,11 @@ import MeShell from "@/components/me/MeShell";
 import TempGauge from "@/components/TempGauge";
 import {Button, Card, Input} from "@/components/ui";
 import {shortHash} from "@/lib/chain";
-import {bindPayoutAddress, bindReason, currentSession, linkX} from "@/lib/creatorSession";
+import {bindPayoutAddress, bindReason, closeSession, currentSession, linkX} from "@/lib/creatorSession";
 import {useApp, useMe, useMyCampaigns} from "@/lib/core/store";
 import {amountText, resolveToken, won} from "@/lib/core/tokens";
+import {BCP47, useLocale, useT} from "@/lib/i18n";
+import {apiErrorText} from "@/lib/i18n/format";
 import {xLinkCode} from "@/lib/xLink";
 import type {Influencer} from "@/lib/core/types";
 
@@ -18,6 +20,8 @@ import type {Influencer} from "@/lib/core/types";
  * 이게 없으면 게시물 제출에서 "이 사람이 올렸다"를 말할 수 없다 (UX.md §8.2).
  */
 function XLinkPanel({me, address}: {me: Influencer; address: string | null}) {
+  const t = useT();
+  const P = t.me.profile;
   const {dispatch} = useApp();
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState("");
@@ -69,29 +73,29 @@ function XLinkPanel({me, address}: {me: Influencer; address: string | null}) {
       setLinked({handle: r.handle, followers: r.followers});
       setOpen(false);
       /* 체인 기록이 안 됐으면 그것도 알려 준다. 확인은 됐지만 반쪽이다 */
-      if (!r.onchain) setNote("계정은 확인됐지만 체인에 기록하지 못했어요. 정산 전에 다시 시도해 주세요.");
+      if (!r.onchain) setNote(P.x.onchainFailed);
       return;
     }
-    if (r.status === "no_wallet") return setNote(r.reason);
-    if (r.status === "deleted") return setNote("그 주소에 게시물이 없어요.");
+    if (r.status === "no_wallet") return setNote(apiErrorText(t, r, P.x.failed));
+    if (r.status === "deleted") return setNote(P.x.deleted);
     if (r.status === "no_code") {
-      return setNote(`그 게시물에 ${code} 가 없어요. 코드를 넣어서 올린 글의 주소를 넣어주세요.`);
+      return setNote(P.x.noCode(code ?? ""));
     }
     if (r.status === "unavailable") {
-      return setNote("지금은 X에서 읽지 못했어요. 잠시 뒤 다시 해주세요.");
+      return setNote(P.x.unreadable);
     }
-    setNote(r.status === "error" ? r.reason : "확인하지 못했어요.");
+    setNote(r.status === "error" ? apiErrorText(t, r, P.x.failed) : P.x.failed);
   };
 
   if (linked) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5">
-        <span className="text-[12px] text-dim">X 계정</span>
+        <span className="text-[12px] text-dim">{P.x.label}</span>
         <span className="text-[13px] text-tide">
           @{linked.handle} · 확인됨
           {linked.followers !== null ? (
             <span className="tnum ml-1 text-muted">
-              팔로워 {linked.followers.toLocaleString()}
+              {P.x.followers(linked.followers.toLocaleString("en-US"))}
             </span>
           ) : null}
         </span>
@@ -102,29 +106,27 @@ function XLinkPanel({me, address}: {me: Influencer; address: string | null}) {
   return (
     <div className="px-5 py-3.5">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-[12px] text-dim">X 계정</span>
+        <span className="text-[12px] text-dim">{P.x.label}</span>
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           disabled={!address}
           className="text-[13px] text-tide underline-offset-2 hover:underline disabled:text-dim"
         >
-          {!address ? "지갑 연결 먼저" : open ? "접기" : "인증하기"}
+          {!address ? P.x.needWallet : open ? P.x.collapse : P.x.verify}
         </button>
       </div>
 
       {!address ? (
         <p className="mt-2 text-[11px] leading-relaxed text-dim">
-          위에서 지갑을 먼저 연결해 주세요. 계정 인증을 그 주소에 묶어 둬요.
+          {P.x.needWalletBody}
         </p>
       ) : null}
 
       {open && code ? (
         <div className="mt-3 rounded-lg border border-line bg-ink/40 p-3">
           <p className="text-[12px] leading-relaxed text-muted">
-            아래 코드를 넣은 글을 내 X 계정으로 올리고, 그 글 주소를 넣어주세요. 그 계정에
-            글을 쓸 수 있는 사람만 올릴 수 있으니 이걸로 본인 확인이 돼요. 팔로워 수도 그때
-            같이 읽어 두니 직접 적을 건 없어요.
+            {P.x.guide}
           </p>
           <div className="mt-2 rounded-md border border-line bg-surface px-3 py-2 font-mono text-[13px] text-fg">
             {code}
@@ -138,10 +140,10 @@ function XLinkPanel({me, address}: {me: Influencer; address: string | null}) {
           />
           {note ? <p className="mt-2 text-[11px] text-alert">{note}</p> : null}
           <Button size="sm" className="mt-2 w-full" disabled={!url.trim() || busy} onClick={verify}>
-            {busy ? "확인 중…" : "인증하기"}
+            {busy ? P.x.checking : P.x.verify}
           </Button>
           <p className="mt-2 text-[11px] leading-relaxed text-dim">
-            확인 결과가 체인에 남아서 다시 로그인해도 인증이 유지돼요. 올린 글은 지워도 돼요.
+            {P.x.kept}
           </p>
         </div>
       ) : null}
@@ -165,6 +167,8 @@ function XLinkPanel({me, address}: {me: Influencer; address: string | null}) {
  * 움직일 수는 없어야 한다).
  */
 function PayoutWallet({me, onBound}: {me: Influencer; onBound: (a: string | null) => void}) {
+  const t = useT();
+  const P = t.me.profile;
   const {dispatch} = useApp();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -179,7 +183,7 @@ function PayoutWallet({me, onBound}: {me: Influencer; onBound: (a: string | null
     setNote(null);
     const r = await bindPayoutAddress(me.id);
     setBusy(false);
-    if (!r.ok) return setNote(bindReason(r));
+    if (!r.ok) return setNote(bindReason(t, r));
     setBound(r.address);
     if (me.address !== r.address) dispatch({type: "SET_CREATOR_ADDRESS", address: r.address});
   };
@@ -200,7 +204,7 @@ function PayoutWallet({me, onBound}: {me: Influencer; onBound: (a: string | null
   return (
     <div className="px-5 py-3.5">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-[12px] text-dim">대금 받을 지갑</span>
+        <span className="text-[12px] text-dim">{P.wallet.label}</span>
         {linked ? (
           <span className="font-mono text-[12px] text-tide">{shortHash(linked, 8, 6)}</span>
         ) : (
@@ -210,14 +214,14 @@ function PayoutWallet({me, onBound}: {me: Influencer; onBound: (a: string | null
             disabled={busy}
             className="text-[13px] text-tide underline-offset-2 hover:underline"
           >
-            {busy ? "연결 중…" : "연결하기"}
+            {busy ? P.wallet.connecting : P.wallet.connect}
           </button>
         )}
       </div>
       {note ? <p className="mt-2 text-[11px] leading-relaxed text-alert">{note}</p> : null}
       {!linked && !note ? (
         <p className="mt-2 text-[11px] leading-relaxed text-dim">
-          지갑으로 로그인하시면 그 주소로 대금이 들어와요. 둘러보기 중에는 연결할 수 없어요.
+          {P.wallet.note}
         </p>
       ) : null}
     </div>
@@ -232,6 +236,9 @@ function PayoutWallet({me, onBound}: {me: Influencer; onBound: (a: string | null
  * "이 사람이 뭘 했는지"가 읽힌다.
  */
 export default function ProfilePage() {
+  const t = useT();
+  const P = t.me.profile;
+  const locale = useLocale();
   const {state, dispatch} = useApp();
   const {me} = useMe();
   const {done} = useMyCampaigns();
@@ -255,14 +262,14 @@ export default function ProfilePage() {
           /* 광고마다 정산 토큰이 다르다 */
           token: resolveToken(row.campaign.token, row.campaign.tokenRate),
           when: last
-            ? new Date(last).toLocaleDateString("ko-KR", {year: "numeric", month: "long"})
-            : "완주",
+            ? new Date(last).toLocaleDateString(BCP47[locale], {year: "numeric", month: "long"})
+            : P.completedFallback,
         };
       })
       .sort((a, b) => b.earned - a.earned);
   }, [done, me, state.payouts]);
 
-  if (!me) return <MeShell title="내 기록">{null}</MeShell>;
+  if (!me) return <MeShell title={P.title}>{null}</MeShell>;
 
   const total = state.payouts
     .filter((p) => p.influencerId === me.id)
@@ -270,18 +277,27 @@ export default function ProfilePage() {
 
   /* 광고마다 정산 토큰이 달라서 누적 정산만 환산값이다. 그 사실을 카드에 적는다 */
   const stats: {k: string; v: string; hint?: string}[] = [
-    {k: "완주", v: `${me.completed + records.length}건`},
-    {k: "게시물 유지율", v: `${me.retentionRate}%`},
-    {k: "누적 정산", v: won(total), hint: "원화 환산"},
+    {k: P.statCompleted, v: P.statCompletedValue(me.completed + records.length)},
+    {k: P.statRetention, v: `${me.retentionRate}%`},
+    {k: P.statTotal, v: won(total), hint: P.statTotalHint},
   ];
 
-  const signOut = () => {
+  /*
+   * 서버 쿠키를 먼저 지운다.
+   *
+   * 전에는 로컬 `SIGN_OUT` 만 했다. 화면은 로그아웃됐는데 쿠키에 묶인 수취 주소와
+   * X 핸들은 그대로 살아 있어서, `/api/join`·`/api/payout` 이 계속 통했다 —
+   * 공용 브라우저면 다음 사람이 그 세션을 쥔 채로 앉는다.
+   * 서버가 못 지워도 화면 로그아웃은 그대로 간다 (`closeSession` 이 삼킨다).
+   */
+  const signOut = async () => {
+    await closeSession();
     dispatch({type: "SIGN_OUT"});
     void router.replace("/me/login");
   };
 
   return (
-    <MeShell title="내 기록">
+    <MeShell title={P.title}>
       <Card className="p-6">
         <div className="flex items-center gap-3">
           <span
@@ -302,8 +318,7 @@ export default function ProfilePage() {
           <TempGauge temp={me.temp} />
         </div>
         <p className="mt-3 text-[11px] leading-relaxed text-dim">
-          광고를 끝까지 마치면 오르고, 게시물을 약속보다 일찍 지우면 내려가요.
-          온도가 높을수록 조건이 좋은 광고에 들어갈 수 있어요.
+          {P.tempNote}
         </p>
       </Card>
 
@@ -320,10 +335,10 @@ export default function ProfilePage() {
       </div>
 
       <section className="mt-8">
-        <h2 className="mb-3 text-[13px] font-semibold text-fg">끝까지 마친 광고</h2>
+        <h2 className="mb-3 text-[13px] font-semibold text-fg">{P.recordsTitle}</h2>
         {records.length === 0 ? (
           <Card className="px-5 py-10 text-center text-[12px] text-dim">
-            광고를 하나 마치면 여기부터 쌓여요
+            {P.recordsEmpty}
           </Card>
         ) : (
           <Card className="divide-y divide-line">
@@ -343,23 +358,23 @@ export default function ProfilePage() {
           </Card>
         )}
         <p className="mt-3 text-[11px] leading-relaxed text-dim">
-          이 기록은 NARU를 떠나도 계속 내 것으로 남아요. 다음 광고주에게 그대로 보여줄 수 있어요.
+          {P.portable}
         </p>
       </section>
 
       <section className="mt-8">
-        <h2 className="mb-3 text-[13px] font-semibold text-fg">계정</h2>
+        <h2 className="mb-3 text-[13px] font-semibold text-fg">{P.accountTitle}</h2>
         <Card className="divide-y divide-line">
           {/*
             지갑으로 들어온 사람은 이메일이 없다. 전에는 이 줄이 오른쪽만 텅 빈 채로
             남아서, 등록할 데가 없는 건지 불러오지 못한 건지 알 수 없었다.
           */}
           <div className="flex items-center justify-between gap-3 px-5 py-3.5">
-            <span className="text-[12px] text-dim">이메일</span>
+            <span className="text-[12px] text-dim">{P.email}</span>
             {state.sessionEmail ?? me.email ? (
               <span className="truncate text-[13px] text-fg">{state.sessionEmail ?? me.email}</span>
             ) : (
-              <span className="text-[13px] text-dim">지갑으로 들어와서 등록된 이메일이 없어요</span>
+              <span className="text-[13px] text-dim">{P.noEmail}</span>
             )}
           </div>
           {/* 지갑이 먼저다 — 계정 인증 기록의 수신자가 그 주소다 */}
@@ -370,21 +385,21 @@ export default function ProfilePage() {
             계좌는 출금할 때 받으므로 그 화면으로 보낸다.
           */}
           <div className="flex items-center justify-between gap-3 px-5 py-3.5">
-            <span className="text-[12px] text-dim">받는 계좌</span>
+            <span className="text-[12px] text-dim">{P.payoutAccount}</span>
             {me.payout?.last4 ? (
               <span className="text-[13px] text-fg">
                 {me.payout.bank} ···{me.payout.last4}
               </span>
             ) : (
               <Link href="/me/earnings" className="text-[13px] text-tide hover:underline">
-                계좌 등록하기
+                {P.registerAccount}
               </Link>
             )}
           </div>
         </Card>
 
         <Button variant="ghost" size="sm" className="mt-4 w-full" onClick={signOut}>
-          로그아웃
+          {P.signOut}
         </Button>
 
         {/*
@@ -399,7 +414,7 @@ export default function ProfilePage() {
             className="mt-1 w-full text-dim"
             onClick={() => dispatch({type: "SEED"})}
           >
-            둘러보기 데이터 초기화
+            {P.resetSample}
           </Button>
         ) : null}
       </section>

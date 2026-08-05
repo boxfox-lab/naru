@@ -5,6 +5,8 @@ import {readCampaign, readMembership, readPayouts, readTerms} from "@/lib/onchai
 import type {OnchainCampaign, OnchainPayout, OnchainTerm} from "@/lib/onchain";
 import {formatAmount, resolveToken, won} from "@/lib/core/tokens";
 import type {Campaign, Influencer} from "@/lib/core/types";
+import {useT} from "@/lib/i18n";
+import {termCopy} from "@/lib/i18n/format";
 
 /**
  * 이 광고의 지금 상태를 컨트랙트에서 직접 읽어 보여준다.
@@ -29,6 +31,8 @@ export default function OnchainPanel({
   campaign: Campaign;
   me: Influencer | null;
 }) {
+  const t = useT();
+  const O = t.me.onchain;
   const id = campaign.onchainId;
   const address = me?.address;
   const [row, setRow] = useState<Row | null>(null);
@@ -71,7 +75,7 @@ export default function OnchainPanel({
 
   if (loading && !row) {
     return (
-      <Card className="mt-4 p-5 text-[12px] text-dim">체인에서 읽어오는 중…</Card>
+      <Card className="mt-4 p-5 text-[12px] text-dim">{O.loading}</Card>
     );
   }
   if (!row) return null;
@@ -104,38 +108,37 @@ export default function OnchainPanel({
         <span className="text-dim transition-transform group-open:rotate-90" aria-hidden>
           ▸
         </span>
-        <span className="font-medium text-muted">체인에서 직접 확인</span>
+        <span className="font-medium text-muted">{O.summary}</span>
         {membership ? (
           <Tag tone={membership.joined ? "good" : "neutral"}>
-            {membership.joined ? "참여 기록됨" : "참여 전"}
+            {membership.joined ? O.joined : O.notJoined}
           </Tag>
         ) : null}
-        {membership?.frozen ? <Tag tone="bad">지급 보류 중</Tag> : null}
-        <span className="ml-auto tnum text-tide">
-          내가 받은 {formatAmount(mine, token)}
-        </span>
+        {membership?.frozen ? <Tag tone="bad">{O.frozen}</Tag> : null}
+        <span className="ml-auto tnum text-tide">{O.myTotal(formatAmount(mine, token))}</span>
       </summary>
 
       <div className="border-t border-line px-5 pt-4 pb-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[13px] font-semibold text-fg">앱이 아니라 컨트랙트에서 읽은 값</span>
-        <Tag tone="chain">캠페인 #{id}</Tag>
+        <span className="text-[13px] font-semibold text-fg">{O.title}</span>
+        <Tag tone="chain">{O.campaignNo(id)}</Tag>
       </div>
       <p className="mt-1.5 text-[11px] leading-relaxed text-dim">
-        누구나 같은 숫자를 볼 수 있어요. 금액은 컨트랙트가 세는{" "}
-        <strong className="text-muted">{token.symbol} 수량</strong> 그대로예요.
+        {O.lead1}
+        <strong className="text-muted">{O.leadStrong(token.symbol)}</strong>
+        {O.lead2}
       </p>
 
       <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-line pt-4">
         <div>
-          <dt className="text-[11px] text-dim">보관 중인 대금</dt>
+          <dt className="text-[11px] text-dim">{O.held}</dt>
           <dd className="tnum mt-0.5 text-[16px] font-bold text-fg">
             {formatAmount(c.funded, token)}
           </dd>
           {hint(c.funded)}
         </div>
         <div>
-          <dt className="text-[11px] text-dim">지금까지 나간 대금</dt>
+          <dt className="text-[11px] text-dim">{O.released}</dt>
           <dd className="tnum mt-0.5 text-[16px] font-bold text-tide">
             {formatAmount(c.released, token)}
           </dd>
@@ -149,23 +152,29 @@ export default function OnchainPanel({
       {terms.length > 0 ? (
         <div className="mt-4 border-t border-line pt-4">
           {/* 줄마다 `남음`을 붙이면 같은 단어가 항목 수만큼 반복된다. 한 번만 말한다 */}
-          <div className="text-[12px] text-muted">항목별 남은 대금</div>
+          <div className="text-[12px] text-muted">{O.termsLeft}</div>
           <ul className="mt-2 space-y-1.5">
-            {terms.map((t) => (
-              <li key={t.index} className="flex items-baseline justify-between gap-3 text-[12px]">
-                <span className="text-dim">
-                  {campaign.terms[t.index]?.label ?? `항목 ${t.index}`}
-                </span>
-                <span className="tnum text-fg">{formatAmount(t.budget - t.spent, token)}</span>
-              </li>
-            ))}
+            {terms.map((term) => {
+              const local = campaign.terms[term.index];
+              return (
+                <li
+                  key={term.index}
+                  className="flex items-baseline justify-between gap-3 text-[12px]"
+                >
+                  <span className="text-dim">
+                    {local ? termCopy(t, local.kind).label : O.termFallback(term.index)}
+                  </span>
+                  <span className="tnum text-fg">{formatAmount(term.budget - term.spent, token)}</span>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : null}
 
       {/* 내가 받아간 것의 근거. 총액은 접은 줄에 있으니 여기는 tx 목록이 본문이다 */}
       <div className="mt-4 border-t border-line pt-4">
-        <div className="text-[12px] text-muted">내가 받은 기록</div>
+        <div className="text-[12px] text-muted">{O.myPayouts}</div>
         {payouts.length > 0 ? (
           <ul className="mt-2 space-y-1">
             {payouts.map((p) => (
@@ -184,7 +193,7 @@ export default function OnchainPanel({
           </ul>
         ) : (
           /* 접은 줄에 이미 0이 떠 있다. "없어요"를 또 쓰지 않고, 이 자리가 뭘 하는 곳인지 말한다 */
-          <p className="mt-1 text-[11px] text-dim">정산될 때마다 여기에 기록이 하나씩 쌓여요</p>
+          <p className="mt-1 text-[11px] text-dim">{O.myPayoutsEmpty}</p>
         )}
       </div>
 
@@ -194,7 +203,7 @@ export default function OnchainPanel({
         rel="noreferrer"
         className="mt-4 block border-t border-line pt-3 text-[11px] text-dim hover:text-tide"
       >
-        대금을 예치한 광고주 지갑 {shortHash(c.brand)} ↗
+        {O.brandWallet(shortHash(c.brand))}
       </a>
       </div>
     </details>

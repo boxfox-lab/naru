@@ -1,24 +1,56 @@
 import "@/styles/globals.css";
 import type {AppProps} from "next/app";
 import Head from "next/head";
+import {useRouter} from "next/router";
 import {AppProvider} from "@/lib/core/store";
+import {LOCALES, useT} from "@/lib/i18n";
 
-const TITLE = "NARU — 인플루언서 마케팅 대금, 약속한 대로 지급됩니다";
-const DESC =
-  "브랜드가 대금을 먼저 넣어두고, 성과가 확인된 만큼만 컨트랙트가 자동으로 지급합니다. 브랜드는 거부할 수 없고, 남은 돈은 돌려받습니다. GIWA 위에서 동작합니다.";
+/**
+ * `hreflang` 은 두 판이 같은 문서라는 걸 검색엔진에 알린다.
+ * 없으면 한국어판과 영어판이 서로 중복 문서로 잡힌다.
+ */
+const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://naru.compounding.co.kr";
+
+function Meta() {
+  const t = useT();
+  const {asPath, locale} = useRouter();
+  /* 쿼리·해시를 뺀 경로만 정규 주소로 쓴다 — `?ref=…` 마다 다른 문서가 되면 안 된다 */
+  const path = asPath.split(/[?#]/)[0];
+
+  return (
+    <Head>
+      <title>{t.common.meta.title}</title>
+      <meta name="description" content={t.common.meta.description} />
+      <meta name="viewport" content="width=device-width, initial-scale=1" />
+      <meta property="og:title" content={t.common.meta.title} />
+      <meta property="og:description" content={t.common.meta.description} />
+      <meta property="og:type" content="website" />
+      <meta property="og:locale" content={locale === "en" ? "en_US" : "ko_KR"} />
+      <link rel="canonical" href={`${SITE}${locale === "ko" ? "" : `/${locale}`}${path === "/" ? "" : path}`} />
+      {LOCALES.map((loc) => (
+        /*
+         * `hreflang` 을 소문자로 직접 준다.
+         *
+         * `hrefLang` 으로 쓰면 `next/head` 가 그 대소문자를 그대로 흘려서
+         * `hrefLang="ko"` 가 찍힌다. HTML 속성 이름은 `hreflang` 이고,
+         * 크롤러는 그것만 읽는다 — 대소문자가 어긋나면 있으나 마나다.
+         */
+        <link
+          key={loc}
+          rel="alternate"
+          {...{hreflang: loc}}
+          href={`${SITE}${loc === "ko" ? "" : `/${loc}`}${path === "/" ? "" : path}`}
+        />
+      ))}
+      <link rel="icon" href="/favicon.ico" />
+    </Head>
+  );
+}
 
 export default function App({Component, pageProps}: AppProps) {
   return (
     <AppProvider>
-      <Head>
-        <title>{TITLE}</title>
-        <meta name="description" content={DESC} />
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta property="og:title" content={TITLE} />
-        <meta property="og:description" content={DESC} />
-        <meta property="og:type" content="website" />
-        <link rel="icon" href="/favicon.ico" />
-      </Head>
+      <Meta />
       <Component {...pageProps} />
     </AppProvider>
   );

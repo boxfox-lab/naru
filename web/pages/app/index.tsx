@@ -3,26 +3,29 @@ import AppShell from "@/components/app/AppShell";
 import {Button, Card, Meter, Tag, cx} from "@/components/ui";
 import {convKey, useApp, won} from "@/lib/core/store";
 import type {AppState, Campaign} from "@/lib/core/types";
+import {useT} from "@/lib/i18n";
 
-const STATUS: Record<Campaign["status"], {label: string; tone: "good" | "mock" | "neutral" | "proto"}> = {
-  draft: {label: "작성 중", tone: "proto"},
-  funding: {label: "예치 대기", tone: "mock"},
-  active: {label: "진행 중", tone: "good"},
-  closed: {label: "종료", tone: "neutral"},
+/** 이름은 사전에 있다 (`t.app.shared.status`). 여기 남은 건 색뿐이다 */
+const STATUS_TONE: Record<Campaign["status"], "good" | "mock" | "neutral" | "proto"> = {
+  draft: "proto",
+  funding: "mock",
+  active: "good",
+  closed: "neutral",
 };
 
 function EmptyState() {
+  const e = useT().app.dashboard.empty;
   return (
     <Card className="px-6 py-16 text-center">
       <div className="mx-auto mb-5 grid size-14 place-items-center rounded-2xl bg-fg/5 text-[24px]">📣</div>
-      <p className="text-[17px] font-bold text-fg">아직 캠페인이 없습니다</p>
+      <p className="text-[17px] font-bold text-fg">{e.title}</p>
       <p className="mx-auto mt-3 max-w-md text-[14px] leading-relaxed text-muted">
-        무엇을 이루고 싶은지만 고르면 나머지는 채워드립니다.
+        {e.body1}
         <br />
-        예산과 조건은 만들면서 바꿀 수 있고, 예치 전까지 비용이 들지 않습니다.
+        {e.body2}
       </p>
       <Link href="/app/new" className="mt-7 inline-block">
-        <Button size="lg">첫 캠페인 만들기</Button>
+        <Button size="lg">{e.cta}</Button>
       </Link>
     </Card>
   );
@@ -71,8 +74,9 @@ function todo(state: AppState, campaign: Campaign) {
 }
 
 function CampaignCard({campaign}: {campaign: Campaign}) {
+  const t = useT();
+  const c = t.app.dashboard.card;
   const {state} = useApp();
-  const status = STATUS[campaign.status];
   const budget = campaign.terms.reduce((s, t) => s + t.budget, 0);
   const joined = state.participations.filter((p) => p.campaignId === campaign.id).length;
   const {review, payout, unsettled} = todo(state, campaign);
@@ -85,16 +89,15 @@ function CampaignCard({campaign}: {campaign: Campaign}) {
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[15px] font-bold text-fg">
-                {campaign.title || "제목 없는 캠페인"}
+                {campaign.title || t.app.shared.untitled}
               </span>
-              <Tag tone={status.tone}>{status.label}</Tag>
-              {review > 0 ? <Tag tone="mock">검토 {review}건</Tag> : null}
-              {payout > 0 ? <Tag tone="mock">지급 대기 {payout}건</Tag> : null}
-              {unsettled > 0 ? <Tag tone="neutral">미정산 주문 {unsettled}건</Tag> : null}
+              <Tag tone={STATUS_TONE[campaign.status]}>{t.app.shared.status[campaign.status]}</Tag>
+              {review > 0 ? <Tag tone="mock">{c.review(review)}</Tag> : null}
+              {payout > 0 ? <Tag tone="mock">{c.payout(payout)}</Tag> : null}
+              {unsettled > 0 ? <Tag tone="neutral">{c.unsettled(unsettled)}</Tag> : null}
             </div>
             <p className="mt-1 text-[12px] text-dim">
-              {campaign.product || "제품 미지정"} · 지급 항목 {campaign.terms.length}개 · 참여{" "}
-              {joined}명
+              {campaign.product || c.noProduct} · {c.meta(campaign.terms.length, joined)}
             </p>
           </div>
           {/* 예치 전에는 집행이 있을 수 없다. 0을 크게 띄우는 대신 예치할 금액을 적는다 */}
@@ -103,7 +106,7 @@ function CampaignCard({campaign}: {campaign: Campaign}) {
               {won(needsFunding ? budget : campaign.released)}
             </div>
             <div className="text-[11px] text-dim">
-              {needsFunding ? "예치 예정" : `집행 / ${won(campaign.funded)}`}
+              {needsFunding ? c.toFund : c.released(won(campaign.funded))}
             </div>
           </div>
         </div>
@@ -118,11 +121,9 @@ function CampaignCard({campaign}: {campaign: Campaign}) {
       {/* 예치 안 된 캠페인은 아무에게도 안 보인다. 목록에서 바로 끝낼 수 있어야 한다 */}
       {needsFunding ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-          <span className="text-[12px] text-muted">
-            예치해야 크리에이터에게 보입니다. 예치 전까지 비용이 들지 않습니다.
-          </span>
+          <span className="text-[12px] text-muted">{c.fundHint}</span>
           <Link href={`/app/c/${campaign.id}/fund`}>
-            <Button size="sm">{won(budget)} 예치하기</Button>
+            <Button size="sm">{c.fundCta(won(budget))}</Button>
           </Link>
         </div>
       ) : null}
@@ -131,6 +132,8 @@ function CampaignCard({campaign}: {campaign: Campaign}) {
 }
 
 export default function DashboardPage() {
+  const t = useT();
+  const d = t.app.dashboard;
   const {state} = useApp();
   /* 다른 브랜드 캠페인도 같은 상태에 들어 있다. 내 것만 본다 */
   const campaigns = state.campaigns.filter((c) => c.brand === state.brand?.brandName);
@@ -150,28 +153,28 @@ export default function DashboardPage() {
 
   const stats = [
     /* 캠페인마다 토큰이 달라서 수량을 더할 수 없다. 합계만 원화로 환산한다 */
-    {k: "예치 총액", v: won(totals.funded), hint: `진행 중 ${active}건 · 원화 환산`},
-    {k: "집행", v: won(totals.released), hint: "성과가 확인된 만큼 · 원화 환산"},
+    {k: d.stats.funded, v: won(totals.funded), hint: d.stats.fundedHint(active)},
+    {k: d.stats.released, v: won(totals.released), hint: d.stats.releasedHint},
     {
-      k: "남은 금액",
+      k: d.stats.remaining,
       v: won(Math.max(0, totals.funded - totals.released)),
-      hint: "미달분은 반환됩니다",
+      hint: d.stats.remainingHint,
     },
     {
-      k: "내 차례",
-      v: `${totals.todo}건`,
-      hint: totals.todo > 0 ? "검토·지급을 기다립니다" : "기다리는 일이 없습니다",
+      k: d.stats.todo,
+      v: d.stats.todoCount(totals.todo),
+      hint: totals.todo > 0 ? d.stats.todoWaiting : d.stats.todoNone,
       alert: totals.todo > 0,
     },
   ];
 
   return (
     <AppShell
-      title="캠페인"
+      title={d.title}
       action={
         campaigns.length > 0 ? (
           <Link href="/app/new">
-            <Button>캠페인 만들기</Button>
+            <Button>{d.create}</Button>
           </Link>
         ) : null
       }

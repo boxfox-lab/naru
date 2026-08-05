@@ -4,6 +4,7 @@ import {checkBrief} from "./brief";
 import {fetchChainCampaigns} from "@/remotes";
 import {eligibilityChecks} from "./eligibility";
 import {influencerByEmail, initialState, seededState} from "./seed";
+import {type Dict, useT} from "@/lib/i18n";
 import type {
   AppState,
   BrandAccount,
@@ -144,8 +145,9 @@ export function reducer(state: AppState, action: Action): AppState {
           brandName: action.brandName,
           authMethod: action.method,
           address: action.address,
+          /* 분야는 온체인 대조에 쓰이는 값이라 번역하지 않는다 (`CATEGORIES`) */
           category: "뷰티",
-          country: "대한민국",
+          country: "",
           website: "",
           storeConnected: false,
           storeDomain: "",
@@ -650,23 +652,22 @@ export type MyStage =
   | "earning" // 게시분 받음, 성과가 계속 쌓이는 중
   | "done"; // 끝난 광고
 
-interface StageInfo {
-  label: string;
-  /** 지금 내가 눌러야 할 것 */
-  todo: string | null;
-}
-
-const MY_STAGE: Record<MyStage, StageInfo> = {
-  open: {label: "참여 전", todo: "참여하기"},
-  joined: {label: "참여함", todo: "초안 검수받기"},
-  review: {label: "검수 중", todo: null},
-  /* `고쳐야 함`은 무엇을 고치라는 건지가 없다. 되돌아온 건 원고다 */
-  rejected: {label: "원고 수정 필요", todo: "고쳐서 다시 보내기"},
-  approved: {label: "검수 통과", todo: "게시하고 주소 넣기"},
-  ready: {label: "올릴 차례", todo: "게시하고 주소 넣기"},
-  posted: {label: "확인 중", todo: null},
-  earning: {label: "정산 중", todo: null},
-  done: {label: "끝남", todo: null},
+/**
+ * 단계마다 지금 내가 눌러야 할 것이 있는가.
+ *
+ * 라벨과 할 일 문장은 사전에 있다 (`t.me.stage`). 여기 남은 건 **있고 없고**뿐이다 —
+ * `myTurn` 은 문장이 아니라 이 표로 정해져야 언어를 바꿔도 흐름이 안 바뀐다.
+ */
+const HAS_TODO: Record<MyStage, boolean> = {
+  open: true,
+  joined: true,
+  review: false,
+  rejected: true,
+  approved: true,
+  ready: true,
+  posted: false,
+  earning: false,
+  done: false,
 };
 
 export interface MyTermStat {
@@ -709,7 +710,7 @@ export interface MyCampaign {
   peers: number;
 }
 
-function myCampaign(state: AppState, campaign: Campaign, meId: string): MyCampaign {
+function myCampaign(state: AppState, campaign: Campaign, meId: string, t: Dict): MyCampaign {
   const joined = state.participations.some(
     (p) => p.influencerId === meId && p.campaignId === campaign.id,
   );
@@ -771,11 +772,11 @@ function myCampaign(state: AppState, campaign: Campaign, meId: string): MyCampai
                 ? "earning"
                 : "posted";
 
-  const info = MY_STAGE[stage];
+  const hasTodo = HAS_TODO[stage];
   const el = campaign.eligibility;
   const me = state.influencers.find((i) => i.id === meId);
   /* 안 걸어 둔 조건은 검사하지 않는다 (eligibility.ts) */
-  const checks = me ? eligibilityChecks(me, el) : [];
+  const checks = me ? eligibilityChecks(t, me, el) : [];
 
   const elapsed = Math.floor((Date.now() - campaign.createdAt) / 86_400_000);
 
@@ -784,9 +785,9 @@ function myCampaign(state: AppState, campaign: Campaign, meId: string): MyCampai
     joined,
     submission,
     stage,
-    stageLabel: info.label,
-    todo: info.todo,
-    myTurn: info.todo !== null && joined,
+    stageLabel: t.me.shared.stage[stage].label,
+    todo: hasTodo ? t.me.shared.stage[stage].todo : null,
+    myTurn: hasTodo && joined,
     hasReview: needsReview,
     earned: mine.reduce((s, p) => s + p.amount, 0),
     /* 확정분은 1인 1건짜리 중 아직 안 받은 것만. 공유 항목은 남을지 알 수 없다 */
@@ -825,6 +826,7 @@ export function hasSampleData(state: AppState): boolean {
 /** 내가 참여한 광고 전부 — 진행 중이 먼저, 그중에서도 내 차례가 맨 위 */
 export function useMyCampaigns() {
   const {state} = useApp();
+  const t = useT();
   return useMemo(() => {
     if (!state.session) return {live: [], done: [], todos: []};
     const id = state.session;
@@ -833,7 +835,7 @@ export function useMyCampaigns() {
       .filter((p) => p.influencerId === id)
       .map((p) => state.campaigns.find((c) => c.id === p.campaignId))
       .filter((c): c is Campaign => Boolean(c))
-      .map((c) => myCampaign(state, c, id));
+      .map((c) => myCampaign(state, c, id, t));
 
     const live = rows
       .filter((r) => r.stage !== "done")
@@ -844,17 +846,18 @@ export function useMyCampaigns() {
       done: rows.filter((r) => r.stage === "done"),
       todos: live.filter((r) => r.myTurn),
     };
-  }, [state]);
+  }, [state, t]);
 }
 
 /** 광고 한 건을 내 눈으로 본 것 */
 export function useMyCampaign(campaignId: string): MyCampaign | null {
   const {state} = useApp();
+  const t = useT();
   return useMemo(() => {
     const campaign = state.campaigns.find((c) => c.id === campaignId);
     if (!campaign || !state.session) return null;
-    return myCampaign(state, campaign, state.session);
-  }, [state, campaignId]);
+    return myCampaign(state, campaign, state.session, t);
+  }, [state, campaignId, t]);
 }
 
 /* ─────────────────────── 광고주 관점 파생값 ─────────────────────── */
@@ -874,15 +877,7 @@ export type ParticipantStage =
   | "posted" // 올림 ← 광고주 차례 (확인하고 지급)
   | "paid"; // 게시분 지급 완료
 
-const STAGE_LABEL: Record<ParticipantStage, string> = {
-  joined: "참여함",
-  ready: "게시 대기",
-  review: "검토 요청함",
-  rejected: "수정 요청함",
-  approved: "승인함 · 게시 대기",
-  posted: "게시함",
-  paid: "지급 완료",
-};
+/* 라벨은 사전에 있다 (`t.app.participantStage`) */
 
 export interface ParticipantRow {
   influencer: Influencer;
@@ -908,6 +903,7 @@ export interface TermStat {
 
 export function useCampaignView(campaignId: string) {
   const {state} = useApp();
+  const t = useT();
 
   return useMemo(() => {
     const campaign = state.campaigns.find((c) => c.id === campaignId) ?? null;
@@ -960,7 +956,7 @@ export function useCampaignView(campaignId: string) {
           influencer,
           submission,
           stage,
-          stageLabel: STAGE_LABEL[stage],
+          stageLabel: t.app.shared.participantStage[stage],
           paid,
           conversions,
           unsettled: Math.max(0, conversions - settled),
@@ -993,7 +989,7 @@ export function useCampaignView(campaignId: string) {
       awaitingPayout: participants.filter((p) => p.stage === "posted").length,
       unsettledConversions: participants.reduce((s, p) => s + p.unsettled, 0),
     };
-  }, [state, campaignId]);
+  }, [state, campaignId, t]);
 }
 
 /* 정의는 `tokens.ts` 에 있다. 토큰 표기 함수들과 한 곳에 두어야 갈라지지 않는다 */

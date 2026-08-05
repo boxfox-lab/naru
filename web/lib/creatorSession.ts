@@ -1,3 +1,4 @@
+import type {Dict} from "@/lib/i18n";
 import {toHex} from "viem";
 import {
   bindSessionAddress,
@@ -60,22 +61,25 @@ export async function loginWithWalletFlow(): Promise<LoginResult> {
 
     const body = await loginWithWallet({address, signature, nonce});
     if (body?.error || !body?.session) {
-      return {ok: false, reason: "failed", message: body?.error ?? "로그인에 실패했습니다"};
+      return {ok: false, reason: "failed", message: body?.error ?? ""};
     }
     return {ok: true, address: body.session.address, id: body.session.id};
   } catch (err) {
     if ((err as {code?: number})?.code === 4001) return {ok: false, reason: "rejected"};
-    return {ok: false, reason: "failed", message: (err as Error)?.message ?? "로그인에 실패했습니다"};
+    return {ok: false, reason: "failed", message: (err as Error)?.message ?? ""};
   }
 }
 
-/** 로그인이 안 된 이유를 화면에 그대로 쓸 문장 */
-export function loginReason(r: Exclude<LoginResult, {ok: true}>): string {
-  if (r.reason === "no_wallet") {
-    return "이 브라우저에서는 지갑을 찾을 수 없어요. 지갑이 있는 브라우저로 열거나, 아래에서 둘러보기로 시작하세요.";
-  }
-  if (r.reason === "rejected") return "서명을 취소하셨어요. 지갑으로 시작하려면 서명이 한 번 필요합니다.";
-  return r.reason === "failed" ? r.message : "로그인에 실패했습니다";
+/**
+ * 로그인이 안 된 이유.
+ *
+ * 사전을 받는다 — 여기서 문장을 만들면 영어 화면에 한국어 안내가 뜬다.
+ * `failed` 의 `message` 는 서버·지갑이 준 문장이라 번역할 수 없어 그대로 흘린다.
+ */
+export function loginReason(t: Dict, r: Exclude<LoginResult, {ok: true}>): string {
+  if (r.reason === "no_wallet") return t.auth.wallet.loginNoWallet;
+  if (r.reason === "rejected") return t.auth.wallet.loginRejected;
+  return r.reason === "failed" && r.message ? r.message : t.auth.wallet.loginFailed;
 }
 
 export async function closeSession(): Promise<void> {
@@ -125,17 +129,15 @@ export async function bindPayoutAddress(influencerId: string): Promise<BindResul
     /* 4001 = 사용자 거절 */
     const code = (err as {code?: number})?.code;
     if (code === 4001) return {ok: false, reason: "rejected"};
-    return {ok: false, reason: "failed", message: (err as Error)?.message ?? "지갑 연결에 실패했습니다"};
+    return {ok: false, reason: "failed", message: (err as Error)?.message ?? ""};
   }
 }
 
-/** 지갑이 필요한 이유를 화면에 그대로 쓸 문장 */
-export function bindReason(r: Exclude<BindResult, {ok: true}>): string {
-  if (r.reason === "no_wallet") {
-    return "이 브라우저에서는 지갑을 찾을 수 없어요. 대금을 받으려면 지갑이 있는 브라우저로 열어주세요.";
-  }
-  if (r.reason === "rejected") return "지갑 연결을 취소하셨어요. 대금을 받을 주소가 있어야 정산됩니다.";
-  return r.message;
+/** 지갑이 필요한 이유. `loginReason` 과 같은 규칙이다 */
+export function bindReason(t: Dict, r: Exclude<BindResult, {ok: true}>): string {
+  if (r.reason === "no_wallet") return t.auth.wallet.bindNoWallet;
+  if (r.reason === "rejected") return t.auth.wallet.bindRejected;
+  return r.reason === "failed" && r.message ? r.message : t.auth.wallet.bindFailed;
 }
 
 /** X 계정 연결 — 코드 확인을 서버가 한다 */

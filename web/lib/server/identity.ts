@@ -113,7 +113,7 @@ export async function issueIdentity(input: {
   followers: number;
   sourceHash: Hex;
 }): Promise<Hex> {
-  if (!identityReady()) throw new Error("어테스터 설정이 없습니다");
+  if (!identityReady()) throw new Error("attestor is not configured");
   const {wallet, pub} = clients();
 
   const hash = await wallet.writeContract({
@@ -144,10 +144,10 @@ export async function issueIdentity(input: {
   });
 
   const receipt = await pub.waitForTransactionReceipt({hash});
-  if (receipt.status !== "success") throw new Error("신원 기록이 실패했습니다");
+  if (receipt.status !== "success") throw new Error("the identity record transaction failed");
   const logs = parseEventLogs({abi: EAS_ABI, eventName: "Attested", logs: receipt.logs});
   const uid = logs[0]?.args.uid;
-  if (!uid) throw new Error("Attested 이벤트에서 UID를 찾지 못했습니다");
+  if (!uid) throw new Error("no UID found in the Attested event");
   return uid;
 }
 

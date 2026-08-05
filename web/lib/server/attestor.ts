@@ -102,22 +102,34 @@ const ESCROW_ABI = parseAbi([
 ]);
 
 /** revert 이름을 시연 중에도 읽히는 문장으로 */
-export const REVERT_HELP: Record<string, string> = {
-  UnitCapReached: "이미 이 조건으로 지급받았습니다 (1인 상한).",
-  AttestationReused: "이미 사용된 어테스테이션입니다.",
-  TermBudgetExhausted: "이 항목의 예산이 소진됐습니다.",
-  ClaimWindowClosed: "정산 유예기간이 끝났습니다.",
-  UntrustedAttester: "이 캠페인이 신뢰하는 어테스터가 아닙니다.",
-  WrongSchema: "어테스테이션 스키마가 항목의 스키마와 다릅니다.",
-  NotEligible: "참여 자격이 없습니다 (joinCampaign 필요).",
-  ScoreTooLow: "평판 온도가 캠페인 기준에 못 미칩니다.",
-  FollowersTooLow: "팔로워 수가 캠페인 기준에 못 미칩니다.",
-  CategoryMismatch: "분야가 캠페인 조건과 다릅니다.",
-  PlatformMismatch: "플랫폼이 캠페인 조건과 다릅니다.",
-  PreApprovalRequired: "이 항목은 광고주 승인이 먼저 필요합니다.",
-  PreApprovalMissing: "광고주 승인이 아직 체인에 기록되지 않았습니다.",
-  BriefMismatch: "승인받은 요청사항과 이 항목의 요청사항이 다릅니다.",
-};
+/**
+ * 컨트랙트가 되돌린 이유 중 화면에 옮길 수 있는 것.
+ *
+ * 문장은 여기 없다 — 이 모듈은 서버에서만 돌고, 서버는 보는 사람이 어느 언어로
+ * 읽는지 모른다. 이름을 그대로 `code` 로 돌려주고 화면이 옮긴다
+ * (`t.errors.revert` · `apiErrorText`). 여기 없는 이름은 원문 그대로 흘린다.
+ */
+export const REVERT_CODES = [
+  "UnitCapReached",
+  "AttestationReused",
+  "TermBudgetExhausted",
+  "ClaimWindowClosed",
+  "UntrustedAttester",
+  "WrongSchema",
+  "NotEligible",
+  "ScoreTooLow",
+  "FollowersTooLow",
+  "CategoryMismatch",
+  "PlatformMismatch",
+  "PreApprovalRequired",
+  "PreApprovalMissing",
+  "BriefMismatch",
+];
+
+/** 되돌림 메시지에서 우리가 아는 이름을 찾아낸다 */
+export function revertCode(message: string): string | undefined {
+  return REVERT_CODES.find((name) => message.includes(name));
+}
 
 const ZERO_UID = `0x${"00".repeat(32)}` as Hex;
 
@@ -149,10 +161,10 @@ async function attest(args: {
   });
   /* UID는 블록 타임스탬프에 의존한다. 시뮬레이션이 아니라 영수증에서 읽는다 */
   const receipt = await pub.waitForTransactionReceipt({hash});
-  if (receipt.status !== "success") throw new Error("어테스테이션 발급이 실패했습니다");
+  if (receipt.status !== "success") throw new Error("issuing the attestation failed");
   const logs = parseEventLogs({abi: EAS_ABI, eventName: "Attested", logs: receipt.logs});
   const uid = logs[0]?.args.uid;
-  if (!uid) throw new Error("Attested 이벤트에서 UID를 찾지 못했습니다");
+  if (!uid) throw new Error("no UID found in the Attested event");
   return uid;
 }
 
@@ -188,7 +200,7 @@ export async function issuePreApproval(input: {
   /** 결정적 규칙 통과 비트맵 */
   checksPassed?: number;
 }): Promise<Hex> {
-  if (!preApprovalReady()) throw new Error("PREAPPROVAL_SCHEMA_UID 가 없습니다");
+  if (!preApprovalReady()) throw new Error("PREAPPROVAL_SCHEMA_UID is not set");
   return attest({
     schema: PREAPPROVAL_SCHEMA as Hex,
     recipient: input.influencer,
@@ -317,7 +329,7 @@ export interface JoinResult {
  * 지명(Allowlist)은 주소가 목록에 있어야 하고, 그 목록은 지금 비어 있다 (TODO §2.4).
  */
 export async function joinOnchain(input: JoinInput): Promise<JoinResult> {
-  if (!attestorReady()) throw new Error("어테스터 설정이 없습니다 (ATTESTOR_PRIVATE_KEY)");
+  if (!attestorReady()) throw new Error("attestor is not configured (ATTESTOR_PRIVATE_KEY)");
   const {wallet, pub} = clients();
   const escrow = ESCROW_ADDRESS as Address;
   const id = BigInt(input.campaignId);
@@ -339,7 +351,7 @@ export async function joinOnchain(input: JoinInput): Promise<JoinResult> {
   if (already) return {already: true};
 
   if (!/^0x[0-9a-fA-F]{64}$/.test(CREDENTIAL_SCHEMA)) {
-    throw new Error("CREDENTIAL_SCHEMA_UID가 없어 참여 자격을 증명할 수 없습니다");
+    throw new Error("CREDENTIAL_SCHEMA_UID is not set, so eligibility cannot be attested");
   }
 
   const credentialUid = await attest({
@@ -377,7 +389,7 @@ export async function joinOnchain(input: JoinInput): Promise<JoinResult> {
     args: [id, credentialUid],
   });
   const receipt = await pub.waitForTransactionReceipt({hash: joinTx});
-  if (receipt.status !== "success") throw new Error("참여 트랜잭션이 실패했습니다");
+  if (receipt.status !== "success") throw new Error("the join transaction failed");
 
   return {already: false, credentialUid, joinTx};
 }
@@ -389,7 +401,7 @@ export async function joinOnchain(input: JoinInput): Promise<JoinResult> {
  * 서버가 대신 부르고, 돈은 어테스테이션의 recipient에게 간다 (PROTOCOL.md §8).
  */
 export async function payOnchain(input: PayoutInput): Promise<PayoutResult> {
-  if (!attestorReady()) throw new Error("어테스터 설정이 없습니다 (ATTESTOR_PRIVATE_KEY)");
+  if (!attestorReady()) throw new Error("attestor is not configured (ATTESTOR_PRIVATE_KEY)");
   const {wallet, pub, account} = clients();
   const escrow = ESCROW_ADDRESS as Address;
   const id = BigInt(input.campaignId);
@@ -404,7 +416,7 @@ export async function payOnchain(input: PayoutInput): Promise<PayoutResult> {
   const onchainAttestor = campaign[8] as Address;
   if (onchainAttestor.toLowerCase() !== account.address.toLowerCase()) {
     throw new Error(
-      `이 캠페인의 어테스터가 우리가 아닙니다 (${onchainAttestor}). 예치할 때 어테스터를 잘못 넣었습니다.`,
+      `this campaign\u0027s attestor is not us (${onchainAttestor}); the wrong attestor was set at deposit time`,
     );
   }
 
@@ -487,7 +499,7 @@ export async function payOnchain(input: PayoutInput): Promise<PayoutResult> {
     args: [id, BigInt(input.termId), uid],
   });
   const receipt = await pub.waitForTransactionReceipt({hash: payTx});
-  if (receipt.status !== "success") throw new Error("지급 트랜잭션이 실패했습니다");
+  if (receipt.status !== "success") throw new Error("the payout transaction failed");
 
   return {...(out as PayoutResult), payTx};
 }
