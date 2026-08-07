@@ -3,7 +3,7 @@ import {useRouter} from "next/router";
 import {useEffect, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Meter, Tag, TrustBadge, TxBadge, cx} from "@/components/ui";
-import {useApp, useCampaignView} from "@/lib/core/store";
+import {isMine, useApp, useCampaignView} from "@/lib/core/store";
 import {keccak256, toHex} from "viem";
 import {getInjectedProvider, shortHash} from "@/lib/chain";
 import {shortBrief} from "@/lib/core/brief";
@@ -436,8 +436,8 @@ export default function CampaignDetailPage() {
   }, [openId, stillPending]);
 
   if (!ready) return <AppShell>{null}</AppShell>;
-  /* 남의 브랜드 캠페인은 주소를 알아도 열리지 않는다 */
-  if (!view || view.campaign.brand !== state.brand?.brandName) {
+  /* 남의 캠페인은 주소를 알아도 열리지 않는다. 기준은 예치한 지갑이다 (`myCampaigns`) */
+  if (!view || !isMine(state, view.campaign)) {
     return (
       <AppShell title={C.notFound} back={{href: "/app", label: C.backToList}}>
         <Card className="p-8 text-center text-[14px] text-muted">{C.notFoundBody}</Card>

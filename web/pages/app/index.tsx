@@ -1,7 +1,7 @@
 import Link from "next/link";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Meter, Tag, cx} from "@/components/ui";
-import {convKey, useApp, won} from "@/lib/core/store";
+import {myCampaigns, convKey, useApp, won} from "@/lib/core/store";
 import type {AppState, Campaign} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
 
@@ -135,8 +135,7 @@ export default function DashboardPage() {
   const t = useT();
   const d = t.app.dashboard;
   const {state} = useApp();
-  /* 다른 브랜드 캠페인도 같은 상태에 들어 있다. 내 것만 본다 */
-  const campaigns = state.campaigns.filter((c) => c.brand === state.brand?.brandName);
+  const campaigns = myCampaigns(state);
 
   const totals = campaigns.reduce(
     (acc, c) => {

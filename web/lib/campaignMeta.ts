@@ -283,6 +283,8 @@ export function campaignFromChain(chain: ChainCampaign, meta: CampaignMeta): Cam
     id: `chain_${chain.id}`,
     goalId: meta.goalId,
     brand: meta.brand,
+    /* 상호가 아니라 예치한 지갑이다. 콘솔이 "내 캠페인"을 이걸로 고른다 */
+    brandAddress: chain.brand,
     title: meta.title,
     product: meta.product,
     about: meta.about,

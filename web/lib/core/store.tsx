@@ -448,11 +448,15 @@ const STORAGE_KEY = "naru.app.v3";
 /**
  * 저장된 상태와 같이 넣어 두는 도장.
  *
- * 모델이나 시드가 바뀌면 이 값을 올린다. 예전 상태를 들고 있던 사람은
- * 그때 한 번 새로 받는다 — 이게 없으면 배포할 때마다 "어제 보이던 광고가
- * 사라졌다"가 된다 (새 캠페인이 저장본에 없어서 상세가 404로 뜬다).
+ * 모델이 바뀌면 이 값을 올린다. 예전 상태를 들고 있던 사람은 그때 한 번
+ * 새로 받는다 — 이게 없으면 배포할 때마다 "어제 보이던 광고가 사라졌다"가 된다.
+ *
+ * ⚠️ **표본을 지운 것만으로는 부족하다** (2026-08-07). 코드에서 시드를 없애도
+ * 이미 심어 둔 브라우저에는 `물결 MULGYEOL` 과 `딥오션 세럼` 이 그대로 남아서,
+ * 예치한 적 없는 사람에게 예치 3,000,000 원짜리 콘솔이 열렸다. 도장을 올려야
+ * 그 저장본이 버려진다.
  */
-const SEED_STAMP = "2026-07-31.find";
+const SEED_STAMP = "2026-08-07.no-sample";
 
 interface Saved {
   stamp: string;
@@ -787,6 +791,27 @@ export function isTourSession(state: AppState): boolean {
   /* 광고주는 지갑으로만 가입한다 (`/signup`). 지갑이 아닌 계정은 표본뿐이다 */
   if (state.brand) return state.brand.authMethod !== "wallet";
   return false;
+}
+
+/**
+ * 광고주 콘솔이 보는 "내 캠페인".
+ *
+ * 기준은 **예치한 지갑**이다 (`brandAddress`). 예전에는 상호 문자열(`brand`)로
+ * 골랐는데, 그건 광고주가 직접 적은 이름이라 두 가지가 동시에 깨졌다 —
+ * 같은 지갑으로 다시 들어와도 이름을 달리 적으면 자기 캠페인이 안 보였고,
+ * 남이 같은 이름을 적으면 그 캠페인이 내 콘솔에 섞였다 (2026-08-07).
+ *
+ * 아직 예치 전인 초안은 체인에 없어서 주소가 없다. 그건 이 브라우저가 만든
+ * 것이므로 그대로 보여준다.
+ */
+export function isMine(state: AppState, c: Campaign): boolean {
+  if (!c.fromChain) return c.brand === state.brand?.brandName;
+  const mine = (state.brand?.address ?? "").toLowerCase();
+  return !!mine && (c.brandAddress ?? "").toLowerCase() === mine;
+}
+
+export function myCampaigns(state: AppState): Campaign[] {
+  return state.campaigns.filter((c) => isMine(state, c));
 }
 
 /** 내가 참여한 광고 전부 — 진행 중이 먼저, 그중에서도 내 차례가 맨 위 */

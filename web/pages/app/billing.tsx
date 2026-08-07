@@ -1,6 +1,6 @@
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Tag} from "@/components/ui";
-import {useApp, won} from "@/lib/core/store";
+import {myCampaigns, useApp, won} from "@/lib/core/store";
 import {BCP47, useLocale, useT} from "@/lib/i18n";
 import {termCopy} from "@/lib/i18n/format";
 
@@ -14,7 +14,7 @@ export default function BillingPage() {
   const {state} = useApp();
   /* 내 브랜드 캠페인에서 나간 것만 — 상태에는 다른 브랜드 캠페인도 들어 있다 */
   const mine = new Set(
-    state.campaigns.filter((c) => c.brand === state.brand?.brandName).map((c) => c.id),
+    myCampaigns(state).map((c) => c.id),
   );
   const rows = state.payouts.filter((p) => mine.has(p.campaignId));
   const total = rows.reduce((s, p) => s + p.amount, 0);
