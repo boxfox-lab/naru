@@ -172,67 +172,38 @@ function Kpis() {
  * 여기서 파는 건 "쉬움"이 아니라 그 다음 협상의 근거다.
  */
 /**
- * 다음 광고주에게 내미는 실적 카드.
+ * 온체인 실적이 무엇으로 이뤄지는지.
  *
- * **폰 목업을 쓰지 않는다.** 전에는 `/me/profile`을 그대로 폰 안에 넣어 놨는데,
- * 이 절의 주장은 "이 기록이 우리 앱 밖으로 나간다"는 것이다. 우리 앱 화면을
- * 폰 껍데기에 담아 보여주면 정확히 반대로 읽힌다 — 기록이 앱 안에 산다고.
- * 그래서 앱 UI가 아니라 **건네받는 문서**의 꼴로 세운다. 하단 탭도 뺐다.
+ * ⚠️ 여기에 **지어낸 실적 카드**가 있었다 — `@analuiza.skin` · `9건 완주` ·
+ * `약속 이행 100%` · 광고주 셋과 누적 정산 638,000원. `온체인 실적` 뱃지까지
+ * 달아 놓고 체인에 없는 숫자를 적은 것이라, 이 절의 주장을 스스로 무너뜨렸다
+ * (2026-08-07에 지웠다).
  *
- * 광고주 이름을 넣은 것도 그래서다. 포트폴리오에서 다음 상대가 먼저 보는 건
- * 금액이 아니라 누구와 무엇을 했느냐다. 그게 없으면 그냥 정산 내역서다.
- *
- * 확인 방법을 줄마다 적는다(`proof`). 이 절의 첫 문단이 "스크린샷과 다르다"고
- * 말하는데, 무엇으로 확인했는지가 없으면 그 주장의 근거가 화면에 없다.
+ * 대신 **무엇이 실제로 체인에 남는지**를 적는다. 숫자가 없어도 논지는 그대로다 —
+ * 이 기록이 우리 앱 밖에 있다는 것이 요지이기 때문이다. 사람마다 다른 값은
+ * 로그인한 뒤 `/me/profile` 에서 본인 것을 본다.
  */
 function RecordCard() {
   const c = useT().landing.creatorPage.growth.card;
-  const total = c.rows.reduce((s, r) => s + r.amount, 0);
 
   return (
     <figure className="rounded-2xl border border-line bg-surface p-6 shadow-[0_1px_2px_rgba(0,0,0,0.04)]">
       <figcaption className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[13px] font-semibold text-fg">@analuiza.skin</span>
+        <span className="text-[13px] font-semibold text-fg">{c.title}</span>
         <Tag tone="chain">{c.badge}</Tag>
       </figcaption>
 
-      <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-line pt-4">
-        <span className="tnum display text-[30px] leading-none font-extrabold text-fg">
-          {c.doneCount}
-        </span>
-        <span className="text-[13px] text-muted">{c.doneLabel}</span>
-      </div>
-
-      <dl className="mt-4 grid grid-cols-3 gap-3">
-        {c.stats.map((x) => (
-          <div key={x.k}>
-            <dt className="text-[11px] text-dim">{x.k}</dt>
-            <dd className="tnum mt-0.5 text-[15px] font-bold text-fg">{x.v}</dd>
-          </div>
-        ))}
-      </dl>
-
-      <ul className="mt-6 divide-y divide-line border-t border-line">
-        {c.rows.map((r) => (
-          <li key={r.campaign} className="flex items-start justify-between gap-4 py-3.5">
-            <div className="min-w-0">
-              <div className="text-[13px] font-medium text-fg">{r.campaign}</div>
-              <div className="mt-0.5 text-[11px] text-dim">
-                {r.brand} · {r.proof}
-              </div>
-            </div>
-            <div className="tnum shrink-0 text-[13px] font-semibold text-tide">{won(r.amount)}</div>
+      <ul className="mt-4 divide-y divide-line border-t border-line">
+        {c.items.map((x) => (
+          <li key={x.k} className="py-3.5">
+            <div className="text-[13px] font-medium text-fg">{x.k}</div>
+            <div className="mt-0.5 text-[11px] leading-relaxed text-dim">{x.v}</div>
           </li>
         ))}
       </ul>
 
-      <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2 border-t border-line pt-4">
-        <span className="text-[12px] text-muted">{c.total}</span>
-        <span className="tnum text-[15px] font-bold text-fg">{won(total)}</span>
-      </div>
-
       {/* 이 절의 세 번째 논지를 카드 자체가 말하게 한다 */}
-      <p className="mt-3 text-[11px] leading-relaxed text-dim">
+      <p className="mt-4 border-t border-line pt-4 text-[11px] leading-relaxed text-dim">
         {c.portable}
       </p>
     </figure>

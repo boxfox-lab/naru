@@ -55,20 +55,14 @@ export const creatorPage: typeof Ko = {
     ],
     card: {
       badge: "On-chain record",
-      doneCount: "9",
-      doneLabel: "campaigns completed",
-      stats: [
-        {k: "Delivered as agreed", v: "100%"},
-        {k: "Avg. conversions", v: "34"},
-        {k: "Repeat bookings", v: "3"},
+      title: "What stays on chain",
+      items: [
+        {k: "Platform account check", v: "We read the code you posted from that account. The result is attached to your address on chain."},
+        {k: "Participation", v: "Which campaigns you joined is written to the contract. Deleting a post does not remove it."},
+        {k: "Payouts", v: "What was verified and how much went out stays as an attestation and a transaction."},
+        {k: "The rules used", v: "The requirements are pinned by hash, so nobody can change them later to reverse a decision."},
       ],
-      rows: [
-        {brand: "MULGYEOL", campaign: "Deep Ocean serum launch", proof: "1 post confirmed", amount: 150_000},
-        {brand: "Hanareum Cosmetics", campaign: "Repeat-purchase season", proof: "34 orders confirmed", amount: 408_000},
-        {brand: "SEOUL LOOP", campaign: "SS collection lookbook", proof: "30-day retention confirmed", amount: 80_000},
-      ],
-      total: "Settled to date",
-      portable: "This card is attached to you, not to a platform account. Change accounts and it stays.",
+      portable: "This record is attached to your wallet, not to a platform account. It stays if you move, and it stays if we disappear.",
     },
   },
 
