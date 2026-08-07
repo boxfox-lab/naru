@@ -434,20 +434,25 @@ function Footer() {
  * 방금 끝난 캠페인은 다음 갱신에 올라온다.
  */
 export async function getStaticProps() {
-  const {listChainCampaigns} = await import("@/lib/onchain");
-  let campaigns: Campaign[] = [];
+  const {loadChainCampaigns, toCampaigns} = await import("@/lib/server/campaignCache");
+  /*
+   * 실패를 빈 목록으로 바꾸지 않는다.
+   *
+   * 한 번이라도 읽힌 뒤라면 `loadChainCampaigns` 가 마지막으로 성공한 목록을
+   * 돌려준다 — 그래야 RPC 가 잠깐 흔들렸다고 첫 화면이 "지금 모집 중인 광고가
+   * 없습니다" 로 굳지 않는다 (2026-08-07에 실제로 그렇게 됐다).
+   *
+   * 여기까지 예외가 오는 건 **한 번도 못 읽은 경우**뿐이다 (빌드 중이거나 켠 직후).
+   * 그때는 빈 목록으로 내보내되 30초가 아니라 10초 뒤에 다시 만든다. 화면은
+   * 브라우저가 `/api/campaigns` 를 읽어 채우므로 사람은 목록을 본다.
+   */
   try {
-    campaigns = (await listChainCampaigns()).map((l) => ({
-      ...l.campaign,
-      metaMissing: l.metaMissing,
-      foreignAttestor: l.foreignAttestor,
-      fromChain: true,
-    }));
+    const campaigns = toCampaigns(await loadChainCampaigns());
+    /* `undefined` 는 props 로 못 넘어간다 (`joined` 가 그렇다) */
+    return {props: {initial: JSON.parse(JSON.stringify(campaigns)) as Campaign[]}, revalidate: 30};
   } catch {
-    /* 못 읽으면 빈 목록이다. 지어내지 않는다 — 브라우저가 다시 시도한다 */
+    return {props: {initial: [] as Campaign[]}, revalidate: 10};
   }
-  /* `undefined` 는 props 로 못 넘어간다 (`joined` 가 그렇다) */
-  return {props: {initial: JSON.parse(JSON.stringify(campaigns)) as Campaign[]}, revalidate: 30};
 }
 
 export default function Home({initial}: {initial: Campaign[]}) {

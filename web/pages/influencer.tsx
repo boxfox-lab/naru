@@ -345,21 +345,15 @@ function Footer() {
   );
 }
 
-/** 메인과 같은 이유로 서버에서 한 번 읽어 넣는다 (`pages/index.tsx` 주석) */
+/** 메인과 같이 서버에서 한 번 읽어 넣는다 — 실패 처리도 같다 (`pages/index.tsx` 주석) */
 export async function getStaticProps() {
-  const {listChainCampaigns} = await import("@/lib/onchain");
-  let campaigns: Campaign[] = [];
+  const {loadChainCampaigns, toCampaigns} = await import("@/lib/server/campaignCache");
   try {
-    campaigns = (await listChainCampaigns()).map((l) => ({
-      ...l.campaign,
-      metaMissing: l.metaMissing,
-      foreignAttestor: l.foreignAttestor,
-      fromChain: true,
-    }));
+    const campaigns = toCampaigns(await loadChainCampaigns());
+    return {props: {initial: JSON.parse(JSON.stringify(campaigns)) as Campaign[]}, revalidate: 30};
   } catch {
-    /* 못 읽으면 빈 목록이다. 브라우저가 다시 시도한다 */
+    return {props: {initial: [] as Campaign[]}, revalidate: 10};
   }
-  return {props: {initial: JSON.parse(JSON.stringify(campaigns)) as Campaign[]}, revalidate: 30};
 }
 
 export default function InfluencerLanding({initial}: {initial: Campaign[]}) {
