@@ -297,5 +297,64 @@ ok("지갑이 없으면 지급 전에 멈춘다", noWallet.ok === false && noWal
 
 globalThis.fetch = realFetch;
 
+/*
+ * 제출 id 가 겹치면 승인이 번진다.
+ *
+ * `submissions.length + 1` 로 만들던 시절, 초안을 다시 내면 앞의 것을 지우고
+ * 넣기 때문에 길이가 늘지 않았다. 그래서 다음 캠페인의 초안이 같은 번호를 받고,
+ * `APPROVE_DRAFT` 가 id 로 훑을 때 남의 캠페인 초안까지 승인됐다.
+ */
+console.log("\n12) 제출 id — 초안을 다시 내도 다음 캠페인과 겹치지 않는다");
+const A = freshCampaign();
+const goalB = GOALS.find((g: any) => g.id === "launch") ?? GOALS[0];
+const campB = {
+  ...draftFromGoal(goalB, "테스트 광고주", {}),
+  id: "cmp_test_b",
+  title: "두 번째 캠페인",
+  status: "funding",
+};
+go({type: "CREATE_CAMPAIGN", campaign: campB});
+go({type: "FUND", id: campB.id, txHash: "0xfeed", onchainId: 1});
+
+go({type: "LOGIN_WALLET", id: CREATOR.id, address: CREATOR.address});
+go({type: "JOIN", campaignId: A});
+go({type: "JOIN", campaignId: campB.id});
+
+go({type: "SUBMIT_DRAFT", campaignId: A, body: "첫 초안입니다. #광고"});
+/* 고쳐서 다시 낸다 — 앞의 것이 지워지고 길이가 그대로다 */
+go({type: "SUBMIT_DRAFT", campaignId: A, body: "고쳐서 다시 냅니다. #광고"});
+go({type: "SUBMIT_DRAFT", campaignId: campB.id, body: "두 번째 캠페인 초안입니다. #광고"});
+
+const subIds = s.submissions.map((x: any) => x.id);
+ok("제출 id 가 겹치지 않는다", new Set(subIds).size === subIds.length, subIds.join(" "));
+
+const subA = s.submissions.find((x: any) => x.campaignId === A);
+go({type: "APPROVE_DRAFT", submissionId: subA.id});
+const subB = s.submissions.find((x: any) => x.campaignId === campB.id);
+ok("승인이 남의 캠페인으로 번지지 않는다", subB?.status === "draft_pending", subB?.status);
+
+/*
+ * 저장본에는 체인 캠페인이 없다 (`provider.tsx` 가 저장 전에 걸러낸다).
+ * 다른 탭이 저장할 때마다 `HYDRATE` 가 오는데, 통째로 앉히면 목록이 사라진다.
+ */
+console.log("\n13) 다른 탭이 저장해도 체인 목록이 남는다");
+freshCampaign();
+const fromChain = {
+  ...s.campaigns[0],
+  id: "cmp_chain",
+  onchainId: 7,
+  title: "체인에서 읽은 캠페인",
+  fromChain: true,
+};
+go({type: "SET_CHAIN_CAMPAIGNS", campaigns: [fromChain]});
+ok("체인 캠페인이 목록에 들어옴", s.campaigns.some((c: any) => c.id === "cmp_chain"));
+
+/* 다른 탭이 쓴 저장본 — 체인 캠페인이 빠져 있다 */
+const savedByOtherTab = {...s, campaigns: s.campaigns.filter((c: any) => !c.fromChain)};
+go({type: "HYDRATE", state: savedByOtherTab});
+ok("HYDRATE 뒤에도 체인 캠페인이 남는다", s.campaigns.some((c: any) => c.id === "cmp_chain"));
+ok("로컬 캠페인도 그대로", s.campaigns.some((c: any) => c.id === "cmp_test"));
+ok("겹쳐 들어오지 않는다", s.campaigns.filter((c: any) => c.id === "cmp_chain").length === 1);
+
 console.log(fail === 0 ? "\n전부 통과" : `\n실패 ${fail}건`);
 process.exit(fail === 0 ? 0 : 1);

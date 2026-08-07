@@ -262,19 +262,27 @@ export async function getLogsChunked<T>(
   return out;
 }
 
-/** 존재하는 캠페인 수. 번호는 0부터 이 값-1까지다 */
+/**
+ * 존재하는 캠페인 수. 번호는 0부터 이 값-1까지다.
+ *
+ * ⚠️ **못 읽으면 던진다. 0으로 바꾸지 않는다** (2026-08-07).
+ *
+ * 전에는 `catch { return 0 }` 이었다. 그러면 RPC 가 흔들린 것과 컨트랙트에
+ * 캠페인이 하나도 없는 것이 같은 값이 되고, 부르는 쪽(`listChainCampaigns`)이
+ * 빈 목록을 돌려준다 — 랜딩이 "지금 모집 중인 광고가 없습니다" 로 굳는다.
+ *
+ * `getStaticProps` 는 이미 예외를 받도록 짜여 있다(`revalidate` 를 10초로
+ * 줄여 다시 만든다). 여기서 삼키고 있어서 그 처리가 한 번도 돌지 않았다.
+ * 마지막으로 성공한 목록을 들고 있는 건 `lib/server/campaignCache.ts` 다.
+ */
 export async function readCampaignCount(): Promise<number> {
   if (!CHAIN_ENABLED) return 0;
-  try {
-    const n = await client().readContract({
-      address: escrow(),
-      abi: ESCROW_ABI,
-      functionName: "nextCampaignId",
-    });
-    return Number(n);
-  } catch {
-    return 0;
-  }
+  const n = await client().readContract({
+    address: escrow(),
+    abi: ESCROW_ABI,
+    functionName: "nextCampaignId",
+  });
+  return Number(n);
 }
 
 /** 캠페인 한 건을 항목·자격까지 통째로. 없으면 null */

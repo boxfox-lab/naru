@@ -40,6 +40,51 @@ function patchCampaign(state: AppState, id: string, patch: Partial<Campaign>): A
 }
 
 /**
+ * 이 브라우저가 만든 캠페인과 체인에서 읽은 캠페인을 겹치지 않게 잇는다.
+ *
+ * 같은 캠페인이 양쪽에 있을 수 있다 — 여기서 만들어 예치까지 했으면 로컬에도
+ * 있고 체인에도 있다. 그때는 로컬 쪽을 남긴다(초안·검수 기록이 붙어 있다).
+ * 다만 제목을 공개했는지는 로컬에서 알 수 없어서 그것만 옮겨 적는다.
+ *
+ * `SET_CHAIN_CAMPAIGNS` 와 `HYDRATE` 가 같이 쓴다. 두 벌로 두면 한쪽만 고쳐져서
+ * 목록이 갈린다.
+ */
+function mergeChain(local: Campaign[], chain: Campaign[]): Campaign[] {
+  const byOnchainId = new Map(
+    chain.filter((c) => c.onchainId !== undefined).map((c) => [c.onchainId, c]),
+  );
+  const kept = local.map((c) => {
+    const onChain = c.onchainId !== undefined ? byOnchainId.get(c.onchainId) : undefined;
+    return onChain ? {...c, metaMissing: onChain.metaMissing} : c;
+  });
+  const knownLocally = new Set(
+    kept.filter((c) => c.onchainId !== undefined).map((c) => c.onchainId),
+  );
+  const incoming = chain.filter(
+    (c) => c.onchainId === undefined || !knownLocally.has(c.onchainId),
+  );
+  return [...kept, ...incoming];
+}
+
+/**
+ * 다음 제출 id.
+ *
+ * ⚠️ **`submissions.length + 1` 로 만들면 안 된다** (2026-08-07). 초안을 다시 내면
+ * 앞의 것을 지우고 넣기 때문에 길이가 늘지 않는다. 그래서 다음 캠페인의 초안이
+ * 같은 번호를 받고, `APPROVE_DRAFT` 가 id 로 훑을 때 **남의 캠페인 초안까지 같이
+ * 승인됐다** — 검수를 거는 광고에 검수를 통과하지 않은 원고를 올릴 수 있었다.
+ *
+ * 지급은 그래도 막힌다(체인의 `requirePreApproval` 은 광고주 서명을 요구한다).
+ * 하지만 화면은 올려도 되는 것처럼 보였다.
+ */
+function nextSubmissionId(subs: Submission[]): string {
+  const used = new Set(subs.map((s) => s.id));
+  let n = subs.length + 1;
+  while (used.has(`sub_${n}`)) n++;
+  return `sub_${n}`;
+}
+
+/**
  * 한 항목에서 한 사람에게 지급한다.
  *
  * 광고주가 누르는 `PAY`와, 게시물이 확인돼 자동으로 나가는 정산이 같은 함수를 쓴다.
@@ -103,9 +148,22 @@ function payTerm(
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     /* draft·lastCreatedId는 나중에 생긴 필드다. 그전에 저장된 상태에는 없어서 채워 준다 */
+    /*
+     * 저장본을 올린다 — 켤 때 한 번, 그리고 **다른 탭이 저장할 때마다** 온다.
+     *
+     * ⚠️ 저장본에는 체인 캠페인이 없다 (`provider.tsx` 가 저장 전에 걸러낸다 —
+     * 금액의 출처는 컨트랙트 하나여야 해서다). 그래서 `action.state` 를 통째로
+     * 앉히면 지금 들고 있던 체인 목록이 사라진다. 광고주 콘솔과 크리에이터 화면을
+     * 나란히 놓고 쓰면 한쪽이 저장할 때마다 다른 쪽 목록이 비었다가 30초 뒤에
+     * 돌아왔다. 들고 있던 체인 쪽은 그대로 남긴다 (`RESET` 도 같은 이유로 남긴다).
+     */
     case "HYDRATE":
       return {
         ...action.state,
+        campaigns: mergeChain(
+          action.state.campaigns.filter((c) => !c.fromChain),
+          state.campaigns.filter((c) => c.fromChain),
+        ),
         draft: action.state.draft ?? null,
         lastCreatedId: action.state.lastCreatedId ?? null,
       };
@@ -189,29 +247,11 @@ export function reducer(state: AppState, action: Action): AppState {
      * 참여·제출·지급 내역이 로컬 id에 매달려 있어서, 체인 쪽으로 갈아 끼우면
      * 광고주 화면에서 그 이력이 통째로 사라진다.
      */
-    case "SET_CHAIN_CAMPAIGNS": {
-      const byOnchainId = new Map(
-        action.campaigns.filter((c) => c.onchainId !== undefined).map((c) => [c.onchainId, c]),
-      );
-      const local = state.campaigns
-        .filter((c) => !c.fromChain)
-        .map((c) => {
-          /*
-           * 이 브라우저가 만든 캠페인이면 로컬 쪽을 남기되, 체인이 아는 사실은
-           * 옮겨 적는다. 제목을 아직 공개하지 않았다는 건 로컬에서 알 수 없다 —
-           * 광고주 화면이 다시 공개할 수 있게 이 값이 필요하다.
-           */
-          const onChain = c.onchainId !== undefined ? byOnchainId.get(c.onchainId) : undefined;
-          return onChain ? {...c, metaMissing: onChain.metaMissing} : c;
-        });
-      const knownLocally = new Set(
-        local.filter((c) => c.onchainId !== undefined).map((c) => c.onchainId),
-      );
-      const incoming = action.campaigns.filter(
-        (c) => c.onchainId === undefined || !knownLocally.has(c.onchainId),
-      );
-      return {...state, campaigns: [...local, ...incoming]};
-    }
+    case "SET_CHAIN_CAMPAIGNS":
+      return {
+        ...state,
+        campaigns: mergeChain(state.campaigns.filter((c) => !c.fromChain), action.campaigns),
+      };
 
     /*
      * 지갑 로그인.
@@ -268,7 +308,7 @@ export function reducer(state: AppState, action: Action): AppState {
       const campaign = state.campaigns.find((c) => c.id === action.campaignId);
       if (!state.session || !campaign) return state;
       const submission: Submission = {
-        id: `sub_${state.submissions.length + 1}`,
+        id: nextSubmissionId(state.submissions),
         campaignId: campaign.id,
         influencerId: state.session,
         body: action.body,
@@ -355,7 +395,7 @@ export function reducer(state: AppState, action: Action): AppState {
             submissions: [
               ...state.submissions,
               {
-                id: `sub_${state.submissions.length + 1}`,
+                id: nextSubmissionId(state.submissions),
                 campaignId: action.campaignId,
                 influencerId: state.session,
                 /* 검수를 안 거니 초안 본문이 없다. 게시본이 곧 그 내용이다 */

@@ -108,6 +108,15 @@ export function AppProvider({children}: {children: React.ReactNode}) {
       try {
         const body = await fetchChainCampaigns();
         if (!alive || !Array.isArray(body.campaigns)) return;
+        /*
+         * ⚠️ **실패는 "없다"가 아니다** (2026-08-07).
+         *
+         * `/api/campaigns` 는 체인을 못 읽어도 200 에 빈 목록을 담아 보내고,
+         * 대신 `error` 를 붙인다. 그걸 안 보고 넣으면 RPC 가 한 번 흔들릴 때마다
+         * 목록이 통째로 사라졌다가 30초 뒤에 돌아온다 — 보고 있던 사람에게는
+         * 광고가 사라진 것으로 보인다. 못 읽었으면 들고 있던 걸 그대로 둔다.
+         */
+        if (body.error) return;
         dispatch({
           type: "SET_CHAIN_CAMPAIGNS",
           campaigns: (body.campaigns as Campaign[]).map((c) => ({...c, fromChain: true})),
