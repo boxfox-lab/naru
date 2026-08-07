@@ -9,7 +9,15 @@ import {bindPayoutAddress, bindReason} from "@/lib/creatorSession";
 import {usePostSubmission} from "@/hooks/usePostSubmission";
 import type {PostOutcome} from "@/lib/flows/postSubmission";
 import {type Dict, useT} from "@/lib/i18n";
-import {apiErrorText, gateLabel, ruleNoteText, termCopy} from "@/lib/i18n/format";
+import {
+  apiErrorText,
+  gateLabel,
+  gateName,
+  gateValueText,
+  ruleNoteText,
+  stageLabel,
+  termCopy,
+} from "@/lib/i18n/format";
 import {joinCampaign} from "@/remotes";
 import {RULE_TONE} from "@/lib/core/labels";
 import {checkBrief, useApp, useMe, useMyCampaign} from "@/lib/core/store";
@@ -504,11 +512,12 @@ function JoinPanel({row}: {row: MyCampaign}) {
     <Card className="p-5">
       <div className="text-[14px] font-bold text-fg">{J.title}</div>
       <ul className="mt-3 space-y-2.5">
+        {/* 판정은 값만 준다. 이름과 표기는 여기서 붙인다 (`lib/i18n/format.ts`) */}
         {row.eligibility.checks.map((x) => (
-          <li key={x.label} className="flex items-center justify-between gap-3 text-[12px]">
-            <span className="text-muted">{x.label}</span>
+          <li key={x.kind} className="flex items-center justify-between gap-3 text-[12px]">
+            <span className="text-muted">{gateName(t, x)}</span>
             <span className={cx("tnum flex items-center gap-1.5", x.ok ? "text-tide" : "text-alert")}>
-              {x.value} <span className="font-bold">{x.ok ? "✓" : "✕"}</span>
+              {gateValueText(t, x)} <span className="font-bold">{x.ok ? "✓" : "✕"}</span>
             </span>
           </li>
         ))}
@@ -686,7 +695,7 @@ export default function MyCampaignPage() {
         {c.product && c.product !== c.brand ? (
           <span className="text-[12px] text-dim">{c.product}</span>
         ) : null}
-        <Tag tone={TONE[row.stage]}>{row.stageLabel}</Tag>
+        <Tag tone={TONE[row.stage]}>{stageLabel(t, row.stage)}</Tag>
       </div>
 
       <h1 className="mt-1.5 text-[22px] leading-snug font-bold tracking-tight">{c.title}</h1>

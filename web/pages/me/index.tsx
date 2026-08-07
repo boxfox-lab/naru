@@ -7,7 +7,7 @@ import {useMe, useMyCampaigns} from "@/lib/core/store";
 import {amountText, resolveToken, won} from "@/lib/core/tokens";
 import type {MyCampaign} from "@/lib/core/store";
 import {type Dict, useT} from "@/lib/i18n";
-import {termCopy} from "@/lib/i18n/format";
+import {stageLabel, stageTodo, termCopy} from "@/lib/i18n/format";
 
 /**
  * 크리에이터 홈.
@@ -55,7 +55,7 @@ function CampaignCard({row}: {row: MyCampaign}) {
             <div className="text-[11px] text-dim">{c.brand}</div>
             <div className="mt-0.5 text-[15px] leading-snug font-bold text-fg">{c.title}</div>
           </div>
-          <Tag tone={TONE[row.stage]}>{row.stageLabel}</Tag>
+          <Tag tone={TONE[row.stage]}>{stageLabel(t, row.stage)}</Tag>
         </div>
 
         <div className="mt-4">
@@ -87,10 +87,11 @@ function CampaignCard({row}: {row: MyCampaign}) {
         {rates ? <p className="mt-1.5 text-[11px] text-dim">{rates}</p> : null}
       </Link>
 
-      {row.todo ? (
+      {/* 있고 없고는 셀렉터가, 문장은 사전이 정한다 */}
+      {row.myTurn ? (
         <Link href={`/me/c/${c.id}`} className="mt-4 block">
           <Button size="sm" className="w-full">
-            {row.todo}
+            {stageTodo(t, row.stage)}
           </Button>
         </Link>
       ) : null}

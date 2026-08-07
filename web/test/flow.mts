@@ -9,7 +9,12 @@
  *
  *   pnpm check
  */
-const {reducer} = await import("../lib/core/store.js");
+/*
+ * 리듀서만 들여온다 (`store.js` 배럴이 아니라).
+ * 배럴을 거치면 Provider·셀렉터를 통해 React 와 사전이 딸려 온다 — 상태 전이를
+ * 확인하는 데 필요 없는 것들이고, 사전이 깨지면 이 테스트까지 같이 죽는다.
+ */
+const {reducer} = await import("../lib/core/reducer.js");
 const {initialState} = await import("../lib/core/initialState.js");
 const {GOALS, draftFromGoal} = await import("../lib/core/presets.js");
 

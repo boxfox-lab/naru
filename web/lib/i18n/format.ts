@@ -1,5 +1,7 @@
 import type {Dict} from ".";
+import type {EligibilityCheck} from "@/lib/core/eligibility";
 import type {PayToken} from "@/lib/core/tokens";
+import type {MyStage, ParticipantStage} from "@/lib/core/selectors";
 import type {RuleNote, TermKind} from "@/lib/core/types";
 import type {WalletError} from "@/hooks/useWallet";
 
@@ -82,4 +84,52 @@ export function gateLabel(t: Dict, field: GateField): string {
     platform: t.common.gate.platform,
   };
   return map[field];
+}
+
+/* ─────────────────── 참여 자격 (lib/core/eligibility.ts) ───────────────────
+ * 판정은 값만 돌려준다. 여기서 세 가지 문장을 만든다:
+ * 이름 · 내 값과 기준을 나란히 · 무엇이 얼마나 모자란지.
+ * ────────────────────────────────────────────────────────────────────────── */
+
+const N = (v: number) => v.toLocaleString("en-US");
+
+export function gateName(t: Dict, c: EligibilityCheck): string {
+  const g = t.common.gate;
+  return c.kind === "temp" ? g.temp : c.kind === "followers" ? g.followers : g.category;
+}
+
+/** 상세 화면용 — 내 값과 기준을 나란히 */
+export function gateValueText(t: Dict, c: EligibilityCheck): string {
+  const g = t.common.gate;
+  if (c.kind === "temp") return g.tempValue(c.mine.toFixed(1), String(c.need));
+  if (c.kind === "followers") return g.followersValue(N(c.mine), N(c.need));
+  return c.mine.join(" · ");
+}
+
+/** 목록 화면용 — 무엇이 얼마나 모자란지 */
+export function gateMissingText(t: Dict, c: EligibilityCheck): string {
+  const g = t.common.gate;
+  if (c.kind === "temp") return g.tempShort((c.need - c.mine).toFixed(1));
+  if (c.kind === "followers") return g.followersShort(N(c.need - c.mine));
+  return g.categoryMiss(c.need);
+}
+
+/* ─────────────────────── 진행 단계 (lib/core/selectors.ts) ───────────────────────
+ * 셀렉터는 단계를 **코드**로만 돌려준다. 라벨을 거기서 붙이면 도메인 파생값이
+ * 화면 언어를 알아야 하고, 그러면 언어를 바꿀 때 흐름까지 흔들린다.
+ * ─────────────────────────────────────────────────────────────────────────────── */
+
+/** 크리에이터가 보는 단계 이름 */
+export function stageLabel(t: Dict, stage: MyStage): string {
+  return t.me.shared.stage[stage].label;
+}
+
+/** 지금 눌러야 할 것. 기다리는 단계에는 없다 (사전에 빈 문자열로 들어 있다) */
+export function stageTodo(t: Dict, stage: MyStage): string | null {
+  return t.me.shared.stage[stage].todo || null;
+}
+
+/** 광고주가 보는 참여자 단계 이름 */
+export function participantStageLabel(t: Dict, stage: ParticipantStage): string {
+  return t.app.shared.participantStage[stage];
 }

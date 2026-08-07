@@ -3,12 +3,12 @@ import {useRouter} from "next/router";
 import {useEffect, useMemo, useState} from "react";
 import MeShell from "@/components/me/MeShell";
 import {Button, Card, Input, Meter, Tag, cx} from "@/components/ui";
-import {eligibilityMissing} from "@/lib/core/eligibility";
+import {unmetChecks} from "@/lib/core/eligibility";
 import {useApp, useMe} from "@/lib/core/store";
 import {amountText, resolveToken, won} from "@/lib/core/tokens";
 import type {AppState, Campaign, Influencer, TermKind} from "@/lib/core/types";
 import {type Dict, useT} from "@/lib/i18n";
-import {termCopy} from "@/lib/i18n/format";
+import {gateMissingText, termCopy} from "@/lib/i18n/format";
 
 /**
  * 참여할 수 있는 광고.
@@ -83,7 +83,7 @@ function build(t: Dict, state: AppState, me: Influencer): Row[] {
     )
     .map((c): Row => {
       /* 안 걸어 둔 조건은 검사하지 않는다. 상세 화면과 같은 함수를 쓴다 */
-      const missing = eligibilityMissing(t, me, c.eligibility);
+      const missing = unmetChecks(me, c.eligibility).map((x) => gateMissingText(t, x));
 
       const taken = state.participations.filter((p) => p.campaignId === c.id).length;
       const elapsed = Math.floor((Date.now() - c.createdAt) / 86_400_000);

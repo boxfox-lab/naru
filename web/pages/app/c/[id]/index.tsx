@@ -13,7 +13,7 @@ import {useDraftApproval} from "@/hooks/useDraftApproval";
 import type {ApprovalNote} from "@/lib/flows/draftApproval";
 import {useWallet} from "@/hooks/useWallet";
 import {BCP47, useLocale, useT} from "@/lib/i18n";
-import {apiErrorText, ruleNoteText, termCopy} from "@/lib/i18n/format";
+import {apiErrorText, participantStageLabel, ruleNoteText, termCopy} from "@/lib/i18n/format";
 import type {ParticipantRow, TermStat} from "@/lib/core/store";
 import type {PayToken} from "@/lib/core/tokens";
 import type {Campaign, CampaignStatus, RuleCheck} from "@/lib/core/types";
@@ -179,7 +179,7 @@ function ParticipantCard({
             <span className="text-[13px] font-medium text-fg">
               {inf.countryFlag} {inf.handle}
             </span>
-            <Tag tone={tone}>{row.stageLabel}</Tag>
+            <Tag tone={tone}>{participantStageLabel(t, row.stage)}</Tag>
           </div>
           <div className="mt-0.5 text-[11px] text-dim">
             {P.meta(inf.city, inf.temp.toFixed(1), inf.followers.toLocaleString("en-US"))}
