@@ -1,5 +1,5 @@
 import Link from "next/link";
-import Header, {Logo} from "@/components/Header";
+import Header from "@/components/Header";
 import Faq from "@/components/landing/Faq";
 import LeadForm from "@/components/landing/LeadForm";
 import EarningsFinder from "@/components/landing/EarningsFinder";
@@ -7,6 +7,7 @@ import BriefChecker from "@/components/landing/BriefChecker";
 import KpiFlow from "@/components/landing/KpiFlow";
 import CountUp from "@/components/landing/CountUp";
 import RotatingHeadline from "@/components/landing/RotatingHeadline";
+import {Footer, H2, Label, Lead, Section} from "@/components/landing/Page";
 import {Button, Tag, cx} from "@/components/ui";
 import {openCampaigns, totalLocked, totalSeats} from "@/lib/landing/campaigns";
 import {useApp, won} from "@/lib/core/store";
@@ -28,41 +29,6 @@ import {useT} from "@/lib/i18n";
  * 검수 / 수락 / 모집 인원. 반대로 크리에이터가 실제로 보는 앱 화면(아래 WalletPeek)에는
  * 쉬운 말만 남긴다 (UX.md §6). 파는 말과 쓰는 말은 같을 필요가 없다.
  */
-
-function Section({
-  id,
-  className,
-  children,
-}: {
-  id?: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    /* 헤더가 sticky다. scroll-mt가 없으면 앵커로 뛴 자리의 제목이 헤더 밑에 깔린다 */
-    <section id={id} className={cx("mx-auto max-w-6xl scroll-mt-20 px-6 py-20 md:py-28", className)}>
-      {children}
-    </section>
-  );
-}
-
-function Label({children}: {children: React.ReactNode}) {
-  return (
-    <div className="mb-5 text-[12px] font-semibold tracking-[0.14em] text-tide uppercase">
-      {children}
-    </div>
-  );
-}
-
-function H2({children}: {children: React.ReactNode}) {
-  return <h2 className="display max-w-3xl text-[30px] text-fg md:text-[44px]">{children}</h2>;
-}
-
-function Lead({children}: {children: React.ReactNode}) {
-  return (
-    <p className="mt-6 max-w-2xl text-[16px] leading-[1.7] text-muted md:text-[19px]">{children}</p>
-  );
-}
 
 /* ─────────────────────────────── 1. 히어로 ─────────────────────────────── */
 
@@ -326,25 +292,6 @@ function FinalCta() {
 
 /* ─────────────────────────────── 푸터 ─────────────────────────────── */
 
-function Footer() {
-  const t = useT();
-  return (
-    <footer className="border-t border-line-soft">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-4 px-6 py-12">
-        <Logo />
-        <div className="ml-auto flex gap-6 text-[13px]">
-          <Link href="/" className="text-muted hover:text-tide">
-            {t.landing.creatorPage.footerCampaigns}
-          </Link>
-          <Link href="/brand" className="text-muted hover:text-tide">
-            {t.common.nav.advertiser}
-          </Link>
-        </div>
-      </div>
-    </footer>
-  );
-}
-
 /** 메인과 같이 서버에서 한 번 읽어 넣는다 — 실패 처리도 같다 (`pages/index.tsx` 주석) */
 export async function getStaticProps() {
   const {loadChainCampaigns, toCampaigns} = await import("@/lib/server/campaignCache");
@@ -357,6 +304,7 @@ export async function getStaticProps() {
 }
 
 export default function InfluencerLanding({initial}: {initial: Campaign[]}) {
+  const t = useT();
   const {state} = useApp();
   const fromStore = openCampaigns(state.campaigns);
   const list = fromStore.length > 0 ? fromStore : openCampaigns(initial);
@@ -373,7 +321,12 @@ export default function InfluencerLanding({initial}: {initial: Campaign[]}) {
         <Questions />
         <FinalCta />
       </main>
-      <Footer />
+      <Footer
+        links={[
+          {href: "/", label: t.landing.creatorPage.footerCampaigns},
+          {href: "/brand", label: t.common.nav.advertiser},
+        ]}
+      />
     </>
   );
 }

@@ -1,7 +1,8 @@
 import Link from "next/link";
-import Header, {Logo} from "@/components/Header";
+import Header from "@/components/Header";
 import CampaignGrid from "@/components/landing/CampaignGrid";
 import HowItWorks from "@/components/landing/HowItWorks";
+import {Footer, H2 as BaseH2, Section, type H2Props} from "@/components/landing/Page";
 import {Button, cx} from "@/components/ui";
 import {GIWA_SEPOLIA} from "@/lib/chain";
 import {openCampaigns, totalLocked, totalSeats} from "@/lib/landing/campaigns";
@@ -14,27 +15,12 @@ import {type Dict, useT} from "@/lib/i18n";
  *
  * 설득문은 역할별 페이지로 보낸다(/influencer, /brand). 첫 화면은
  * "지금 참여할 수 있는 게 있는지"에 답한다. 그게 이 제품의 유동성 증거다.
+ *
+ * 레이아웃 조각은 `components/landing/Page.tsx` 에 있다 — 랜딩 세 장이 나눠 쓴다.
  */
 
-function Section({
-  id,
-  className,
-  children,
-}: {
-  id?: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section id={id} className={cx("mx-auto max-w-6xl px-6 py-20 md:py-28", className)}>
-      {children}
-    </section>
-  );
-}
-
-function H2({children}: {children: React.ReactNode}) {
-  return <h2 className="display max-w-3xl text-[26px] text-fg md:text-[38px]">{children}</h2>;
-}
+/** 이 페이지의 제목은 한 단 작다. 주인공은 캠페인 목록이지 문장이 아니다 */
+const H2 = (p: H2Props) => <BaseH2 size="compact" {...p} />;
 
 /* ─────────────────────────────── 히어로 ─────────────────────────────── */
 
@@ -395,34 +381,6 @@ function Start() {
 
 /* ─────────────────────────────── 푸터 ─────────────────────────────── */
 
-function Footer() {
-  const t = useT();
-  return (
-    <footer className="border-t border-line-soft">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-4 px-6 py-12">
-        <Logo />
-        <p className="text-[12px] text-dim">{t.landing.home.footer.grant}</p>
-        <div className="ml-auto flex gap-6 text-[13px]">
-          <Link href="/influencer" className="text-muted hover:text-tide">
-            {t.common.nav.creator}
-          </Link>
-          <Link href="/brand" className="text-muted hover:text-tide">
-            {t.common.nav.advertiser}
-          </Link>
-          <a
-            href={GIWA_SEPOLIA.explorer}
-            target="_blank"
-            rel="noreferrer"
-            className="text-muted hover:text-tide"
-          >
-            Explorer ↗
-          </a>
-        </div>
-      </div>
-    </footer>
-  );
-}
-
 /**
  * 목록을 HTML 에 실어 보낸다.
  *
@@ -456,6 +414,7 @@ export async function getStaticProps() {
 }
 
 export default function Home({initial}: {initial: Campaign[]}) {
+  const t = useT();
   /*
    * 출처는 체인 하나다. `AppProvider` 가 `/api/campaigns` 를 30초마다 읽어 상태에
    * 넣어 두고, 그게 들어오기 전까지는 서버가 실어 보낸 목록을 쓴다.
@@ -474,7 +433,14 @@ export default function Home({initial}: {initial: Campaign[]}) {
         <Steps />
         <Start />
       </main>
-      <Footer />
+      <Footer
+        note={t.landing.home.footer.grant}
+        links={[
+          {href: "/influencer", label: t.common.nav.creator},
+          {href: "/brand", label: t.common.nav.advertiser},
+          {href: GIWA_SEPOLIA.explorer, label: "Explorer", external: true},
+        ]}
+      />
     </>
   );
 }

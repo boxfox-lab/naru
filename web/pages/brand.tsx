@@ -1,9 +1,17 @@
 import Link from "next/link";
-import Header, {Logo} from "@/components/Header";
+import Header from "@/components/Header";
 import Faq from "@/components/landing/Faq";
 import LeadForm from "@/components/landing/LeadForm";
 import BriefChecker from "@/components/landing/BriefChecker";
 import Pricing from "@/components/landing/Pricing";
+import {
+  Footer,
+  H2,
+  Label,
+  Lead,
+  Section as BaseSection,
+  type SectionProps,
+} from "@/components/landing/Page";
 import {Button, Tag, cx} from "@/components/ui";
 import {CHAIN_ENABLED, ESCROW_ADDRESS, GIWA_SEPOLIA, addressUrl, shortHash} from "@/lib/chain";
 import {TERM_PRESETS} from "@/lib/core/presets";
@@ -22,41 +30,16 @@ import {termCopy} from "@/lib/i18n/format";
  * 조건을 어떻게 거나 → 원고는 어떻게 보나 → 증빙은 → 해외는 → 얼마인가 →
  * 누가 만드나 → 질문 → 시작.
  *
+ * 레이아웃 조각은 `components/landing/Page.tsx` 에 있다 — 랜딩 세 장이 나눠 쓴다.
+ * 이 페이지만 한 단 좁고 여백이 넓다: 읽을 글이 길어서 한 줄이 짧아야 한다.
+ *
  * 숫자는 피치덱과 같은 것만 쓴다. `DECK.md`에서 1차 출처를 못 찾아 강등된 값
  * ($48억 · $128,000 · 81% · 33% · 12.4% · $214,000)은 여기에도 쓰지 않는다.
  */
 
-function Section({
-  id,
-  className,
-  children,
-}: {
-  id?: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section id={id} className={cx("mx-auto max-w-5xl px-6 py-24 md:py-36", className)}>
-      {children}
-    </section>
-  );
-}
+/** 이 페이지의 리듬. 절마다 적지 않고 한 번만 정한다 */
+const Section = (p: SectionProps) => <BaseSection width="narrow" space="roomy" {...p} />;
 
-function Label({children}: {children: React.ReactNode}) {
-  return (
-    <div className="mb-5 text-[12px] font-semibold tracking-[0.14em] text-tide uppercase">{children}</div>
-  );
-}
-
-function H2({children}: {children: React.ReactNode}) {
-  return <h2 className="display max-w-3xl text-[30px] text-fg md:text-[46px]">{children}</h2>;
-}
-
-function Lead({children}: {children: React.ReactNode}) {
-  return (
-    <p className="mt-6 max-w-2xl text-[16px] leading-[1.7] text-muted md:text-[19px]">{children}</p>
-  );
-}
 
 /* ─────────────────────────────── 히어로 ─────────────────────────────── */
 
@@ -590,34 +573,8 @@ function FinalCta() {
   );
 }
 
-function Footer() {
-  const t = useT();
-  return (
-    <footer className="border-t border-line-soft">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-8 gap-y-4 px-6 py-12">
-        <Logo />
-        <div className="ml-auto flex gap-6 text-[13px]">
-          <Link href="/" className="text-muted hover:text-tide">
-            {t.landing.brandPage.footerCampaigns}
-          </Link>
-          <Link href="/influencer" className="text-muted hover:text-tide">
-            {t.common.nav.creator}
-          </Link>
-          <a
-            href={GIWA_SEPOLIA.explorer}
-            target="_blank"
-            rel="noreferrer"
-            className="text-muted hover:text-tide"
-          >
-            Explorer ↗
-          </a>
-        </div>
-      </div>
-    </footer>
-  );
-}
-
 export default function BrandLanding() {
+  const t = useT();
   return (
     <>
       <Header />
@@ -634,7 +591,14 @@ export default function BrandLanding() {
         <Questions />
         <FinalCta />
       </main>
-      <Footer />
+      <Footer
+        width="narrow"
+        links={[
+          {href: "/", label: t.landing.brandPage.footerCampaigns},
+          {href: "/influencer", label: t.common.nav.creator},
+          {href: GIWA_SEPOLIA.explorer, label: "Explorer", external: true},
+        ]}
+      />
     </>
   );
 }
