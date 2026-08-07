@@ -21,9 +21,7 @@ export {AppProvider, useApp} from "./provider";
 
 export {
   convKey,
-  hasSampleData,
   isMine,
-  isTourSession,
   myCampaigns,
   useCampaignView,
   useMe,

@@ -1,4 +1,3 @@
-import type {SsoId} from "@/components/auth";
 
 /** 가입·로그인 (`/signup` · `/onboarding` · `/me/login` · 지갑 오류) */
 export const auth = {
@@ -58,13 +57,6 @@ export const auth = {
     newWallet: "처음 오는 지갑이에요. 광고주명을 정해 주세요.",
     createAccount: "계정 만들기",
     autoAddChain: "GIWA Sepolia가 자동으로 추가됩니다",
-    comingSoon: "곧 열립니다",
-    pending: [
-      {id: "google", label: "Google로 계속"},
-      {id: "apple", label: "Apple로 계속"},
-      {id: "email", label: "이메일로 계속"},
-    ] as {id: SsoId; label: string}[],
-    pendingNote: "지갑 없이 시작하는 방법을 준비하고 있습니다",
     /** 주소에서 만드는 기본 이름 — 지갑으로 들어오면 이름을 모른다 */
     defaultBrandName: (short: string) => `광고주 ${short}`,
   },
@@ -96,14 +88,6 @@ export const auth = {
     noWalletCopy: "이 페이지 주소 복사",
     noWalletCopied: "복사했어요. 지갑 브라우저에 붙여넣어 주세요",
     signOnce: "서명은 한 번뿐입니다. 대금은 그 지갑으로 들어오고, 정산할 때는 서명하지 않습니다.",
-    comingSoon: "곧 열립니다",
-    /* 대기 목록 맨 위가 텔레그램인 이유: 대부분 텔레그램 링크를 타고 들어온다 */
-    pending: [
-      {id: "telegram", label: "텔레그램으로 계속"},
-      {id: "google", label: "Google로 계속"},
-      {id: "apple", label: "Apple로 계속"},
-    ] as {id: SsoId; label: string}[],
-    pendingNote: "쓰시던 계정으로 바로 들어오는 방법을 준비하고 있습니다",
   },
 
   /* ── 광고주 온보딩 (pages/onboarding.tsx) ── */

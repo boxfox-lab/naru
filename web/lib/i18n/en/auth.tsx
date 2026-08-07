@@ -34,13 +34,6 @@ export const auth: typeof Ko = {
     newWallet: "This wallet is new here. Pick a name for your account.",
     createAccount: "Create account",
     autoAddChain: "GIWA Sepolia is added for you",
-    comingSoon: "Coming soon",
-    pending: [
-      {id: "google", label: "Continue with Google"},
-      {id: "apple", label: "Continue with Apple"},
-      {id: "email", label: "Continue with email"},
-    ],
-    pendingNote: "We're working on a way to start without a wallet",
     defaultBrandName: (short) => `Advertiser ${short}`,
   },
 
@@ -64,13 +57,6 @@ export const auth: typeof Ko = {
     noWalletCopied: "Copied. Paste it into your wallet browser",
     signOnce:
       "You sign once, and that's it. Payments come to that wallet, and settling requires no signature from you.",
-    comingSoon: "Coming soon",
-    pending: [
-      {id: "telegram", label: "Continue with Telegram"},
-      {id: "google", label: "Continue with Google"},
-      {id: "apple", label: "Continue with Apple"},
-    ],
-    pendingNote: "We're working on letting you come in with an account you already use",
   },
 
   onboarding: {

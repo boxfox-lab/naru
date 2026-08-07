@@ -194,38 +194,6 @@ export function useMe() {
 }
 
 /**
- * 둘러보기용 표본 데이터가 깔려 있는가.
- *
- * `state.campaigns.length`를 보면 안 된다. 체인에서 읽어 온 캠페인이 먼저 들어오면
- * 목록이 비어 있지 않아서 시드를 건너뛰고, 둘러보기가 캠페인 한 건짜리로 열린다.
- */
-export function hasSampleData(state: AppState): boolean {
-  return state.campaigns.some((c) => !c.fromChain);
-}
-
-/**
- * 지금 들어와 있는 게 둘러보기 표본인가 (2026-08-05).
- *
- * 둘러보기는 표본 계정으로 로그인한 뒤 그 상태를 localStorage 에 남긴다. 그래서
- * 한 번 둘러본 브라우저는 다음에 와도 이미 로그인돼 있고, 그게 진짜 로그인과
- * 생김새가 같았다 — 시작하기를 눌러도 지갑을 묻지 않고 남의 이력이 깔린 화면으로
- * 통과했다. 표시할 수 있어야 그 상태를 벗어날 수 있다.
- *
- * 저장한 표식이 아니라 계정에서 읽는다. 표식을 새로 넣으면 이미 저장된 판에는
- * 없어서 도장(`SEED_STAMP`)을 올려야 하고, 그러면 지갑으로 들어온 사람까지 로그아웃된다.
- * 지갑으로 들어온 계정에는 반드시 주소가 붙는다는 게 실제 구분이다.
- */
-export function isTourSession(state: AppState): boolean {
-  if (state.session) {
-    const me = state.influencers.find((i) => i.id === state.session);
-    return !me?.address;
-  }
-  /* 광고주는 지갑으로만 가입한다 (`/signup`). 지갑이 아닌 계정은 표본뿐이다 */
-  if (state.brand) return state.brand.authMethod !== "wallet";
-  return false;
-}
-
-/**
  * 광고주 콘솔이 보는 "내 캠페인".
  *
  * 기준은 **예치한 지갑**이다 (`brandAddress`). 예전에는 상호 문자열(`brand`)로
