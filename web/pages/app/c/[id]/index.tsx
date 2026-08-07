@@ -4,14 +4,13 @@ import {useEffect, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Meter, Tag, TrustBadge, TxBadge, cx} from "@/components/ui";
 import {isMine, useApp, useCampaignView} from "@/lib/core/store";
-import {keccak256, toHex} from "viem";
 import {getInjectedProvider, shortHash} from "@/lib/chain";
 import {shortBrief} from "@/lib/core/brief";
 import {RULE_TONE} from "@/lib/core/labels";
 import {amountText, formatAmount, formatUnits, resolveToken, won} from "@/lib/core/tokens";
 import {publishCampaignMeta} from "@/lib/fund";
-import {approveMessage} from "@/lib/signedMessages";
-import {approveDraft} from "@/remotes";
+import {useDraftApproval} from "@/hooks/useDraftApproval";
+import type {ApprovalNote} from "@/lib/flows/draftApproval";
 import {useWallet} from "@/hooks/useWallet";
 import {BCP47, useLocale, useT} from "@/lib/i18n";
 import {apiErrorText, ruleNoteText, termCopy} from "@/lib/i18n/format";
@@ -109,11 +108,25 @@ function ParticipantCard({
   const locale = useLocale();
   const P = t.app.campaign.participants;
   const {dispatch} = useApp();
-  const wallet = useWallet();
+  /* 서명·발급은 `hooks/useDraftApproval.ts` 가 한다. 여기는 그 결과를 문장으로 옮긴다 */
+  const {approving, approve: runApprove} = useDraftApproval();
   const {influencer: inf, submission: sub} = row;
   const blocking = sub?.checks.filter((c) => c.state === "fail").length ?? 0;
-  const [approving, setApproving] = useState(false);
   const [approveNote, setApproveNote] = useState<string | null>(null);
+
+  /**
+   * 승인 실패를 이 화면의 문장으로.
+   *
+   * 흐름은 코드만 돌려준다 — 서버·지갑 계층은 읽는 사람의 언어를 모른다.
+   */
+  const noteText = (note: ApprovalNote): string =>
+    note.code === "needWallet"
+      ? P.needWallet
+      : note.code === "noRecipient"
+        ? P.noRecipient
+        : note.code === "apiError"
+          ? apiErrorText(t, note.body, P.onchainFailed)
+          : P.onchainFailed;
 
   /*
    * 승인을 체인에도 적는다.
@@ -121,46 +134,24 @@ function ParticipantCard({
    * 게시 항목은 `requirePreApproval` 이 켜져 있어서, 승인 어테스테이션 없이는
    * 지급이 `PreApprovalRequired` 로 막힌다 (PROTOCOL §5 — 크리에이터가 "만들었는데
    * 못 받는" 일을 막는 장치다). 화면 승인만 하면 그 고리가 비어 버린다.
-   *
-   * 발급은 우리 서버가 한다(컨트랙트가 캠페인의 어테스터를 요구한다). 그래서 광고주
-   * 본인임을 지갑 서명으로 증명해서 보낸다.
    */
   const approve = async () => {
     if (!sub) return;
-    setApproving(true);
     setApproveNote(null);
+    const note = await runApprove({
+      onchainId,
+      recipient: inf.address,
+      draft: sub.body,
+    });
+    if (note) setApproveNote(noteText(note));
 
-    if (onchainId != null && inf.address) {
-      try {
-        const draftHash = keccak256(toHex(sub.body));
-        const provider = getInjectedProvider();
-        const account = wallet.account;
-        if (!provider || !account) {
-          setApproveNote(P.needWallet);
-        } else {
-          const signature = (await provider.request({
-            method: "personal_sign",
-            params: [toHex(approveMessage(onchainId, inf.address, draftHash)), account],
-          })) as string;
-          const body = await approveDraft({
-            campaignId: onchainId,
-            recipient: inf.address,
-            draft: sub.body,
-            signature,
-          });
-          if (body.status === "failed" || body.status === "error") {
-            setApproveNote(apiErrorText(t, body, P.onchainFailed));
-          }
-        }
-      } catch {
-        setApproveNote(P.onchainFailed);
-      }
-    } else if (onchainId != null && !inf.address) {
-      /* 크리에이터가 받을 주소를 아직 안 만들었다. 그 사람이 앱을 한 번 열면 생긴다 */
-      setApproveNote(P.noRecipient);
-    }
-
-    setApproving(false);
+    /*
+     * ⚠️ 체인에 못 적었어도 화면은 승인으로 넘어간다.
+     *
+     * 그러면 크리에이터 화면이 `게시할 차례` 로 바뀌고, 게시한 뒤 지급이
+     * `awaiting_approval` 로 막힌다 — 이 장치가 막으려던 바로 그 상황이다.
+     * 지금은 기존 동작을 그대로 두되, 판단이 이 한 줄에 있다는 걸 드러내 둔다.
+     */
     dispatch({type: "APPROVE_DRAFT", submissionId: sub.id});
   };
 

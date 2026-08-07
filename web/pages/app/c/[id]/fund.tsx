@@ -3,18 +3,12 @@ import {useCallback, useEffect, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Tag, cx} from "@/components/ui";
 import {CHAIN_ENABLED, getInjectedProvider, shortHash, tokenTarget} from "@/lib/chain";
-import {
-  NOT_MINTABLE,
-  NO_WALLET,
-  fundCampaign,
-  mintTestTokens,
-  publishCampaignMeta,
-  readTokenBalance,
-} from "@/lib/fund";
+import {NOT_MINTABLE, NO_WALLET, mintTestTokens, readTokenBalance} from "@/lib/fund";
 import {shortBrief} from "@/lib/core/brief";
 import {RULE_TONE} from "@/lib/core/labels";
 import {useApp, won} from "@/lib/core/store";
 import {formatAmount, formatUnits, isVolatile, resolveToken, toUnits} from "@/lib/core/tokens";
+import {useFunding} from "@/hooks/useFunding";
 import {useWallet} from "@/hooks/useWallet";
 import {useT} from "@/lib/i18n";
 import {termCopy} from "@/lib/i18n/format";
@@ -54,9 +48,9 @@ export default function FundPage() {
   const id = typeof router.query.id === "string" ? router.query.id : "";
   const {state, campaignById, dispatch, ready} = useApp();
   const wallet = useWallet();
-  const [busy, setBusy] = useState(false);
+  /* 예치 흐름은 `hooks/useFunding.ts` 에 있다 — 여기는 그 결과를 화면 말로 옮긴다 */
+  const {busy, step, fund} = useFunding();
   const [note, setNote] = useState<string | null>(null);
-  const [step, setStep] = useState(0);
   /** 지갑의 테스트 토큰 잔액. null이면 조회 불가(체인 꺼짐 등) */
   const [tokenBal, setTokenBal] = useState<number | null>(null);
   const [minting, setMinting] = useState(false);
@@ -130,49 +124,19 @@ export default function FundPage() {
   };
 
   const deposit = async () => {
-    setBusy(true);
     setNote(null);
-    /* 지갑 팝업이 여러 번 뜬다. 지금 몇 번째인지 화면에 남긴다 */
-    setStep(onChain && wallet.account ? 1 : 0);
-    const result = await fundCampaign(getInjectedProvider(), wallet.account, campaign);
-    setStep(0);
-    setBusy(false);
+    const result = await fund(campaign);
     /*
-     * 서명을 거절했거나 트랜잭션이 죽었으면 예치되지 않은 것이다.
-     * 그래도 FUND를 날리면 목록에서 "진행 중"으로 바뀌어, 아무 돈도 묶이지 않은
-     * 캠페인이 예치된 척한다. 예치 대기로 남기고 이 화면에 이유를 띄운다.
+     * 예치가 죽었으면 `FUND` 도 안 나갔다 (`useFunding` 이 성공했을 때만 부른다).
+     * 아무 돈도 안 묶인 캠페인이 목록에서 "진행 중" 으로 서는 걸 막는 자리다 —
+     * 예치 대기로 남기고 이유만 여기 띄운다.
+     *
+     * 정보 공개 실패는 다르다. 돈은 이미 잠겼으므로 되돌리지 않고, 캠페인 화면에서
+     * 다시 시도한다.
      */
-    if (result.error) {
-      setNote(fundNote(result.error));
+    if (!result.ok) {
+      setNote(result.stage === "publish" ? f.panel.metaFailed(result.error) : fundNote(result.error));
       return;
-    }
-    dispatch({type: "FUND", id: campaign.id, txHash: result.txHash, onchainId: result.onchainId});
-
-    /*
-     * 예치가 끝나면 제목·규칙·항목 이름을 체인에 올린다.
-     *
-     * 컨트랙트는 텍스트를 담지 않는다(`rulesHash`만 고정한다). 이걸 안 하면
-     * 크리에이터 목록에 금액만 있는 이름 없는 캠페인으로 남는다.
-     *
-     * 실패해도 되돌리지 않는다 — 돈은 이미 잠겼고, 정보 공개는 캠페인 화면에서
-     * 다시 시도할 수 있다.
-     */
-    if (result.onchainId !== undefined && result.decimals !== undefined) {
-      setBusy(true);
-      setStep(3);
-      const meta = await publishCampaignMeta(
-        getInjectedProvider(),
-        wallet.account,
-        {...campaign, txHash: result.txHash},
-        result.onchainId,
-        result.decimals,
-      );
-      setStep(0);
-      setBusy(false);
-      if (meta.error) {
-        setNote(f.panel.metaFailed(meta.error));
-        return;
-      }
     }
     void router.push(`/app/c/${campaign.id}`);
   };
@@ -364,9 +328,9 @@ export default function FundPage() {
                 `처리 중…`만 뜨면 두 번째 팝업이 왜 또 오는지 알 수 없다.
               */}
               {busy
-                ? step === 1
+                ? step === "approve"
                   ? f.panel.step1(token.symbol)
-                  : step === 3
+                  : step === "publish"
                     ? f.panel.step3
                     : f.panel.step2
                 : f.panel.submit(formatUnits(total, token))}

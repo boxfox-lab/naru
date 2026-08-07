@@ -6,10 +6,11 @@ import StageSteps from "@/components/me/StageSteps";
 import OnchainPanel from "@/components/me/OnchainPanel";
 import {Button, Card, Input, Meter, Tag, Textarea, cx} from "@/components/ui";
 import {bindPayoutAddress, bindReason} from "@/lib/creatorSession";
+import {usePostSubmission} from "@/hooks/usePostSubmission";
+import type {PostOutcome} from "@/lib/flows/postSubmission";
 import {type Dict, useT} from "@/lib/i18n";
 import {apiErrorText, gateLabel, ruleNoteText, termCopy} from "@/lib/i18n/format";
-import {joinCampaign, observePost, requestPayout} from "@/remotes";
-import type {ObserveResponse} from "@/remotes";
+import {joinCampaign} from "@/remotes";
 import {RULE_TONE} from "@/lib/core/labels";
 import {checkBrief, useApp, useMe, useMyCampaign} from "@/lib/core/store";
 import {amountText, resolveToken, won} from "@/lib/core/tokens";
@@ -187,141 +188,71 @@ const PLACEHOLDER: Record<string, string> = {
  * X만 읽을 수 있다. 다른 플랫폼은 아직 관측 경로가 없어서 예전처럼 광고주가
  * 눈으로 확인한다 — 못 하는 걸 하는 척하지 않는다 (UX.md §8.1).
  */
+/**
+ * 흐름의 결과 코드를 이 화면의 문장으로 옮긴다.
+ *
+ * `lib/flows/postSubmission.ts` 는 코드만 돌려준다 — 서버·도메인은 읽는 사람의
+ * 언어를 모른다. 옮기는 건 화면 몫이고, 그게 여기다.
+ */
+function toResult(t: Dict, outcome: PostOutcome): PanelResult | null {
+  const P = t.me.campaign.post;
+  if (outcome.ok) {
+    if (!outcome.payNote) return null;
+    const n = outcome.payNote;
+    return {
+      kind: "error",
+      message:
+        n.code === "awaitingApproval"
+          ? P.awaitingApproval
+          : n.code === "noXLink"
+            ? P.noXLink
+            : apiErrorText(t, n.body, P.cannotCheck),
+    };
+  }
+  switch (outcome.code) {
+    /* 우리 서버에 닿지 못한 것이다. 크리에이터 잘못이 아니니 접수할 길을 준다 */
+    case "noServer":
+      return {kind: "pending", reason: P.noServer};
+    case "unreadable":
+      return {kind: "pending", reason: outcome.reason ?? P.cannotCheck};
+    case "postDeleted":
+      return {kind: "error", message: P.noPost};
+    case "serverError":
+      return {kind: "error", message: outcome.reason};
+    case "authorMismatch":
+      return {kind: "error", message: P.authorMismatch(outcome.author, outcome.mine)};
+    case "bindFailed":
+      return {kind: "error", message: bindReason(t, outcome.bind)};
+    case "rulesFailed":
+      return {kind: "failed", checks: outcome.checks, author: outcome.author};
+  }
+}
+
+/** 관측 결과. 통과면 바로 정산되므로 여기 남아 있는 건 실패·보류뿐이다 */
+type PanelResult =
+  | {kind: "error"; message: string}
+  | {kind: "failed"; checks: RuleCheck[]; author: string}
+  | {kind: "pending"; reason: string};
+
 function PostPanel({campaign, reviewed}: {campaign: Campaign; reviewed: boolean}) {
   const t = useT();
   const P = t.me.campaign.post;
-  const {dispatch} = useApp();
   const {me} = useMe();
+  const {busy, submit, submitUnobserved} = usePostSubmission(campaign);
   const [url, setUrl] = useState("");
-  const [busy, setBusy] = useState(false);
-  /** 관측 결과. 통과면 바로 정산되므로 여기 남아 있는 건 실패·보류뿐이다 */
-  const [result, setResult] = useState<
-    | null
-    | {kind: "error"; message: string}
-    | {kind: "failed"; checks: RuleCheck[]; author: string}
-    | {kind: "pending"; reason: string}
-  >(null);
+  const [result, setResult] = useState<PanelResult | null>(null);
 
   const platform = campaign.eligibility.platform;
   const observable = platform === "X";
 
   /** 관측 없이 넣는다. 광고주가 눈으로 확인하는 예전 경로다 */
-  const submitPlain = () => dispatch({type: "SUBMIT_POST", campaignId: campaign.id, url: url.trim()});
+  const submitPlain = () => submitUnobserved(url);
 
-  const submit = async () => {
+  const onSubmit = async () => {
     if (!observable) return submitPlain();
-
-    setBusy(true);
     setResult(null);
-    let data: ObserveResponse;
-    try {
-      data = await observePost(url.trim());
-    } catch {
-      /* 우리 서버에 닿지 못한 것이다. 크리에이터 잘못이 아니니 접수는 받는다 */
-      setBusy(false);
-      setResult({kind: "pending", reason: P.noServer});
-      return;
-    }
-    setBusy(false);
-
-    if (data.status === "error") return setResult({kind: "error", message: data.error});
-    if (data.status === "deleted") {
-      return setResult({kind: "error", message: P.noPost});
-    }
-    if (data.status !== "ok") {
-      return setResult({
-        kind: "pending",
-        reason: "reason" in data ? (data.reason ?? P.cannotCheck) : P.cannotCheck,
-      });
-    }
-
-    const o = data.observation;
-
-    /*
-     * 연결한 계정이 올린 글인가.
-     * 이게 없으면 남의 글 주소를 넣어도 규칙만 맞으면 통과한다.
-     */
-    if (me?.xHandle && o.authorHandle.toLowerCase() !== me.xHandle.toLowerCase()) {
-      return setResult({
-        kind: "error",
-        message: P.authorMismatch(o.authorHandle, me.xHandle),
-      });
-    }
-
-    /* 초안 검수에 쓴 그 함수를 게시본에 다시 돌린다. 사전·사후가 같아야 말이 맞는다 */
-    const checks = checkBrief(o.restored, campaign);
-    const verified = checks.every((c) => c.state !== "fail");
-
-    if (!verified) return setResult({kind: "failed", checks, author: o.authorHandle});
-
-    /*
-     * 온체인 캠페인이면 진짜로 지급한다.
-     * 서버가 주소를 다시 관측하고, 어테스테이션을 발급하고, `pay()`를 부른다.
-     * 크리에이터는 서명하지 않는다 — 지갑을 모르는 채로 돈을 받는 게 §6 철칙이다.
-     * 실패해도 화면 정산은 그대로 간다. 이유는 광고주 화면에 남는다.
-     */
-    let payTx: string | undefined;
-    if (campaign.onchainId != null && me) {
-      /*
-       * 받을 주소와 X 계정은 본문으로 보내지 않는다 — 서버가 세션에서 꺼낸다.
-       * 보내면 아무 주소나 적어서 남의 성과를 가로챌 수 있다 (`/api/payout`).
-       * 주소를 세션에 묶는 서명만 여기서 미리 해 둔다.
-       */
-      const bound = await bindPayoutAddress(me.id);
-      if (!bound.ok) {
-        setResult({kind: "error", message: bindReason(t, bound)});
-        return;
-      }
-      if (me.address !== bound.address) {
-        dispatch({type: "SET_CREATOR_ADDRESS", address: bound.address});
-      }
-      setBusy(true);
-      try {
-        /* 자격 값은 보내지 않는다 — 서버가 직접 읽는다 (`lib/server/qualification.ts`) */
-        const paid = await requestPayout({
-          url: url.trim(),
-          campaignId: campaign.onchainId,
-          termId: campaign.terms.findIndex((t) => t.kind === "post"),
-          units: 1,
-        });
-        if (paid.status === "paid") payTx = paid.payTx;
-        else if (paid.status === "failed" || paid.status === "error") {
-          setResult({kind: "error", message: apiErrorText(t, paid, P.cannotCheck)});
-        }
-        else if (paid.status === "awaiting_approval") {
-          setResult({
-            kind: "error",
-            message: P.awaitingApproval,
-          });
-        } else if (paid.status === "no_x_link") {
-          setResult({
-            kind: "error",
-            message: P.noXLink,
-          });
-        }
-      } catch {
-        /* 온체인이 안 됐다고 화면 정산까지 막지 않는다 */
-      }
-      setBusy(false);
-    }
-
-    dispatch({
-      type: "SUBMIT_POST",
-      campaignId: campaign.id,
-      url: url.trim(),
-      payTx,
-      observation: {
-        postId: o.postId,
-        authorHandle: o.authorHandle,
-        text: o.restored,
-        createdAt: o.createdAt,
-        metrics: o.metrics,
-        snapshotHash: o.snapshotHash,
-        fetchedAt: o.fetchedAt,
-        checks,
-        verified: true,
-      },
-    });
+    const outcome = await submit(url);
+    if (outcome) setResult(toResult(t, outcome));
   };
 
   return (
@@ -394,7 +325,7 @@ function PostPanel({campaign, reviewed}: {campaign: Campaign; reviewed: boolean}
         </div>
       ) : null}
 
-      <Button size="lg" className="mt-3 w-full" disabled={!url.trim() || busy} onClick={submit}>
+      <Button size="lg" className="mt-3 w-full" disabled={!url.trim() || busy} onClick={onSubmit}>
         {busy ? P.checking : observable ? P.verifyAndPay : P.sendUrl}
       </Button>
     </Card>
