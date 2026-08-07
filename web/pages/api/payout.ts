@@ -57,8 +57,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (typeof url !== "string" || !url.trim()) {
     return res.status(400).json({error: "post url is required"});
   }
-  if (typeof campaignId !== "number" || typeof termId !== "number") {
-    return res.status(400).json({error: "campaignId and termId are required"});
+  /*
+   * 숫자인지만 보면 부족하다. 이 둘은 그대로 `BigInt` 로 바뀌어 uint256 자리에
+   * 들어간다 — 음수나 소수면 체인 호출이 터지고, 크리에이터에게는 번역할 수 없는
+   * 원문 오류가 뜬다. 그건 서버가 걸렀어야 할 입력이다 (2026-08-07).
+   */
+  const isIndex = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
+  if (!isIndex(campaignId)) {
+    return res.status(400).json({error: "campaignId must be a non-negative integer"});
+  }
+  if (!isIndex(termId)) {
+    return res.status(400).json({error: "termId must be a non-negative integer"});
   }
 
   let postId: string;
@@ -130,7 +139,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       campaignId,
       termId,
       recipient: recipient as `0x${string}`,
-      units: typeof units === "number" && units > 0 ? units : 1,
+      /* 상한은 컨트랙트가 본다 (`unitsClaimed`). 여기서는 모양만 걸러 낸다 */
+      units: Number.isSafeInteger(units) && (units as number) > 0 ? (units as number) : 1,
       snapshotHash: seen.observation.snapshotHash as `0x${string}`,
       postId: seen.observation.postId,
       observedAt: seen.observation.fetchedAt,

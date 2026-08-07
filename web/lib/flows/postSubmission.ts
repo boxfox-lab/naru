@@ -119,6 +119,22 @@ export async function runPostSubmission(input: PostSubmissionInput): Promise<Pos
   if (campaign.onchainId == null) return {ok: true, observation};
 
   /*
+   * 게시료 항목이 **없는 광고가 있다** (2026-08-07).
+   *
+   * 목표 여섯 중 셋이 그렇다 — `sales`(전환만) · `onchain_users`(레퍼럴·TVL) ·
+   * `trading_volume`(거래량·TVL) (`lib/core/presets.ts` `GOALS`). 그 광고에서도
+   * 크리에이터는 글을 올린다(할인코드·레퍼럴 링크가 거기 실린다). 다만 **글 자체에
+   * 붙은 단가가 없다** — 돈은 전환이 확인될 때 따로 나간다.
+   *
+   * 전에는 `findIndex` 가 돌려준 **-1을 그대로 termId 로 보냈다.** 서버는 숫자인지만
+   * 보고 통과시키고, `BigInt(-1)` 이 uint256 으로 안 들어가 체인 호출이 터졌다.
+   * 크리에이터에게는 번역도 안 되는 원문 오류가 떴다 — 사실은 아무 문제 없이
+   * 접수된 상황이다. 지급을 부르지 않고 접수만 한다.
+   */
+  const postTermId = campaign.terms.findIndex((term) => term.kind === "post");
+  if (postTermId < 0) return {ok: true, observation};
+
+  /*
    * 받을 주소와 X 계정은 본문으로 보내지 않는다 — 서버가 세션에서 꺼낸다.
    * 보내면 아무 주소나 적어서 남의 성과를 가로챌 수 있다 (`/api/payout`).
    * 주소를 세션에 묶는 서명만 여기서 미리 해 둔다.
@@ -133,7 +149,7 @@ export async function runPostSubmission(input: PostSubmissionInput): Promise<Pos
     const paid = await requestPayout({
       url,
       campaignId: campaign.onchainId,
-      termId: campaign.terms.findIndex((term) => term.kind === "post"),
+      termId: postTermId,
       units: 1,
     });
     if (paid.status === "paid") payTx = paid.payTx;

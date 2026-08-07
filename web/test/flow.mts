@@ -295,6 +295,29 @@ ok("서버에 못 닿아도 보류", down.ok === false && down.code === "noServe
 const noWallet = await run(seenPost("#광고 비건 인증 받은 제품이라 편했어요"), ME, cam());
 ok("지갑이 없으면 지급 전에 멈춘다", noWallet.ok === false && noWallet.code === "bindFailed");
 
+/*
+ * 게시료 항목이 없는 광고.
+ *
+ * 목표 여섯 중 셋이 그렇다 (`sales` · `onchain_users` · `trading_volume`).
+ * 전에는 `findIndex` 의 -1 을 그대로 termId 로 보내서 체인 호출이 터졌다.
+ */
+console.log("\n12) 게시료 항목이 없는 광고 — 접수만 하고 지급을 안 부른다");
+const salesGoal = GOALS.find((g: any) => g.id === "sales");
+const salesCampaign = {
+  ...draftFromGoal(salesGoal, "테스트 광고주", {}),
+  id: "cmp_sales",
+  onchainId: 3,
+  status: "active",
+};
+ok("이 광고엔 게시료 항목이 없다",
+  !salesCampaign.terms.some((t: any) => t.kind === "post"),
+  salesCampaign.terms.map((t: any) => t.kind).join("·"));
+
+const noPostTerm = await run(seenPost("#광고 비건 인증 받은 제품이라 편했어요"), ME, salesCampaign);
+ok("접수는 된다", noPostTerm.ok === true, noPostTerm.ok ? "" : `code=${(noPostTerm as any).code}`);
+ok("지급을 부르지 않는다",
+  noPostTerm.ok === true && noPostTerm.payTx === undefined && noPostTerm.payNote === undefined);
+
 globalThis.fetch = realFetch;
 
 /*
@@ -304,7 +327,7 @@ globalThis.fetch = realFetch;
  * 넣기 때문에 길이가 늘지 않았다. 그래서 다음 캠페인의 초안이 같은 번호를 받고,
  * `APPROVE_DRAFT` 가 id 로 훑을 때 남의 캠페인 초안까지 승인됐다.
  */
-console.log("\n12) 제출 id — 초안을 다시 내도 다음 캠페인과 겹치지 않는다");
+console.log("\n13) 제출 id — 초안을 다시 내도 다음 캠페인과 겹치지 않는다");
 const A = freshCampaign();
 const goalB = GOALS.find((g: any) => g.id === "launch") ?? GOALS[0];
 const campB = {
@@ -337,7 +360,7 @@ ok("승인이 남의 캠페인으로 번지지 않는다", subB?.status === "dra
  * 저장본에는 체인 캠페인이 없다 (`provider.tsx` 가 저장 전에 걸러낸다).
  * 다른 탭이 저장할 때마다 `HYDRATE` 가 오는데, 통째로 앉히면 목록이 사라진다.
  */
-console.log("\n13) 다른 탭이 저장해도 체인 목록이 남는다");
+console.log("\n14) 다른 탭이 저장해도 체인 목록이 남는다");
 freshCampaign();
 const fromChain = {
   ...s.campaigns[0],
