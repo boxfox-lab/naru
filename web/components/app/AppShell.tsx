@@ -146,6 +146,7 @@ export default function AppShell({
   const t = useT();
   const {state, ready, dispatch} = useApp();
   const router = useRouter();
+  const wallet = useWallet();
   const brand = state.brand;
 
   useEffect(() => {
@@ -155,6 +156,21 @@ export default function AppShell({
       void router.replace("/onboarding");
     }
   }, [ready, brand, router]);
+
+  /*
+   * 지갑을 바꿨으면 계정도 바뀐 것이다 (2026-08-07).
+   *
+   * 광고주를 가리키는 건 예치한 지갑이다. 다른 주소가 연결돼 있는데 화면은
+   * 이전 계정으로 남아 있으면, 그 지갑의 캠페인은 하나도 안 보이면서 남의
+   * 이름이 헤더에 떠 있는 상태가 된다. 지갑이 잠겨서 주소를 못 읽는 경우
+   * (`account === null`)는 건드리지 않는다 — 그건 계정을 바꾼 게 아니다.
+   */
+  useEffect(() => {
+    if (!ready || !brand?.address || !wallet.account) return;
+    if (wallet.account.toLowerCase() === brand.address.toLowerCase()) return;
+    dispatch({type: "SIGN_OUT"});
+    void router.replace("/signup");
+  }, [ready, brand, wallet.account, dispatch, router]);
 
   if (!ready || !brand) {
     return (

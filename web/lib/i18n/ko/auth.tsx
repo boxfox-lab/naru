@@ -19,7 +19,8 @@ export const auth = {
 
   /* ── 광고주 가입 (pages/signup.tsx) ── */
   signup: {
-    title: "광고주 계정 만들기",
+    /* 가입 화면이자 로그인 화면이다 — 지갑을 붙여 보고 나서야 어느 쪽인지 안다 */
+    title: "광고주로 시작하기",
     lead1: "해외 크리에이터에게 ",
     leadStrong: "성과가 확인된 만큼만",
     lead2: " 지급하세요. 예치한 돈은 조건을 충족해야 지급됩니다.",
@@ -33,7 +34,11 @@ export const auth = {
     creatorLink: "크리에이터로 시작하기",
     brandNameLabel: "광고주명",
     brandNamePlaceholder: "예: 물결 MULGYEOL",
-    startWithWallet: "지갑으로 시작",
+    startWithWallet: "지갑 연결하고 시작",
+    /* 왜 지갑부터 묻는지. 안 적으면 창부터 뜨는 화면이 된다 */
+    walletFirstNote: "예치한 지갑이 곧 계정입니다. 이미 캠페인이 있으면 그대로 이어서 들어갑니다.",
+    newWallet: "처음 오는 지갑이에요. 광고주명을 정해 주세요.",
+    createAccount: "계정 만들기",
     autoAddChain: "GIWA Sepolia가 자동으로 추가됩니다",
     comingSoon: "곧 열립니다",
     pending: [

@@ -6,17 +6,31 @@ import {Button, Field, Input} from "@/components/ui";
 import {brandNameFromAddress} from "@/lib/auth";
 import {getInjectedProvider} from "@/lib/chain";
 import {useApp} from "@/lib/core/store";
+import type {Campaign} from "@/lib/core/types";
 import {useWallet} from "@/hooks/useWallet";
 import {useT} from "@/lib/i18n";
 import {walletErrorText} from "@/lib/i18n/format";
+import {fetchChainCampaigns} from "@/remotes";
 
 /**
- * 광고주 가입 — 크리에이터(`/me/login`)와 같은 뼈대(`components/auth`)를 쓴다.
+ * 광고주 입구 — **지갑이 먼저다** (2026-08-07).
  *
- * 다른 건 살아 있는 방법이 반대라는 것뿐이다. 광고주는 지갑으로 들어오고
- * 나머지가 대기 중이지만, 크리에이터는 이메일이 유일하게 동작한다.
- * 광고주에게 지갑을 먼저 묻는 이유는 예치 트랜잭션에 본인이 서명하기 때문이다.
+ * 예전에는 광고주명을 먼저 받고 그 다음에 지갑을 연결했다. 그러면 이미 예치까지
+ * 한 사람이 다시 들어와도 우리는 그가 누군지 모른 채 "계정 만들기"부터 시키고,
+ * 이름을 다르게 적으면 자기 캠페인이 안 보이는 새 계정이 하나 더 생겼다.
+ *
+ * 광고주를 가리키는 건 **예치한 지갑**이다 (`Campaign.brandAddress`). 그래서
+ * 순서를 뒤집었다: 지갑을 먼저 연결하고, 그 주소로 체인을 뒤져 이미 캠페인이
+ * 있으면 **가입이 아니라 로그인**으로 처리한다. 이름도 그때 올린 것을 그대로 쓴다
+ * (`/api/campaigns` 가 EAS 어테스테이션에서 읽어 온 값이다).
+ *
+ * 처음 오는 지갑일 때만 이름을 묻는다.
  */
+
+type Step =
+  | {kind: "wallet"}
+  /** 처음 오는 지갑 — 이름을 받는다 */
+  | {kind: "name"; address: string};
 
 export default function SignupPage() {
   const t = useT();
@@ -24,11 +38,12 @@ export default function SignupPage() {
   const {state, dispatch, ready} = useApp();
   const router = useRouter();
   const wallet = useWallet();
+  const [step, setStep] = useState<Step>({kind: "wallet"});
   const [brandName, setBrandName] = useState("");
   const [busy, setBusy] = useState(false);
 
   /**
-   * 이미 계정이 있으면 가입 폼을 다시 보여주지 않는다.
+   * 이미 이 브라우저에 계정이 있으면 폼을 다시 보여주지 않는다.
    * `AppShell`이 브랜드 없는 사람을 여기로 밀어내므로 이 화면은 로그인 자리도 겸한다 —
    * 돌아온 사람에게 `계정 만들기`를 다시 읽히면 계정이 날아간 것으로 읽힌다.
    */
@@ -37,11 +52,33 @@ export default function SignupPage() {
     void router.replace(state.brand.onboarded ? "/app" : "/onboarding");
   }, [ready, state, router]);
 
+  /* connect() 직후에는 훅 상태가 아직 안 돌아왔다. 한 번 더 직접 읽는다 */
+  const readAccount = async () => {
+    const provider = getInjectedProvider();
+    if (!provider) return null;
+    const accounts = (await provider.request({method: "eth_accounts"})) as string[];
+    return accounts?.[0] ?? null;
+  };
+
   /**
-   * 지갑으로 들어오면 이메일을 묻지 않는다. 브랜드명은 주소에서 임시로 만들고
-   * 온보딩에서 고치게 한다 — 첫 화면에서 입력을 두 개나 요구하지 않는다.
+   * 이 지갑이 예치한 캠페인 중 가장 최근 것.
+   *
+   * 있으면 처음 온 사람이 아니다 — 이름도 그때 체인에 올린 것을 쓴다.
+   * 못 읽어도 막지 않는다. 이름을 묻는 화면으로 가면 되고, 그건 되돌릴 수 있다.
    */
-  const startWithWallet = async () => {
+  const findOnChain = async (address: string): Promise<Campaign | null> => {
+    try {
+      const body = await fetchChainCampaigns();
+      const mine = (body.campaigns as Campaign[])
+        .filter((c) => (c.brandAddress ?? "").toLowerCase() === address.toLowerCase())
+        .sort((a, b) => b.createdAt - a.createdAt);
+      return mine[0] ?? null;
+    } catch {
+      return null;
+    }
+  };
+
+  const connect = async () => {
     setBusy(true);
     await wallet.connect();
     const address = wallet.account ?? (await readAccount());
@@ -49,22 +86,36 @@ export default function SignupPage() {
       setBusy(false);
       return;
     }
+
+    const existing = await findOnChain(address);
+    if (existing) {
+      /* 돌아온 광고주다. 온보딩을 다시 걷게 하지 않는다 — 이미 예치까지 한 사람이다 */
+      dispatch({
+        type: "SIGNUP",
+        email: "",
+        brandName: existing.brand || brandNameFromAddress(t, address),
+        method: "wallet",
+        address,
+      });
+      dispatch({type: "UPDATE_BRAND", patch: {onboarded: true}});
+      setBusy(false);
+      return;
+    }
+
+    setStep({kind: "name", address});
+    setBusy(false);
+  };
+
+  const createAccount = () => {
+    if (step.kind !== "name") return;
     dispatch({
       type: "SIGNUP",
       email: "",
-      brandName: brandName.trim() || brandNameFromAddress(t, address),
+      brandName: brandName.trim() || brandNameFromAddress(t, step.address),
       method: "wallet",
-      address,
+      address: step.address,
     });
     void router.push("/onboarding");
-  };
-
-  /* connect() 직후에는 훅 상태가 아직 안 돌아왔다. 한 번 더 직접 읽는다 */
-  const readAccount = async () => {
-    const provider = getInjectedProvider();
-    if (!provider) return null;
-    const accounts = (await provider.request({method: "eth_accounts"})) as string[];
-    return accounts?.[0] ?? null;
   };
 
   return (
@@ -94,32 +145,61 @@ export default function SignupPage() {
         </>
       }
     >
-      {/* 주소에서 만든 이름은 온보딩에서 못 고친다. 여기서 받아 둔다 */}
-      <Field label={su.brandNameLabel}>
-        <Input
-          value={brandName}
-          onChange={(e) => setBrandName(e.target.value)}
-          placeholder={su.brandNamePlaceholder}
-          className="h-11"
-        />
-      </Field>
+      {step.kind === "wallet" ? (
+        <>
+          <Button
+            size="lg"
+            className="w-full"
+            onClick={connect}
+            disabled={busy || wallet.connecting || !wallet.available}
+          >
+            {!wallet.available
+              ? t.auth.wallet.notFound
+              : busy || wallet.connecting
+                ? t.auth.wallet.connecting
+                : su.startWithWallet}
+          </Button>
+          {/* 무엇을 확인하려고 지갑을 묻는지 적는다. 안 적으면 창부터 뜨는 화면이 된다 */}
+          <p className="mt-2.5 text-center text-[11px] leading-relaxed text-dim">
+            {su.walletFirstNote}
+          </p>
+          <p className="mt-1 text-center text-[11px] leading-relaxed text-dim">{su.autoAddChain}</p>
+          {wallet.error ? (
+            <p className="mt-2 text-center text-[11px] text-alert">
+              {walletErrorText(t, wallet.error)}
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {/* 처음 오는 지갑이다. 연결된 주소를 보여줘야 어느 지갑으로 만드는지 안다 */}
+          <p className="mb-4 rounded-lg bg-fg/4 px-3 py-2.5 text-[11px] leading-relaxed text-muted">
+            {su.newWallet}
+            <span className="mt-0.5 block font-mono text-[11px] break-all text-fg">
+              {step.address}
+            </span>
+          </p>
 
-      <Button
-        size="lg"
-        className="mt-4 w-full"
-        onClick={startWithWallet}
-        disabled={busy || wallet.connecting || !wallet.available || !brandName.trim()}
-      >
-        {!wallet.available
-          ? t.auth.wallet.notFound
-          : wallet.connecting
-            ? t.auth.wallet.connecting
-            : su.startWithWallet}
-      </Button>
-      <p className="mt-2 text-center text-[11px] leading-relaxed text-dim">{su.autoAddChain}</p>
-      {wallet.error ? (
-        <p className="mt-2 text-center text-[11px] text-alert">{walletErrorText(t, wallet.error)}</p>
-      ) : null}
+          <Field label={su.brandNameLabel}>
+            <Input
+              value={brandName}
+              onChange={(e) => setBrandName(e.target.value)}
+              placeholder={su.brandNamePlaceholder}
+              className="h-11"
+              autoFocus
+            />
+          </Field>
+
+          <Button
+            size="lg"
+            className="mt-4 w-full"
+            onClick={createAccount}
+            disabled={!brandName.trim()}
+          >
+            {su.createAccount}
+          </Button>
+        </>
+      )}
     </AuthLayout>
   );
 }

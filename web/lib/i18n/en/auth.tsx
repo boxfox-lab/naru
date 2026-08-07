@@ -15,7 +15,7 @@ export const auth: typeof Ko = {
   },
 
   signup: {
-    title: "Create an advertiser account",
+    title: "Start as an advertiser",
     lead1: "Pay creators abroad ",
     leadStrong: "only for performance that's confirmed",
     lead2: ". Deposited money is released only when the terms are met.",
@@ -29,7 +29,10 @@ export const auth: typeof Ko = {
     creatorLink: "Start as a creator",
     brandNameLabel: "Advertiser name",
     brandNamePlaceholder: "e.g. MULGYEOL",
-    startWithWallet: "Start with a wallet",
+    startWithWallet: "Connect wallet to start",
+    walletFirstNote: "The wallet that deposits is the account. If you already have campaigns, you go straight back in.",
+    newWallet: "This wallet is new here. Pick a name for your account.",
+    createAccount: "Create account",
     autoAddChain: "GIWA Sepolia is added for you",
     comingSoon: "Coming soon",
     pending: [
