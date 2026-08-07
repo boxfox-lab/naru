@@ -157,7 +157,7 @@ curl -s -X PUT "$PORTMAN_API_URL/nginx/sites/naru.compounding.co.kr" \
 
 컨트랙트는 제목·규칙 본문·항목 이름을 담지 않는다 (`rulesHash`로 해시만 고정한다).
 그래서 캠페인 목록을 체인에서 읽으면 금액만 나오고 무슨 캠페인인지 알 수 없었다.
-그 텍스트를 EAS 어테스테이션에 실어 같은 체인에 둔다 (`web/lib/campaignMeta.ts`).
+그 텍스트를 EAS 어테스테이션에 실어 같은 체인에 둔다 (`web/lib/chain/campaignMeta.ts`).
 
 **발급자는 광고주 지갑이다.** 읽는 쪽이 `attester == campaigns(id).brand`로 대조해서
 위조를 걸러낸다 — 서버를 믿지 않아도 목록을 검증할 수 있다. 재배포해도 이 스키마는
@@ -173,7 +173,7 @@ cast send 0x4200000000000000000000000000000000000020 'register(string,address,bo
 ### ⚠️ `eth_getLogs`는 10만 블록까지만 받는다
 
 GIWA RPC가 그보다 넓게 물으면 `query exceeds max block range 100000`으로 통째로
-거절한다. 그래서 로그 조회에는 **시작 블록**이 필요하고, 그 값이 `web/lib/chain.ts`에
+거절한다. 그래서 로그 조회에는 **시작 블록**이 필요하고, 그 값이 `web/lib/chain/index.ts`에
 박혀 있다 (`ESCROW_FROM_BLOCK` = 32151557, `CAMPAIGN_META_FROM_BLOCK` = 32378366).
 
 **에스크로를 재배포하면 `ESCROW_FROM_BLOCK`을 같이 고쳐야 한다.** 안 고치면 지급
@@ -311,5 +311,5 @@ chainId가 91342로 같아서 나머지 설정은 그대로다.
 ### 검증 결과 (2026-07-31, 포크)
 
 - EAS 예치주소(`0x42…21`)에 스키마 2개 등록 성공 — GIWA predeploy가 우리 스키마를 받는다
-- `web/lib/fund.ts`가 만든 calldata로 `approve` + `createCampaign` 2회 서명 →
+- `web/lib/chain/fund.ts`가 만든 calldata로 `approve` + `createCampaign` 2회 서명 →
   `status=success`, 로그 5건, 에스크로가 mKRW 2,130,000 보유

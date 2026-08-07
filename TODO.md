@@ -66,7 +66,7 @@ Credentials(Secret text) `NARU_ATTESTOR_KEY` 에 있고 잡 설정에는 평문�
 ### 1.4 ~~크리에이터 지갑이 브라우저에 있다~~ → 닫았다 (2026-08-03)
 
 `lib/demo/wallet.ts` 를 지웠다. 크리에이터가 **본인 지갑을 연결**하고, 그 주소를
-서명으로 세션에 묶는다 (`lib/creatorSession.ts`). 서명은 묶을 때 한 번뿐이다 —
+서명으로 세션에 묶는다 (`lib/identity/creatorSession.ts`). 서명은 묶을 때 한 번뿐이다 —
 지급은 `pay()` 가 permissionless 라 서버가 대신 부른다.
 
 `내 기록` 화면에 `대금 받을 지갑` 을 미리 연결하는 자리를 뒀다. 정산하는 순간에
@@ -106,7 +106,7 @@ curl 로는 되는데 서버에서만 안 되는 상태가 된다. 이미 겪었
 
 ### 1.6b (닫힘) 자격 값에 출처를 붙였다
 
-`lib/credentials.ts` — 자격 값마다 **출처**를 들고 다니게 했다. 캠페인이 조건으로
+`lib/core/qualification.ts` — 자격 값마다 **출처**를 들고 다니게 했다. 캠페인이 조건으로
 거는 항목은 검증된 출처가 있어야만 서명한다. 지금 검증되는 건 플랫폼 계정 하나뿐이라
 (`x_post_code` — 코드 게시를 서버가 읽어 확인), **팔로워·평판·분야를 조건으로 건
 캠페인은 참여가 거절된다** (`status: "unverifiable"`).
@@ -119,7 +119,7 @@ curl 로는 되는데 서버에서만 안 되는 상태가 된다. 이미 겪었
 Web3, 5번은 팔로워 1,000 을 조건으로 걸었다.
 
 **해결 경로 — zkTLS (Reclaim).** 조사 결과 `Twitter User Profile` 프로바이더가 있고
-claim key 가 `followers_count` 다. 어댑터 자리는 `lib/server/credentials.ts` 의
+claim key 가 `followers_count` 다. 어댑터 자리는 `lib/server/qualification.ts` 의
 `verifyZkTlsProof` 에 비워 뒀다 — `RECLAIM_APP_ID` 가 들어오면 그 함수 하나만 채우면
 되고 참여·지급 라우트는 안 바뀐다.
 
@@ -146,7 +146,7 @@ claim key 가 `followers_count` 다. 어댑터 자리는 `lib/server/credentials
 ### 1.8 참여·검수·정산 이력이 브라우저에만 있다 (2026-08-06)
 
 캠페인 목록·참여 여부·지급 자체는 체인이지만, **초안 검수 기록과 화면의 정산 내역은
-`localStorage`** 다 (`lib/core/store.tsx`). 다른 기기로 옮기면 이력이 안 따라오고,
+`localStorage`** 다 (`lib/core/provider.tsx`). 다른 기기로 옮기면 이력이 안 따라오고,
 브라우저 저장소를 비우면 사라진다. 지급은 체인에 남으니 돈이 사라지지는 않는다.
 
 읽어 올 자리는 있다 — `readPayouts`(지급 로그) · `readMembership`(참여 여부) ·
@@ -181,7 +181,7 @@ claim key 가 `followers_count` 다. 어댑터 자리는 `lib/server/credentials
 
 `Term.schema`에 조건 이름(`naru.post.v1`)이 들어간 채로 만들어졌다. `pay()`는 그 값을
 EAS 스키마 UID와 대조하므로 무슨 어테스테이션을 발급해도 `WrongSchema`로 막힌다.
-2026-08-02에 `web/lib/fund.ts`를 고쳤지만 이미 체인에 있는 건 못 고친다.
+2026-08-02에 `web/lib/chain/fund.ts`를 고쳤지만 이미 체인에 있는 건 못 고친다.
 
 **시연에 0·1번을 쓰지 말 것.** 2번은 정상이고, 그 캠페인에서 실제로 150,000 mKRW가
 나갔다 ([tx](https://sepolia-explorer.giwa.io/tx/0x237e7cf305a5fa0a69ded601494816c6d5f0ca6e3a84de4f3e3047f2bd447af0)).
@@ -244,7 +244,7 @@ Instagram·TikTok 캠페인은 예전대로 광고주가 눈으로 확인한다.
 
 ### 3.4 `DEMO_VIDEO`가 `null`
 
-촬영 후 `web/lib/introVideo.ts`를 채운다 (`web/RECORDING.md`).
+촬영 후 `web/lib/utils/introVideo.ts`를 채운다 (`web/RECORDING.md`).
 
 ### 3.6 ~~캠페인 3개 생성~~ → 온체인 5개가 됐다 (2026-08-03)
 
