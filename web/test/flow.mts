@@ -212,5 +212,90 @@ ok("javascript: 는 거절", safeHttpUrl("javascript:alert(1)") === null);
 ok("주석 섞은 javascript: 도 거절", safeHttpUrl("javascript://x%0aalert(1)") === null);
 ok("data: 는 거절", safeHttpUrl("data:text/html,<script>alert(1)</script>") === null);
 
+/*
+ * 11) 게시물 제출 흐름.
+ *
+ * 관측 → 작성자 대조 → 규칙 재판정 → 지급까지가 한 함수다
+ * (`lib/flows/postSubmission.ts`). 전에는 이게 `PostPanel` 컴포넌트 안의
+ * `submit()` 이라 화면 없이는 한 줄도 못 돌렸다 — 돈이 나가는 경로인데.
+ *
+ * 서버는 `fetch` 를 가로채서 흉내 낸다. 여기서 확인하는 건 우리 판정이지
+ * X 가 무엇을 돌려주는지가 아니다.
+ */
+console.log("\n11) 게시물 제출 — 화면 없이 관통");
+const {runPostSubmission} = await import("../lib/flows/postSubmission.js");
+
+/** 다음 `/api/observe` 응답. 각 절이 이걸 바꿔 놓고 부른다 */
+let observeReply: any = null;
+const realFetch = globalThis.fetch;
+globalThis.fetch = (async (url: any) => {
+  const path = String(url);
+  if (path.startsWith("/api/observe")) {
+    if (observeReply === "throw") throw new Error("서버에 못 닿음");
+    return {ok: true, json: async () => observeReply} as any;
+  }
+  throw new Error(`이 테스트가 부르지 않아야 하는 주소: ${path}`);
+}) as any;
+
+const seenPost = (text: string, author = "tester") => ({
+  status: "ok",
+  observation: {
+    postId: "1", authorHandle: author, text, restored: text,
+    createdAt: null, metrics: {}, snapshotHash: "0xabc", fetchedAt: 0,
+  },
+});
+
+/* 관측만 하고 끝나는 캠페인 — 지급은 다음 절에서 따로 본다 */
+freshCampaign();
+const offChain = {...cam(), onchainId: undefined};
+const ME = {id: CREATOR.id, address: CREATOR.address, xHandle: "tester"};
+const run = (reply: any, me: any = ME, c: any = offChain) => {
+  observeReply = reply;
+  return runPostSubmission({url: "https://x.com/tester/status/1", campaign: c, me});
+};
+
+/* 규칙을 다 지킨 글. `checkBrief` 가 초안 검수에 쓰는 그 함수다 */
+const passing = await run(seenPost("#광고 비건 인증 받은 제품이라 편했어요"));
+ok("규칙을 지키면 통과", passing.ok === true);
+ok("관측 결과가 붙어 온다", passing.ok === true && passing.observation.verified === true);
+
+/* 남의 글 주소를 넣었다. 규칙이 맞아도 통과하면 안 된다 */
+const stolen = await run(seenPost("#광고 비건 인증 받은 제품이라 편했어요", "someone_else"));
+ok("남의 글은 거절", stolen.ok === false && stolen.code === "authorMismatch");
+
+/* 금지 표현이 들어갔다. 반려가 아니라 무엇이 깨졌는지 돌려줘야 한다 */
+const broken = await run(seenPost("#광고 비건 인증 제품인데 트러블이 완치됐어요"));
+ok("금지 표현은 미달", broken.ok === false && broken.code === "rulesFailed");
+/* 판정 결과가 통째로 온다 — 무엇을 고쳐야 하는지 화면이 골라 보여준다 */
+ok("깨진 규칙이 같이 온다",
+  broken.ok === false && broken.code === "rulesFailed" &&
+  broken.checks.some((c: any) => c.state === "fail"),
+  broken.ok === false && broken.code === "rulesFailed"
+    ? `${broken.checks.filter((c: any) => c.state === "fail").length}/${broken.checks.length}`
+    : "");
+
+/* 글이 없어졌다 */
+ok("삭제된 글은 거절", (await run({status: "deleted"})).ok === false);
+
+/*
+ * 관측이 안 되는 것은 **미달성이 아니다** (RULES.md §3.2).
+ * 우리 서버에 못 닿은 것과 X 가 안 읽히는 것을 나눠서 돌려줘야, 화면이
+ * "손으로 접수" 를 열어 줄 수 있다.
+ */
+const unread = await run({status: "unavailable", reason: "rate limited"});
+ok("못 읽으면 보류", unread.ok === false && unread.code === "unreadable");
+const down = await run("throw");
+ok("서버에 못 닿아도 보류", down.ok === false && down.code === "noServer");
+
+/*
+ * 온체인 캠페인인데 지갑이 없다.
+ * 대금 받을 주소를 못 묶으면 **지급 전에 멈춰야 한다** — 화면 접수만 시켜 두면
+ * 나중에 지급에서 막혀 헛일이 된다.
+ */
+const noWallet = await run(seenPost("#광고 비건 인증 받은 제품이라 편했어요"), ME, cam());
+ok("지갑이 없으면 지급 전에 멈춘다", noWallet.ok === false && noWallet.code === "bindFailed");
+
+globalThis.fetch = realFetch;
+
 console.log(fail === 0 ? "\n전부 통과" : `\n실패 ${fail}건`);
 process.exit(fail === 0 ? 0 : 1);

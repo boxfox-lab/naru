@@ -36,8 +36,18 @@ async function post<T>(path: string, body?: unknown): Promise<T> {
     });
     return normalize<T>(await res.json());
   } catch (err) {
-    /* 서버에 닿지 못한 것도 상태의 하나다. 예외로 던지면 부르는 쪽마다 try 가 생긴다 */
-    return {status: "error", reason: (err as Error)?.message ?? "could not reach the server"} as T;
+    /*
+     * 서버에 닿지 못한 것도 상태의 하나다. 예외로 던지면 부르는 쪽마다 try 가 생긴다.
+     *
+     * ⚠️ **`unreachable` 로 표시한다.** 이걸 안 붙이면 "우리 서버가 죽었다" 와
+     * "서버가 오류를 냈다" 가 같은 `{status: "error"}` 로 와서 구분되지 않는다.
+     * 앞의 것은 사용자 잘못이 아니라 손으로 접수할 길을 열어 줘야 하는 상태다.
+     */
+    return {
+      status: "error",
+      code: "unreachable",
+      reason: (err as Error)?.message ?? "could not reach the server",
+    } as T;
   }
 }
 
@@ -69,7 +79,7 @@ export type ObserveResponse =
   | {status: "ok"; observation: ObservedPost; error?: undefined}
   | {status: "deleted"; error?: undefined}
   | {status: "unavailable"; reason?: string; error?: undefined}
-  | {status: "error"; error: string};
+  | {status: "error"; error?: string; code?: string; reason?: string};
 
 /** 게시물을 서버가 읽어 본다. 판정은 하지 않는다 (`/api/observe`) */
 export function observePost(url: string) {

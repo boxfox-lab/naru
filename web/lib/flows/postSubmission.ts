@@ -74,10 +74,15 @@ export async function runPostSubmission(input: PostSubmissionInput): Promise<Pos
   try {
     data = await observePost(url);
   } catch {
+    /* `remotes` 가 예외를 삼키므로 여기까지 오는 일은 드물다. 그래도 막아 둔다 */
     return {ok: false, code: "noServer"};
   }
 
-  if (data.status === "error") return {ok: false, code: "serverError", reason: data.error};
+  if (data.status === "error") {
+    /* 우리 서버에 못 닿은 것과 서버가 오류를 낸 것은 다른 상태다 (`remotes`) */
+    if (data.code === "unreachable") return {ok: false, code: "noServer"};
+    return {ok: false, code: "serverError", reason: data.reason ?? data.error ?? ""};
+  }
   if (data.status === "deleted") return {ok: false, code: "postDeleted"};
   if (data.status !== "ok") {
     return {ok: false, code: "unreadable", reason: "reason" in data ? data.reason : undefined};
