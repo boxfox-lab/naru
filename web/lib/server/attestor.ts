@@ -303,7 +303,7 @@ export interface JoinInput {
   influencer: Address;
   credential: {score: number; followers: number; category: string; platform: string};
   /**
-   * 이 자격 선언의 근거 요약 (`lib/server/credentials.ts`).
+   * 이 자격 선언의 근거 요약 (`lib/server/qualification.ts`).
    * 전에는 상수를 넣어서 아무 정보가 없었다 — 값마다 출처가 무엇이었는지 남긴다.
    */
   sourceHash?: Hex;

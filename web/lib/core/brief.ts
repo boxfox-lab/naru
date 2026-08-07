@@ -2,13 +2,15 @@ import {keccak256, toHex} from "viem";
 import type {BriefRule, Campaign, RuleCheck} from "./types";
 
 /**
- * 브리프 검사기.
+ * 브리프 검사기 — **돈이 나가는 판정이 여기서 난다.**
  *
- * 프로덕션에서는 어테스터가 판정한다. 여기서는 같은 규칙을 클라이언트에서
- * 흉내 내어, 본문을 고치면 체크가 즉시 바뀌는 걸 보여준다.
+ * ⚠️ 예전 머리말은 이걸 "프로덕션에서는 어테스터가 판정하고 여기서는 클라이언트에서
+ * 흉내 낸 것" 이라고 적어 두었다. 지금은 아니다 (2026-08-07 정정). `/api/payout` 이
+ * 게시본을 다시 관측한 뒤 **이 함수로 판정하고**, 통과해야 어테스테이션을 발급해
+ * `pay()` 를 부른다. 여기를 느슨하게 고치면 규칙을 어긴 글에 돈이 나간다.
  *
- * 시드(seed.ts)와 폰 화면(store.tsx) 양쪽에서 쓰기 때문에 별도 모듈에 둔다.
- * 시드가 store를 import하면 순환 참조가 된다.
+ * 화면(초안 검수)과 서버(지급)가 같은 함수를 쓰는 것이 요점이다. 갈라 두면
+ * "사전엔 통과였는데 사후엔 실패" 가 생긴다.
  */
 
 const COMPETITORS = ["설화수", "이니스프리", "라네즈", "sulwhasoo", "innisfree", "laneige"];
@@ -28,13 +30,10 @@ const RETURN_PROMISE = [
 ];
 
 /**
- * 브리프 검사기.
- *
  * ⚠️ 판정 기준은 `rule.check`다. `rule.id`로 분기하면 안 된다 — 캠페인 종류마다
- * 같은 id가 다른 규칙을 가리키기 때문이다 (types.ts §RuleCheckKind).
+ * 같은 id가 다른 규칙을 가리킨다 (types.ts §RuleCheckKind).
  *
- * 이 함수는 세 곳에서 같이 쓴다: 초안 검수 화면 · 게시본 재판정 · `/api/payout`.
- * 사전에 통과였는데 사후에 실패하면 말이 안 되므로 한 함수여야 한다.
+ * 부르는 곳은 셋이다: 초안 검수 화면 · 게시본 재판정 · `/api/payout`.
  */
 export function checkBrief(body: string, campaign: Campaign): RuleCheck[] {
   const lower = body.toLowerCase();
