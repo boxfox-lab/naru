@@ -17,7 +17,7 @@ export const brandPage: typeof Ko = {
     title2: "on results you can verify.",
     lead: "Drafts are reviewed before they go up, and you pay only for posts, sales, and retention that are confirmed. Whatever isn't earned comes back to you when the campaign closes.",
     ctaPrimary: "Create your first campaign",
-    ctaSecondary: "Take a look around",
+    ctaSecondary: "Watch the intro",
     stats: [
       {k: "Fee", v: "1.5–2.5%", s: "Charged only on what's settled"},
       {k: "Time to settle", v: "Right away", s: "Paid as soon as the term is confirmed"},
@@ -293,7 +293,7 @@ export const brandPage: typeof Ko = {
       {strong: "Nothing to integrate.", rest: " Start with a discount code and a link."},
     ],
     ctaPrimary: "Create a campaign",
-    ctaSecondary: "Take a look around",
+    ctaSecondary: "Watch the intro",
   },
 
   footerCampaigns: "Campaigns",

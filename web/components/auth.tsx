@@ -11,6 +11,7 @@
  * provider를 고르면 `lib/auth.ts`의 AuthResult.address만 채우면 된다.
  */
 
+import React from "react";
 import Link from "next/link";
 import {Logo} from "@/components/Header";
 import {Card} from "@/components/ui";
@@ -65,6 +66,62 @@ export function SsoPending({items}: {items: {id: SsoId; label: string}[]}) {
           {s.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/**
+ * 지갑이 없는 브라우저에서 보는 것.
+ *
+ * 크리에이터 대부분이 텔레그램 링크를 타고 들어오는데 인앱 브라우저에는 주입된
+ * 지갑이 없다. 전에는 눌리지 않는 버튼에 `브라우저 지갑을 찾을 수 없습니다` 만
+ * 떠서, 할 수 있는 게 아무것도 없는 화면이었다 (2026-08-07).
+ *
+ * 여기서 실제로 도움이 되는 건 **주소를 지갑이 있는 브라우저로 옮기는 것**이다.
+ * 그래서 복사 버튼을 준다. `navigator.share` 가 있으면 그걸 먼저 쓴다 — 모바일에서는
+ * 복사보다 공유가 한 단계 짧다.
+ */
+export function NoWallet({
+  title,
+  body,
+  copyLabel,
+  copiedLabel,
+}: {
+  title: string;
+  body: string;
+  copyLabel: string;
+  copiedLabel: string;
+}) {
+  const [copied, setCopied] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1800);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  const share = async () => {
+    const url = window.location.href;
+    try {
+      if (navigator.share) return await navigator.share({url});
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+    } catch {
+      /* 취소했거나 클립보드가 막혀 있다. 주소창에서 직접 복사하면 된다 */
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-lantern/30 bg-lantern/6 p-4">
+      <p className="text-[13px] font-semibold text-lantern">{title}</p>
+      <p className="mt-1.5 text-[12px] leading-relaxed text-muted">{body}</p>
+      <button
+        type="button"
+        onClick={share}
+        className="mt-3 h-10 w-full rounded-full border border-lantern/40 text-[13px] font-semibold text-lantern transition-colors hover:bg-lantern/10"
+      >
+        {copied ? copiedLabel : copyLabel}
+      </button>
     </div>
   );
 }

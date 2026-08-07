@@ -15,6 +15,14 @@ export interface WalletState {
   chainId: number | null;
   onGiwa: boolean;
   available: boolean;
+  /**
+   * 지갑이 있는지 **아직 확인 전**인가.
+   *
+   * `available` 은 서버 렌더에서도 `false` 라, 이걸 안 보면 "지갑을 찾을 수
+   * 없어요" 가 먼저 그려졌다가 지갑이 있는 사람 화면에서 사라진다. 깜빡임보다
+   * 나쁜 건 그 사이에 그 문구를 읽고 창을 닫는 것이다.
+   */
+  checking: boolean;
   connecting: boolean;
   error: WalletError | null;
   connect: () => Promise<void>;
@@ -33,12 +41,14 @@ export function useWallet(): WalletState {
   const [account, setAccount] = useState<string | null>(null);
   const [chainId, setChainId] = useState<number | null>(null);
   const [available, setAvailable] = useState(false);
+  const [checking, setChecking] = useState(true);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<WalletError | null>(null);
 
   useEffect(() => {
     const provider = getInjectedProvider();
     setAvailable(!!provider);
+    setChecking(false);
     if (!provider) return;
 
     const sync = async () => {
@@ -105,6 +115,7 @@ export function useWallet(): WalletState {
     chainId,
     onGiwa: chainId === GIWA_SEPOLIA.id,
     available,
+    checking,
     connecting,
     error,
     connect,

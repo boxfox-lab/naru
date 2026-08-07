@@ -22,7 +22,7 @@ export const brandPage = {
     title2: "마케팅 예산을 집행하세요.",
     lead: "원고를 올리기 전에 검수하고, 게시·판매·유지가 확인된 만큼만 지급합니다. 달성되지 않은 예산은 캠페인이 끝나면 그대로 돌려받으실 수 있습니다.",
     ctaPrimary: "첫 캠페인 만들기",
-    ctaSecondary: "둘러보기",
+    ctaSecondary: "소개 영상 보기",
     stats: [
       {k: "수수료", v: "1.5~2.5%", s: "정산된 대금에만 붙습니다"},
       {k: "정산까지", v: "즉시", s: "조건이 확인되면 바로 지급됩니다"},
@@ -306,7 +306,7 @@ export const brandPage = {
       {strong: "연동 작업이 없습니다.", rest: " 할인코드와 링크로 시작하시면 됩니다."},
     ],
     ctaPrimary: "캠페인 만들기",
-    ctaSecondary: "둘러보기",
+    ctaSecondary: "소개 영상 보기",
   },
 
   footerCampaigns: "캠페인",

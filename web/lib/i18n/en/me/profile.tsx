@@ -25,7 +25,7 @@ export const profile: typeof Ko = {
     label: "Wallet for payouts",
     connecting: "Connecting…",
     connect: "Connect",
-    note: "Sign in with a wallet and payments come to that address. It can't be connected during the tour.",
+    note: "Payouts go to the wallet you signed in with. To change it, sign in again with that wallet.",
   },
 
   statCompleted: "Completed",

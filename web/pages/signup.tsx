@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {useRouter} from "next/router";
 import {useEffect, useState} from "react";
-import {AuthLayout} from "@/components/auth";
+import {AuthLayout, NoWallet} from "@/components/auth";
 import {Button, Field, Input} from "@/components/ui";
 import {brandNameFromAddress} from "@/lib/auth";
 import {getInjectedProvider} from "@/lib/chain";
@@ -147,23 +147,30 @@ export default function SignupPage() {
     >
       {step.kind === "wallet" ? (
         <>
-          <Button
-            size="lg"
-            className="w-full"
-            onClick={connect}
-            disabled={busy || wallet.connecting || !wallet.available}
-          >
-            {!wallet.available
-              ? t.auth.wallet.notFound
-              : busy || wallet.connecting
-                ? t.auth.wallet.connecting
-                : su.startWithWallet}
-          </Button>
+          {!wallet.checking && !wallet.available ? (
+            <NoWallet
+              title={t.auth.login.noWalletTitle}
+              body={t.auth.login.noWalletBody}
+              copyLabel={t.auth.login.noWalletCopy}
+              copiedLabel={t.auth.login.noWalletCopied}
+            />
+          ) : (
+            <Button
+              size="lg"
+              className="w-full"
+              onClick={connect}
+              disabled={busy || wallet.connecting}
+            >
+              {busy || wallet.connecting ? t.auth.wallet.connecting : su.startWithWallet}
+            </Button>
+          )}
           {/* 무엇을 확인하려고 지갑을 묻는지 적는다. 안 적으면 창부터 뜨는 화면이 된다 */}
           <p className="mt-2.5 text-center text-[11px] leading-relaxed text-dim">
             {su.walletFirstNote}
           </p>
-          <p className="mt-1 text-center text-[11px] leading-relaxed text-dim">{su.autoAddChain}</p>
+          {wallet.available ? (
+            <p className="mt-1 text-center text-[11px] leading-relaxed text-dim">{su.autoAddChain}</p>
+          ) : null}
           {wallet.error ? (
             <p className="mt-2 text-center text-[11px] text-alert">
               {walletErrorText(t, wallet.error)}

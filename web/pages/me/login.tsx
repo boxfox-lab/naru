@@ -1,22 +1,26 @@
 import Link from "next/link";
 import {useRouter} from "next/router";
 import {useEffect, useState} from "react";
-import {AuthLayout} from "@/components/auth";
-import {Button, Field, Input} from "@/components/ui";
+import {AuthLayout, NoWallet} from "@/components/auth";
+import {Button} from "@/components/ui";
 import {loginReason, loginWithWalletFlow} from "@/lib/creatorSession";
 import {useApp} from "@/lib/core/store";
+import {useWallet} from "@/hooks/useWallet";
+import {safeNext} from "@/lib/core/url";
 import {useT} from "@/lib/i18n";
 
 /**
  * 크리에이터 로그인 — 광고주(`/signup`)와 같은 뼈대(`components/auth`)를 쓴다.
  *
- * 다른 건 살아 있는 방법이 반대라는 것뿐이다. 광고주는 지갑으로 들어오고
- * 나머지가 대기 중이지만, 크리에이터는 이메일이 유일하게 동작한다.
+ * 서명 한 번으로 끝난다. 그 주소가 곧 신원이고 대금을 받을 곳이라, 따로 묶는
+ * 단계가 없다.
  *
- * 여기서 지갑을 묻지 않는 건 아직 안 만들어서가 아니다. 지갑·가스·서명은
- * 크리에이터 화면에 한 번도 등장하지 않는다 (UX.md §6). 지갑은 뒤에서 만들어진다.
+ * **어디로 가려다 왔는지 기억한다** (`?next=`). 랜딩에서 광고 카드를 눌러 온
+ * 사람을 로그인 뒤에 홈으로 떨어뜨리면, 방금 보던 그 광고를 목록에서 다시
+ * 찾아야 한다 — 들어온 이유가 화면에서 사라진다.
  *
- * 대기 목록 맨 위가 텔레그램인 이유: 대부분 텔레그램 링크를 타고 들어온다.
+ * 지갑이 없는 브라우저(텔레그램 인앱)에서는 눌리지 않는 버튼 대신 옮겨 갈
+ * 방법을 준다 (`NoWallet`).
  */
 
 export default function MeLoginPage() {
@@ -27,9 +31,13 @@ export default function MeLoginPage() {
   const [busy, setBusy] = useState<"wallet" | null>(null);
   const [note, setNote] = useState<string | null>(null);
 
+  const wallet = useWallet();
+  /* 로그인 뒤 돌아갈 곳. 우리 사이트 안의 경로만 받는다 */
+  const next = safeNext(router.query.next);
+
   useEffect(() => {
-    if (ready && state.session) void router.replace("/me");
-  }, [ready, state.session, router]);
+    if (ready && state.session) void router.replace(next ?? "/me");
+  }, [ready, state.session, next, router]);
 
   /**
    * 여기서 직접 router.replace를 부르지 않는다.
@@ -51,14 +59,7 @@ export default function MeLoginPage() {
       setBusy(null);
       return setNote(loginReason(t, r));
     }
-    /*
-     * 표본 데이터를 심지 않는다.
-     *
-     * 전에는 "빈 앱으로 들어오면 볼 게 없다"고 여기서도 시드를 깔았다. 그 결과
-     * 실제 지갑으로 들어온 사람의 상태에 남의 캠페인·정산 내역이 섞이고,
-     * 계정 화면에는 `둘러보기 데이터 초기화` 버튼까지 떴다. 둘러보기는 따로 있다
-     * (`withTour`). 진짜 계정은 비어 있는 게 맞다 — 광고 목록은 체인에서 온다.
-     */
+    /* 진짜 계정은 비어 있는 게 맞다 — 광고 목록은 체인에서 온다 */
     dispatch({type: "LOGIN_WALLET", id: r.id, address: r.address});
   };
 
@@ -89,18 +90,25 @@ export default function MeLoginPage() {
         </>
       }
     >
-      <Button size="lg" className="w-full" onClick={withWallet} disabled={busy !== null}>
-        {busy === "wallet" ? lg.signing : lg.startWithWallet}
-      </Button>
+      {!wallet.checking && !wallet.available ? (
+        <NoWallet
+          title={lg.noWalletTitle}
+          body={lg.noWalletBody}
+          copyLabel={lg.noWalletCopy}
+          copiedLabel={lg.noWalletCopied}
+        />
+      ) : (
+        <Button size="lg" className="w-full" onClick={withWallet} disabled={busy !== null}>
+          {busy === "wallet" ? lg.signing : lg.startWithWallet}
+        </Button>
+      )}
       {note ? (
         <p className="mt-3 rounded-lg border border-alert/30 bg-alert/8 p-3 text-[12px] leading-relaxed text-alert">
           {note}
         </p>
-      ) : (
-        <p className="mt-2 text-center text-[11px] leading-relaxed text-dim">
-          {lg.signOnce}
-        </p>
-      )}
+      ) : wallet.available ? (
+        <p className="mt-2 text-center text-[11px] leading-relaxed text-dim">{lg.signOnce}</p>
+      ) : null}
     </AuthLayout>
   );
 }

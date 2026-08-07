@@ -8,8 +8,7 @@ export const auth = {
     connectFailed: "연결에 실패했습니다",
     connecting: "연결 중…",
     /* 지갑이 없다 — 텔레그램·카카오 인앱 브라우저에는 주입된 지갑이 없다 */
-    loginNoWallet:
-      "이 브라우저에서는 지갑을 찾을 수 없어요. 지갑이 있는 브라우저로 열거나, 아래에서 둘러보기로 시작하세요.",
+    loginNoWallet: "이 브라우저에서는 지갑을 찾을 수 없어요. 지갑이 있는 브라우저로 열어 주세요.",
     loginRejected: "서명을 취소하셨어요. 지갑으로 시작하려면 서명이 한 번 필요합니다.",
     loginFailed: "로그인에 실패했습니다",
     bindNoWallet: "이 브라우저에서는 지갑을 찾을 수 없어요. 대금을 받으려면 지갑이 있는 브라우저로 열어주세요.",
@@ -28,8 +27,6 @@ export const auth = {
     point1Rest: " 수수료가 붙습니다",
     point2: "성과가 미달하면 남은 예치금은 돌려받습니다",
     point3: "해외 송금 서류·환전 절차가 없습니다",
-    tourPrompt: "둘러보기만 하시겠어요?",
-    tourLink: "바로 둘러보기",
     creatorPrompt: "크리에이터 쪽이신가요?",
     creatorLink: "크리에이터로 시작하기",
     brandNameLabel: "광고주명",
@@ -61,12 +58,15 @@ export const auth = {
     point1Strong: "수수료가 없습니다",
     point2: "대금은 광고가 열릴 때 이미 예치돼 있습니다",
     point3: "목표가 확인되면 승인을 기다리지 않고 정산됩니다",
-    tourPrompt: "그냥 둘러보시겠어요?",
-    tourLink: "표본 데이터로 둘러보기",
     brandPrompt: "광고주 쪽이신가요?",
     brandLink: "광고주로 시작하기",
     signing: "서명 확인 중…",
     startWithWallet: "지갑으로 시작",
+    /* 지갑이 없는 브라우저 — 텔레그램·카카오 인앱에는 주입된 지갑이 없다 */
+    noWalletTitle: "이 브라우저에는 지갑이 없어요",
+    noWalletBody: "텔레그램·카카오 같은 앱 안의 브라우저에는 지갑이 없어요. 주소를 복사해서 지갑이 있는 브라우저(크롬·메타마스크 등)로 열어 주세요.",
+    noWalletCopy: "이 페이지 주소 복사",
+    noWalletCopied: "복사했어요. 지갑 브라우저에 붙여넣어 주세요",
     signOnce: "서명은 한 번뿐입니다. 대금은 그 지갑으로 들어오고, 정산할 때는 서명하지 않습니다.",
     comingSoon: "곧 열립니다",
     /* 대기 목록 맨 위가 텔레그램인 이유: 대부분 텔레그램 링크를 타고 들어온다 */

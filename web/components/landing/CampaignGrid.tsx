@@ -30,8 +30,12 @@ function Card({c}: {c: Campaign}) {
   const urgent = days <= 3;
 
   return (
-    /* 참여는 로그인한 다음이다. 로그인하면 이 광고가 그대로 목록에 있다 */
-    <Link href="/me/login" className="group block">
+    /*
+     * 참여는 로그인한 다음이다. 어느 광고를 눌러 왔는지 넘겨서, 로그인이 끝나면
+     * 홈이 아니라 **그 광고**로 도착하게 한다 — 안 넘기면 방금 보던 걸 목록에서
+     * 다시 찾아야 하고, 들어온 이유가 화면에서 사라진다.
+     */
+    <Link href={`/me/login?next=/me/c/${c.id}`} className="group block">
       <article className="plate flex h-full flex-col p-5 transition-transform group-hover:-translate-y-0.5">
         {/* ① 무엇을 하는 캠페인인가 — 제목을 맨 위에 둔다 */}
         <div className="flex items-start justify-between gap-3">

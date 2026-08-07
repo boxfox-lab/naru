@@ -467,6 +467,13 @@ interface Ctx {
   state: AppState;
   dispatch: React.Dispatch<Action>;
   ready: boolean;
+  /**
+   * 체인 목록(`/api/campaigns`)을 한 번이라도 받아 봤는가 (성패 무관).
+   *
+   * "아직 안 읽었다"와 "읽었는데 없다"를 화면이 구분해야 한다. 이게 없으면
+   * 체인 캠페인 주소로 바로 들어온 사람에게 `없는 광고` 가 잠깐 떴다가 사라진다.
+   */
+  chainLoaded: boolean;
   campaignById: (id: string) => Campaign | undefined;
 }
 
@@ -475,6 +482,7 @@ const AppContext = createContext<Ctx | null>(null);
 export function AppProvider({children}: {children: React.ReactNode}) {
   const [state, dispatch] = useReducer(reducer, undefined, initialState);
   const [ready, setReady] = React.useState(false);
+  const [chainLoaded, setChainLoaded] = React.useState(false);
 
   useEffect(() => {
     try {
@@ -530,6 +538,9 @@ export function AppProvider({children}: {children: React.ReactNode}) {
         });
       } catch {
         /* 못 읽으면 그대로 둔다 */
+      } finally {
+        /* 실제로 물어본 뒤에만 표시한다 — 창이 숨겨져 건너뛴 건 읽은 게 아니다 */
+        if (alive) setChainLoaded(true);
       }
     };
 
@@ -572,7 +583,10 @@ export function AppProvider({children}: {children: React.ReactNode}) {
     [state.campaigns],
   );
 
-  const value = useMemo<Ctx>(() => ({state, dispatch, ready, campaignById}), [state, ready, campaignById]);
+  const value = useMemo<Ctx>(
+    () => ({state, dispatch, ready, chainLoaded, campaignById}),
+    [state, ready, chainLoaded, campaignById],
+  );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 

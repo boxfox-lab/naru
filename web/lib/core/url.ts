@@ -37,3 +37,22 @@ export function safeHttpUrl(raw: string | undefined | null): string | null {
 export function urlLabel(url: string): string {
   return url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 }
+
+/**
+ * 로그인 뒤 돌아갈 경로 (`?next=`).
+ *
+ * **우리 사이트 안의 경로만 통과시킨다.** 그냥 흘리면 `?next=https://…` 로
+ * 로그인 직후 남의 사이트로 튕겨 보낼 수 있다 (열린 리다이렉트). 프로토콜이
+ * 붙었거나 `//` 로 시작하면 바깥이다.
+ */
+export function safeNext(value: unknown): string | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (typeof raw !== "string") return null;
+  const path = raw.trim();
+  if (!path.startsWith("/")) return null;
+  /* `//evil.com` 은 프로토콜 상대 주소라 바깥으로 나간다 */
+  if (path.startsWith("//")) return null;
+  /* 역슬래시를 슬래시로 읽는 브라우저가 있다 (`/\evil.com`) */
+  if (path.includes("\\")) return null;
+  return path;
+}

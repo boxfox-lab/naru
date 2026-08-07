@@ -709,12 +709,17 @@ export default function MyCampaignPage() {
   const C = t.me.campaign;
   const router = useRouter();
   const id = typeof router.query.id === "string" ? router.query.id : "";
-  const {ready} = useApp();
+  const {ready, chainLoaded} = useApp();
   const {me} = useMe();
   const row = useMyCampaign(id);
 
   /* router.query는 첫 페인트에 비어 있다. 그때 "없는 광고"를 띄우면 안 된다 */
   if (!ready || !router.isReady) return <MeShell>{null}</MeShell>;
+  /*
+   * 체인 캠페인 주소로 바로 들어온 경우(랜딩에서 광고를 누르고 로그인한 사람이
+   * 그렇다) 목록이 도착하기 전까지는 "없는 광고"가 아니라 아직 모르는 것이다.
+   */
+  if (!row && !chainLoaded && id.startsWith("chain_")) return <MeShell>{null}</MeShell>;
 
   if (!row) {
     return (

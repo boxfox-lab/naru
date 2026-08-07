@@ -57,7 +57,8 @@ function Card({c}: {c: Campaign}) {
   const urgent = days <= 3;
 
   return (
-    <Link href="/me/login" className="group block">
+    /* 어느 광고를 눌러 왔는지 넘긴다 (`CampaignGrid` 주석) */
+    <Link href={`/me/login?next=/me/c/${c.id}`} className="group block">
       <article className="plate flex h-full flex-col p-4 transition-transform group-hover:-translate-y-0.5">
         <div className="flex items-baseline justify-between gap-3">
           <p className="tnum display text-[21px] text-fg">
