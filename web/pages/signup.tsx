@@ -135,6 +135,7 @@ export default function SignupPage() {
         </>,
         su.point2,
         su.point3,
+        su.point4,
       ]}
       footer={
         <>
@@ -164,9 +165,15 @@ export default function SignupPage() {
               {busy || wallet.connecting ? t.auth.wallet.connecting : su.startWithWallet}
             </Button>
           )}
-          {/* 무엇을 확인하려고 지갑을 묻는지 적는다. 안 적으면 창부터 뜨는 화면이 된다 */}
+          {/*
+            무엇을 확인하려고 지갑을 묻는지, 그리고 지금 돈이 나가는지.
+            둘째 줄이 없으면 연결 자체를 결제로 읽고 창을 닫는다.
+          */}
           <p className="mt-2.5 text-center text-[11px] leading-relaxed text-dim">
             {su.walletFirstNote}
+          </p>
+          <p className="mt-1 text-center text-[11px] leading-relaxed text-muted">
+            {su.walletFirstCost}
           </p>
           {wallet.available ? (
             <p className="mt-1 text-center text-[11px] leading-relaxed text-dim">{su.autoAddChain}</p>

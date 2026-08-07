@@ -80,6 +80,7 @@ export default function MeLoginPage() {
         </>,
         lg.point2,
         lg.point3,
+        lg.point4,
       ]}
       footer={
         <>

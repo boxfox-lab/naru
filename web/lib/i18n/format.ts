@@ -66,7 +66,9 @@ export function apiErrorText(
 export function walletErrorText(t: Dict, err: WalletError | null): string | null {
   if (!err) return null;
   if (err.code === "raw") return err.message;
-  return err.code === "notFound" ? t.auth.wallet.notFound : t.auth.wallet.connectFailed;
+  if (err.code === "notFound") return t.auth.wallet.notFound;
+  if (err.code === "rejected") return t.auth.wallet.connectRejected;
+  return t.auth.wallet.connectFailed;
 }
 
 /** 자격 항목 이름 — `unverifiedGates`가 돌려주는 필드 코드를 옮긴다 */

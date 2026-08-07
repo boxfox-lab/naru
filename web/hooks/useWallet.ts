@@ -8,7 +8,12 @@ import {GIWA_SEPOLIA, getInjectedProvider, switchToGiwa} from "@/lib/chain";
  * 어느 쪽에서 쓰이는지 여기서는 알 수 없다. 문장은 `walletErrorText`가 만든다.
  * `raw` 는 지갑이 준 메시지 그대로다. 번역할 수 없으니 그대로 흘린다.
  */
-export type WalletError = {code: "notFound"} | {code: "connectFailed"} | {code: "raw"; message: string};
+export type WalletError =
+  | {code: "notFound"}
+  | {code: "connectFailed"}
+  /** 사용자가 지갑 창에서 취소했다 — 고장이 아니다 */
+  | {code: "rejected"}
+  | {code: "raw"; message: string};
 
 export interface WalletState {
   account: string | null;
@@ -88,8 +93,20 @@ export function useWallet(): WalletState {
       const id = (await provider.request({method: "eth_chainId"})) as string;
       setChainId(parseInt(id, 16));
     } catch (err) {
-      const message = (err as {message?: string})?.message;
-      setError(message ? {code: "raw", message: message.slice(0, 120)} : {code: "connectFailed"});
+      /*
+       * 취소는 오류가 아니다.
+       *
+       * 지갑이 주는 문장(`User rejected the request.`)을 그대로 흘리면 한국어
+       * 화면에 영어 경고가 붉게 뜬다 — 사용자가 스스로 닫은 창인데 고장으로
+       * 읽힌다. EIP-1193 의 4001 이 그 코드다 (2026-08-07).
+       */
+      const code = (err as {code?: number})?.code;
+      if (code === 4001) {
+        setError({code: "rejected"});
+      } else {
+        const message = (err as {message?: string})?.message;
+        setError(message ? {code: "raw", message: message.slice(0, 120)} : {code: "connectFailed"});
+      }
     } finally {
       setConnecting(false);
     }
