@@ -26,8 +26,34 @@ export function dropCampaignCache() {
   cache = null;
 }
 
+/**
+ * 낡았으면 **먼저 주고 뒤에서 갱신한다**.
+ *
+ * 체인 한 바퀴가 실측 10초쯤 걸린다 (2026-08-07). 캠페인 8건을 항목까지 읽고,
+ * `Joined`·메타 로그를 10만 블록씩 끊어 훑기 때문이다 — 지금 각각 7덩이·4덩이고
+ * 블록이 쌓이는 만큼 계속 는다.
+ *
+ * 그래서 TTL 이 지날 때마다 **그 순간 들어온 사람이 10초를 다 뒤집어썼다.**
+ * 우리는 이미 마지막으로 성공한 목록을 들고 있으니 그걸 즉시 주고, 갱신은
+ * 뒤에서 돌린다. 다음 사람이 새 값을 받는다.
+ *
+ * ⚠️ 들고 있는 게 **하나도 없을 때만** 기다린다 (켠 직후·`?fresh=1` 직후).
+ * `fresh=1` 은 예치 직후 방금 만든 캠페인을 보러 오는 길이라, 낡은 값을 주면
+ * 안 된다 — `dropCampaignCache()` 가 캐시를 비우므로 이 함수는 기다리게 된다.
+ */
 export async function loadChainCampaigns(): Promise<ChainListed[]> {
   if (cache && Date.now() - cache.at < TTL) return cache.data;
+
+  const refresh = startRefresh();
+  if (cache) {
+    /* 낡은 값을 주고 끝낸다. 갱신이 실패해도 여기서 터지면 안 된다 */
+    void refresh.catch(() => {});
+    return cache.data;
+  }
+  return refresh;
+}
+
+function startRefresh(): Promise<ChainListed[]> {
   if (inFlight) return inFlight;
 
   inFlight = listChainCampaigns()
@@ -37,13 +63,24 @@ export async function loadChainCampaigns(): Promise<ChainListed[]> {
        * 있을 수 있지만, 한 번이라도 읽힌 뒤에 비는 건 우리 쪽 문제다 —
        * 캠페인은 사라지지 않는다(취소돼도 목록에는 남는다).
        */
-      if (data.length === 0 && lastGood && lastGood.length > 0) return lastGood;
+      if (data.length === 0 && lastGood && lastGood.length > 0) {
+        /* 들고 있던 것을 그대로 다시 문다. 시각을 안 올리면 매 요청이 재조회를 깨운다 */
+        cache = {at: Date.now(), data: lastGood};
+        return lastGood;
+      }
       cache = {at: Date.now(), data};
       lastGood = data;
       return data;
     })
     .catch((err) => {
-      if (lastGood) return lastGood;
+      /*
+       * 읽기가 깨졌다. 마지막 성공본을 TTL 만큼 물고 있는다 — 시각을 안 올리면
+       * RPC 가 죽어 있는 동안 요청마다 10초짜리 조회를 새로 깨운다.
+       */
+      if (lastGood) {
+        cache = {at: Date.now(), data: lastGood};
+        return lastGood;
+      }
       throw err;
     })
     .finally(() => {
