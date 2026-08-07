@@ -460,13 +460,21 @@ export interface ChainListed {
  * 캠페인별 참여 인원 — `Joined` 로그를 세서 만든다.
  *
  * 남은 자리를 화면에 적으려면 이 수가 필요하다. 컨트랙트에 카운터가 없어서
- * (`joined(id, who)` 는 한 사람이 들어왔는지만 안다) 이벤트를 세는 게 유일한
- * 방법이다. 실패하면 빈 Map 이다 — 세지 못한 걸 0으로 적으면 자리가 다 남은 것처럼
- * 보인다. 부르는 쪽이 "모른다"와 "0명"을 구분한다.
+ * (`joined(id, who)` 는 한 사람이 들어왔는지만 안다) 이벤트를 세는 게 유일한 방법이다.
+ *
+ * ⚠️ **못 읽었으면 `null` 이다. 빈 Map 이 아니다** (2026-08-07).
+ *
+ * 전에는 실패해도 빈 Map 을 돌려주고 "부르는 쪽이 모른다와 0명을 구분한다" 고
+ * 적어 두었는데, 구분할 방법이 없었다 — 로그에 안 잡힌 캠페인은 성공했을 때도
+ * `get()` 이 `undefined` 다. 그래서 **아무도 참여하지 않은 새 캠페인이
+ * "남은 자리 0"** 으로 떴다. 자리가 다 찬 것처럼 보이는 쪽이라 제일 나쁘다.
+ * 라이브의 #5(30자리)·#6(20자리)이 그 상태였다.
+ *
+ * 이제 Map 이 오면 **읽기가 성공한 것**이고, 항목이 없는 캠페인은 참여 0명이다.
  */
-export async function readJoinedCounts(): Promise<Map<number, number>> {
+export async function readJoinedCounts(): Promise<Map<number, number> | null> {
   const out = new Map<number, number>();
-  if (!CHAIN_ENABLED) return out;
+  if (!CHAIN_ENABLED) return null;
   const pub = client();
   try {
     const head = await pub.getBlockNumber();
@@ -484,7 +492,8 @@ export async function readJoinedCounts(): Promise<Map<number, number>> {
       out.set(id, (out.get(id) ?? 0) + 1);
     }
   } catch {
-    /* 못 읽으면 모르는 것으로 둔다 */
+    /* 못 읽었다. 0명과 섞이지 않게 아예 모른다고 돌려준다 */
+    return null;
   }
   return out;
 }
@@ -520,7 +529,11 @@ export async function listChainCampaigns(): Promise<ChainListed[]> {
     const foreignAttestor =
       !!ATTESTOR_ADDRESS && chain.attestor.toLowerCase() !== ATTESTOR_ADDRESS.toLowerCase();
     out.push({
-      campaign: {...campaignFromChain(chain, meta ?? placeholderMeta(chain)), joined: joined.get(chain.id)},
+      campaign: {
+        ...campaignFromChain(chain, meta ?? placeholderMeta(chain)),
+        /* Map 이 왔으면 읽기가 됐다는 뜻이라, 없는 캠페인은 0명이다 */
+        joined: joined ? (joined.get(chain.id) ?? 0) : undefined,
+      },
       metaMissing: !meta,
       foreignAttestor,
     });

@@ -379,5 +379,23 @@ ok("HYDRATE 뒤에도 체인 캠페인이 남는다", s.campaigns.some((c: any) 
 ok("로컬 캠페인도 그대로", s.campaigns.some((c: any) => c.id === "cmp_test"));
 ok("겹쳐 들어오지 않는다", s.campaigns.filter((c: any) => c.id === "cmp_chain").length === 1);
 
+/*
+ * 남은 자리 — "못 셌다"와 "0명"은 다른 값이다.
+ *
+ * `readJoinedCounts` 가 실패해도 빈 Map 을 주던 시절, 참여자가 없는 캠페인은
+ * 성공했을 때도 `undefined` 라 구분이 안 됐다. 그래서 아무도 참여하지 않은
+ * 새 캠페인이 "남은 자리 0" — 다 찬 것처럼 보였다.
+ */
+console.log("\n15) 남은 자리 — 0명과 못 셌다를 가른다");
+const {seatsLeft, totalSeats} = await import("../lib/landing/campaigns.js");
+const seatCase = (joined: number | undefined) => ({seats: 20, joined}) as any;
+ok("0명이면 자리가 다 남는다", seatsLeft(seatCase(0)) === 20, String(seatsLeft(seatCase(0))));
+ok("3명이 들어왔으면 17자리", seatsLeft(seatCase(3)) === 17);
+ok("못 셌으면 세지 않는다", seatsLeft(seatCase(undefined)) === 0);
+ok("정원을 넘겨도 음수가 안 된다", seatsLeft({seats: 2, joined: 5} as any) === 0);
+ok("합계는 아는 것만 더한다",
+  totalSeats([seatCase(0), seatCase(3), seatCase(undefined)] as any) === 37,
+  String(totalSeats([seatCase(0), seatCase(3), seatCase(undefined)] as any)));
+
 console.log(fail === 0 ? "\n전부 통과" : `\n실패 ${fail}건`);
 process.exit(fail === 0 ? 0 : 1);
