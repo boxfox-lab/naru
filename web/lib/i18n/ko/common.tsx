@@ -29,8 +29,6 @@ export const common = {
     disconnect: "연결 끊기",
     connect: "지갑 연결",
     balance: "지갑 잔액",
-    escrow: (short: string) => `에스크로 ${short}`,
-    escrowTitle: (address: string) => `에스크로 컨트랙트 ${address}`,
     otherNetwork: "다른 네트워크",
     switchNetwork: "바꾸기",
     copyAddress: "주소 복사",

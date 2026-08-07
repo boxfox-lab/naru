@@ -2,8 +2,8 @@ import Link from "next/link";
 import {useRouter} from "next/router";
 import {useEffect, useRef, useState} from "react";
 import {Logo} from "../Header";
-import {Tag, cx} from "../ui";
-import {CHAIN_ENABLED, ESCROW_ADDRESS, addressUrl, shortHash} from "@/lib/chain";
+import {cx} from "../ui";
+import {shortHash} from "@/lib/chain";
 import {useApp} from "@/lib/core/store";
 import {useWallet} from "@/hooks/useWallet";
 import {useT} from "@/lib/i18n";
@@ -85,7 +85,6 @@ function AccountMenu({brand, onSignOut}: {brand: BrandAccount; onSignOut: () => 
             {/*
               연결된 지갑을 끊을 데가 어디에도 없었다. 다른 주소로 바꾸려면
               메타마스크에서 사이트 연결을 직접 지워야 했다.
-              헤더의 에스크로 뱃지는 컨트랙트 주소라 이 자리를 대신할 수 없다.
             */}
             {wallet.account ? (
               <div className="mt-2.5 border-t border-line pt-2.5">
@@ -207,22 +206,13 @@ export default function AppShell({
 
           <div className="ml-auto flex items-center gap-2 sm:gap-3">
             <LocaleSwitch className="hidden sm:flex" />
-            {/* 에스크로가 실재한다는 증거는 1클릭 거리에 둔다 (UX.md §2) */}
-            {CHAIN_ENABLED ? (
-              <a
-                href={addressUrl(ESCROW_ADDRESS)}
-                target="_blank"
-                rel="noreferrer"
-                title={t.common.wallet.escrowTitle(ESCROW_ADDRESS)}
-                className="hidden md:block"
-              >
-                <Tag tone="chain" className="transition-colors hover:bg-tide/20">
-                  <span className="size-1.5 rounded-full bg-tide" />
-                  {t.common.wallet.escrow(shortHash(ESCROW_ADDRESS))}
-                  <span className="opacity-50">↗</span>
-                </Tag>
-              </a>
-            ) : null}
+            {/*
+              에스크로 컨트랙트 뱃지는 여기서도 뺐다 (2026-08-07).
+              `components/Header.tsx` 에서 먼저 지웠는데 콘솔은 이 셸을 따로 써서
+              그대로 남아 있었다. 축약 주소 두 개(컨트랙트·내 지갑)가 나란히 서면
+              어느 쪽이 내 것인지 구분이 늦다. 증거가 필요한 자리는 캠페인 상세의
+              온체인 패널이다 — 그 캠페인의 실제 트랜잭션이 거기 있다.
+            */}
             <AccountMenu brand={brand} onSignOut={() => dispatch({type: "SIGN_OUT"})} />
           </div>
         </div>

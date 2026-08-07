@@ -47,16 +47,8 @@ export const auth = {
     brandNameLabel: "광고주명",
     brandNamePlaceholder: "예: 물결 MULGYEOL",
     startWithWallet: "지갑 연결하고 시작",
-    /*
-     * 왜 지갑부터 묻는지, 그리고 지금 돈이 나가는지. 둘째 문장이 없으면
-     * 연결 자체를 결제로 읽고 창을 닫는다 — 예치는 캠페인을 다 만든 뒤다.
-     */
-    walletFirstNote:
-      "예치한 지갑이 곧 계정입니다. 이미 캠페인이 있으면 그대로 이어서 들어갑니다.",
-    walletFirstCost: "연결만으로는 비용이 들지 않습니다. 예치는 캠페인을 만든 뒤 마지막 단계입니다.",
     newWallet: "처음 오는 지갑이에요. 광고주명을 정해 주세요.",
     createAccount: "계정 만들기",
-    autoAddChain: "GIWA Sepolia가 자동으로 추가됩니다",
     /** 주소에서 만드는 기본 이름 — 지갑으로 들어오면 이름을 모른다 */
     defaultBrandName: (short: string) => `광고주 ${short}`,
   },
@@ -87,7 +79,6 @@ export const auth = {
     noWalletBody: "텔레그램·카카오 같은 앱 안의 브라우저에는 지갑이 없어요. 주소를 복사해서 지갑이 있는 브라우저(크롬·메타마스크 등)로 열어 주세요.",
     noWalletCopy: "이 페이지 주소 복사",
     noWalletCopied: "복사했어요. 지갑 브라우저에 붙여넣어 주세요",
-    signOnce: "서명은 한 번뿐입니다. 대금은 그 지갑으로 들어오고, 정산할 때는 서명하지 않습니다.",
   },
 
   /* ── 광고주 온보딩 (pages/onboarding.tsx) ── */

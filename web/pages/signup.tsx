@@ -166,18 +166,11 @@ export default function SignupPage() {
             </Button>
           )}
           {/*
-            무엇을 확인하려고 지갑을 묻는지, 그리고 지금 돈이 나가는지.
-            둘째 줄이 없으면 연결 자체를 결제로 읽고 창을 닫는다.
+            버튼 아래 안내 세 줄(`walletFirstNote`·`walletFirstCost`·`autoAddChain`)은
+            뺐다 (2026-08-07). 눌러 보면 알게 되는 것을 미리 쌓아 둔 것이라 결정을
+            돕지 못했고, 회색 잔글씨 세 줄이 버튼보다 자리를 더 먹었다.
+            오류는 남긴다 — 그건 안내가 아니라 지금 무슨 일이 일어났는지다.
           */}
-          <p className="mt-2.5 text-center text-[11px] leading-relaxed text-dim">
-            {su.walletFirstNote}
-          </p>
-          <p className="mt-1 text-center text-[11px] leading-relaxed text-muted">
-            {su.walletFirstCost}
-          </p>
-          {wallet.available ? (
-            <p className="mt-1 text-center text-[11px] leading-relaxed text-dim">{su.autoAddChain}</p>
-          ) : null}
           {wallet.error ? (
             <p className="mt-2 text-center text-[11px] text-alert">
               {walletErrorText(t, wallet.error)}

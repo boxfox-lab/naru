@@ -103,12 +103,15 @@ export default function MeLoginPage() {
           {busy === "wallet" ? lg.signing : lg.startWithWallet}
         </Button>
       )}
+      {/*
+        버튼 아래 안내 문구(`signOnce`)는 뺐다 (2026-08-07). 눌러 보면 알게 되는
+        내용을 미리 적어 둔 것이라, 결정 직전에 읽을 이유가 없었다. 오류는 남긴다 —
+        그건 안내가 아니라 지금 무슨 일이 일어났는지다.
+      */}
       {note ? (
         <p className="mt-3 rounded-lg border border-alert/30 bg-alert/8 p-3 text-[12px] leading-relaxed text-alert">
           {note}
         </p>
-      ) : wallet.available ? (
-        <p className="mt-2 text-center text-[11px] leading-relaxed text-dim">{lg.signOnce}</p>
       ) : null}
     </AuthLayout>
   );

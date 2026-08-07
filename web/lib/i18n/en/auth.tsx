@@ -29,11 +29,8 @@ export const auth: typeof Ko = {
     brandNameLabel: "Advertiser name",
     brandNamePlaceholder: "e.g. MULGYEOL",
     startWithWallet: "Connect wallet to start",
-    walletFirstNote: "The wallet that deposits is the account. If you already have campaigns, you go straight back in.",
-    walletFirstCost: "Connecting costs nothing. The deposit is the last step, after the campaign is built.",
     newWallet: "This wallet is new here. Pick a name for your account.",
     createAccount: "Create account",
-    autoAddChain: "GIWA Sepolia is added for you",
     defaultBrandName: (short) => `Advertiser ${short}`,
   },
 
@@ -55,8 +52,6 @@ export const auth: typeof Ko = {
     noWalletBody: "In-app browsers like Telegram and KakaoTalk do not have a wallet. Copy the link and open it in a browser that does — Chrome, MetaMask, and so on.",
     noWalletCopy: "Copy this page's link",
     noWalletCopied: "Copied. Paste it into your wallet browser",
-    signOnce:
-      "You sign once, and that's it. Payments come to that wallet, and settling requires no signature from you.",
   },
 
   onboarding: {

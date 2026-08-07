@@ -29,8 +29,6 @@ export const common: typeof Ko = {
     disconnect: "Disconnect",
     connect: "Connect wallet",
     balance: "Wallet balance",
-    escrow: (short) => `Escrow ${short}`,
-    escrowTitle: (address) => `Escrow contract ${address}`,
     otherNetwork: "Wrong network",
     switchNetwork: "Switch",
     copyAddress: "Copy address",
