@@ -373,7 +373,7 @@ export interface Participation {
 export interface BrandAccount {
   email: string;
   brandName: string;
-  /** 어떤 방식으로 들어왔나 (lib/auth.ts) */
+  /** 어떤 방식으로 들어왔나 (lib/identity/auth.ts) */
   authMethod: "wallet" | "email" | "sso";
   /**
    * 예치 트랜잭션에 서명할 주소.

@@ -14,7 +14,7 @@ export const shared = {
     closed: "종료",
   },
 
-  /* ── 참여자 한 명의 진행 상태 (lib/core/store.tsx) ── */
+  /* ── 참여자 한 명의 진행 상태 (lib/core/selectors.ts) ── */
   participantStage: {
     joined: "참여함",
     ready: "게시 대기",

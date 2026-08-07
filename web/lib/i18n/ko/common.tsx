@@ -99,7 +99,7 @@ export const common = {
     label: "평판 온도",
   },
 
-  /* ── 참여 자격 (lib/core/eligibility.ts · lib/qualification.ts) ── */
+  /* ── 참여 자격 (lib/core/eligibility.ts · lib/core/qualification.ts) ── */
   gate: {
     temp: "평판 온도",
     followers: "팔로워",

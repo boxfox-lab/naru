@@ -2,7 +2,7 @@ import Link from "next/link";
 import {useRouter} from "next/router";
 import {useEffect} from "react";
 import {cx} from "../ui";
-import {currentSession} from "@/lib/creatorSession";
+import {currentSession} from "@/lib/identity/creatorSession";
 import {useApp, useMe, won} from "@/lib/core/store";
 import {useT} from "@/lib/i18n";
 import LocaleSwitch from "../LocaleSwitch";

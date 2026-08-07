@@ -25,12 +25,12 @@
 
 import {createPublicClient, createWalletClient, http} from "viem";
 import {privateKeyToAccount} from "viem/accounts";
-import {campaignFromChain} from "../lib/campaignMeta";
+import {campaignFromChain} from "../lib/chain/campaignMeta";
 import type {EthereumProvider} from "../lib/chain";
 import {GIWA_SEPOLIA} from "../lib/chain";
-import {safeHttpUrl} from "../lib/core/url";
-import {publishCampaignMeta} from "../lib/fund";
-import {readCampaignMetaFor, readChainCampaign} from "../lib/onchain";
+import {safeHttpUrl} from "../lib/utils/url";
+import {publishCampaignMeta} from "../lib/chain/fund";
+import {readCampaignMetaFor, readChainCampaign} from "../lib/chain/onchain";
 
 const RPC = process.env.NEXT_PUBLIC_GIWA_RPC || "https://sepolia-rpc.giwa.io";
 const ID = Number(process.env.CAMPAIGN_ID ?? "");

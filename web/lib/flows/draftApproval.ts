@@ -1,6 +1,6 @@
 import {toHex} from "viem";
 import {keccak256} from "viem";
-import {approveMessage} from "@/lib/signedMessages";
+import {approveMessage} from "@/lib/identity/signedMessages";
 import {approveDraft} from "@/remotes";
 import type {EthereumProvider} from "@/lib/chain";
 

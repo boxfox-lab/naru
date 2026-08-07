@@ -10,7 +10,7 @@ import {
   type SessionInfo,
   type XLinkResponse,
 } from "@/remotes";
-import {getInjectedProvider} from "./chain";
+import {getInjectedProvider} from "@/lib/chain";
 import {bindMessage, loginMessage} from "./signedMessages";
 
 /**

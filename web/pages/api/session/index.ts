@@ -11,7 +11,7 @@ import {
   readSession,
   writeSession,
 } from "@/lib/server/session";
-import {loginMessage} from "@/lib/signedMessages";
+import {loginMessage} from "@/lib/identity/signedMessages";
 
 /**
  * 크리에이터 세션 — 지갑 서명으로만 발급한다.

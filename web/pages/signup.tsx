@@ -3,7 +3,7 @@ import {useRouter} from "next/router";
 import {useEffect, useState} from "react";
 import {AuthLayout, NoWallet} from "@/components/auth";
 import {Button, Field, Input} from "@/components/ui";
-import {brandNameFromAddress} from "@/lib/auth";
+import {brandNameFromAddress} from "@/lib/identity/auth";
 import {getInjectedProvider} from "@/lib/chain";
 import {useApp} from "@/lib/core/store";
 import type {Campaign} from "@/lib/core/types";

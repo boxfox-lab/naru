@@ -1,4 +1,4 @@
-import type {AuthMethod} from "../auth";
+import type {AuthMethod} from "@/lib/identity/auth";
 import {checkBrief} from "./brief";
 import {initialState} from "./initialState";
 import type {AppState, BrandAccount, Campaign, PostObservation, Submission} from "./types";
@@ -404,7 +404,7 @@ export function reducer(state: AppState, action: Action): AppState {
         ),
       };
 
-    /** 대금을 받을 주소. 크리에이터가 연결한 실제 지갑이다 (lib/creatorSession.ts) */
+    /** 대금을 받을 주소. 크리에이터가 연결한 실제 지갑이다 (lib/identity/creatorSession.ts) */
     case "SET_CREATOR_ADDRESS":
       return {
         ...state,

@@ -4,7 +4,7 @@ import {observeXPost, parseXPostId} from "@/lib/observe/x";
 import {observeXProfile} from "@/lib/observe/xProfile";
 import {identityReady, issueIdentity} from "@/lib/server/identity";
 import {requireSession, writeSession} from "@/lib/server/session";
-import {hasLinkCode} from "@/lib/xLink";
+import {hasLinkCode} from "@/lib/identity/xLink";
 
 /**
  * X 계정 인증 — 서버가 확인하고 **체인에 남긴다.**

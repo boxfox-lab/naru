@@ -184,8 +184,8 @@ function freshCampaignAsCreator() {
  */
 console.log("\n10) 온체인 메타 — 배경이 왕복하나");
 const {buildCampaignMeta, encodeCampaignMeta, decodeCampaignMeta} =
-  await import("../lib/campaignMeta.js");
-const {safeHttpUrl} = await import("../lib/core/url.js");
+  await import("../lib/chain/campaignMeta.js");
+const {safeHttpUrl} = await import("../lib/utils/url.js");
 
 const withBackground = {
   ...cam(),

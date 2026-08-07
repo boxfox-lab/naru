@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {Button, Card, cx} from "@/components/ui";
-import {bindPayoutAddress, bindReason} from "@/lib/creatorSession";
+import {bindPayoutAddress, bindReason} from "@/lib/identity/creatorSession";
 import {useApp, useMe} from "@/lib/core/store";
 import type {MyCampaign} from "@/lib/core/store";
 import {joinCampaign} from "@/remotes";

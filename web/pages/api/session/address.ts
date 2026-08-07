@@ -2,7 +2,7 @@ import type {NextApiRequest, NextApiResponse} from "next";
 import {recoverMessageAddress, type Hex} from "viem";
 import {isAddress} from "@/lib/chain";
 import {requireSession, writeSession} from "@/lib/server/session";
-import {bindMessage} from "@/lib/signedMessages";
+import {bindMessage} from "@/lib/identity/signedMessages";
 
 /**
  * 수취 주소를 세션에 묶는다.

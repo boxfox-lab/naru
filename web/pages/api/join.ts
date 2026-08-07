@@ -1,8 +1,8 @@
 import type {NextApiRequest, NextApiResponse} from "next";
 import type {Address} from "viem";
-import {b32ToString} from "@/lib/campaignMeta";
-import {readChainCampaign} from "@/lib/onchain";
-import {unverifiedGates} from "@/lib/qualification";
+import {b32ToString} from "@/lib/chain/campaignMeta";
+import {readChainCampaign} from "@/lib/chain/onchain";
+import {unverifiedGates} from "@/lib/core/qualification";
 import {attestorReady, joinOnchain, revertCode} from "@/lib/server/attestor";
 import {resolveQualification} from "@/lib/server/qualification";
 import {requireSession} from "@/lib/server/session";

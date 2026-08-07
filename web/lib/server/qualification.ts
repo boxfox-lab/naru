@@ -1,7 +1,7 @@
 import {keccak256, toHex} from "viem";
 import type {Address, Hex} from "viem";
 import {observeXProfile} from "../observe/xProfile";
-import type {QualificationSet, QualificationSource} from "../qualification";
+import type {QualificationSet, QualificationSource} from "@/lib/core/qualification";
 import {findIdentity} from "./identity";
 import type {Session} from "./session";
 

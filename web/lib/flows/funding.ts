@@ -1,4 +1,4 @@
-import {fundCampaign, publishCampaignMeta} from "@/lib/fund";
+import {fundCampaign, publishCampaignMeta} from "@/lib/chain/fund";
 import type {EthereumProvider} from "@/lib/chain";
 import type {Campaign} from "@/lib/core/types";
 
@@ -10,7 +10,7 @@ import type {Campaign} from "@/lib/core/types";
  * 없었다.
  *
  * ⚠️ **`error` 는 번역하지 않는다.** 대부분 지갑·체인이 준 원문이다. 우리가 만든
- * 두 가지(`NO_WALLET`·`NOT_MINTABLE`)만 화면이 알아보고 옮긴다 (`lib/fund.ts`).
+ * 두 가지(`NO_WALLET`·`NOT_MINTABLE`)만 화면이 알아보고 옮긴다 (`lib/chain/fund.ts`).
  */
 
 /** 지금 몇 번째 서명인가. 화면이 "무엇에 서명 중인지" 를 적는 데 쓴다 */

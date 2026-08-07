@@ -1,4 +1,4 @@
-import {bindPayoutAddress, type BindResult} from "@/lib/creatorSession";
+import {bindPayoutAddress, type BindResult} from "@/lib/identity/creatorSession";
 import {checkBrief} from "@/lib/core/brief";
 import {observePost, requestPayout, type ObserveResponse} from "@/remotes";
 import type {Campaign, PostObservation, RuleCheck} from "@/lib/core/types";

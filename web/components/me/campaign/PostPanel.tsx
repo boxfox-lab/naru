@@ -3,7 +3,7 @@ import {useState} from "react";
 import {Button, Card, Input} from "@/components/ui";
 import CheckRow from "./CheckRow";
 import {usePostSubmission} from "@/hooks/usePostSubmission";
-import {bindReason} from "@/lib/creatorSession";
+import {bindReason} from "@/lib/identity/creatorSession";
 import type {PostOutcome} from "@/lib/flows/postSubmission";
 import {useMe} from "@/lib/core/store";
 import type {Campaign, RuleCheck} from "@/lib/core/types";

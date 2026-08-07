@@ -19,7 +19,7 @@ import {
   GIWA_SEPOLIA,
   LOG_MAX_SPAN,
   type EthereumProvider,
-} from "./chain";
+} from ".";
 import {
   CAMPAIGN_META_SCHEMA_UID,
   campaignFromChain,
@@ -27,8 +27,8 @@ import {
   type CampaignMeta,
   type ChainCampaign,
 } from "./campaignMeta";
-import {computeBriefHash} from "./core/brief";
-import type {Campaign} from "./core/types";
+import {computeBriefHash} from "@/lib/core/brief";
+import type {Campaign} from "@/lib/core/types";
 
 /**
  * 온체인 읽기·쓰기.

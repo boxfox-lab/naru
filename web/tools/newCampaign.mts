@@ -34,7 +34,7 @@ import type {EthereumProvider} from "../lib/chain";
 import {GIWA_SEPOLIA} from "../lib/chain";
 import {computeBriefHash} from "../lib/core/brief";
 import type {BriefRule, Campaign, Term} from "../lib/core/types";
-import {fundCampaign, publishCampaignMeta} from "../lib/fund";
+import {fundCampaign, publishCampaignMeta} from "../lib/chain/fund";
 
 const RPC = process.env.NEXT_PUBLIC_GIWA_RPC || "https://sepolia-rpc.giwa.io";
 

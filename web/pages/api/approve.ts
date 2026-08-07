@@ -1,8 +1,8 @@
 import type {NextApiRequest, NextApiResponse} from "next";
 import {keccak256, recoverMessageAddress, toHex, type Address, type Hex} from "viem";
 import {isAddress} from "@/lib/chain";
-import {readChainCampaign} from "@/lib/onchain";
-import {approveMessage} from "@/lib/signedMessages";
+import {readChainCampaign} from "@/lib/chain/onchain";
+import {approveMessage} from "@/lib/identity/signedMessages";
 import {findPreApproval, issuePreApproval, preApprovalReady, revertCode} from "@/lib/server/attestor";
 
 /**

@@ -6,14 +6,14 @@ import {
   ESCROW_ADDRESS,
   tokenTarget,
   type EthereumProvider,
-} from "./chain";
+} from ".";
 import {
   CAMPAIGN_META_SCHEMA_UID,
   buildCampaignMeta,
   encodeCampaignMeta,
 } from "./campaignMeta";
 import {readCampaignId} from "./onchain";
-import type {Campaign} from "./core/types";
+import type {Campaign} from "@/lib/core/types";
 
 /*
  * 여기서 돌려주는 `error` 는 **번역하지 않는다.**

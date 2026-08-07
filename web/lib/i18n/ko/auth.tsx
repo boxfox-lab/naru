@@ -2,7 +2,7 @@ import type {SsoId} from "@/components/auth";
 
 /** 가입·로그인 (`/signup` · `/onboarding` · `/me/login` · 지갑 오류) */
 export const auth = {
-  /* ── 지갑 (hooks/useWallet.ts · lib/creatorSession.ts) ── */
+  /* ── 지갑 (hooks/useWallet.ts · lib/identity/creatorSession.ts) ── */
   wallet: {
     notFound: "브라우저 지갑을 찾을 수 없습니다",
     connectFailed: "연결에 실패했습니다",

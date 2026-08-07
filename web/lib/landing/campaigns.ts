@@ -9,7 +9,7 @@ import type {Campaign} from "@/lib/core/types";
  * 랜딩이 쓰기 좋게 추리는 함수뿐이다 — 숫자를 만들어 내지 않는다 (UX.md §8.1).
  *
  * 목록의 출처는 `/api/campaigns`(→ `listChainCampaigns`)이고, 앱 상태에
- * `fromChain`으로 들어와 있다 (`lib/core/store.tsx`).
+ * `fromChain`으로 들어와 있다 (`lib/core/store.ts`).
  */
 
 /** 랜딩에 세울 광고: 예치가 끝났고, 아직 열려 있고, 사람이 읽을 제목이 있는 것 */

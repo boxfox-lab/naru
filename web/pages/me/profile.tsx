@@ -5,12 +5,12 @@ import MeShell from "@/components/me/MeShell";
 import TempGauge from "@/components/TempGauge";
 import {Button, Card, Input} from "@/components/ui";
 import {shortHash} from "@/lib/chain";
-import {bindPayoutAddress, bindReason, closeSession, currentSession, linkX} from "@/lib/creatorSession";
+import {bindPayoutAddress, bindReason, closeSession, currentSession, linkX} from "@/lib/identity/creatorSession";
 import {useApp, useMe, useMyCampaigns} from "@/lib/core/store";
 import {amountText, resolveToken, won} from "@/lib/core/tokens";
 import {BCP47, useLocale, useT} from "@/lib/i18n";
 import {apiErrorText} from "@/lib/i18n/format";
-import {xLinkCode} from "@/lib/xLink";
+import {xLinkCode} from "@/lib/identity/xLink";
 import type {Influencer} from "@/lib/core/types";
 
 /**

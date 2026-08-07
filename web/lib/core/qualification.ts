@@ -1,4 +1,4 @@
-import type {Eligibility} from "./core/types";
+import type {Eligibility} from "./types";
 
 /**
  * 참여 자격과 그 **출처**.

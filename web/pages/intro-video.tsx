@@ -2,13 +2,13 @@ import Head from "next/head";
 import Link from "next/link";
 import Header from "@/components/Header";
 import {Button} from "@/components/ui";
-import {INTRO_POSTER, INTRO_VIDEO, embedUrl} from "@/lib/introVideo";
+import {INTRO_POSTER, INTRO_VIDEO, embedUrl} from "@/lib/utils/introVideo";
 import {useT} from "@/lib/i18n";
 
 /**
  * 소개 영상.
  *
- * 영상은 `lib/introVideo.ts`의 `INTRO_VIDEO` 한 곳에서 정한다.
+ * 영상은 `lib/utils/introVideo.ts`의 `INTRO_VIDEO` 한 곳에서 정한다.
  *
  * 아직 없으면 플레이어가 들어올 자리를 그대로 두고 준비 중임을 알린다.
  * 스피너만 두면 새로고침해도 계속 도니까 고장 난 사이트로 읽힌다 —

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import {Card} from "@/components/ui";
-import {safeHttpUrl, urlLabel} from "@/lib/core/url";
+import {safeHttpUrl, urlLabel} from "@/lib/utils/url";
 import type {Campaign} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
 
@@ -63,7 +63,7 @@ export function CampaignAboutCard({campaign: c}: {campaign: Campaign}) {
 export function BrandCard({campaign: c}: {campaign: Campaign}) {
   const B = useT().me.campaign.brand;
   const about = c.about?.trim();
-  /* 광고주가 적은 주소다. 검사를 통과한 것만 링크가 된다 (`lib/core/url.ts`) */
+  /* 광고주가 적은 주소다. 검사를 통과한 것만 링크가 된다 (`lib/utils/url.ts`) */
   const site = safeHttpUrl(c.site);
 
   return (

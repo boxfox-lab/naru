@@ -3,7 +3,7 @@ import {useCallback, useEffect, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Tag, cx} from "@/components/ui";
 import {CHAIN_ENABLED, getInjectedProvider, shortHash, tokenTarget} from "@/lib/chain";
-import {NOT_MINTABLE, NO_WALLET, mintTestTokens, readTokenBalance} from "@/lib/fund";
+import {NOT_MINTABLE, NO_WALLET, mintTestTokens, readTokenBalance} from "@/lib/chain/fund";
 import {shortBrief} from "@/lib/core/brief";
 import {RULE_TONE} from "@/lib/core/labels";
 import {useApp, won} from "@/lib/core/store";
@@ -104,7 +104,7 @@ export default function FundPage() {
   const need = toUnits(total, token);
 
   /**
-   * `lib/fund.ts` 가 우리 말로 만든 두 가지만 옮긴다.
+   * `lib/chain/fund.ts` 가 우리 말로 만든 두 가지만 옮긴다.
    * 나머지는 지갑·체인이 준 원문이라 번역할 수 없다 — 그대로 흘린다.
    */
   const fundNote = (error: string) =>

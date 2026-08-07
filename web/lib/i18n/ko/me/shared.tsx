@@ -8,7 +8,7 @@ export const shared = {
   },
   balanceLabel: "내 대금",
 
-  /* ── 내 광고의 단계 (lib/core/store.tsx) ── */
+  /* ── 내 광고의 단계 (lib/core/selectors.ts) ── */
   stage: {
     open: {label: "참여 전", todo: "참여하기"},
     joined: {label: "참여함", todo: "초안 검수받기"},

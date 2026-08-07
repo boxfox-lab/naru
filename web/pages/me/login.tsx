@@ -3,10 +3,10 @@ import {useRouter} from "next/router";
 import {useEffect, useState} from "react";
 import {AuthLayout, NoWallet} from "@/components/auth";
 import {Button} from "@/components/ui";
-import {loginReason, loginWithWalletFlow} from "@/lib/creatorSession";
+import {loginReason, loginWithWalletFlow} from "@/lib/identity/creatorSession";
 import {useApp} from "@/lib/core/store";
 import {useWallet} from "@/hooks/useWallet";
-import {safeNext} from "@/lib/core/url";
+import {safeNext} from "@/lib/utils/url";
 import {useT} from "@/lib/i18n";
 
 /**

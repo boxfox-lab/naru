@@ -12,8 +12,8 @@ import {
   type Hex,
 } from "viem";
 import {privateKeyToAccount} from "viem/accounts";
-import {EAS_ADDRESS, ESCROW_FROM_BLOCK, GIWA_SEPOLIA} from "../chain";
-import {getLogsChunked} from "../onchain";
+import {EAS_ADDRESS, ESCROW_FROM_BLOCK, GIWA_SEPOLIA} from "@/lib/chain";
+import {getLogsChunked} from "@/lib/chain/onchain";
 
 /**
  * 크리에이터 신원 — 온체인 기록.

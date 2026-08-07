@@ -8,7 +8,7 @@
  *
  * 아직 붙일 provider가 없다. 비활성 상태로 자리만 잡아 둔다 —
  * 눌리는데 아무 일도 안 일어나는 버튼보다 낫다 (UX.md §8.1).
- * provider를 고르면 `lib/auth.ts`의 AuthResult.address만 채우면 된다.
+ * provider를 고르면 `lib/identity/auth.ts`의 AuthResult.address만 채우면 된다.
  */
 
 import React from "react";

@@ -13,8 +13,8 @@ import {
   type Hex,
 } from "viem";
 import {privateKeyToAccount} from "viem/accounts";
-import {EAS_ADDRESS, ESCROW_ADDRESS, ESCROW_FROM_BLOCK, GIWA_SEPOLIA} from "../chain";
-import {getLogsChunked} from "../onchain";
+import {EAS_ADDRESS, ESCROW_ADDRESS, ESCROW_FROM_BLOCK, GIWA_SEPOLIA} from "@/lib/chain";
+import {getLogsChunked} from "@/lib/chain/onchain";
 
 /** 사전승인을 찾을 때 쓴다. struct 줄이 섞이면 parseAbi 색인이 밀려서 따로 둔다 */
 const ATTESTED_EVENT = parseAbiItem(

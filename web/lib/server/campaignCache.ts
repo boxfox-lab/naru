@@ -1,4 +1,4 @@
-import {listChainCampaigns, type ChainListed} from "@/lib/onchain";
+import {listChainCampaigns, type ChainListed} from "@/lib/chain/onchain";
 
 /**
  * 체인 캠페인 목록을 서버에서 한 번만 읽는다.

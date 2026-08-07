@@ -1,8 +1,8 @@
 import {useEffect, useState} from "react";
 import {Card, Tag} from "../ui";
 import {CHAIN_ENABLED, addressUrl, shortHash, txUrl} from "@/lib/chain";
-import {readCampaign, readMembership, readPayouts, readTerms} from "@/lib/onchain";
-import type {OnchainCampaign, OnchainPayout, OnchainTerm} from "@/lib/onchain";
+import {readCampaign, readMembership, readPayouts, readTerms} from "@/lib/chain/onchain";
+import type {OnchainCampaign, OnchainPayout, OnchainTerm} from "@/lib/chain/onchain";
 import {formatAmount, resolveToken, won} from "@/lib/core/tokens";
 import type {Campaign, Influencer} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
