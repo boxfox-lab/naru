@@ -248,6 +248,17 @@ const JOINED_EVENT = parseAbiItem(
  * 한 번에 더 넓게 물으면 RPC가 통째로 거절한다 (`chain/index.ts` §로그 조회 기준점).
  * 거절은 예외로 오고, 삼키면 "결과 없음"과 구분되지 않는다 — 실제로 이 때문에
  * 캠페인 메타와 지급 내역이 조용히 빈 채로 돌아오고 있었다.
+ *
+ * ⚠️ **10만도 항상 되는 건 아니다** (2026-08-08 실측). GIWA 공용 RPC 는 구간에
+ * 따라 10만짜리 질문을 `no backend is currently healthy` 로 거절한다 —
+ * `32678366..32778365` 가 8회 시도 8회 다 실패했다. 그 구간에는 우리 로그가
+ * 한 건도 없는데도, 덩이 하나가 터지면 `readCampaignMetas` 가 통째로 빈 Map 을
+ * 돌려주고 캠페인 8건이 전부 `metaMissing` 이 됐다 — 랜딩이 "모집 중인 광고가
+ * 없습니다" 로 굳은 원인이 이것이다. 같은 구간도 5만으로 자르면 3회 3회 다 됐다.
+ *
+ * 그래서 재시도가 아니라 **반으로 갈라서 다시 묻는다**. 같은 범위를 다시 묻는 건
+ * 소용이 없고(위 8/8 실패), 결과가 너무 많다는 거절(`max results 20000`)도 같은
+ * 방법으로 풀린다.
  */
 export async function getLogsChunked<T>(
   fromBlock: bigint,
@@ -257,9 +268,34 @@ export async function getLogsChunked<T>(
   const out: T[] = [];
   for (let from = fromBlock; from <= toBlock; from += LOG_MAX_SPAN) {
     const to = from + LOG_MAX_SPAN - 1n > toBlock ? toBlock : from + LOG_MAX_SPAN - 1n;
-    out.push(...(await fetch(from, to)));
+    out.push(...(await fetchSplitting(from, to, fetch, 0)));
   }
   return out;
+}
+
+/**
+ * 한 덩이가 거절당하면 절반으로 갈라 다시 묻는다.
+ *
+ * 다 갈라도 안 되면 던진다 — 못 읽은 것을 "없다"로 바꾸지 않는다. 10만에서
+ * 여섯 번 갈리면 1562 블록이라, 여기서도 실패하면 범위 문제가 아니다.
+ */
+const MAX_SPLIT_DEPTH = 6;
+
+async function fetchSplitting<T>(
+  from: bigint,
+  to: bigint,
+  fetch: (from: bigint, to: bigint) => Promise<T[]>,
+  depth: number,
+): Promise<T[]> {
+  try {
+    return await fetch(from, to);
+  } catch (err) {
+    if (from >= to || depth >= MAX_SPLIT_DEPTH) throw err;
+    const mid = from + (to - from) / 2n;
+    const head = await fetchSplitting(from, mid, fetch, depth + 1);
+    const tail = await fetchSplitting(mid + 1n, to, fetch, depth + 1);
+    return [...head, ...tail];
+  }
 }
 
 /**
@@ -356,47 +392,53 @@ export async function readChainCampaign(id: number): Promise<ChainCampaign | nul
  * 같은 스키마는 누구나 쓸 수 있다 — 남이 아무 제목이나 붙여 둘 수 있으므로
  * 발급자를 여기서 걸러내지 않고 그대로 돌려주고, 캠페인의 brand와 대조하는 건
  * 부르는 쪽이 한다 (`listChainCampaigns`).
+ *
+ * ⚠️ **못 읽으면 던진다. 빈 Map 으로 바꾸지 않는다** (2026-08-08).
+ *
+ * 전에는 `catch {}` 로 삼켰다. 그러면 "광고주가 제목을 아직 안 올렸다" 와
+ * "우리가 못 읽었다" 가 같은 값이 되고, 부르는 쪽이 캠페인 전부를
+ * `metaMissing` 으로 표시한다 — 랜딩의 `openCampaigns` 가 그걸 걸러내므로
+ * 첫 화면이 통째로 "지금 모집 중인 광고가 없습니다" 가 된다. 체인에는
+ * 어테스테이션이 멀쩡히 있는데도 그랬다.
+ *
+ * 던지면 `lib/server/campaignCache.ts` 가 마지막으로 성공한 목록을 계속 쓴다.
  */
 export async function readCampaignMetas(): Promise<Map<number, {meta: CampaignMeta; attester: Hex}[]>> {
   const out = new Map<number, {meta: CampaignMeta; attester: Hex}[]>();
   if (!CHAIN_ENABLED) return out;
   const pub = client();
-  try {
-    const head = await pub.getBlockNumber();
-    const logs = await getLogsChunked(CAMPAIGN_META_FROM_BLOCK, head, (fromBlock, toBlock) =>
-      pub.getLogs({
-        address: EAS_ADDRESS as Address,
-        event: ATTESTED_EVENT,
-        args: {schemaUID: CAMPAIGN_META_SCHEMA_UID as Hex},
-        fromBlock,
-        toBlock,
-      }),
-    );
-    /* 오래된 것부터 넣어서, 같은 캠페인에 여러 번 붙었으면 나중 것이 뒤에 온다 */
-    const attestations = await Promise.all(
-      logs.map((l) =>
-        pub
-          .readContract({
-            address: EAS_ADDRESS as Address,
-            abi: EAS_META_ABI,
-            functionName: "getAttestation",
-            args: [l.args.uid as Hex],
-          })
-          .catch(() => null),
-      ),
-    );
-    for (const a of attestations) {
-      if (!a) continue;
-      /* 철회된 선언은 없는 것으로 본다 — 광고주가 제목을 고치는 방법이 이것뿐이다 */
-      if (a.revocationTime > 0n) continue;
-      const decoded = decodeCampaignMeta(a.data);
-      if (!decoded) continue;
-      const list = out.get(decoded.campaignId) ?? [];
-      list.push({meta: decoded.meta, attester: a.attester});
-      out.set(decoded.campaignId, list);
-    }
-  } catch {
-    /* 읽기 실패는 빈 목록이다. 지어내지 않는다 */
+  const head = await pub.getBlockNumber();
+  const logs = await getLogsChunked(CAMPAIGN_META_FROM_BLOCK, head, (fromBlock, toBlock) =>
+    pub.getLogs({
+      address: EAS_ADDRESS as Address,
+      event: ATTESTED_EVENT,
+      args: {schemaUID: CAMPAIGN_META_SCHEMA_UID as Hex},
+      fromBlock,
+      toBlock,
+    }),
+  );
+  /* 오래된 것부터 넣어서, 같은 캠페인에 여러 번 붙었으면 나중 것이 뒤에 온다 */
+  const attestations = await Promise.all(
+    logs.map((l) =>
+      pub
+        .readContract({
+          address: EAS_ADDRESS as Address,
+          abi: EAS_META_ABI,
+          functionName: "getAttestation",
+          args: [l.args.uid as Hex],
+        })
+        .catch(() => null),
+    ),
+  );
+  for (const a of attestations) {
+    if (!a) continue;
+    /* 철회된 선언은 없는 것으로 본다 — 광고주가 제목을 고치는 방법이 이것뿐이다 */
+    if (a.revocationTime > 0n) continue;
+    const decoded = decodeCampaignMeta(a.data);
+    if (!decoded) continue;
+    const list = out.get(decoded.campaignId) ?? [];
+    list.push({meta: decoded.meta, attester: a.attester});
+    out.set(decoded.campaignId, list);
   }
   return out;
 }
