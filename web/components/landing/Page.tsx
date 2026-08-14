@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import {Logo} from "@/components/Header";
 import {cx} from "@/components/ui";
+import {useT} from "@/lib/i18n";
 
 /**
  * 랜딩 세 장(`/` · `/brand` · `/influencer`)이 나눠 쓰는 레이아웃 조각.
@@ -21,6 +22,9 @@ const WIDTH = {
   /** 광고주 랜딩 — 읽을 글이 길어서 한 단 좁다 */
   narrow: "max-w-5xl",
 };
+
+/* 빌드 시점에 고정한다. new Date() 를 쓰면 SSR/CSR 이 갈려 하이드레이션이 깨진다 */
+const COPYRIGHT_YEAR = 2026;
 
 const SPACE = {
   normal: "py-20 md:py-28",
@@ -101,34 +105,61 @@ export function Footer({
   note?: string;
   links: FooterLink[];
 }) {
+  const b = useT().common.business;
+
   return (
     <footer className="border-t border-line-soft">
-      <div
-        className={cx(
-          "mx-auto flex flex-wrap items-center gap-x-8 gap-y-4 px-6 py-12",
-          WIDTH[width],
-        )}
-      >
-        <Logo />
-        {note ? <p className="text-[12px] text-dim">{note}</p> : null}
-        <div className="ml-auto flex gap-6 text-[13px]">
-          {links.map((l) =>
-            l.external ? (
-              <a
-                key={l.href}
-                href={l.href}
-                target="_blank"
-                rel="noreferrer"
-                className="text-muted hover:text-tide"
-              >
-                {l.label} ↗
-              </a>
-            ) : (
-              <Link key={l.href} href={l.href} className="text-muted hover:text-tide">
-                {l.label}
-              </Link>
-            ),
-          )}
+      <div className={cx("mx-auto px-6 py-12", WIDTH[width])}>
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+          <Logo />
+          {note ? <p className="text-[12px] text-dim">{note}</p> : null}
+          <div className="ml-auto flex gap-6 text-[13px]">
+            {links.map((l) =>
+              l.external ? (
+                <a
+                  key={l.href}
+                  href={l.href}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-muted hover:text-tide"
+                >
+                  {l.label} ↗
+                </a>
+              ) : (
+                <Link key={l.href} href={l.href} className="text-muted hover:text-tide">
+                  {l.label}
+                </Link>
+              ),
+            )}
+          </div>
+        </div>
+
+        {/*
+         * 사업자 정보. NARU 를 누가 만들고 운영하는지 페이지에서 확인할 수 있어야 한다.
+         * 회사를 특정하지 못해 외부 심사에서 막힌 적이 있어서 넣었다.
+         */}
+        <div className="mt-8 border-t border-line-soft pt-6 text-[12px] leading-[1.8] text-dim">
+          <p>
+            <span className="text-muted">{b.company}</span>
+            <span className="mx-2 text-line-soft">|</span>
+            {b.registration}
+          </p>
+          <p>{b.address}</p>
+          <p>
+            <a href={`mailto:${b.email}`} className="hover:text-tide">
+              {b.email}
+            </a>
+            <span className="mx-2 text-line-soft">|</span>
+            <a
+              href={`https://${b.site}`}
+              target="_blank"
+              rel="noreferrer"
+              className="hover:text-tide"
+            >
+              {b.site} ↗
+            </a>
+          </p>
+          <p className="mt-2">{b.copyright(COPYRIGHT_YEAR)}</p>
         </div>
       </div>
     </footer>

@@ -22,6 +22,18 @@ export const common = {
   },
   logoSub: "나루",
 
+  /* ── 사업자 정보 (푸터) ──
+     NARU 를 누가 만들고 운영하는지 페이지 안에서 확인할 수 있어야 한다.
+     외부 심사(클라우드 프로그램·스토어·제휴)에서 회사를 특정하지 못해 막히는 일이 있었다. */
+  business: {
+    company: "주식회사 컴파운딩",
+    registration: "사업자등록번호 647-86-03697",
+    address: "서울특별시 강남구 강남대로 94길 10, 케이스퀘어 10층 402호",
+    email: "contact@compounding.co.kr",
+    site: "compounding.co.kr",
+    copyright: (year: number) => `© ${year} 주식회사 컴파운딩`,
+  },
+
 
   /* ── 지갑 ── */
   wallet: {

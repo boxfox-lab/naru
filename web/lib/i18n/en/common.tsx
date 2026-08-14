@@ -23,6 +23,17 @@ export const common: typeof Ko = {
   /* 한글 워드마크는 번역하지 않는다 — 로고의 일부다 */
   logoSub: "나루",
 
+  business: {
+    company: "Compounding Co., Ltd.",
+    /* 한국 사업자등록번호 — 번호 자체는 번역 대상이 아니다 */
+    registration: "Business reg. no. 647-86-03697",
+    address:
+      "K-Square 10F #402, 10 Gangnam-daero 94-gil, Gangnam-gu, Seoul, Republic of Korea",
+    email: "contact@compounding.co.kr",
+    site: "compounding.co.kr",
+    copyright: (year: number) => `© ${year} Compounding Co., Ltd.`,
+  },
+
 
   wallet: {
     connected: "Connected wallet",
