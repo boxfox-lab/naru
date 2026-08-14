@@ -27,8 +27,11 @@ export const common: typeof Ko = {
     company: "Compounding Co., Ltd.",
     /* 한국 사업자등록번호 — 번호 자체는 번역 대상이 아니다 */
     registration: "Business reg. no. 647-86-03697",
-    address:
-      "K-Square 10F #402, 10 Gangnam-daero 94-gil, Gangnam-gu, Seoul, Republic of Korea",
+    /*
+     * 주소는 한글 그대로 둔다 — 번역하지 않는다.
+     * 영문 Play 스토어 페이지도 같은 방식이고, 임의 로마자 표기는 우편 정확성만 떨어뜨린다.
+     */
+    address: "경기도 남양주시 와부읍 수레로116번길 16 4층 402-제이270호 (덕소리)",
     email: "contact@compounding.co.kr",
     site: "compounding.co.kr",
     copyright: (year: number) => `© ${year} Compounding Co., Ltd.`,
