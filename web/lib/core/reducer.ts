@@ -373,19 +373,20 @@ export function reducer(state: AppState, action: Action): AppState {
     /**
      * 게시물 주소를 접수한다.
      *
-     * 검수를 거는 광고는 통과한 초안(`draft_approved`)이 있어야 한다 — 승인받은 내용과
-     * 다른 걸 올리고 받아가는 걸 막는다.
+     * 광고주 승인이 걸린 광고는 통과한 초안(`draft_approved`)이 있어야 한다 — 승인받은
+     * 내용과 다른 걸 올리고 받아가는 걸 막는다.
      *
-     * ⚠️ **검수를 안 거는 광고는 초안이 아예 없다.** 그때도 `draft_approved` 를 찾으면
-     * 아무 일도 일어나지 않는다(`return state`) — 버튼을 눌러도 반응이 없는 화면이 된다.
-     * 그 자리에서 접수 기록을 만든다. 검수를 거는지는 컨트랙트의
-     * `requirePreApproval` 이 정한다 (`myCampaign` 의 `needsReview` 와 같은 기준).
+     * ⚠️ **초안 없이 여기 닿는 길이 남아 있다.** 자동 검수 광고는 보통 초안을 거치지만
+     * (`SUBMIT_DRAFT` 가 그 자리에서 `draft_approved` 로 넣는다), 그 단계를 건너뛰고
+     * 주소만 들어오는 경우까지 막지는 않는다. 여기서 `draft_approved` 를 요구하면
+     * 버튼을 눌러도 아무 일이 없는 화면이 된다 — 그때는 그 자리에서 접수 기록을 만든다.
+     * 기다릴 승인이 있는지는 컨트랙트가 정한다 (`lib/core/review.ts`).
      */
     case "SUBMIT_POST": {
       if (!state.session) return state;
       const campaign = state.campaigns.find((c) => c.id === action.campaignId);
       const postTerm = campaign?.terms.find((t) => t.kind === "post");
-      const needsReview = postTerm?.requirePreApproval ?? false;
+      const needsReview = campaign ? brandApprovesDraft(campaign) : false;
 
       const mine = state.submissions.find(
         (s) =>
