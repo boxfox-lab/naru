@@ -44,6 +44,8 @@ export function toResult(t: Dict, outcome: PostOutcome): PanelResult | null {
   if (outcome.ok) {
     if (!outcome.payNote) return null;
     const n = outcome.payNote;
+    /* 남은 건수를 못 읽은 건 미달이 아니다. 보류로 띄우고 접수할 길을 준다 */
+    if (n.code === "capUnknown") return {kind: "pending", reason: P.capUnknown};
     return {
       kind: "error",
       message:
@@ -51,7 +53,9 @@ export function toResult(t: Dict, outcome: PostOutcome): PanelResult | null {
           ? P.awaitingApproval
           : n.code === "noXLink"
             ? P.noXLink
-            : apiErrorText(t, n.body, P.cannotCheck),
+            : n.code === "capReached"
+              ? P.capReached
+              : apiErrorText(t, n.body, P.cannotCheck),
     };
   }
   switch (outcome.code) {

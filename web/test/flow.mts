@@ -467,5 +467,48 @@ ok(
   hasDraftStage({terms: [{kind: "conversion", requirePreApproval: false}]} as any) === false,
 );
 
+/*
+ * 컨트랙트에 박히는 1인당 상한.
+ *
+ * `Term` 에는 뜻이 반대인 숫자가 둘 있다 — `perPerson`(1인당)과 `maxUnits`(캠페인 전체,
+ * 예산 ÷ 단가). `fund.ts` 가 `maxUnitsPerInfluencer` 자리에 `maxUnits` 를 넣고 있어서,
+ * 화면은 `1인 1건` 이라 말하는데 컨트랙트는 한 사람이 예산을 통째로 가져가도 막지
+ * 않았다 (#3~#6 이 그렇게 예치됐고 되돌릴 수 없다).
+ *
+ * 예치 뒤에는 못 고치는 값이라 여기서 못 박는다.
+ */
+console.log("\n17) 온체인 항목 — 1인당 상한이 캠페인 전체 상한으로 새지 않는다");
+{
+  /*
+   * 스키마 UID 는 모듈을 들여올 때 한 번 읽힌다. 비어 있으면 `hex()` 가 거절하므로
+   * import 보다 먼저 채운다 — 값 자체는 이 테스트가 보는 대상이 아니다.
+   */
+  process.env.NEXT_PUBLIC_SOCIAL_SCHEMA_UID ||= "0x" + "ab".repeat(32);
+  const {toChainTerms} = await import("../lib/chain/fund.js");
+  const {presetToTerm, GOALS: G} = await import("../lib/core/presets.js");
+
+  /* 게시 프리셋: 1인 1건, 예산 60만 / 단가 3만 → 캠페인 전체로는 20건 */
+  const preset = (G as any[])
+    .flatMap((g: any) => g.terms ?? [])
+    .find((p: any) => p?.kind === "post");
+  const term: any = preset
+    ? presetToTerm(preset, 600_000)
+    : {kind: "post", perPerson: 1, maxUnits: 20, unitPrice: 30_000, budget: 600_000,
+       requirePreApproval: false, retentionDays: 0};
+
+  ok("두 상한이 서로 다른 값이다", term.perPerson !== term.maxUnits,
+    `1인 ${term.perPerson} · 전체 ${term.maxUnits}`);
+
+  const campaign: any = {...cam(), terms: [term], briefHash: "0x" + "11".repeat(32)};
+  const [chainTerm] = toChainTerms(campaign, [600_000n * 10n ** 18n], 1, 18);
+
+  ok("1인당 상한 = perPerson", chainTerm.maxUnitsPerInfluencer === BigInt(term.perPerson),
+    String(chainTerm.maxUnitsPerInfluencer));
+  ok("캠페인 전체 상한이 새어 들어가지 않는다",
+    chainTerm.maxUnitsPerInfluencer !== BigInt(term.maxUnits));
+  /* 상한이 0이면 컨트랙트는 무제한으로 읽는다 (`maxUnitsPerInfluencer == 0`) */
+  ok("상한이 0이 아니다 (0은 무제한이다)", chainTerm.maxUnitsPerInfluencer > 0n);
+}
+
 console.log(fail === 0 ? "\n전부 통과" : `\n실패 ${fail}건`);
 process.exit(fail === 0 ? 0 : 1);

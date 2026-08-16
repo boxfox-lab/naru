@@ -1,4 +1,4 @@
-import {encodeFunctionData, parseAbi, stringToHex, toHex} from "viem";
+import {encodeFunctionData, parseAbi, stringToHex, toHex, type Hex} from "viem";
 import abi from "./escrowAbi.json";
 import {
   CHAIN_ENABLED,
@@ -111,6 +111,62 @@ function toRaw(krw: number, rate: number, decimals: number): bigint {
   return (BigInt(Math.round(krw)) * 10n ** BigInt(decimals)) / per;
 }
 
+/** `createCampaign` 에 실려 가는 항목 한 줄. 체인에 박히면 바꿀 수 없다 */
+export interface ChainTerm {
+  schema: Hex;
+  briefHash: Hex;
+  unitPrice: bigint;
+  maxUnitsPerInfluencer: bigint;
+  requirePreApproval: boolean;
+  budget: bigint;
+  spent: bigint;
+  verifier: Hex;
+  retentionPeriod: bigint;
+}
+
+/**
+ * 화면의 항목 → 컨트랙트에 박을 항목.
+ *
+ * 여기서 정한 값은 예치 뒤 **바꿀 수 없다** (`CampaignEscrow.sol` 에 setter 가 없다).
+ * 그래서 트랜잭션을 조립하는 코드 밖으로 빼 두고 테스트로 못 박는다 — 실제로 이 매핑에서
+ * 필드 하나가 어긋나 캠페인 넷이 잘못된 상한으로 예치됐다.
+ */
+export function toChainTerms(
+  campaign: Campaign,
+  budgets: bigint[],
+  rate: number,
+  decimals: number,
+): ChainTerm[] {
+  return campaign.terms.map((t, i) => ({
+    /*
+     * ⚠️ EAS 스키마 UID다. 조건 이름(`post.published`)을 넣으면 안 된다.
+     * `pay()`가 `a.schema == terms[cid][tid].schema`를 보므로, 이름을 넣어 두면
+     * 어테스테이션이 아무리 맞아도 WrongSchema로 막힌다 — 예치는 되는데
+     * 지급만 영영 안 되는 캠페인이 된다.
+     */
+    schema: hex(SOCIAL_SCHEMA_UID),
+    /* 이미 keccak256 결과다. 문자열로 다시 인코딩하면 안 된다 */
+    briefHash: hex(campaign.briefHash),
+    unitPrice: toRaw(t.unitPrice, rate, decimals),
+    /*
+     * ⚠️ **`maxUnits` 가 아니다.** 둘은 이름이 비슷하고 뜻이 반대다:
+     * `perPerson` 이 1인당 상한이고, `maxUnits` 는 캠페인 전체 상한(예산 ÷ 단가)이다
+     * (`presets.ts` 의 `presetToTerm` 이 그렇게 갈라 둔다).
+     *
+     * `maxUnits` 를 넣으면 컨트랙트의 1인당 상한이 캠페인 전체 상한이 된다 — 화면은
+     * `1인 1건` 이라 말하는데 컨트랙트는 한 사람이 예산을 통째로 가져가도 막지 않는다.
+     * 실제로 #3~#6 이 그렇게 예치됐고 되돌릴 수 없어서, 그 캠페인들은
+     * `pages/api/payout.ts` 가 서버에서 잘라 준다.
+     */
+    maxUnitsPerInfluencer: BigInt(t.perPerson),
+    requirePreApproval: t.requirePreApproval,
+    budget: budgets[i],
+    spent: 0n,
+    verifier: ZERO,
+    retentionPeriod: BigInt(t.retentionDays * 86400),
+  }));
+}
+
 export interface FundResult {
   txHash?: string;
   onChain: boolean;
@@ -203,24 +259,7 @@ export async function fundCampaign(
       platform: b32(el.platform),
     };
 
-    const terms = campaign.terms.map((t, i) => ({
-      /*
-       * ⚠️ EAS 스키마 UID다. 조건 이름(`post.published`)을 넣으면 안 된다.
-       * `pay()`가 `a.schema == terms[cid][tid].schema`를 보므로, 이름을 넣어 두면
-       * 어테스테이션이 아무리 맞아도 WrongSchema로 막힌다 — 예치는 되는데
-       * 지급만 영영 안 되는 캠페인이 된다.
-       */
-      schema: hex(SOCIAL_SCHEMA_UID),
-      /* 이미 keccak256 결과다. 문자열로 다시 인코딩하면 안 된다 */
-      briefHash: hex(campaign.briefHash),
-      unitPrice: toRaw(t.unitPrice, rate, decimals),
-      maxUnitsPerInfluencer: BigInt(t.maxUnits),
-      requirePreApproval: t.requirePreApproval,
-      budget: budgets[i],
-      spent: 0n,
-      verifier: ZERO,
-      retentionPeriod: BigInt(t.retentionDays * 86400),
-    }));
+    const terms = toChainTerms(campaign, budgets, rate, decimals);
 
     const data = encodeFunctionData({
       abi,

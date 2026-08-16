@@ -97,6 +97,8 @@ Three drops at night, mostly on the dry patches.`,
     cannotCheck: "Can't check it right now",
     awaitingApproval: "The advertiser's approval isn't on-chain yet. The money goes out as soon as it is.",
     noXLink: "We couldn't confirm your X account link. Reconnect it under My record → Account.",
+    capReached: "You've already received everything this campaign pays you. Leave the post up.",
+    capUnknown: "We couldn't check how many you have left",
   },
 
   waitReview: {

@@ -179,6 +179,35 @@ export async function readMembership(id: number, who: Address) {
   }
 }
 
+/**
+ * 이 주소가 이 항목에서 지금까지 인정받은 건수.
+ *
+ * 컨트랙트가 1인당 상한을 재는 바로 그 값이다 (`unitsClaimed`). 서버가 지급을 부르기 전에
+ * 남은 건수를 계산할 때 쓴다 — 컨트랙트의 상한이 잘못 박힌 캠페인이 있어서, 상한을
+ * 컨트랙트에만 맡길 수 없다 (`pages/api/payout.ts`).
+ *
+ * ⚠️ 못 읽으면 `null` 이다. **0으로 바꾸지 말 것** — 0은 "아직 하나도 안 받았다"라서,
+ * 못 읽은 것을 0으로 적으면 이미 다 받은 사람에게 상한을 통째로 다시 열어 준다.
+ */
+export async function readUnitsClaimed(
+  id: number,
+  termId: number,
+  who: Address,
+): Promise<number | null> {
+  if (!CHAIN_ENABLED) return null;
+  try {
+    const raw = await client().readContract({
+      address: escrow(),
+      abi: ESCROW_ABI,
+      functionName: "unitsClaimed",
+      args: [BigInt(id), BigInt(termId), who],
+    });
+    return Number(raw);
+  } catch {
+    return null;
+  }
+}
+
 export interface OnchainPayout {
   termId: number;
   amount: number;

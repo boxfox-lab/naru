@@ -118,6 +118,8 @@ export type PayoutResponse =
   | {status: "no_x_link"; code?: string}
   | {status: "no_brief"; code?: string}
   | {status: "brief_mismatch"; code?: string}
+  /** 이 광고에서 받을 수 있는 건수를 이미 다 받았다 (1인당 상한) */
+  | {status: "cap_reached"; code?: string}
   | {status: "deleted" | "unavailable"; code?: string; reason?: string}
   | {status: "disabled"; code?: string}
   | {status: "failed"; code?: string; reason?: string}

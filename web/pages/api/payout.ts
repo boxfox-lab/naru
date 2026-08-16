@@ -1,9 +1,10 @@
 import type {NextApiRequest, NextApiResponse} from "next";
+import type {Address} from "viem";
 import {campaignFromChain} from "@/lib/chain/campaignMeta";
 import {isAddress} from "@/lib/chain";
 import {checkBrief} from "@/lib/core/brief";
 import {observeXPost, parseXPostId} from "@/lib/observe/x";
-import {readCampaignMetaFor, readChainCampaign} from "@/lib/chain/onchain";
+import {readCampaignMetaFor, readChainCampaign, readUnitsClaimed} from "@/lib/chain/onchain";
 import {attestorReady, payOnchain, revertCode} from "@/lib/server/attestor";
 import {resolveQualification} from "@/lib/server/qualification";
 import {requireSession} from "@/lib/server/session";
@@ -118,7 +119,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
   }
 
-  const checks = checkBrief(seen.observation.restored, campaignFromChain(chain, found.meta));
+  const campaign = campaignFromChain(chain, found.meta);
+
+  const checks = checkBrief(seen.observation.restored, campaign);
   const failed = checks.filter((c) => c.state === "fail");
   if (failed.length > 0) {
     return res.status(200).json({
@@ -126,6 +129,39 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       checks: failed.map((c) => ({text: c.text, note: c.note})),
     });
   }
+
+  /*
+   * 1인당 상한을 **서버가 잰다.**
+   *
+   * 원래는 컨트랙트에 맡겼다. 그런데 `fund.ts` 가 그 자리(`maxUnitsPerInfluencer`)에
+   * 캠페인 전체 상한을 써 넣고 있었다 — #3~#6 이 그렇게 예치됐고, 조건은 예치 뒤
+   * 바꿀 수 없다. 그 캠페인들에서는 컨트랙트가 한 사람에게 예산 전액을 내준다
+   * (#6 이면 게시물 하나로 600,000). 화면이 `1인 1건` 이라 말하는 그 약속을 지키는 게
+   * 여기밖에 없다.
+   *
+   * 재사용 방지(`usedAttestation`)로는 못 막는다. 어테스테이션은 우리가 매번 새로
+   * 발급하므로, 1건씩 나눠 부르면 컨트랙트 상한까지 계속 나간다. 그래서 **누적**으로 센다.
+   */
+  const term = campaign.terms[termId];
+  if (!term) return res.status(400).json({error: "no such term in this campaign"});
+
+  const claimed = await readUnitsClaimed(campaignId, termId, recipient as Address);
+  if (claimed === null) {
+    /*
+     * 못 읽었다. 0으로 두면 이미 다 받은 사람에게 상한을 다시 열어 주는 것이라,
+     * 지급하지 않고 멈춘다 — 관측 실패와 같은 취급이다(미달성으로 기록하지 않는다).
+     */
+    return res.status(200).json({status: "unavailable", code: "cap_unreadable"});
+  }
+
+  const room = Math.max(0, term.perPerson - claimed);
+  if (room === 0) {
+    return res.status(200).json({status: "cap_reached", code: "unit_cap_reached"});
+  }
+
+  /* 모양이 틀린 값은 1로 본다. 그 위에 남은 건수로 자른다 */
+  const asked = Number.isSafeInteger(units) && (units as number) > 0 ? (units as number) : 1;
+  const payUnits = Math.min(asked, room);
 
   /*
    * 자격도 서버가 만든다. 여기서 필요한 이유는 `payOnchain` 이 참여가 없으면 그 자리에서
@@ -139,8 +175,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       campaignId,
       termId,
       recipient: recipient as `0x${string}`,
-      /* 상한은 컨트랙트가 본다 (`unitsClaimed`). 여기서는 모양만 걸러 낸다 */
-      units: Number.isSafeInteger(units) && (units as number) > 0 ? (units as number) : 1,
+      /* 위에서 1인당 남은 건수로 잘랐다. 컨트랙트 상한은 그 뒤의 마지막 방어선이다 */
+      units: payUnits,
       snapshotHash: seen.observation.snapshotHash as `0x${string}`,
       postId: seen.observation.postId,
       observedAt: seen.observation.fetchedAt,

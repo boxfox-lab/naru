@@ -25,6 +25,10 @@ export type PayNote =
   | {code: "awaitingApproval"}
   /** X 계정이 세션에 안 묶였다 — "이 사람이 올렸다"를 말할 수 없다 */
   | {code: "noXLink"}
+  /** 이 광고에서 받을 수 있는 건수를 이미 다 받았다 */
+  | {code: "capReached"}
+  /** 남은 건수를 확인하지 못했다. 미달이 아니라 보류다 */
+  | {code: "capUnknown"}
   /** 서버가 돌려준 것. `apiErrorText` 로 옮긴다 */
   | {code: "apiError"; body: {code?: string; error?: string; reason?: string}};
 
@@ -157,6 +161,12 @@ export async function runPostSubmission(input: PostSubmissionInput): Promise<Pos
       payNote = {code: "apiError", body: paid};
     } else if (paid.status === "awaiting_approval") payNote = {code: "awaitingApproval"};
     else if (paid.status === "no_x_link") payNote = {code: "noXLink"};
+    else if (paid.status === "cap_reached") payNote = {code: "capReached"};
+    /*
+     * 남은 건수를 못 읽었다. 서버가 지급을 안 부른 것이라 알려야 한다 —
+     * 여기서 흘려보내면 돈은 안 왔는데 화면은 아무 말도 안 하는 상태가 된다.
+     */
+    else if (paid.status === "unavailable") payNote = {code: "capUnknown"};
   } catch {
     /* 온체인이 안 됐다고 화면 접수까지 막지 않는다 */
   }
