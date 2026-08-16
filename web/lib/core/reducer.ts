@@ -1,6 +1,7 @@
 import type {AuthMethod} from "@/lib/identity/auth";
 import {checkBrief} from "./brief";
 import {initialState} from "./initialState";
+import {brandApprovesDraft} from "./review";
 import type {AppState, BrandAccount, Campaign, PostObservation, Submission} from "./types";
 
 /**
@@ -307,13 +308,30 @@ export function reducer(state: AppState, action: Action): AppState {
     case "SUBMIT_DRAFT": {
       const campaign = state.campaigns.find((c) => c.id === action.campaignId);
       if (!state.session || !campaign) return state;
+      const checks = checkBrief(action.body, campaign);
+      /*
+       * 광고주를 기다릴 광고인가 (`lib/core/review.ts` 가 정한다 — 셀렉터도 같은 걸 본다).
+       *
+       * 기다리지 않는 광고에서는 규칙 자동 검수가 곧 승인이다. 지급을 가르는 건 게시물에
+       * 대고 다시 도는 그 규칙뿐이고, 여기서 도는 검사가 바로 그 규칙이다.
+       *
+       * 규칙이 깨진 채로는 승인하지 않는다. 화면이 제출 버튼을 잠그고 있지만, 지금
+       * 통과시켜 봐야 게시한 뒤 지급에서 똑같이 막힌다 — 되돌릴 수 없는 쪽에서 막힌다.
+       * 이유 문장은 붙이지 않는다(리듀서는 읽는 언어를 모른다). 어느 규칙이 깨졌는지는
+       * `checks` 가 그대로 들고 있고, 화면이 그걸 항목별로 보여준다.
+       */
+      const status: Submission["status"] = brandApprovesDraft(campaign)
+        ? "draft_pending"
+        : checks.some((c) => c.state === "fail")
+          ? "draft_rejected"
+          : "draft_approved";
       const submission: Submission = {
         id: nextSubmissionId(state.submissions),
         campaignId: campaign.id,
         influencerId: state.session,
         body: action.body,
-        status: "draft_pending",
-        checks: checkBrief(action.body, campaign),
+        status,
+        checks,
       };
       return {
         ...state,

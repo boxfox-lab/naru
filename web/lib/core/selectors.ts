@@ -1,6 +1,7 @@
 import {useMemo} from "react";
 import {eligibilityChecks, type EligibilityCheck} from "./eligibility";
 import {useApp} from "./provider";
+import {brandApprovesDraft, hasDraftStage} from "./review";
 import type {AppState, Campaign, Influencer, Submission, Term} from "./types";
 
 /**
@@ -75,10 +76,17 @@ export interface MyCampaign {
    */
   myTurn: boolean;
   /**
-   * 광고주 초안 검수를 거는가. 컨트랙트의 `requirePreApproval` 이 정한다 —
-   * 화면이 임의로 관문을 만들지 않게 이 값을 그대로 쓴다.
+   * 검수 단계를 거치는가 — 원고를 쓰는 광고(게시료 항목이 있는 광고)면 거친다.
+   * 단계 막대에 `검수` 칸을 그릴지가 이 값으로 갈린다.
    */
   hasReview: boolean;
+  /**
+   * 그 검수를 **광고주가** 하는가. 컨트랙트의 `requirePreApproval` 이 정한다 —
+   * 화면이 임의로 관문을 만들지 않게 이 값을 그대로 쓴다.
+   *
+   * `false` 면 규칙 자동 검수가 곧 승인이라 기다리는 시간이 없다.
+   */
+  brandApproves: boolean;
   /** 이 광고에서 받은 총액 */
   earned: number;
   /** 아직 안 받았지만 조건만 채우면 받는 확정분 */
@@ -128,20 +136,15 @@ function myCampaign(state: AppState, campaign: Campaign, meId: string): MyCampai
   });
 
   const postTerm = terms.find((t) => t.term.kind === "post");
-  /*
-   * 이 광고가 초안 검수를 거는가.
-   *
-   * ⚠️ **컨트랙트가 정한다.** `requirePreApproval` 이 켜진 항목만 승인 어테스테이션이
-   * 없으면 `pay()` 가 막힌다 — 안 켜진 광고에서 광고주 승인을 기다리게 하면, 컨트랙트가
-   * 요구하지 않는 관문을 앱이 새로 만드는 것이 된다. 우리가 없앴다고 말하는 그 관문이다.
-   */
-  const needsReview = postTerm?.term.requirePreApproval ?? false;
+  /* 초안 단계와 승인 주체는 `lib/core/review.ts` 가 정한다 — 리듀서도 같은 걸 본다 */
+  const hasDraft = hasDraftStage(campaign);
+  const brandApproves = brandApprovesDraft(campaign);
   const stage: MyStage = !joined
     ? "open"
     : campaign.status === "closed"
       ? "done"
       : !submission
-        ? needsReview
+        ? hasDraft
           ? "joined"
           : "ready"
         : submission.status === "draft_pending"
@@ -168,7 +171,8 @@ function myCampaign(state: AppState, campaign: Campaign, meId: string): MyCampai
     submission,
     stage,
     myTurn: hasTodo && joined,
-    hasReview: needsReview,
+    hasReview: hasDraft,
+    brandApproves,
     earned: mine.reduce((s, p) => s + p.amount, 0),
     /* 확정분은 1인 1건짜리 중 아직 안 받은 것만. 공유 항목은 남을지 알 수 없다 */
     guaranteed: terms

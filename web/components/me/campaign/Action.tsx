@@ -31,7 +31,7 @@ export default function Action({row}: {row: MyCampaign}) {
       );
     case "approved":
     case "ready":
-      /* `ready` 는 검수를 안 거는 광고다. 같은 칸을 쓰고 머리글만 다르다 */
+      /* `ready` 는 쓸 원고가 없는 광고(전환·유지)다. 같은 칸을 쓰고 머리글만 다르다 */
       return <PostPanel campaign={row.campaign} reviewed={row.stage === "approved"} />;
     case "posted":
       return (

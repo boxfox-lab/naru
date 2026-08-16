@@ -24,21 +24,25 @@ export default function DraftPanel({row}: {row: MyCampaign}) {
 
   const checks = useMemo(() => checkBrief(draft, c), [draft, c]);
   const failing = checks.filter((x) => x.state === "fail").length;
+  /* 광고주 승인이 걸린 광고면 이 버튼 다음에 기다림이 온다. 문구가 그걸 미리 말해야 한다 */
+  const brandApproves = row.brandApproves;
 
   return (
     <Card className="p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[14px] font-bold text-fg">{D.title}</span>
+        <span className="text-[14px] font-bold text-fg">
+          {brandApproves ? D.title : D.titleAuto}
+        </span>
         {/*
-          `자동 검수 통과`로 쓰지 않는다. 여기서 도는 건 기계 검사뿐이고 광고주 승인이
-          남아 있다. 통과했다고 쓰면 이 버튼 다음에 오는 대기 화면이 배신으로 읽힌다.
+          광고주 승인이 남아 있으면 `통과`라고 쓰지 않는다. 여기서 도는 건 기계 검사뿐인데
+          통과했다고 쓰면 이 버튼 다음에 오는 대기 화면이 배신으로 읽힌다.
         */}
         <Tag tone={failing ? "bad" : "good"}>
           {failing ? D.toFix(failing) : D.rulesPass}
         </Tag>
       </div>
       <p className="mt-1.5 text-[12px] leading-relaxed text-muted">
-        {D.lead}
+        {brandApproves ? D.lead : D.leadAuto}
       </p>
 
       {row.submission?.rejectReason ? (
@@ -66,7 +70,7 @@ export default function DraftPanel({row}: {row: MyCampaign}) {
         disabled={failing > 0}
         onClick={() => dispatch({type: "SUBMIT_DRAFT", campaignId: c.id, body: draft})}
       >
-        {failing > 0 ? D.fixFirst(failing) : D.submit}
+        {failing > 0 ? D.fixFirst(failing) : brandApproves ? D.submit : D.submitAuto}
       </Button>
     </Card>
   );

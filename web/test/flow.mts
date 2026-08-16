@@ -397,5 +397,75 @@ ok("합계는 아는 것만 더한다",
   totalSeats([seatCase(0), seatCase(3), seatCase(undefined)] as any) === 37,
   String(totalSeats([seatCase(0), seatCase(3), seatCase(undefined)] as any)));
 
+/*
+ * 자동 검수 — 광고주 승인이 안 걸린 광고는 기다리지 않는다.
+ *
+ * `requirePreApproval` 이 꺼진 광고에서 광고주를 기다리게 하면, 컨트랙트가 요구하지
+ * 않는 관문을 앱이 새로 만드는 것이 된다. 반대로 초안 단계를 통째로 건너뛰면 규칙
+ * 판정을 처음 마주치는 곳이 **이미 올린 트윗**이 된다 — 되돌릴 수 없는 자리다.
+ * 그래서 초안은 쓰되, 규칙을 통과하면 그 자리에서 승인으로 넘어가야 한다.
+ */
+console.log("\n16) 자동 검수 — 승인이 안 걸린 광고는 기다리지 않는다");
+const {hasDraftStage, brandApprovesDraft} = await import("../lib/core/review.js");
+
+/*
+ * 이 캠페인(`launch` 목표)의 규칙을 **실제로 통과하는** 본문.
+ * 다른 절은 초안을 `APPROVE_DRAFT` 로 강제 승인해서 통과 여부가 상관없었지만,
+ * 자동 검수는 판정 결과가 곧 승인이라 진짜 통과하는 글이어야 한다
+ * (비건 표기 `r1` 이 빠지면 자동 검수는 반려가 맞다).
+ */
+const PASSING_DRAFT =
+  "비건 인증 받은 제품이라 민감성 피부에도 편했어요. 직접 써 보고 적은 후기입니다. #광고";
+
+/** 게시료 항목의 승인 요구만 끈다. 다른 조건은 그대로 둔다 */
+function turnOffApproval() {
+  const camp = s.campaigns.find((c: any) => c.id === C);
+  camp.terms = camp.terms.map((t: any) =>
+    t.kind === "post" ? {...t, requirePreApproval: false} : t,
+  );
+  return camp;
+}
+
+freshCampaign();
+const autoCamp = turnOffApproval();
+ok("원고를 쓰는 광고다 — 초안 단계가 있다", hasDraftStage(autoCamp) === true);
+ok("광고주가 승인하지 않는다", brandApprovesDraft(autoCamp) === false);
+
+go({type: "LOGIN_WALLET", id: CREATOR.id, address: CREATOR.address});
+go({type: "JOIN", campaignId: C});
+go({type: "SUBMIT_DRAFT", campaignId: C, body: PASSING_DRAFT});
+const autoSub = s.submissions.find((x: any) => x.campaignId === C);
+ok("승인 대기 없이 바로 승인된다", autoSub?.status === "draft_approved", autoSub?.status);
+
+/* 규칙이 깨진 채로는 승인하지 않는다 — 게시한 뒤 지급에서 똑같이 막힌다 */
+freshCampaign();
+turnOffApproval();
+go({type: "LOGIN_WALLET", id: CREATOR.id, address: CREATOR.address});
+go({type: "JOIN", campaignId: C});
+/* 광고 표기가 없다 */
+go({type: "SUBMIT_DRAFT", campaignId: C, body: "그냥 좋아요"});
+const badSub = s.submissions.find((x: any) => x.campaignId === C);
+ok("규칙이 깨지면 승인하지 않는다", badSub?.status === "draft_rejected", badSub?.status);
+ok("깨진 규칙을 들고 있다", (badSub?.checks ?? []).some((c: any) => c.state === "fail"));
+
+/* 승인이 걸린 광고는 종전대로 기다린다 */
+freshCampaign();
+const brandCamp = s.campaigns.find((c: any) => c.id === C);
+ok("승인이 걸린 광고는 그대로", brandApprovesDraft(brandCamp) === true);
+go({type: "LOGIN_WALLET", id: CREATOR.id, address: CREATOR.address});
+go({type: "JOIN", campaignId: C});
+go({type: "SUBMIT_DRAFT", campaignId: C, body: PASSING_DRAFT});
+ok(
+  "규칙을 통과해도 승인을 기다린다",
+  s.submissions.find((x: any) => x.campaignId === C)?.status === "draft_pending",
+  s.submissions.find((x: any) => x.campaignId === C)?.status,
+);
+
+/* 전환·유지만 걸린 광고에는 쓸 원고가 없다 — 초안 단계를 만들지 않는다 */
+ok(
+  "원고가 없는 광고는 초안 단계가 없다",
+  hasDraftStage({terms: [{kind: "conversion", requirePreApproval: false}]} as any) === false,
+);
+
 console.log(fail === 0 ? "\n전부 통과" : `\n실패 ${fail}건`);
 process.exit(fail === 0 ? 0 : 1);

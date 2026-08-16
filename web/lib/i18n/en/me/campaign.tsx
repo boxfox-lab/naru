@@ -51,6 +51,10 @@ export const campaign: typeof Ko = {
     lead: "Post exactly what passes here and the money goes out. Nothing changes after you post.",
     fixFirst: (n) => `Fix ${n} things to send it`,
     submit: "Send the draft for review",
+    titleAuto: "Match the rules before you post",
+    leadAuto:
+      "There is no approval to wait for on this one. Pass the rules and you can post right away — the same rules run again on what you posted, and that is what releases the money.",
+    submitAuto: "Lock this in and go post",
     seed: (code, product) => `15% off with the code ${code}!
 
 A month with ${product}. It's vegan-certified,
