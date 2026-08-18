@@ -140,7 +140,16 @@ export function Footer({
          */}
         <div className="mt-8 border-t border-line-soft pt-6 text-[12px] leading-[1.8] text-dim">
           <p>
-            <span className="text-muted">{b.company}</span>
+            {/* 법인명 자체를 본진으로 링크한다 — 아래 도메인 링크보다 앵커
+                텍스트("주식회사 컴파운딩")가 엔티티 신호로 훨씬 강하다. */}
+            <a
+              href="https://compounding.co.kr"
+              target="_blank"
+              rel="noreferrer"
+              className="text-muted hover:text-tide"
+            >
+              {b.company}
+            </a>
             <span className="mx-2 text-line-soft">|</span>
             {b.registration}
           </p>
