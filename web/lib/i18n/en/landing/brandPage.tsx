@@ -169,7 +169,7 @@ export const brandPage: typeof Ko = {
     naru: [
       {
         t: "All you need is a wallet address",
-        b: "No account to open, no identity check to pass. Creators start with a single line of email.",
+        b: "No account to open, no identity check to pass. Creators start by connecting a wallet once.",
       },
       {
         t: "Confirmed terms land right then",
@@ -209,8 +209,8 @@ export const brandPage: typeof Ko = {
       a: (
         <>
           The only thing you do with a wallet is sign once, when you deposit the budget. After that
-          you create campaigns and approve drafts from a web dashboard. Creators start with a single
-          line of email and never touch crypto themselves.
+          you create campaigns and approve drafts from a web dashboard. Creators connect a wallet
+          once and never pay gas or handle coins themselves.
         </>
       ),
     },
