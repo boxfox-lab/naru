@@ -36,31 +36,32 @@ export const creatorPage: typeof Ko = {
   },
 
   growth: {
-    label: "A record that accumulates",
+    label: "Rates and record",
     title: "Small audience, but paid for what you actually deliver.",
-    lead: "Right now you prove yourself from scratch every time, with DM screenshots and insights captures. Here, every finished campaign leaves a confirmed record instead.",
+    lead: "Rates are still set per follower. Yet engagement drops as follower counts rise — smaller accounts deliver better, and get priced by size anyway.",
     points: [
       {
-        t: "No screenshotting “38 conversions” to prove it",
-        b: "How many you committed to and how many were confirmed stays on record for every campaign. Screenshots can be deleted or edited; this can't, which is why the other side takes it at face value.",
+        t: "Priced on what you delivered, not on your follower count",
+        b: "There is a posting fee and a performance rate, separately. Someone who converts well earns more at 3,000 followers than someone at 30,000, because on performance terms that difference shows up as a number.",
       },
       {
-        t: "Your rate can go up without forcing your follower count up",
-        b: "Someone who converts well earns more at 3,000 followers than someone at 30,000. On performance terms, that difference shows up as a number.",
+        t: "No worrying that your results were undercounted",
+        b: "When a conversion happens but never lands in the report, there is no way to check today. Here the rules are fixed the moment the campaign opens and cannot change afterward, and what the decision was based on is recorded alongside it.",
       },
       {
-        t: "It survives an account ban, and it survives us",
-        b: "This record isn't locked inside a platform account. Move elsewhere and you take it with you, and you can show it to the next advertiser as-is.",
+        t: "You don't prove yourself from scratch every time",
+        b: "Today that means DM screenshots and insights captures for every new advertiser. Here every finished campaign leaves a confirmed record instead — and unlike a screenshot it can't be edited or deleted, which is why the other side takes it at face value.",
       },
     ],
+    source: "Korean influencer rate conventions (per follower, feed post) · engagement-rate benchmarks by follower tier",
     card: {
       badge: "On-chain record",
       title: "What stays on chain",
       items: [
-        {k: "Platform account check", v: "We read the code you posted from that account. The result is attached to your address on chain."},
-        {k: "Participation", v: "Which campaigns you joined is written to the contract. Deleting a post does not remove it."},
-        {k: "Payouts", v: "What was verified and how much went out stays as an attestation and a transaction."},
-        {k: "The rules used", v: "The requirements are pinned by hash, so nobody can change them later to reverse a decision."},
+        {k: "Proof the account is yours", v: "You post the code we give you from that account, and we read it. The result is attached to your wallet address."},
+        {k: "Campaigns you joined", v: "Which campaigns you joined stays on record. Deleting a post later does not remove it."},
+        {k: "What you were paid", v: "What was verified and how much went out stays on record, campaign by campaign."},
+        {k: "The rules at the time", v: "The terms are fixed the moment the campaign opens. Nobody can change them later to reverse a decision."},
       ],
       portable: "This record is attached to your wallet, not to a platform account. It stays if you move, and it stays if we disappear.",
     },

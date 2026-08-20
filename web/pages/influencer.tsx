@@ -196,6 +196,9 @@ function Growth() {
 
         <RecordCard />
       </div>
+
+      {/* 리드에 든 두 숫자의 출처. 광고주 랜딩 `cross.source` 와 같은 자리·같은 크기다 */}
+      <p className="mt-14 text-[12px] text-dim">{g.source}</p>
     </Section>
   );
 }
