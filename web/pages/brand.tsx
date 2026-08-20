@@ -509,12 +509,25 @@ function Team() {
       <Lead>{tm.lead}</Lead>
 
       <div className="mt-16 grid gap-12 sm:grid-cols-2 lg:gap-20">
+        {/*
+          이름 대신 로고를 세운다. 아래 고객사 칩에는 로고가 깔려 있는데 정작
+          만드는 두 곳만 글자였다.
+
+          ⚠️ 높이를 같이 주면 안 된다. YOLO 는 워드마크 아래 미소가 붙어 있어
+          글자가 전체 높이의 절반뿐이고, BitBake 는 글자가 높이를 꽉 채운다.
+          같은 h 를 주면 YOLO 만 작아 보인다 — **글자 크기가 맞도록** 따로 잡는다.
+          바깥 `h-10` 는 두 열의 설명문 시작 높이를 맞추는 상자다.
+        */}
         <div>
-          <p className="text-[18px] font-bold text-fg">YOLO Agency</p>
+          <div className="flex h-10 items-center">
+            <img src="/brands/yolo.png" alt="YOLO Agency" className="h-10 w-auto" />
+          </div>
           <p className="mt-3 text-[15px] leading-[1.75] text-muted">{tm.yolo}</p>
         </div>
         <div>
-          <p className="text-[18px] font-bold text-fg">BitBake</p>
+          <div className="flex h-10 items-center">
+            <img src="/brands/bitbake.png" alt="BitBake" className="h-5 w-auto" />
+          </div>
           <p className="mt-3 text-[15px] leading-[1.75] text-muted">{tm.bitbake}</p>
         </div>
       </div>
