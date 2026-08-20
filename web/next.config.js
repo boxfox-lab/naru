@@ -45,9 +45,13 @@ const nextConfig = {
       /*
        * 표본 데이터로 걷던 둘러보기(`/tour`)를 지웠다 (2026-08-05) — 화면에 뜨는
        * 값은 체인이나 사용자가 만든 것이어야 한다. 덱·QR에 이미 나간 주소는
-       * 시작 화면으로 보낸다. 308이 아니라 307이다 — 영구로 캐시되면 못 되돌린다.
+       * 살아 있는 화면으로 보낸다. 308이 아니라 307이다 — 영구로 캐시되면 못 되돌린다.
+       *
+       * `/demo` 는 시작 화면이 아니라 **소개 영상**으로 보낸다 (2026-08-20).
+       * 그 주소로 오는 사람은 `데모를 보러` 온 것이지 가입하러 온 것이 아니다.
+       * 영상에 양쪽 시점이 다 있어서 이제 그 자리가 실제로 데모다.
        */
-      {source: "/demo", destination: "/start", permanent: false},
+      {source: "/demo", destination: "/intro-video", permanent: false},
       {source: "/tour", destination: "/start", permanent: false},
       {source: "/demo-video", destination: "/intro-video", permanent: false},
     ];
