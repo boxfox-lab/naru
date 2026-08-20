@@ -26,7 +26,13 @@ const DONE: Record<MyStage, number> = {
   /* 검수 칸이 없는 막대에서 `게시` 가 두 번째다 */
   ready: 1,
   posted: 3,
-  earning: 3,
+  /*
+   * ⚠️ 예전에 `3`이었다. 그러면 대금이 지갑에 들어온 뒤에도 `정산` 칸이 빈 채로
+   * 남는다 — 4를 주는 건 `done`(캠페인이 닫힘)뿐인데, 캠페인은 마감일이 지나야
+   * 닫히므로 크리에이터는 몇 주 동안 다 받고도 "아직 정산 안 됐나"를 본다.
+   * `earning` 은 **돈이 실제로 들어왔다**는 뜻이다 (리듀서가 `payTerm` 을 돈 뒤에만 온다).
+   */
+  earning: 4,
   done: 4,
 };
 
@@ -35,7 +41,8 @@ const DONE_DIRECT: Partial<Record<MyStage, number>> = {
   open: 0,
   ready: 1,
   posted: 2,
-  earning: 2,
+  /* 위와 같은 이유. 검수 칸이 없는 막대라 한 칸씩 당겨진다 */
+  earning: 3,
   done: 3,
 };
 

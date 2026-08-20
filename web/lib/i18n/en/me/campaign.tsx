@@ -6,6 +6,8 @@ export const campaign: typeof Ko = {
   backJoined: "Campaigns I've joined",
   backFind: "Find campaigns",
 
+  settledTag: "Settled",
+
   how: {
     post: "Paste the link and NARU reads the post to confirm it",
     retention: "NARU checks periodically that the post hasn't been deleted",

@@ -132,7 +132,16 @@ export default function MyCampaignPage() {
         {c.product && c.product !== c.brand ? (
           <span className="text-[12px] text-dim">{c.product}</span>
         ) : null}
-        <Tag tone={TONE[row.stage]}>{stageLabel(t, row.stage)}</Tag>
+        {/*
+          더 받을 게 남았을 때만 `정산 중`이 맞다. 1인 1건짜리는 지급된 순간
+          끝인데도 같은 라벨이 떠서 "아직 안 됐나"로 읽혔다 (2026-08-20).
+          확정 지급도 성과 예산도 안 남았으면 끝난 것이다.
+        */}
+        <Tag tone={TONE[row.stage]}>
+          {row.stage === "earning" && row.guaranteed === 0 && row.pool === 0
+            ? C.settledTag
+            : stageLabel(t, row.stage)}
+        </Tag>
       </div>
 
       <h1 className="mt-1.5 text-[22px] leading-snug font-bold tracking-tight">{c.title}</h1>
