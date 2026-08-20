@@ -42,7 +42,14 @@ function Meta() {
           href={`${SITE}${loc === "ko" ? "" : `/${loc}`}${path === "/" ? "" : path}`}
         />
       ))}
-      <link rel="icon" href="/favicon.ico" />
+      {/*
+        아이콘 — 딥 포레스트 바탕에 라임 `N` (`--color-fg` · `--color-lime`).
+        `.ico` 안에 16~256 여섯 크기가 들어 있어 탭·북마크·바로가기가 각자 고른다.
+        `?v=2` 는 캐시 때문이다 — 파비콘은 브라우저가 오래 붙들고 있어서, 파일만
+        갈면 예전 아이콘이 계속 뜬다. 아이콘을 다시 만들 때 숫자를 올린다.
+      */}
+      <link rel="icon" href="/favicon.ico?v=2" sizes="any" />
+      <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     </Head>
   );
 }
