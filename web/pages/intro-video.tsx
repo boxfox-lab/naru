@@ -65,7 +65,7 @@ export default function IntroVideoPage() {
               <div
                 role="tablist"
                 aria-label={v.chaptersTitle}
-                className="mt-8 inline-flex gap-1 rounded-full border border-line bg-surface p-1"
+                className="mt-8 inline-flex gap-1 rounded-full border border-line bg-surface p-1.5"
               >
                 {DEMO_FILMS.map((f) => (
                   <button
@@ -75,7 +75,7 @@ export default function IntroVideoPage() {
                     aria-selected={f.view === view}
                     onClick={() => setView(f.view)}
                     className={cx(
-                      "rounded-full px-4 py-2 text-[13px] font-semibold transition-colors",
+                      "rounded-full px-6 py-3 text-[15px] font-semibold transition-colors md:px-7 md:text-[16px]",
                       /* 어두운 알약 위 글자색은 `text-ink` 다 — `text-bg` 는 이 프로젝트 토큰이 아니라 글자가 안 보인다 */
                       f.view === view ? "bg-fg text-ink" : "text-muted hover:text-fg",
                     )}
