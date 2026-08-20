@@ -185,7 +185,8 @@ export const brandPage: typeof Ko = {
 
   fees: {
     label: "Fees",
-    title: "Charged only on money that's paid out.",
+    title1: "The lowest fee there is,",
+    title2: "charged only on what actually paid out.",
     lead: "Nothing is charged on amounts that come back unearned. For creators it's always zero.",
   },
 

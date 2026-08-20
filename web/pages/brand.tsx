@@ -467,7 +467,11 @@ function Fees() {
   return (
     <Section id="pricing">
       <Label>{f.label}</Label>
-      <H2>{f.title}</H2>
+      <H2>
+        {f.title1}
+        <br />
+        {f.title2}
+      </H2>
       <Lead>{f.lead}</Lead>
 
       <Pricing />
