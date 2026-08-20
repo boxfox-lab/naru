@@ -482,17 +482,22 @@ function Fees() {
 /* ─────────────────────────────── 팀 ─────────────────────────────── */
 
 /** YOLO 에이전시가 집행해온 캠페인. 피치덱 `19 — 실행` 장과 같은 목록이다 */
-const YOLO = [
-  "마데카솔 × 태연",
-  "K2 × 이채민",
-  "LG전자 × 신예은",
-  "아이더 × 장원영",
-  "다이나핏 × 민호",
-  "노르디스크 × 카리나",
-  "와이드앵글 × 권은비",
-  "센시아 × 강지영",
-  "마이핏 × 신혜선",
-  "오프뷰티 × 신예은",
+/*
+ * 로고는 브랜드가 아니라 **그 브랜드를 가진 회사** 것이다. 마데카솔·센시아·마이핏은
+ * 셋 다 동국제약이라 같은 로고가 세 번 나온다 — 실수가 아니라 사실이다.
+ * 로고를 못 구한 칸은 `logo` 를 비운다. 비슷한 걸 갖다 놓지 않는다 (UX.md §8.1).
+ */
+const YOLO: {label: string; logo?: string}[] = [
+  {label: "마데카솔 × 태연", logo: "/brands/dongkook.png"},
+  {label: "K2 × 이채민", logo: "/brands/k2brand.png"},
+  {label: "LG전자 × 신예은", logo: "/brands/lg.png"},
+  {label: "아이더 × 장원영", logo: "/brands/eider.png"},
+  {label: "다이나핏 × 민호", logo: "/brands/dynafit.png"},
+  {label: "노르디스크 × 카리나", logo: "/brands/nordisk.png"},
+  {label: "와이드앵글 × 권은비", logo: "/brands/wideangle.svg"},
+  {label: "센시아 × 강지영", logo: "/brands/dongkook.png"},
+  {label: "마이핏 × 신혜선", logo: "/brands/dongkook.png"},
+  {label: "오프뷰티 × 신예은", logo: "/brands/offbeauty.png"},
 ];
 
 function Team() {
@@ -516,8 +521,24 @@ function Team() {
 
       <div className="mt-14 flex flex-wrap gap-x-3 gap-y-2.5">
         {YOLO.map((c) => (
-          <span key={c} className="pill-row px-4 py-2 text-[13px] text-muted">
-            {c}
+          <span
+            key={c.label}
+            className="pill-row flex items-center gap-2 py-2 pr-4 pl-3 text-[13px] text-muted"
+          >
+            {/*
+              로고는 가로세로비가 제각각이다 (노르디스크 1:1 · 와이드앵글 10:1).
+              높이를 고정하고 폭은 `w-auto` 로 두되, 워드마크가 칩을 밀어내지 않게
+              `max-w` 로 자른다. `object-contain` 이라 잘리지 않고 줄어든다.
+            */}
+            {c.logo ? (
+              <img
+                src={c.logo}
+                alt=""
+                aria-hidden
+                className="h-5 w-auto max-w-[58px] shrink-0 object-contain opacity-80 grayscale"
+              />
+            ) : null}
+            {c.label}
           </span>
         ))}
       </div>
