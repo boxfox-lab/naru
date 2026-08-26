@@ -23,6 +23,13 @@ export const common: typeof Ko = {
   /* 한글 워드마크는 번역하지 않는다 — 로고의 일부다 */
   logoSub: "나루",
 
+  /* 영어판을 권할 때만 쓰인다 — 상세는 `../ko/common` 의 같은 항목 */
+  localeHint: {
+    body: "NARU is also available in English.",
+    cta: "View in English",
+    dismiss: "Dismiss",
+  },
+
   business: {
     company: "Compounding Co., Ltd.",
     /* 한국 사업자등록번호 — 번호 자체는 번역 대상이 아니다 */

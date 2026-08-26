@@ -23,10 +23,17 @@ const nextConfig = {
   /**
    * 한국어가 기본이고 영어는 `/en/…` 에 붙는다.
    *
-   * `localeDetection` 을 끈 이유: 켜 두면 브라우저 언어가 한국어가 아닌 사람이
-   * `naru.compounding.co.kr` 을 열자마자 `/en` 으로 튕긴다. 덱·QR로 뿌린 주소가
-   * 그대로 열리지 않으면 시연 중에 설명할 게 하나 늘어난다.
-   * 언어는 헤더의 전환기로 고르고, 고른 값은 `NEXT_LOCALE` 쿠키에 남는다.
+   * `localeDetection` 을 끈 이유는 둘이다.
+   *   1. 켜 두면 브라우저 언어가 한국어가 아닌 사람이 `naru.compounding.co.kr` 을
+   *      열자마자 `/en` 으로 튕긴다. 덱·QR로 뿌린 주소가 그대로 열리지 않으면
+   *      시연 중에 설명할 게 하나 늘어난다.
+   *   2. Googlebot 은 `Accept-Language` 없이 미국에서 긁어 간다. 그 판정으로
+   *      `/en` 에 떨궈지면 `_app.tsx` 가 붙인 canonical·hreflang 과 어긋난다.
+   *
+   * 그래서 **감지는 브라우저에서만** 한다 — `components/LocaleBanner.tsx` 가
+   * `navigator.language` 를 보고 배너만 띄우고, 옮기는 건 누를 때뿐이다.
+   * 고른 값은 `NEXT_LOCALE` 쿠키에 남는데(`lib/i18n/pref.ts`), 읽는 쪽은 Next 가
+   * 아니라 그 배너다 — 여기가 꺼져 있는 한 서버 렌더는 이 쿠키에 반응하지 않는다.
    */
   i18n: {
     locales: ["ko", "en"],

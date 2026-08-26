@@ -2,6 +2,7 @@ import "@/styles/globals.css";
 import type {AppProps} from "next/app";
 import Head from "next/head";
 import {useRouter} from "next/router";
+import LocaleBanner from "@/components/LocaleBanner";
 import {AppProvider} from "@/lib/core/store";
 import {LOCALES, useT} from "@/lib/i18n";
 
@@ -59,6 +60,8 @@ export default function App({Component, pageProps}: AppProps) {
     <AppProvider>
       <Meta />
       <Component {...pageProps} />
+      {/* 브라우저 언어가 화면과 다를 때만 뜬다. 옮기지는 않고 권하기만 한다 */}
+      <LocaleBanner />
     </AppProvider>
   );
 }
