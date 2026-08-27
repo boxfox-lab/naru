@@ -252,7 +252,7 @@ export const brandPage = {
       a: (
         <>
           조건을 채웠는지는 오라클이 판정하고, 금액은 컨트랙트가 계산합니다. 그리고{" "}
-          <strong className="text-fg">그 오라클을 지금은 저희가 돌립니다.</strong> 그래서
+          <strong className="text-fg">그 오라클을 지금은 저희가 직접 운영합니다.</strong> 그래서
           &ldquo;아무도 안 믿어도 된다&rdquo;고 하지 않고{" "}
           <strong className="text-fg">확인할 수 있는 신뢰</strong>라고 씁니다. 무엇을 보고 그렇게
           판단했는지를 온체인에 남기고, 이의를 받고, 다음 단계에서 오라클을 여러 곳으로 나눕니다.

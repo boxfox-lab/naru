@@ -52,7 +52,7 @@ export const groups: DocGroup[] = [
             tone: "info",
             t: (
               <>
-                지금은 <B>{GIWA_SEPOLIA.name}</B> 에서 돈다. 테스트넷이고, 쓰는 토큰도 테스트용
+                지금은 <B>{GIWA_SEPOLIA.name}</B> 에서 작동한다. 테스트넷이고, 쓰는 토큰도 테스트용
                 ERC-20 이다. 메인넷 배포는 아직이다.
               </>
             ),
@@ -86,7 +86,7 @@ export const groups: DocGroup[] = [
               <>
                 계약서는 이 셋 중 무엇도 해결하지 못한다. <B>분쟁이 생긴 뒤에야 작동하는 장치이기
                 때문이다.</B> 그래서 접근을 하나로 좁혔다 — 자금을 미리 잠그고, 조건이 충족되면
-                사람이 승인하지 않아도 지급되게 한다.
+                사람이 승인하지 않아도 지급되도록 한다.
               </>
             ),
           },
@@ -94,10 +94,10 @@ export const groups: DocGroup[] = [
       },
       {
         id: "flow",
-        nav: "어떻게 도는가",
+        nav: "어떻게 작동하는가",
         title: "예치에서 지급까지",
         status: "live",
-        lead: <>한 건이 끝까지 도는 동안 실제로 일어나는 일이다. 각 단계는 온체인에 기록이 남는다.</>,
+        lead: <>캠페인 한 건이 시작해서 끝날 때까지 실제로 일어나는 일이다. 각 단계는 온체인에 기록이 남는다.</>,
         blocks: [
           {
             k: "steps",
@@ -211,7 +211,7 @@ export const groups: DocGroup[] = [
         lead: (
           <>
             신뢰 지점을 숨기지 않는다. 지금 남아 있는 지점은 <B>오라클 하나</B>이고, 그 오라클을
-            지금은 우리가 돌린다. 그래서 이것을 트러스트리스라고 부르지 않는다.
+            지금은 우리가 직접 운영한다. 그래서 이것을 트러스트리스라고 부르지 않는다.
           </>
         ),
         blocks: [
@@ -324,7 +324,7 @@ export const groups: DocGroup[] = [
 export const docs = {
   pageTitle: "기술 문서 — NARU",
   pageDescription:
-    "NARU 가 어떻게 도는지. 대금을 먼저 예치하고, 판정 규칙을 해시로 고정하고, 성과가 확인되면 컨트랙트가 지급을 실행한다. GIWA Sepolia 에 배포돼 있다.",
+    "NARU 가 어떻게 작동하는지. 대금을 먼저 예치하고, 판정 규칙을 해시로 고정하고, 성과가 확인되면 컨트랙트가 지급을 실행한다. GIWA Sepolia 에 배포돼 있다.",
   title: "기술 문서",
   version: "v0.1",
   /** 본문을 고칠 때 같이 고친다. 자동으로 채우지 않는다 — 손대지 않은 날짜가 최신인 척하면 안 된다 */
@@ -336,6 +336,6 @@ export const docs = {
   explorer: "익스플로러",
   backToSite: "홈으로",
   status: {live: "지금 됨", next: "다음", planned: "예정"},
-  statusHint: "배지는 지금 실제로 도는지를 나타낸다. 예정인 것은 예정이라고만 적는다.",
+  statusHint: "배지는 지금 실제로 작동하는지를 나타낸다. 예정인 것은 예정이라고만 적는다.",
   groups,
 };
