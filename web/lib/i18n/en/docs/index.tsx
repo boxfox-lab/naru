@@ -260,7 +260,7 @@ export const groups: DocGroup[] = [
     sections: [
       {
         id: "contracts",
-        nav: "Deployed",
+        nav: "Contract addresses",
         title: "Contracts and network",
         status: "live",
         lead: <>Source is verified for all of them. You can read them on the explorer.</>,
@@ -286,25 +286,10 @@ export const groups: DocGroup[] = [
       },
       {
         id: "status",
-        nav: "What works today",
-        title: "Implementation status",
-        lead: <>Per-item implementation status. Planned features are labelled as planned.</>,
-        blocks: [
-          {
-            k: "kv",
-            rows: [
-              {k: "Deposit · payout", v: "Real transactions go out", status: "live"},
-              {k: "Rule hashing", v: "Fixed at creation", status: "live"},
-              {k: "Campaign publishing", v: "Title and rules published as attestations", status: "live"},
-              {k: "X account ownership", v: "Verified by posting a code from that account", status: "live"},
-              {k: "Follower-count eligibility", v: "Read from the platform directly", status: "live"},
-              {k: "Reputation · category eligibility", v: "No verifiable source yet, so it cannot be judged", status: "planned"},
-              {k: "Portable join · review history", v: "Kept in the browser today; it does not follow you to another device", status: "next"},
-              {k: "Oracle decentralisation", v: "Splitting the verification role so one bad party cannot flip a result", status: "planned"},
-              {k: "Mainnet", v: "After multisig and timelock", status: "planned"},
-            ],
-          },
-        ],
+        nav: "Verifiable items",
+        title: "Verifiable items",
+        lead: <>The payout items a campaign can use, and where NARU reads each result from. Items with no verification path yet are marked as planned.</>,
+        blocks: [{k: "terms"}],
       },
     ],
   },
@@ -324,6 +309,14 @@ export const docs = {
   explorer: "Explorer",
   backToSite: "Back to site",
   status: {live: "Live", next: "Next", planned: "Planned"},
+  terms: {
+    item: "Item",
+    unit: "Unit",
+    source: "Verified from",
+    availability: "Support",
+    now: "Available",
+    later: "Planned",
+  },
   statusHint: "Whether each item runs today.",
   groups,
 };

@@ -1,5 +1,6 @@
 import {useState} from "react";
 import {addressUrl, shortHash} from "@/lib/chain";
+import {TERM_PRESETS} from "@/lib/core/presets";
 import type {Block, Status} from "@/lib/docs/model";
 import {useT} from "@/lib/i18n";
 import {cx} from "@/components/ui";
@@ -68,6 +69,58 @@ function AddressRow({label, address, note}: {label: string; address: string; not
       >
         {t.docs.explorer} ↗
       </a>
+    </div>
+  );
+}
+
+/**
+ * 검증 가능한 항목 표.
+ *
+ * 목록의 출처는 제품 설정(`TERM_PRESETS`)이고, 이름·설명·출처는 사전에서 꺼낸다.
+ * 구분은 `현재 가능` / `추후 지원` 둘뿐이다 — 읽는 사람이 알고 싶은 건 "내 지표를
+ * 지금 검증할 수 있나" 하나이고, 그 답은 예/아니오다.
+ */
+function TermTable() {
+  const t = useT();
+  const rows = [...TERM_PRESETS].sort((a, b) => Number(b.live) - Number(a.live));
+  return (
+    <div className="mt-6 overflow-x-auto rounded-xl border border-line">
+      <table className="w-full min-w-[620px] border-collapse text-left">
+        <thead>
+          <tr className="bg-surface-2">
+            {[t.docs.terms.item, t.docs.terms.unit, t.docs.terms.source, t.docs.terms.availability].map((h) => (
+              <th key={h} className="px-4 py-3 text-[12px] font-semibold tracking-wide text-dim uppercase">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => {
+            const c = t.common.term[p.kind];
+            return (
+              <tr key={p.kind} className="border-t border-line">
+                <td className="px-4 py-3.5">
+                  <div className="text-[14px] font-semibold text-fg">{c.label}</div>
+                  <div className="mt-0.5 text-[13px] leading-relaxed text-muted">{c.desc}</div>
+                </td>
+                <td className="px-4 py-3.5 text-[14px] whitespace-nowrap text-muted">{c.unitLabel}</td>
+                <td className="px-4 py-3.5 text-[14px] text-muted">{c.source}</td>
+                <td className="px-4 py-3.5">
+                  <span
+                    className={cx(
+                      "inline-flex rounded-full px-2.5 py-1 text-[12px] font-semibold whitespace-nowrap",
+                      p.live ? "bg-tide/12 text-tide" : "bg-fg/8 text-muted",
+                    )}
+                  >
+                    {p.live ? t.docs.terms.now : t.docs.terms.later}
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -201,6 +254,8 @@ export function Blocks({blocks}: {blocks: Block[]}) {
                 ))}
               </ol>
             );
+          case "terms":
+            return <TermTable key={i} />;
           case "addresses":
             return (
               <div key={i} className="mt-6 rounded-xl border border-line px-5">

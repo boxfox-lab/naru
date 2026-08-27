@@ -269,7 +269,7 @@ export const groups: DocGroup[] = [
     sections: [
       {
         id: "contracts",
-        nav: "배포된 것",
+        nav: "컨트랙트 주소",
         title: "컨트랙트와 네트워크",
         status: "live",
         lead: <>전부 소스가 공개돼 있다. 익스플로러에서 바로 확인할 수 있다.</>,
@@ -295,25 +295,10 @@ export const groups: DocGroup[] = [
       },
       {
         id: "status",
-        nav: "지금 되는 것",
-        title: "구현 상태",
-        lead: <>항목별 구현 상태다. 예정인 기능은 예정으로 표시한다.</>,
-        blocks: [
-          {
-            k: "kv",
-            rows: [
-              {k: "예치 · 지급", v: "체인에 실제 트랜잭션이 올라간다", status: "live"},
-              {k: "규칙 해시 고정", v: "캠페인을 열 때 확정된다", status: "live"},
-              {k: "캠페인 공개", v: "제목·규칙이 어테스테이션으로 공개된다", status: "live"},
-              {k: "X 계정 소유 확인", v: "코드를 그 계정으로 올려서 확인한다", status: "live"},
-              {k: "팔로워 수 자격", v: "플랫폼에서 직접 읽는다", status: "live"},
-              {k: "평판 온도 · 분야 자격", v: "검증할 출처가 없어 아직 판정하지 못한다", status: "planned"},
-              {k: "다른 기기에서 이어 보기", v: "참여·검수 기록이 지금은 브라우저에만 남는다. 기기를 옮기면 따라오지 않는다", status: "next"},
-              {k: "오라클 탈중앙화", v: "판정 권한을 여러 곳으로 나눠 한 곳이 틀려도 결과가 뒤집히지 않게 한다", status: "planned"},
-              {k: "메인넷", v: "멀티시그·타임락 이후", status: "planned"},
-            ],
-          },
-        ],
+        nav: "검증 가능한 항목",
+        title: "검증 가능한 항목",
+        lead: <>캠페인에 걸 수 있는 지급 항목과, 그 성과를 NARU 가 어디서 확인하는지다. 아직 확인 경로가 없는 항목은 추후 지원으로 표시한다.</>,
+        blocks: [{k: "terms"}],
       },
     ],
   },
@@ -335,6 +320,15 @@ export const docs = {
   explorer: "익스플로러",
   backToSite: "홈으로",
   status: {live: "지금 됨", next: "다음", planned: "예정"},
+  /** 검증 가능한 항목 표. 구분은 둘뿐이다 — 지금 되나, 아직 아닌가 */
+  terms: {
+    item: "항목",
+    unit: "단위",
+    source: "확인 경로",
+    availability: "지원",
+    now: "현재 가능",
+    later: "추후 지원",
+  },
   statusHint: "각 항목이 현재 작동하는지를 나타낸다.",
   groups,
 };

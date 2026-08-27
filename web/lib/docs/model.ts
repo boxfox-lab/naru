@@ -37,7 +37,15 @@ export type Block =
   /** 순서가 있는 흐름. 번호와 제목이 붙는다 */
   | {k: "steps"; items: {t: string; d: ReactNode}[]}
   /** 온체인 주소. 복사 버튼과 익스플로러 링크가 붙는다 */
-  | {k: "addresses"; rows: {label: string; address: string; note?: ReactNode}[]};
+  | {k: "addresses"; rows: {label: string; address: string; note?: ReactNode}[]}
+  /**
+   * 검증 가능한 항목 표.
+   *
+   * ⚠️ 내용을 여기 적지 않는다. `lib/core/presets.ts` 의 `TERM_PRESETS` 를 그대로 읽는다 —
+   *    문서에 목록을 손으로 베껴 두면 제품에 항목이 늘어도 문서는 그대로라, 시간이 지날수록
+   *    둘이 어긋난다. 이름·설명·출처는 사전(`t.common.term`)에서 꺼내므로 번역도 따라온다.
+   */
+  | {k: "terms"};
 
 export interface DocSection {
   /** 앵커. 두 언어가 같아야 한다 */
