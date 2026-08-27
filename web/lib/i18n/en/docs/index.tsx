@@ -216,7 +216,7 @@ export const groups: DocGroup[] = [
               </>
             ),
           },
-          {k: "code", t: "──── campaign running ────┼──── claim grace ────┼──── closed ────\n   results count            results do not       no payout\n   payout yes               payout yes           refund yes\n   refund no                refund no"},
+          {k: "figure", name: "timeline"},
         ],
       },
       {
@@ -434,6 +434,16 @@ export const docs = {
         },
       ],
       merge: "From here the two paths are identical — eligibility, frozen state, unit clamp, amount, budget clamp, state write, transfer.",
+    },
+    timeline: {
+      caption: "Payouts keep running past the deadline. What the deadline stops is counting new results; refunds open later still.",
+      phases: [
+        {t: "Campaign running", when: "start → deadline"},
+        {t: "Claim grace", when: "deadline → grace ends"},
+        {t: "Closed", when: "after the grace period"},
+      ],
+      rows: ["Results count", "Payout", "Advertiser refund"],
+      window: "A conversion just before the deadline is judged this far out. The grace period is set longer than that.",
     },
     clamp: {
       caption: "The one-line formula hides the second clamp. After the multiplication it is cut again by the term's budget.",

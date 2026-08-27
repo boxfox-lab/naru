@@ -389,6 +389,79 @@ function Clamp() {
   );
 }
 
+/* ------------------------------------------------------------------ 구간 */
+
+/** 구간마다 되는 일. 차례는 사전의 `phases` × `rows` 와 같다 */
+const PHASES: boolean[][] = [
+  /*              성과 인정 · 지급 · 회수 */
+  /* 캠페인 진행 */ [true, true, false],
+  /* 정산 유예기간 */ [false, true, false],
+  /* 종료 */ [false, false, true],
+];
+
+/** 되는지 안 되는지. 글자 대신 표식으로 둔다 — 세로로 훑을 때 O/X 는 글자에 묻힌다 */
+function Mark({on}: {on: boolean}) {
+  return (
+    <span
+      aria-hidden
+      className={cx(
+        "flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[12px] font-bold",
+        on ? "bg-lime text-fg" : "bg-surface-2 text-dim",
+      )}
+    >
+      {on ? "✓" : "✕"}
+    </span>
+  );
+}
+
+/**
+ * 캠페인 생성 — 마감 뒤에도 한동안은 지급만 되고 회수는 안 된다.
+ *
+ * 앞서 등폭 문자로 칸을 맞춰 그렸었다. 폭이 고정이라 좁은 화면에서 가로로 밀렸고,
+ * O/X 가 세 줄로 붙어 있어 어느 구간의 값인지 눈으로 따라가야 했다.
+ */
+function Timeline() {
+  const f = useT().docs.figures.timeline;
+  /* 폭을 구간 길이에 맞춰 다르게 준다 — 셋이 같은 폭이면 유예기간이 진행 기간만큼 길어 보인다 */
+  const cols = "sm:grid-cols-[1.5fr_1fr_0.7fr]";
+  return (
+    <Frame caption={f.caption}>
+      <div className={cx("grid gap-3", cols)}>
+        {f.phases.map((p, i) => (
+          <div
+            key={i}
+            className={cx(
+              "rounded-xl border px-4 py-4",
+              i === 1 ? "border-lantern/40 bg-lantern/6" : "border-line",
+            )}
+          >
+            <div className="text-[14px] font-semibold text-fg">{p.t}</div>
+            <div className="mt-0.5 font-mono text-[11px] text-dim">{p.when}</div>
+            <div className="mt-3.5 space-y-2">
+              {f.rows.map((r, j) => (
+                <div key={j} className="flex items-center justify-between gap-3">
+                  <span className="text-[13px] text-muted">{r}</span>
+                  <Mark on={PHASES[i][j]} />
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* 유예기간 칸 아래에만 걸치는 괄호. 왜 그 칸이 있어야 하는지가 여기서 나온다 */}
+      <div className={cx("mt-3 grid", cols)}>
+        <div className="hidden sm:block" />
+        <div className="sm:col-span-2">
+          {/* 유예기간보다 짧게 그린다 — 길게 둬야 한다는 말이 그림에서 먼저 보여야 한다 */}
+          <div className="hidden h-2 rounded-b-md border-r border-b border-l border-lantern/40 sm:mr-[58%] sm:block" />
+          <div className="mt-2 text-[13px] leading-[1.7] text-muted sm:mr-[20%]">{f.window}</div>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
 /* ------------------------------------------------------------------ 입구 */
 
 const FIGURES: Record<FigureName, () => React.ReactElement> = {
@@ -397,6 +470,7 @@ const FIGURES: Record<FigureName, () => React.ReactElement> = {
   slot: Slot,
   branch: Branch,
   clamp: Clamp,
+  timeline: Timeline,
 };
 
 export function Figure({name}: {name: FigureName}) {
