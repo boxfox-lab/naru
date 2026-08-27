@@ -1,0 +1,58 @@
+import type {ReactNode} from "react";
+
+/**
+ * 문서 콘텐츠 모델.
+ *
+ * 문서 본문을 마크다운이 아니라 **데이터**로 둔다. 이유는 둘이다.
+ *   1. 화면 문구는 사전에 있다는 규칙(`lib/i18n`)을 문서에도 그대로 적용한다.
+ *      `Dict = typeof ko` 라서 **영어판에 빠진 절이 있으면 컴파일이 막는다** —
+ *      문서는 한쪽 언어만 갱신되기 가장 쉬운 곳이라 이 강제가 특히 값지다.
+ *   2. 렌더러가 하나라 표·주석·상태 배지의 생김새가 문서 전체에서 어긋나지 않는다.
+ *
+ * ⚠️ `id` 는 **두 언어가 같아야 한다.** 앵커(`/docs#trust`)와 사이드바 활성 표시가
+ *    이 값으로 붙는다. 번역하면 영어판에서 링크가 죽는다.
+ */
+
+/**
+ * 성숙도. 없는 걸 있는 척하지 않는다는 규칙(`UX.md §8.1`)을 문서에서 지키는 장치다.
+ * 문장으로 "예정입니다"라고 흘리면 읽는 사람이 놓친다 — 배지로 못 박는다.
+ */
+export type Status = "live" | "next" | "planned";
+
+export type Block =
+  /** 문단. 강조가 들어가면 ReactNode 로 통째로 만든다 (문장을 조각내지 않는다) */
+  | {k: "p"; t: ReactNode}
+  /** 절 안의 소제목 */
+  | {k: "h"; t: string}
+  /** 목록. `ordered` 면 번호를 매긴다 */
+  | {k: "list"; items: ReactNode[]; ordered?: boolean}
+  /** 표. `head` 가 비면 머리글 없이 그린다 */
+  | {k: "table"; head: string[]; rows: ReactNode[][]}
+  /** 이름 · 값 두 열. 값 옆에 성숙도 배지를 붙일 수 있다 */
+  | {k: "kv"; rows: {k: string; v: ReactNode; status?: Status}[]}
+  /** 코드·수식. 등폭으로 그리고 줄바꿈하지 않는다 */
+  | {k: "code"; t: string}
+  /** 짚고 넘어갈 것. `warn` 은 함정, `info` 는 보충 */
+  | {k: "note"; tone?: "warn" | "info"; t: ReactNode}
+  /** 순서가 있는 흐름. 번호와 제목이 붙는다 */
+  | {k: "steps"; items: {t: string; d: ReactNode}[]}
+  /** 온체인 주소. 복사 버튼과 익스플로러 링크가 붙는다 */
+  | {k: "addresses"; rows: {label: string; address: string; note?: ReactNode}[]};
+
+export interface DocSection {
+  /** 앵커. 두 언어가 같아야 한다 */
+  id: string;
+  /** 사이드바에 뜨는 짧은 이름 */
+  nav: string;
+  title: string;
+  status?: Status;
+  /** 제목 바로 아래 한 문단. 절이 무엇을 답하는지 */
+  lead?: ReactNode;
+  blocks: Block[];
+}
+
+export interface DocGroup {
+  /** 사이드바 그룹 머리글 */
+  label: string;
+  sections: DocSection[];
+}

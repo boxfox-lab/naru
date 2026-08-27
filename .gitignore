@@ -7,8 +7,10 @@ broadcast/**/dry-run/
 # Node / Next
 node_modules/
 .next/
-# 검증용 프로덕션 빌드 (NEXT_DIST_DIR=.next-prod). 절대 커밋하지 않는다
-.next-prod/
+# 검증용 프로덕션 빌드 (NEXT_DIST_DIR=…). 절대 커밋하지 않는다.
+# 이름을 하나로 못 박지 않고 접두사로 막는다 — `.next-check` 처럼 다른 이름을 쓰면
+# 그대로 작업 트리에 남아 커밋될 뻔한다 (2026-08-27 실제로 그랬다)
+.next-*/
 .turbo/
 *.tsbuildinfo
 next-env.d.ts
