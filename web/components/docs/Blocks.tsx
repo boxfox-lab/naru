@@ -13,12 +13,11 @@ import {cx} from "@/components/ui";
  */
 
 const STATUS_STYLE: Record<Status, string> = {
-  live: "bg-tide/12 text-tide",
   next: "bg-lantern/12 text-lantern",
   planned: "bg-fg/8 text-muted",
 };
 
-/** 성숙도 배지. 이 배지가 문서 전체에서 “있는 척”을 막는 장치다 */
+/** 아직 안 되는 것에만 붙는 배지. 되는 것에는 아무것도 붙이지 않는다 */
 export function StatusChip({status, className}: {status: Status; className?: string}) {
   const t = useT();
   return (

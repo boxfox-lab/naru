@@ -28,7 +28,6 @@ export const groups: DocGroup[] = [
         id: "what",
         nav: "NARU 란",
         title: "확인된 성과만큼만 지급하는 광고 정산 레이어",
-        status: "live",
         lead: (
           <>
             광고주가 대금을 <B>먼저</B> 컨트랙트에 예치한다. 판정 규칙은 예치와 동시에 해시로
@@ -40,11 +39,11 @@ export const groups: DocGroup[] = [
           {
             k: "kv",
             rows: [
-              {k: "에스크로", v: "캠페인이 열리는 순간 전액이 컨트랙트로 옮겨진다", status: "live"},
-              {k: "규칙 고정", v: "캠페인을 열 때 판정 기준이 해시로 고정된다", status: "live"},
-              {k: "자동 지급", v: "조건이 충족되면 사람이 승인하지 않아도 지급된다", status: "live"},
-              {k: "가스비", v: "크리에이터는 트랜잭션을 보내지 않는다", status: "live"},
-              {k: "미지급분 반환", v: "마감 + 정산 유예기간이 지나야 광고주가 회수할 수 있다", status: "live"},
+              {k: "에스크로", v: "캠페인이 열리는 순간 전액이 컨트랙트로 옮겨진다"},
+              {k: "규칙 고정", v: "캠페인을 열 때 판정 기준이 해시로 고정된다"},
+              {k: "자동 지급", v: "조건이 충족되면 사람이 승인하지 않아도 지급된다"},
+              {k: "가스비", v: "크리에이터는 트랜잭션을 보내지 않는다"},
+              {k: "미지급분 반환", v: "마감 + 정산 유예기간이 지나야 광고주가 회수할 수 있다"},
             ],
           },
           {
@@ -95,7 +94,6 @@ export const groups: DocGroup[] = [
         id: "flow",
         nav: "어떻게 작동하는가",
         title: "예치에서 지급까지",
-        status: "live",
         lead: <>캠페인 한 건이 시작해서 끝날 때까지 실제로 일어나는 일이다. 각 단계는 온체인에 기록이 남는다.</>,
         blocks: [
           {
@@ -120,7 +118,6 @@ export const groups: DocGroup[] = [
         id: "money",
         nav: "지급 계산",
         title: "지급액 계산",
-        status: "live",
         lead: (
           <>
             컨트랙트는 <B>앱 설치</B>나 <B>리포스트 500회</B>가 무엇인지 알지 못한다. 조건 충족
@@ -170,7 +167,6 @@ export const groups: DocGroup[] = [
         id: "sealed",
         nav: "고정되는 것",
         title: "생성 시 확정되는 항목",
-        status: "live",
         lead: (
           <>
             광고주가 사후에 조건을 변경하는 경로가 구조적으로 차단된다. 원문은 체인 밖에 두고 해시만
@@ -271,7 +267,6 @@ export const groups: DocGroup[] = [
         id: "contracts",
         nav: "컨트랙트 주소",
         title: "컨트랙트와 네트워크",
-        status: "live",
         lead: <>전부 소스가 공개돼 있다. 익스플로러에서 바로 확인할 수 있다.</>,
         blocks: [
           {
@@ -319,7 +314,7 @@ export const docs = {
   copied: "복사됨",
   explorer: "익스플로러",
   backToSite: "홈으로",
-  status: {live: "지금 됨", next: "다음", planned: "예정"},
+  status: {next: "다음", planned: "예정"},
   /** 검증 가능한 항목 표. 구분은 둘뿐이다 — 지금 되나, 아직 아닌가 */
   terms: {
     item: "항목",
@@ -329,6 +324,6 @@ export const docs = {
     now: "현재 가능",
     later: "추후 지원",
   },
-  statusHint: "각 항목이 현재 작동하는지를 나타낸다.",
+  statusHint: "표시가 없는 항목은 현재 작동한다. 아직 아닌 것만 표시한다.",
   groups,
 };

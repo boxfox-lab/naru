@@ -18,7 +18,6 @@ export const groups: DocGroup[] = [
         id: "what",
         nav: "What NARU is",
         title: "A settlement layer that only releases what has been verified",
-        status: "live",
         lead: (
           <>
             The advertiser deposits the budget into the contract <B>before</B> the campaign starts. The rules
@@ -31,11 +30,11 @@ export const groups: DocGroup[] = [
           {
             k: "kv",
             rows: [
-              {k: "Escrow", v: "The full budget moves into the contract the moment a campaign opens", status: "live"},
-              {k: "Fixed rules", v: "Payout criteria are hashed at creation time", status: "live"},
-              {k: "Automatic payout", v: "Once the condition is met, funds leave without human approval", status: "live"},
-              {k: "Gas", v: "Creators never send a transaction", status: "live"},
-              {k: "Refund", v: "The advertiser can only reclaim after the deadline plus the claim grace period", status: "live"},
+              {k: "Escrow", v: "The full budget moves into the contract the moment a campaign opens"},
+              {k: "Fixed rules", v: "Payout criteria are hashed at creation time"},
+              {k: "Automatic payout", v: "Once the condition is met, funds leave without human approval"},
+              {k: "Gas", v: "Creators never send a transaction"},
+              {k: "Refund", v: "The advertiser can only reclaim after the deadline plus the claim grace period"},
             ],
           },
           {
@@ -88,7 +87,6 @@ export const groups: DocGroup[] = [
         id: "flow",
         nav: "How it runs",
         title: "From deposit to payout",
-        status: "live",
         lead: <>What actually happens over one campaign. Every step leaves a record on-chain.</>,
         blocks: [
           {
@@ -113,7 +111,6 @@ export const groups: DocGroup[] = [
         id: "money",
         nav: "How payout is computed",
         title: "How the payout amount is computed",
-        status: "live",
         lead: (
           <>
             The contract has no idea what <B>an app install</B> or <B>500 reposts</B> means. Whether the
@@ -158,7 +155,6 @@ export const groups: DocGroup[] = [
         id: "sealed",
         nav: "What gets sealed",
         title: "Fields fixed at creation",
-        status: "live",
         lead: (
           <>
             The path for an advertiser to rewrite terms after the fact is structurally closed. The originals
@@ -262,7 +258,6 @@ export const groups: DocGroup[] = [
         id: "contracts",
         nav: "Contract addresses",
         title: "Contracts and network",
-        status: "live",
         lead: <>Source is verified for all of them. You can read them on the explorer.</>,
         blocks: [
           {
@@ -308,7 +303,7 @@ export const docs = {
   copied: "Copied",
   explorer: "Explorer",
   backToSite: "Back to site",
-  status: {live: "Live", next: "Next", planned: "Planned"},
+  status: {next: "Next", planned: "Planned"},
   terms: {
     item: "Item",
     unit: "Unit",
@@ -317,6 +312,6 @@ export const docs = {
     now: "Available",
     later: "Planned",
   },
-  statusHint: "Whether each item runs today.",
+  statusHint: "Anything without a badge works today. Only what does not yet is marked.",
   groups,
 };

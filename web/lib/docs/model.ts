@@ -14,10 +14,13 @@ import type {ReactNode} from "react";
  */
 
 /**
- * 성숙도. 없는 걸 있는 척하지 않는다는 규칙(`UX.md §8.1`)을 문서에서 지키는 장치다.
- * 문장으로 "예정입니다"라고 흘리면 읽는 사람이 놓친다 — 배지로 못 박는다.
+ * 성숙도.
+ *
+ * ⚠️ `live` 가 없다. 기술 문서에 적힌 것은 **되는 게 기본**이고, 아직 아닌 것만 표시한다.
+ *    항목마다 "지금 됨" 을 달면 배지가 페이지를 덮어 정작 중요한 `예정` 이 안 보인다.
+ *    타입에서 아예 빼 두면 나중에 다시 들어올 일도 없다.
  */
-export type Status = "live" | "next" | "planned";
+export type Status = "next" | "planned";
 
 export type Block =
   /** 문단. 강조가 들어가면 ReactNode 로 통째로 만든다 (문장을 조각내지 않는다) */

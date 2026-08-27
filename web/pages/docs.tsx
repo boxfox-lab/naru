@@ -1,6 +1,7 @@
 import Head from "next/head";
 import DocsShell from "@/components/docs/DocsShell";
 import {Blocks, StatusChip} from "@/components/docs/Blocks";
+import type {Status} from "@/lib/docs/model";
 import {useT} from "@/lib/i18n";
 
 /**
@@ -16,6 +17,20 @@ import {useT} from "@/lib/i18n";
 export default function DocsPage() {
   const t = useT();
   const d = t.docs;
+  /*
+   * 범례에는 **본문에 실제로 쓰인 배지만** 띄운다. 안 쓰는 단계까지 설명해 두면
+   * 없는 구분을 있는 것처럼 보이게 한다 — 문서가 스스로 지키려는 규칙과 어긋난다.
+   */
+  const used = new Set<Status>();
+  for (const g of d.groups) {
+    for (const sec of g.sections) {
+      if (sec.status) used.add(sec.status);
+      for (const b of sec.blocks) {
+        if (b.k === "kv") for (const r of b.rows) if (r.status) used.add(r.status);
+      }
+    }
+  }
+  const legend = (["next", "planned"] as const).filter((x) => used.has(x));
   return (
     <>
       <Head>
@@ -25,10 +40,11 @@ export default function DocsPage() {
 
       <DocsShell groups={d.groups}>
         <header className="border-b border-line pb-10">
+          {/* 되는 게 기본이라 `지금 됨` 배지는 없다. 안 되는 것만 표시한다 */}
           <div className="flex flex-wrap items-center gap-2">
-            <StatusChip status="live" />
-            <StatusChip status="next" />
-            <StatusChip status="planned" />
+            {legend.map((x) => (
+              <StatusChip key={x} status={x} />
+            ))}
             <span className="text-[13px] text-dim">{d.statusHint}</span>
           </div>
           <h1 className="mt-6 text-[40px] leading-[1.12] font-bold tracking-tight text-fg md:text-[52px]">
