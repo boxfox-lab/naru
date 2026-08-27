@@ -92,6 +92,17 @@ export interface FooterLink {
 }
 
 /**
+ * 소셜 채널. 페이지가 아니라 회사에 붙는 것이라 `links` 로 받지 않는다 —
+ * 페이지마다 넘기게 하면 한 곳에서 빠져도 아무도 모른다.
+ *
+ * 라벨은 번역하지 않는다 (상호).
+ */
+const SOCIALS: FooterLink[] = [
+  {href: "https://x.com/narupay_com", label: "X", external: true},
+  {href: "https://t.me/+v7UsTRF2viczYmY1", label: "Telegram", external: true},
+];
+
+/**
  * 페이지마다 나가는 곳이 다르다 — 그래서 링크를 받는다.
  * 폭은 그 페이지의 `Section` 과 맞춘다. 어긋나면 본문과 푸터의 왼쪽 끝이 안 맞는다.
  */
@@ -114,7 +125,7 @@ export function Footer({
           <Logo />
           {note ? <p className="text-[12px] text-dim">{note}</p> : null}
           <div className="ml-auto flex gap-6 text-[13px]">
-            {links.map((l) =>
+            {[...links, ...SOCIALS].map((l) =>
               l.external ? (
                 <a
                   key={l.href}
