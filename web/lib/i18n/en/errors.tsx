@@ -1,7 +1,7 @@
 import type {errors as Ko} from "../ko/errors";
 
 export const errors: typeof Ko = {
-  attestor_disabled: "The attestor isn't configured, so your participation wasn't recorded on-chain.",
+  attestor_disabled: "The oracle isn't configured, so your participation wasn't recorded on-chain.",
   no_session_address: "There's no payout address. Connect a wallet first.",
   not_reputation: "This campaign doesn't record participation on-chain.",
   unverifiable_platform:
@@ -24,7 +24,7 @@ export const errors: typeof Ko = {
     AttestationReused: "That attestation has already been used.",
     TermBudgetExhausted: "This term's budget is exhausted.",
     ClaimWindowClosed: "The claim window has closed.",
-    UntrustedAttester: "Not an attester this campaign trusts.",
+    UntrustedAttester: "Not an oracle this campaign trusts.",
     WrongSchema: "The attestation schema doesn't match the term's schema.",
     NotEligible: "Not eligible (joinCampaign is required first).",
     ScoreTooLow: "Reputation temperature is below the campaign's bar.",

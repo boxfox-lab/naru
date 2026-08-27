@@ -8,7 +8,7 @@
  */
 export const errors = {
   /* ── 참여 (`/api/join`) ── */
-  attestor_disabled: "어테스터 설정이 없어서 참여를 체인에 기록하지 못했어요.",
+  attestor_disabled: "오라클 설정이 없어서 참여를 체인에 기록하지 못했어요.",
   no_session_address: "대금 받을 주소가 없어요. 지갑을 먼저 연결해 주세요.",
   not_reputation: "이 캠페인은 참여 기록을 체인에 두지 않아요.",
   /* 무엇을 해야 하는지 적는다. "확인할 수 없다"만 쓰면 크리에이터가 할 게 없다 */
@@ -35,7 +35,7 @@ export const errors = {
     AttestationReused: "이미 사용된 어테스테이션입니다.",
     TermBudgetExhausted: "이 항목의 예산이 소진됐습니다.",
     ClaimWindowClosed: "정산 유예기간이 끝났습니다.",
-    UntrustedAttester: "이 캠페인이 신뢰하는 어테스터가 아닙니다.",
+    UntrustedAttester: "이 캠페인이 신뢰하는 오라클이 아닙니다.",
     WrongSchema: "어테스테이션 스키마가 항목의 스키마와 다릅니다.",
     NotEligible: "참여 자격이 없습니다 (joinCampaign 필요).",
     ScoreTooLow: "평판 온도가 캠페인 기준에 못 미칩니다.",

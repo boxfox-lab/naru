@@ -94,11 +94,11 @@ export const groups: DocGroup[] = [
             k: "steps",
             items: [
               {t: "Deposit", d: <>The advertiser opens a campaign and moves the full budget into the contract. Without the deposit the campaign does not open.</>},
-              {t: "Publish", d: <>Title, rules and payout terms are published as an attestation signed by the advertiser's own wallet, so readers can verify them without trusting our server.</>},
+              {t: "Publish", d: <>Title, rules and payout terms go on-chain as a signed record (an attestation) from the advertiser's own wallet, so readers can verify them without trusting our server.</>},
               {t: "Join", d: <>A creator is checked against the eligibility rules and joins. Those rules were fixed at deposit time and cannot change.</>},
               {t: "Review", d: <>The draft is checked against the rules before it goes up. A draft that passes is not reversed after publication.</>},
               {t: "Observe", d: <>The server reads the published post itself and re-runs the same rules that are pinned on-chain.</>},
-              {t: "Payout", d: <>The attestor issues the result and the contract computes and sends the amount. The creator pays no gas.</>},
+              {t: "Payout", d: <>The oracle posts the verdict on-chain and the contract computes and sends the amount. The creator pays no gas.</>},
             ],
           },
         ],
@@ -198,8 +198,8 @@ export const groups: DocGroup[] = [
         title: "What you don't have to trust, and what you still do",
         lead: (
           <>
-            We do not hide the trust points. Exactly <B>one</B> remains — the attestor — and we do not call
-            this trustless.
+            We do not hide the trust points. Exactly <B>one</B> remains — the oracle — and we are the ones
+            running it today. That is why we do not call this trustless.
           </>
         ),
         blocks: [
@@ -210,7 +210,7 @@ export const groups: DocGroup[] = [
               <>A campaign cannot open without the deposit</>,
               <>Rules cannot change after creation</>,
               <>The advertiser cannot reclaim before the grace period ends</>,
-              <>The same attestation cannot be spent twice</>,
+              <>The same verdict cannot be spent twice</>,
             ],
           },
           {k: "h", t: "Still trusted"},
@@ -218,12 +218,17 @@ export const groups: DocGroup[] = [
             k: "kv",
             rows: [
               {
-                k: "Attestor",
+                k: "Oracle",
                 v: (
                   <>
                     Today we are the ones who judge that a condition was met. Two things soften it: the rules
-                    and the source are hashed, so the judgement can be reproduced and checked, and an
-                    attestation can be revoked if fraud surfaces later.
+                    and the source are hashed, so the judgement can be reproduced and checked, and a verdict
+                    can be revoked if fraud surfaces later.
+                    <br />
+                    <span className="text-dim">
+                      In the implementation this role is called the <B>attestor</B>. It issues each verdict as an
+                      EAS attestation, and the contract runs nine checks on that attestation before paying.
+                    </span>
                   </>
                 ),
               },
@@ -294,7 +299,7 @@ export const groups: DocGroup[] = [
               {k: "Follower-count eligibility", v: "Read from the platform directly", status: "live"},
               {k: "Reputation · category eligibility", v: "No verifiable source yet, so it cannot be judged", status: "planned"},
               {k: "Portable join · review history", v: "Kept in the browser today; it does not follow you to another device", status: "next"},
-              {k: "Attestor decentralisation", v: "Splitting the verification role across parties", status: "planned"},
+              {k: "Oracle decentralisation", v: "Splitting the verification role so one bad party cannot flip a result", status: "planned"},
               {k: "Mainnet", v: "After multisig and timelock", status: "planned"},
             ],
           },

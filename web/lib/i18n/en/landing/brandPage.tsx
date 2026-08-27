@@ -232,9 +232,9 @@ export const brandPage: typeof Ko = {
       q: "Who decides whether the terms were met? Do I have to trust that call?",
       a: (
         <>
-          The attestor decides whether a term was met, and the contract computes the amount. And{" "}
+          An oracle decides whether a term was met, and the contract computes the amount. And{" "}
           <strong className="text-fg">
-            right now you do have to trust a single attestor — that's the honest answer.
+            right now we are the ones running that oracle — that's the honest answer.
           </strong>{" "}
           Which is why we don&rsquo;t say &ldquo;trust no one&rdquo;; we say{" "}
           <strong className="text-fg">trust you can check</strong>. What the call was based on is
