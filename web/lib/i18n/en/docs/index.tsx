@@ -192,11 +192,12 @@ export const groups: DocGroup[] = [
       {
         id: "trust",
         nav: "Trust model",
-        title: "What the contract guarantees, and what still needs trust",
+        title: "Verification paths and the trust model",
         lead: (
           <>
-            One trust point remains: <B>the oracle</B>, which NARU operates. For that reason we do not
-            describe this structure as trustless.
+            Bringing an off-chain fact on-chain means somebody has to look and assert it. So the question
+            is not <B>whether trust can be removed</B> but <B>how far it can be reduced per item</B>.
+            NARU is designed so the verification path is swappable per payout item.
           </>
         ),
         blocks: [
@@ -210,7 +211,50 @@ export const groups: DocGroup[] = [
               <>The same verdict cannot be spent twice</>,
             ],
           },
-          {k: "h", t: "Requires trust"},
+          {k: "h", t: "The verification path is swappable per item"},
+          {
+            k: "p",
+            t: (
+              <>
+                Each payout item names a verifier. If none is named, the default path is used.
+                <B> Swapping the verifier does not require redeploying the contract</B> — it is one field on
+                the item.
+              </>
+            ),
+          },
+          {
+            k: "table",
+            head: ["Verification path", "What must be trusted", "Support"],
+            rows: [
+              ["Default — oracle verdict", "One oracle", "Available"],
+              ["Direct on-chain read", "Nothing — the contract reads the chain itself", "Planned"],
+              ["M-of-N signatures", "M of N parties would have to collude to flip a verdict", "Planned"],
+              ["Zero-knowledge proof", "Proves the condition without revealing the source", "Planned"],
+            ],
+          },
+          {
+            k: "note",
+            tone: "info",
+            t: (
+              <>
+                Starting with Web3 KOLs helps here. The results they produce — wallets created, deposits,
+                trading volume — are mostly already on-chain. Attaching the direct on-chain read means
+                <B> the oracle is no longer trusted for those items at all.</B> What is left for the oracle is
+                web data (commerce orders, app installs), and that path moves to M-of-N.
+              </>
+            ),
+          },
+          {k: "h", t: "How a verdict on the default path can be checked"},
+          {
+            k: "kv",
+            rows: [
+              {k: "Rules hash", v: "Proves the rules were not changed after the fact"},
+              {k: "Source hash", v: "Pins the source used for the verdict, so a third party can re-fetch it and compare"},
+              {k: "Source kind", v: "Records whether it came from an official API or was scraped"},
+              {k: "Revocation", v: "A verdict can be revoked if fraud surfaces later, and the revocation is itself on the record"},
+            ],
+          },
+          {k: "h", t: "What still needs trust"},
           {
             k: "kv",
             rows: [
@@ -218,9 +262,9 @@ export const groups: DocGroup[] = [
                 k: "Oracle",
                 v: (
                   <>
-                    Today we are the ones who judge that a condition was met. Two things soften it: the rules
-                    and the source are hashed, so the judgement can be reproduced and checked, and a verdict
-                    can be revoked if fraud surfaces later.
+                    For items on the default path, it judges that a condition was met. NARU operates it today.
+                    The four devices above let a verdict be reproduced and checked, but they do not make the
+                    verdict for you.
                     <br />
                     <span className="text-dim">
                       In the implementation this role is called the <B>attestor</B>. It issues each verdict as an
@@ -235,17 +279,6 @@ export const groups: DocGroup[] = [
                 status: "planned",
               },
             ],
-          },
-          {
-            k: "note",
-            tone: "info",
-            t: (
-              <>
-                Worth holding this against the alternative — sign a contract, send emails, and discover you
-                cannot sue across a border. The trust surface is down to one point, and that point is
-                checkable.
-              </>
-            ),
           },
         ],
       },
