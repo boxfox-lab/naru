@@ -2,6 +2,7 @@ import {useState} from "react";
 import {addressUrl, shortHash} from "@/lib/chain";
 import {TERM_PRESETS} from "@/lib/core/presets";
 import type {Block, Status} from "@/lib/docs/model";
+import {Figure} from "@/components/docs/Figures";
 import {useT} from "@/lib/i18n";
 import {cx} from "@/components/ui";
 
@@ -255,6 +256,8 @@ export function Blocks({blocks}: {blocks: Block[]}) {
             );
           case "terms":
             return <TermTable key={i} />;
+          case "figure":
+            return <Figure key={i} name={b.name} />;
           case "addresses":
             return (
               <div key={i} className="mt-6 rounded-xl border border-line px-5">

@@ -61,7 +61,7 @@ export const groups: DocGroup[] = [
           </>
         ),
         blocks: [
-          {k: "code", t: "no enforcement → no performance deals → price set by follower count → incentive to inflate followers"},
+          {k: "figure", name: "cycle"},
           {
             k: "table",
             head: ["Link", "What actually happens"],
@@ -100,6 +100,8 @@ export const groups: DocGroup[] = [
               {t: "Payout", d: <>The oracle posts the verdict on-chain and the contract computes and sends the amount. The creator pays no gas.</>},
             ],
           },
+          {k: "h", t: "Whose turn it is"},
+          {k: "figure", name: "lanes"},
         ],
       },
     ],
@@ -134,7 +136,7 @@ export const groups: DocGroup[] = [
             ordered: true,
             items: [
               <>Campaign validity — not cancelled, within deadline plus grace, term exists</>,
-              <>Verification path — a verifier plugin if one is attached, otherwise attestation checks</>,
+              <>Verification path</>,
               <>Eligibility — only when the campaign has joining rules</>,
               <>Frozen or not</>,
               <>Clamp units — up to the per-creator remaining cap</>,
@@ -144,6 +146,10 @@ export const groups: DocGroup[] = [
               <>Transfer</>,
             ],
           },
+          {k: "h", t: "Step 2 — the verification path forks"},
+          {k: "figure", name: "branch"},
+          {k: "h", t: "Steps 5 and 7 — it is clamped twice"},
+          {k: "figure", name: "clamp"},
           {
             k: "note",
             tone: "warn",
@@ -246,16 +252,7 @@ export const groups: DocGroup[] = [
               </>
             ),
           },
-          {
-            k: "table",
-            head: ["Verification path", "What must be trusted", "Support"],
-            rows: [
-              ["Default — oracle verdict", "One oracle", "Available"],
-              ["Direct on-chain read", "Nothing — the contract reads the chain itself", "Planned"],
-              ["M-of-N signatures", "M of N parties would have to collude to flip a verdict", "Planned"],
-              ["Zero-knowledge proof", "Proves the condition without revealing the source", "Planned"],
-            ],
-          },
+          {k: "figure", name: "slot"},
           {
             k: "note",
             tone: "info",
@@ -370,5 +367,91 @@ export const docs = {
     later: "Planned",
   },
   statusHint: "Anything without a badge works today. Only what does not yet is marked.",
+  /** ⚠️ Array order must match the structure arrays in `components/docs/Figures.tsx` */
+  figures: {
+    cycle: {
+      caption: "Each box feeds the next. Fixing any one of them alone does not stop the loop.",
+      nodes: [
+        {t: "Nothing enforces the deal", d: "No guarantee the money arrives, and none that the post goes up"},
+        {t: "Performance deals are unusable", d: "With no way to bind a condition, the only choice left is pay-first or pay-later"},
+        {t: "Price is set by follower count", d: "With results unpriceable, the visible number becomes the price"},
+        {t: "Follower counts get inflated", d: "Once money attaches to a number, whoever manufactures the number wins"},
+      ],
+      cut: "Where NARU cuts the loop — the deposit is the enforcement",
+      loop: "And back to the start. Inflated numbers make results untrustworthy, and untrusted results mean nobody pays up front.",
+    },
+    lanes: {
+      caption: "Four parties split the same six steps. There is no cell where the creator sends a transaction.",
+      steps: ["Deposit", "Publish", "Join", "Review", "Observe", "Payout"],
+      actors: ["Advertiser", "Creator", "Oracle", "On-chain"],
+      legend: {act: "Acts in this step", involved: "Involved"},
+    },
+    slot: {
+      caption: "One socket per payout item. Trust shrinks going down the list.",
+      item: "Payout item",
+      itemNote: "One priced unit — an app install, trading volume, a post",
+      socket: "Verifier",
+      options: [
+        {
+          name: "Oracle verdict",
+          support: "Available",
+          need: "One oracle's verdict has to be trusted — the default path today",
+          level: "One party",
+        },
+        {
+          name: "M-of-N signatures",
+          support: "Planned",
+          need: "M of N parties would have to collude to flip a verdict",
+          level: "Several",
+        },
+        {
+          name: "Zero-knowledge proof",
+          support: "Planned",
+          need: "Proves the condition was met without revealing the source",
+          level: "A proof",
+        },
+        {
+          name: "Direct on-chain read",
+          support: "Planned",
+          need: "The contract reads the chain itself — nothing is left to trust",
+          level: "None",
+        },
+      ],
+    },
+    branch: {
+      caption: "Of the nine checks, this is the only one that forks.",
+      input: "Payout request",
+      paths: [
+        {
+          when: "If a verifier is named",
+          t: "That verifier decides",
+          d: "Handed off to whatever path the item names, such as a direct on-chain read",
+        },
+        {
+          when: "If none is named",
+          t: "The attestation is checked",
+          d: "The default path. The contract clears nine checks before it lets anything through",
+        },
+      ],
+      merge: "From here the two paths are identical — eligibility, frozen state, unit clamp, amount, budget clamp, state write, transfer.",
+    },
+    clamp: {
+      caption: "The one-line formula hides the second clamp. After the multiplication it is cut again by the term's budget.",
+      gates: [
+        {
+          step: "Check 5 — clamp the units",
+          inputs: ["Verified units", "Cap left for this creator"],
+          out: "Units paid",
+          note: "Verify more than the cap and only what is left goes through",
+        },
+        {
+          step: "Check 7 — clamp the amount",
+          inputs: ["Units paid × unit price", "Budget left on the term"],
+          out: "Amount transferred",
+          note: "Once the budget runs dry, less goes out than the formula computed",
+        },
+      ],
+    },
+  },
   groups,
 };
