@@ -154,15 +154,39 @@ export const groups: DocGroup[] = [
       {
         id: "creation",
         nav: "Creating a campaign",
-        title: "What is fixed when a campaign opens",
+        title: "Creating a campaign",
         lead: (
           <>
-            The path for an advertiser to rewrite terms after the fact is structurally closed. The originals
-            live off-chain and only the hash goes on-chain, so either party can take the original, recompute
-            the hash and compare.
+            What an advertiser decides when creating a campaign, and which of those
+            <B> cannot change afterwards</B>. The last step takes two signatures; the deposit lands and the
+            payout criteria are fixed at that moment.
           </>
         ),
         blocks: [
+          {k: "h", t: "Seven steps"},
+          {
+            k: "steps",
+            items: [
+              {t: "Goal", d: <>Pick what you want out of the campaign first. That choice pre-fills the payout items, unit prices and verification paths in the later steps.</>},
+              {t: "Campaign details", d: <>Name, product, run dates, number of seats. The name and description go on-chain so creators can verify them.</>},
+              {t: "Targeting", d: <>Open to everyone, or gated on eligibility rules. This is the only step where those rules can be set.</>},
+              {t: "Settlement token", d: <>Which token pays out. For tokens whose price moves, the amount is locked at the moment of deposit.</>},
+              {t: "Payout items", d: <>What you are buying and at what price. The sum of the item budgets is the amount you deposit.</>},
+              {t: "Brief", d: <>Required lines, banned phrasing, tone, retention obligations. Both the draft review and the payout verdict run against this text.</>},
+              {t: "Review and deposit", d: <>Two signatures — a token approval and the campaign creation. After the second, the full budget sits in the contract.</>},
+            ],
+          },
+          {k: "h", t: "Fixed at the moment of deposit"},
+          {
+            k: "p",
+            t: (
+              <>
+                The path for an advertiser to rewrite terms after the fact is structurally closed. The originals
+                live off-chain and only the hash goes on-chain, so either party can take the original, recompute
+                the hash and compare.
+              </>
+            ),
+          },
           {
             k: "table",
             head: ["Value", "Fixed at", "Changeable after"],
