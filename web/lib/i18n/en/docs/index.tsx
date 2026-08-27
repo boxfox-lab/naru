@@ -152,9 +152,9 @@ export const groups: DocGroup[] = [
         ],
       },
       {
-        id: "sealed",
-        nav: "What gets sealed",
-        title: "Fields fixed at creation",
+        id: "creation",
+        nav: "Creating a campaign",
+        title: "What is fixed when a campaign opens",
         lead: (
           <>
             The path for an advertiser to rewrite terms after the fact is structurally closed. The originals
@@ -165,12 +165,12 @@ export const groups: DocGroup[] = [
         blocks: [
           {
             k: "table",
-            head: ["Fixed", "When", "Changeable"],
+            head: ["Value", "Fixed at", "Changeable after"],
             rows: [
-              ["Payout rules", "Campaign creation", "No"],
-              ["Per-term draft criteria", "Term added", "No"],
-              ["Eligibility rules", "Campaign creation", "No — there is no setter at all"],
-              ["Budget", "Campaign creation", "Increase only"],
+              ["Payout rules", "When the campaign opens", "No"],
+              ["Eligibility rules", "When the campaign opens", "No — there is no setter at all"],
+              ["Budget", "When the campaign opens", "Increase only"],
+              ["Per-item draft criteria", "When the item is added", "No"],
             ],
           },
           {k: "h", t: "The claim grace period"},
@@ -313,7 +313,7 @@ export const groups: DocGroup[] = [
         ],
       },
       {
-        id: "status",
+        id: "items",
         nav: "Verifiable items",
         title: "Verifiable items",
         lead: <>The payout items a campaign can use, and where NARU reads each result from. Items with no verification path yet are marked as planned.</>,
