@@ -21,10 +21,10 @@ export const groups: DocGroup[] = [
         status: "live",
         lead: (
           <>
-            The advertiser deposits the budget into the contract <B>before</B> the campaign starts.
-            The rules that decide payout are hashed on-chain at the same moment and cannot be changed
-            afterwards. When a result is verified, the contract executes the payout — nobody waits for
-            the advertiser to press a button.
+            The advertiser deposits the budget into the contract <B>before</B> the campaign starts. The rules
+            that decide payout are hashed on-chain at the same moment and cannot be changed afterwards. When a
+            result is verified, the contract executes the payout; there is no separate approval step for the
+            advertiser.
           </>
         ),
         blocks: [
@@ -53,15 +53,16 @@ export const groups: DocGroup[] = [
       {
         id: "problem",
         nav: "Why it exists",
-        title: "The problem is enforcement, not measurement",
+        title: "Why performance-based deals never took hold",
         lead: (
           <>
-            Performance-based deals never took hold in influencer marketing because there was no way to
-            <B> enforce delivery</B> — not because nobody could measure it.
+            Performance-based deals never took hold in influencer marketing because of enforcement, not
+            measurement. The conditions were measurable; what was missing was a way to
+            <B> force payment to follow them</B>.
           </>
         ),
         blocks: [
-          {k: "code", t: "no enforcement → no performance deals → price set by follower count → fake followers pay"},
+          {k: "code", t: "no enforcement → no performance deals → price set by follower count → incentive to inflate followers"},
           {
             k: "table",
             head: ["Link", "What actually happens"],
@@ -75,9 +76,9 @@ export const groups: DocGroup[] = [
             k: "p",
             t: (
               <>
-                A contract solves none of the three. <B>It only starts working after a dispute has already
-                happened.</B> So the approach is narrow: lock the money first, and let it leave without
-                anyone's approval once the condition is met.
+                A contract <B>only starts working after a dispute has happened</B>, so it does not address any
+                of the three. NARU deposits the funds in advance and pays out with no separate approval once
+                the condition is met.
               </>
             ),
           },
@@ -111,7 +112,7 @@ export const groups: DocGroup[] = [
       {
         id: "money",
         nav: "How payout is computed",
-        title: "The contract counts “how much”, never “what”",
+        title: "How the payout amount is computed",
         status: "live",
         lead: (
           <>
@@ -156,13 +157,13 @@ export const groups: DocGroup[] = [
       {
         id: "sealed",
         nav: "What gets sealed",
-        title: "Fixed at creation, unchangeable after",
+        title: "Fields fixed at creation",
         status: "live",
         lead: (
           <>
-            This is what structurally stops an advertiser from rewriting the terms in their own favour
-            later. The originals live off-chain and only the hash goes up, so either party can take the
-            original, recompute the hash and compare.
+            The path for an advertiser to rewrite terms after the fact is structurally closed. The originals
+            live off-chain and only the hash goes on-chain, so either party can take the original, recompute
+            the hash and compare.
           </>
         ),
         blocks: [
@@ -181,11 +182,11 @@ export const groups: DocGroup[] = [
             k: "p",
             t: (
               <>
-                The deadline passing does not let the advertiser reclaim immediately. If the attribution
-                window is 30 days, results near the deadline are verified late — without a grace period the
-                advertiser could sweep the unspent budget right after the deadline and
-                <B> the creator would have worked for nothing.</B> The contract must not recreate the very
-                risk we say we removed.
+                The deadline passing does not let the advertiser reclaim immediately. With a 30-day attribution
+                window, results near the deadline are verified late. Without a grace period the advertiser could
+                sweep the unspent budget right after the deadline, leaving
+                <B>a creator who delivered but was not paid</B>. The grace period is therefore set longer than
+                the attribution window (30 days or more recommended).
               </>
             ),
           },
@@ -195,15 +196,15 @@ export const groups: DocGroup[] = [
       {
         id: "trust",
         nav: "Trust model",
-        title: "What you don't have to trust, and what you still do",
+        title: "What the contract guarantees, and what still needs trust",
         lead: (
           <>
-            We do not hide the trust points. Exactly <B>one</B> remains — the oracle — and we are the ones
-            running it today. That is why we do not call this trustless.
+            One trust point remains: <B>the oracle</B>, which NARU operates. For that reason we do not
+            describe this structure as trustless.
           </>
         ),
         blocks: [
-          {k: "h", t: "Enforced by code"},
+          {k: "h", t: "Guaranteed by the contract"},
           {
             k: "list",
             items: [
@@ -213,7 +214,7 @@ export const groups: DocGroup[] = [
               <>The same verdict cannot be spent twice</>,
             ],
           },
-          {k: "h", t: "Still trusted"},
+          {k: "h", t: "Requires trust"},
           {
             k: "kv",
             rows: [
@@ -286,8 +287,8 @@ export const groups: DocGroup[] = [
       {
         id: "status",
         nav: "What works today",
-        title: "What works and what does not yet",
-        lead: <>We don't present what isn't there as if it were. This table is where that promise is kept.</>,
+        title: "Implementation status",
+        lead: <>Per-item implementation status. Planned features are labelled as planned.</>,
         blocks: [
           {
             k: "kv",
@@ -323,6 +324,6 @@ export const docs = {
   explorer: "Explorer",
   backToSite: "Back to site",
   status: {live: "Live", next: "Next", planned: "Planned"},
-  statusHint: "The badges say whether something runs today. What is planned is labelled as planned.",
+  statusHint: "Whether each item runs today.",
   groups,
 };
