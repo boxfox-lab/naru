@@ -60,6 +60,6 @@ export const home = {
   },
 
   footer: {
-    grant: "GIWA GASOK 2차 지원 · 2026-07",
+    grant: "GIWA GASOK 3차 선정 · 2026-08",
   },
 };

@@ -56,6 +56,6 @@ export const home: typeof Ko = {
   },
 
   footer: {
-    grant: "GIWA GASOK phase 2 \u00b7 2026-07",
+    grant: "Selected for GIWA GASOK phase 3 \u00b7 2026-08",
   },
 };
