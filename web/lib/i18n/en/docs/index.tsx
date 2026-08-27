@@ -16,7 +16,7 @@ export const groups: DocGroup[] = [
     sections: [
       {
         id: "what",
-        nav: "What NARU is",
+        nav: "Introduction",
         title: "A settlement layer that only releases what has been verified",
         lead: (
           <>
@@ -51,7 +51,7 @@ export const groups: DocGroup[] = [
       },
       {
         id: "problem",
-        nav: "Why it exists",
+        nav: "Background",
         title: "Why performance-based deals never took hold",
         lead: (
           <>
@@ -85,7 +85,7 @@ export const groups: DocGroup[] = [
       },
       {
         id: "flow",
-        nav: "How it runs",
+        nav: "Flow",
         title: "From deposit to payout",
         lead: <>What actually happens over one campaign. Every step leaves a record on-chain.</>,
         blocks: [
@@ -109,7 +109,7 @@ export const groups: DocGroup[] = [
     sections: [
       {
         id: "money",
-        nav: "How payout is computed",
+        nav: "Payout calculation",
         title: "How the payout amount is computed",
         lead: (
           <>
@@ -153,7 +153,7 @@ export const groups: DocGroup[] = [
       },
       {
         id: "creation",
-        nav: "Creating a campaign",
+        nav: "Campaign creation",
         title: "Creating a campaign",
         lead: (
           <>

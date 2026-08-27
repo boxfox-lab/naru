@@ -26,7 +26,7 @@ export const groups: DocGroup[] = [
     sections: [
       {
         id: "what",
-        nav: "NARU 란",
+        nav: "NARU 소개",
         title: "확인된 성과만큼만 지급하는 광고 정산 레이어",
         lead: (
           <>
@@ -60,7 +60,7 @@ export const groups: DocGroup[] = [
       },
       {
         id: "problem",
-        nav: "왜 필요한가",
+        nav: "배경",
         title: "성과형 계약이 자리잡지 못한 이유",
         lead: (
           <>
@@ -92,7 +92,7 @@ export const groups: DocGroup[] = [
       },
       {
         id: "flow",
-        nav: "어떻게 작동하는가",
+        nav: "전체 흐름",
         title: "예치에서 지급까지",
         lead: <>캠페인 한 건이 시작해서 끝날 때까지 실제로 일어나는 일이다. 각 단계는 온체인에 기록이 남는다.</>,
         blocks: [
