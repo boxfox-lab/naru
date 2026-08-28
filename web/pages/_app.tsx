@@ -4,30 +4,65 @@ import Head from "next/head";
 import {useRouter} from "next/router";
 import LocaleBanner from "@/components/LocaleBanner";
 import {AppProvider} from "@/lib/core/store";
-import {LOCALES, useT} from "@/lib/i18n";
+import {dictOf, LOCALES, useT} from "@/lib/i18n";
 
 /**
  * `hreflang` 은 두 판이 같은 문서라는 걸 검색엔진에 알린다.
  * 없으면 한국어판과 영어판이 서로 중복 문서로 잡힌다.
+ *
+ * 기본값은 `narupay.com` 이다. 바깥에 내보내는 주소(바이오·트윗·디렉터리 등록)가
+ * 전부 이쪽이라, 정규 주소가 배포 호스트를 가리키면 링크마다 문서가 갈라진다.
  */
-const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://naru.compounding.co.kr";
+const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://narupay.com";
+
+/** 링크 미리보기 이미지. 절대 주소여야 한다 — 크롤러는 상대 경로를 못 푼다 */
+const OG_IMAGE = `${SITE}/og.png`;
 
 function Meta() {
   const t = useT();
   const {asPath, locale} = useRouter();
   /* 쿼리·해시를 뺀 경로만 정규 주소로 쓴다 — `?ref=…` 마다 다른 문서가 되면 안 된다 */
   const path = asPath.split(/[?#]/)[0];
+  const url = `${SITE}${locale === "ko" ? "" : `/${locale}`}${path === "/" ? "" : path}`;
+
+  /*
+   * 미리보기 카드만 영어로 고정한다.
+   *
+   * `<title>`·`description` 은 화면과 검색엔진용이라 보는 사람의 언어를 따른다.
+   * 반면 og/twitter 태그가 실제로 읽히는 곳은 X·텔레그램·디스코드이고, 우리가
+   * 링크를 뿌리는 상대는 거기서 영어를 쓴다. 한국어 링크를 공유해도 카드가
+   * 한국어로 뜨면 그쪽에서는 읽히지 않는다 (실제로 GIWA Eco 답글에서 그랬다).
+   */
+  const og = dictOf("en").common.meta;
 
   return (
     <Head>
       <title>{t.common.meta.title}</title>
       <meta name="description" content={t.common.meta.description} />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
-      <meta property="og:title" content={t.common.meta.title} />
-      <meta property="og:description" content={t.common.meta.description} />
+      <meta property="og:title" content={og.title} />
+      <meta property="og:description" content={og.description} />
       <meta property="og:type" content="website" />
-      <meta property="og:locale" content={locale === "en" ? "en_US" : "ko_KR"} />
-      <link rel="canonical" href={`${SITE}${locale === "ko" ? "" : `/${locale}`}${path === "/" ? "" : path}`} />
+      <meta property="og:site_name" content="NARU" />
+      <meta property="og:url" content={url} />
+      <meta property="og:image" content={OG_IMAGE} />
+      <meta property="og:image:width" content="1200" />
+      <meta property="og:image:height" content="630" />
+      <meta property="og:image:alt" content={og.title} />
+      {/* 카드 문구가 영어라 `og:locale` 도 영어로 선언한다 — 화면 언어와 다를 수 있다 */}
+      <meta property="og:locale" content="en_US" />
+      <meta property="og:locale:alternate" content="ko_KR" />
+      {/*
+        `summary_large_image` 가 없으면 X 가 작은 정사각 카드로 떨어뜨린다.
+        이미지를 넣어도 썸네일이 안 커 보이는 원인이 대개 이 줄이다.
+      */}
+      <meta name="twitter:card" content="summary_large_image" />
+      <meta name="twitter:site" content="@narupay_com" />
+      <meta name="twitter:title" content={og.title} />
+      <meta name="twitter:description" content={og.description} />
+      <meta name="twitter:image" content={OG_IMAGE} />
+      <meta name="twitter:image:alt" content={og.title} />
+      <link rel="canonical" href={url} />
       {LOCALES.map((loc) => (
         /*
          * `hreflang` 을 소문자로 직접 준다.
