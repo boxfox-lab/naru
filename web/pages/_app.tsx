@@ -15,8 +15,16 @@ import {dictOf, localePath, LOCALES, useLocale, useT} from "@/lib/i18n";
  */
 const SITE = process.env.NEXT_PUBLIC_SITE_URL || "https://narupay.com";
 
-/** 링크 미리보기 이미지. 절대 주소여야 한다 — 크롤러는 상대 경로를 못 푼다 */
-const OG_IMAGE = `${SITE}/og.png`;
+/**
+ * 링크 미리보기 이미지. 절대 주소여야 한다 — 크롤러는 상대 경로를 못 푼다.
+ *
+ * 기와담 사진(`Korean roof tile art`, Wikimedia Commons · **CC0**)에 딥그린 듀오톤을
+ * 씌운 것이다. 저작자 표시 의무가 없는 것만 골랐다 — 배경 사진에 크레딧을 달 자리가 없다.
+ *
+ * PNG 가 아니라 JPEG 인 이유: 사진이라 PNG 로는 색을 24개까지 줄여도 690KB 아래로
+ * 안 내려간다. 같은 그림이 JPEG 로는 150KB 다.
+ */
+const OG_IMAGE = `${SITE}/og.jpg`;
 
 function Meta() {
   const t = useT();
