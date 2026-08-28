@@ -4,7 +4,7 @@ import Head from "next/head";
 import {useRouter} from "next/router";
 import LocaleBanner from "@/components/LocaleBanner";
 import {AppProvider} from "@/lib/core/store";
-import {dictOf, LOCALES, useT} from "@/lib/i18n";
+import {dictOf, localePath, LOCALES, useLocale, useT} from "@/lib/i18n";
 
 /**
  * `hreflang` 은 두 판이 같은 문서라는 걸 검색엔진에 알린다.
@@ -20,18 +20,19 @@ const OG_IMAGE = `${SITE}/og.png`;
 
 function Meta() {
   const t = useT();
-  const {asPath, locale} = useRouter();
+  const locale = useLocale();
+  const {asPath} = useRouter();
   /* 쿼리·해시를 뺀 경로만 정규 주소로 쓴다 — `?ref=…` 마다 다른 문서가 되면 안 된다 */
   const path = asPath.split(/[?#]/)[0];
-  const url = `${SITE}${locale === "ko" ? "" : `/${locale}`}${path === "/" ? "" : path}`;
+  const url = `${SITE}${localePath(locale, path)}`;
 
   /*
-   * 미리보기 카드만 영어로 고정한다.
+   * 미리보기 카드는 언제나 영어다.
    *
    * `<title>`·`description` 은 화면과 검색엔진용이라 보는 사람의 언어를 따른다.
    * 반면 og/twitter 태그가 실제로 읽히는 곳은 X·텔레그램·디스코드이고, 우리가
-   * 링크를 뿌리는 상대는 거기서 영어를 쓴다. 한국어 링크를 공유해도 카드가
-   * 한국어로 뜨면 그쪽에서는 읽히지 않는다 (실제로 GIWA Eco 답글에서 그랬다).
+   * 링크를 뿌리는 상대는 거기서 영어를 쓴다. 한국어 화면(`/ko/…`)을 공유해도
+   * 카드가 한국어로 뜨면 그쪽에서는 읽히지 않는다.
    */
   const og = dictOf("en").common.meta;
 
@@ -71,12 +72,7 @@ function Meta() {
          * `hrefLang="ko"` 가 찍힌다. HTML 속성 이름은 `hreflang` 이고,
          * 크롤러는 그것만 읽는다 — 대소문자가 어긋나면 있으나 마나다.
          */
-        <link
-          key={loc}
-          rel="alternate"
-          {...{hreflang: loc}}
-          href={`${SITE}${loc === "ko" ? "" : `/${loc}`}${path === "/" ? "" : path}`}
-        />
+        <link key={loc} rel="alternate" {...{hreflang: loc}} href={`${SITE}${localePath(loc, path)}`} />
       ))}
       {/*
         아이콘 — 딥 포레스트 바탕에 라임 `N` (`--color-fg` · `--color-lime`).

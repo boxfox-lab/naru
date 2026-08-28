@@ -5,7 +5,7 @@ import {isLocale, type Locale} from "./index";
  *
  * `localeDetection` 은 꺼 둔 채다 (`next.config.js`). 서버가 `Accept-Language` 로
  * 판을 갈아 주면 덱·QR로 뿌린 주소가 그대로 안 열리고, Googlebot 은 헤더 없이
- * 미국에서 긁어 가므로 `/en` 으로 튕겨 canonical·hreflang 과 어긋난다.
+ * 미국에서 긁어 가므로 다른 판으로 튕겨 canonical·hreflang 과 어긋난다.
  * 그래서 감지는 **브라우저에서만** 하고, 여기 남은 값은 Next 가 아니라 우리가 읽는다.
  *
  * 세션 스토리지가 아니라 쿠키인 이유: 재방문에도 남아야 한다. 오늘 "닫기"를 누른

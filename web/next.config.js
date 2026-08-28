@@ -21,14 +21,20 @@ const DECKS = {
 const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   /**
-   * 한국어가 기본이고 영어는 `/en/…` 에 붙는다.
+   * 영어가 기본이고 한국어는 `/ko/…` 에 붙는다 (2026-08-28 뒤집었다).
    *
-   * `localeDetection` 을 끈 이유는 둘이다.
-   *   1. 켜 두면 브라우저 언어가 한국어가 아닌 사람이 `naru.compounding.co.kr` 을
-   *      열자마자 `/en` 으로 튕긴다. 덱·QR로 뿌린 주소가 그대로 열리지 않으면
-   *      시연 중에 설명할 게 하나 늘어난다.
-   *   2. Googlebot 은 `Accept-Language` 없이 미국에서 긁어 간다. 그 판정으로
-   *      `/en` 에 떨궈지면 `_app.tsx` 가 붙인 canonical·hreflang 과 어긋난다.
+   * 처음 오는 사람이 어디서 오는지가 바뀌었다 — X·GASOK·GIWA 생태계 디렉터리에서
+   * 넘어오고, 그 문맥은 전부 영어다. 그 사람들에게 `/` 가 한국어면 읽을 수 없는
+   * 화면이 첫 화면이 된다. 한국어를 버린 게 아니라 접두사가 옮겨간 것뿐이다.
+   *
+   * ⚠️ `lib/i18n` 의 `DEFAULT_LOCALE` 과 **같은 값이어야 한다.** 여기는 CommonJS 라
+   * 그 모듈을 못 들여온다 — 한쪽만 고치면 canonical 이 실제 경로와 어긋난다.
+   *
+   * `localeDetection` 은 여전히 꺼 둔다. 이유는 뒤집기 전과 같다.
+   *   1. 켜 두면 브라우저 언어를 보고 서버가 판을 갈아 `/ko` 로 튕긴다. 덱·QR로
+   *      뿌린 주소가 그대로 열리지 않으면 시연 중에 설명할 게 하나 늘어난다.
+   *   2. Googlebot 은 `Accept-Language` 없이 긁어 간다. 그 판정으로 다른 판에
+   *      떨궈지면 `_app.tsx` 가 붙인 canonical·hreflang 과 어긋난다.
    *
    * 그래서 **감지는 브라우저에서만** 한다 — `components/LocaleBanner.tsx` 가
    * `navigator.language` 를 보고 배너만 띄우고, 옮기는 건 누를 때뿐이다.
@@ -37,7 +43,7 @@ const nextConfig = {
    */
   i18n: {
     locales: ["ko", "en"],
-    defaultLocale: "ko",
+    defaultLocale: "en",
     localeDetection: false,
   },
   async redirects() {

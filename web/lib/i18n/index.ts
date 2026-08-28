@@ -25,6 +25,18 @@ export const LOCALES = ["ko", "en"] as const;
 export type Locale = (typeof LOCALES)[number];
 export type Dict = typeof ko;
 
+/**
+ * 주소에 접두사가 붙지 않는 언어. 즉 `/` 가 무슨 언어인가.
+ *
+ * ⚠️ `next.config.js` 의 `i18n.defaultLocale` 과 **같은 값이어야 한다.** 저쪽은
+ * CommonJS 라 이 모듈을 못 들여온다 — 한쪽만 고치면 정규 주소가 실제 경로와
+ * 어긋나고, 그건 화면에 아무 티도 안 난다.
+ *
+ * 한국어가 원본 사전인 것과는 별개다. 사전의 원본은 여전히 `ko` 이고
+ * (`Dict = typeof ko`), 여기서 정하는 건 **처음 온 사람이 보는 언어**다.
+ */
+export const DEFAULT_LOCALE: Locale = "en";
+
 export const LOCALE_NAME: Record<Locale, string> = {ko: "한국어", en: "English"};
 
 const DICT: Record<Locale, Dict> = {ko, en};
@@ -33,14 +45,20 @@ export function isLocale(v: unknown): v is Locale {
   return typeof v === "string" && (LOCALES as readonly string[]).includes(v);
 }
 
+/** 언어 접두사를 붙인 경로. 기본 언어에는 접두사가 없다 */
+export function localePath(locale: Locale, path: string): string {
+  const prefix = locale === DEFAULT_LOCALE ? "" : `/${locale}`;
+  return `${prefix}${path === "/" ? "" : path}`;
+}
+
 /** 라우터 밖(서버·유틸)에서 사전을 꺼낼 때 */
 export function dictOf(locale: string | undefined): Dict {
-  return isLocale(locale) ? DICT[locale] : DICT.ko;
+  return isLocale(locale) ? DICT[locale] : DICT[DEFAULT_LOCALE];
 }
 
 export function useLocale(): Locale {
   const {locale} = useRouter();
-  return isLocale(locale) ? locale : "ko";
+  return isLocale(locale) ? locale : DEFAULT_LOCALE;
 }
 
 /** 화면에서 문구를 읽는 유일한 통로 */

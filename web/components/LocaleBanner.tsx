@@ -8,7 +8,7 @@ import {cx} from "./ui";
  * 브라우저 언어가 지금 화면과 다를 때 뜨는 안내.
  *
  * **자동으로 옮기지 않는다.** 서버가 `Accept-Language` 로 판을 갈아 주면 덱·QR로
- * 뿌린 주소가 그대로 안 열리고, Googlebot 은 헤더 없이 긁어 가므로 `/en` 으로
+ * 뿌린 주소가 그대로 안 열리고, Googlebot 은 헤더 없이 긁어 가므로 다른 판으로
  * 튕겨 canonical·hreflang 과 어긋난다. 그래서 서버 렌더는 손대지 않고
  * (`localeDetection: false`), 브라우저에서 누를 것만 하나 띄운다.
  *
