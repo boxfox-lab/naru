@@ -10,7 +10,7 @@ import type {common as Ko} from "../ko/common";
  */
 export const common: typeof Ko = {
   meta: {
-    title: "NARU — creator marketing budgets that pay out as agreed",
+    title: "NARU — influencer marketing, paid out on verified results",
     description:
       "The advertiser deposits the budget up front, and the contract releases only what verified performance earns. The advertiser cannot refuse, and whatever is left comes back. Running on GIWA.",
   },
