@@ -1,22 +1,31 @@
 import Link from "next/link";
-import {useState} from "react";
+import {useEffect, useState} from "react";
 import {Button, Card, Input} from "@/components/ui";
 import CheckRow from "./CheckRow";
 import {usePostSubmission} from "@/hooks/usePostSubmission";
 import {bindReason} from "@/lib/identity/creatorSession";
 import type {PostOutcome} from "@/lib/flows/postSubmission";
-import {useMe} from "@/lib/core/store";
+import {PLATFORM_CHOICES} from "@/lib/observe/catalog";
 import type {Campaign, RuleCheck} from "@/lib/core/types";
 import {type Dict, useT} from "@/lib/i18n";
-import {apiErrorText} from "@/lib/i18n/format";
+import {readSession} from "@/remotes";
+import {apiErrorText, platformName} from "@/lib/i18n/format";
 
-/** 어디에 올리는 광고인지에 맞춰 예시 주소를 바꾼다 */
-const PLACEHOLDER: Record<string, string> = {
-  Instagram: "https://instagram.com/p/…",
-  TikTok: "https://tiktok.com/@…",
-  X: "https://x.com/…",
-  YouTube: "https://youtube.com/watch?v=…",
-};
+/**
+ * 이 광고가 요구하는 매체.
+ *
+ * `eligibility.platform` 은 **온체인 표기**다 (`X`·`NaverBlog`·`Telegram`…).
+ * 비어 있으면 매체를 안 건 광고라서 붙어 있는 매체 아무거나 받는다 — 서버가
+ * 주소의 호스트로 고른다 (`routePostUrl`).
+ *
+ * ⚠️ 관측기를 여기서 들여오면 클라이언트 번들에 전부 딸려 온다. 그래서 데이터만
+ * 있는 `catalog` 를 본다 (어댑터와 갈리면 `test/observe.mts` 가 잡는다).
+ */
+function wantedPlatform(onchain: string) {
+  const want = onchain.trim().toLowerCase();
+  if (!want) return null;
+  return PLATFORM_CHOICES.find((c) => c.onchain.toLowerCase() === want) ?? null;
+}
 
 /** 관측 결과. 통과면 바로 정산되므로 여기 남아 있는 건 실패·보류뿐이다 */
 type PanelResult =
@@ -30,8 +39,10 @@ type PanelResult =
  * 주소를 넣으면 서버가 그 게시물을 실제로 읽고 규칙을 다시 돌린다 (`/api/observe`).
  * 통과하면 광고주를 기다리지 않고 그 자리에서 게시 대금이 들어온다.
  *
- * X만 읽을 수 있다. 다른 플랫폼은 아직 관측 경로가 없어서 예전처럼 광고주가
- * 눈으로 확인한다 — 못 하는 걸 하는 척하지 않는다 (UX.md §8.1).
+ * ⚠️ **붙어 있는 매체는 `catalog` 가 정본이다.** 여기에 `X` 를 박아 두면 새로
+ * 붙인 매체가 크리에이터 화면에서 도달 자체가 안 된다 — 관측도 지급도 안 부르고
+ * 브라우저 저장소에만 접수돼서, 일은 했는데 대금이 안 나가는 상태로 남는다.
+ * 목록에 없는 매체는 예전처럼 광고주가 눈으로 확인한다 (UX.md §8.1).
  */
 /**
  * 흐름의 결과 코드를 이 화면의 문장으로 옮긴다.
@@ -51,11 +62,13 @@ export function toResult(t: Dict, outcome: PostOutcome): PanelResult | null {
       message:
         n.code === "awaitingApproval"
           ? P.awaitingApproval
-          : n.code === "noXLink"
-            ? P.noXLink
-            : n.code === "capReached"
-              ? P.capReached
-              : apiErrorText(t, n.body, P.cannotCheck),
+          : n.code === "noAccountLink"
+            ? P.noAccountLink
+            : n.code === "platformMismatch"
+              ? P.platformMismatch
+              : n.code === "capReached"
+                ? P.capReached
+                : apiErrorText(t, n.body, P.cannotCheck),
     };
   }
   switch (outcome.code) {
@@ -66,10 +79,25 @@ export function toResult(t: Dict, outcome: PostOutcome): PanelResult | null {
       return {kind: "pending", reason: outcome.reason ?? P.cannotCheck};
     case "postDeleted":
       return {kind: "error", message: P.noPost};
+    /*
+     * 코드가 있으면 코드가 이긴다 — 주소 파싱 실패(`short_link` 등)가 여기로 온다.
+     * `reason` 은 코드가 없을 때의 영어 원문이다 (`apiErrorText`).
+     */
     case "serverError":
-      return {kind: "error", message: outcome.reason};
+      return {
+        kind: "error",
+        message: apiErrorText(t, {code: outcome.serverCode, reason: outcome.reason}, P.cannotCheck),
+      };
     case "authorMismatch":
-      return {kind: "error", message: P.authorMismatch(outcome.author, outcome.mine)};
+      return {
+        kind: "error",
+        message: outcome.mine
+          ? P.authorMismatch(outcome.author, outcome.mine)
+          : P.authorNotMine(outcome.author),
+      };
+    /* 계정은 맞는데 전달한 글이다 — 서버만 아는 판정이라 여기서 문장을 고른다 */
+    case "notAuthored":
+      return {kind: "error", message: P.notAuthored};
     case "bindFailed":
       return {kind: "error", message: bindReason(t, outcome.bind)};
     case "rulesFailed":
@@ -80,13 +108,38 @@ export function toResult(t: Dict, outcome: PostOutcome): PanelResult | null {
 export default function PostPanel({campaign, reviewed}: {campaign: Campaign; reviewed: boolean}) {
   const t = useT();
   const P = t.me.campaign.post;
-  const {me} = useMe();
   const {busy, submit, submitUnobserved} = usePostSubmission(campaign);
   const [url, setUrl] = useState("");
   const [result, setResult] = useState<PanelResult | null>(null);
 
-  const platform = campaign.eligibility.platform;
-  const observable = platform === "X";
+  const onchainPlatform = (campaign.eligibility.platform ?? "").trim();
+  const wanted = wantedPlatform(onchainPlatform);
+  /* 매체를 안 건 광고는 어느 매체로 올려도 된다 — 서버가 주소의 호스트로 고른다 */
+  const observable = !onchainPlatform || wanted !== null;
+
+  /*
+   * 이 매체의 계정이 지갑에 묶여 있는가. `me` 는 X 핸들만 알아서 여기서 못 본다 —
+   * 정본은 체인이고 세션이 그걸 매체별로 눕혀서 준다 (`/api/session`).
+   * `null` 은 "아직 모른다" 다. 모르는 동안 안내를 띄우면 이미 인증한 사람에게
+   * 인증하라고 말하게 된다.
+   *
+   * ⚠️ **서버가 못 읽었을 때도 `null` 이다.** `links` 가 빈 배열로 오지만 그건
+   * "없다" 가 아니라 "모른다" 이고(`linksUnreadable`), 빈 배열로 받으면 RPC 가
+   * 흔들린 그 순간에 이미 인증한 사람이 "계정을 먼저 연결해 주세요" 를 받는다.
+   */
+  const [linked, setLinked] = useState<string[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    readSession().then((s) => {
+      if (!alive) return;
+      if (s?.linksUnreadable) return;
+      setLinked((s?.links ?? []).map((l) => l.platform.toLowerCase()));
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const needsLink = observable && wanted !== null && linked !== null && !linked.includes(wanted.platform);
 
   /** 관측 없이 넣는다. 광고주가 눈으로 확인하는 예전 경로다 */
   const submitPlain = () => submitUnobserved(url);
@@ -108,14 +161,16 @@ export default function PostPanel({campaign, reviewed}: {campaign: Campaign; rev
         {observable ? P.observable : null}
       </p>
       {/* 계정을 안 묶으면 "이 사람이 올렸다"를 말할 수 없다. 한 번만 하면 된다 */}
-      {observable && !me?.xHandle ? (
+      {needsLink && wanted ? (
         <div className="mt-4 rounded-lg border border-lantern/30 bg-lantern/6 p-3">
-          <div className="text-[12px] font-semibold text-fg">{P.needXTitle}</div>
+          <div className="text-[12px] font-semibold text-fg">
+            {P.needAccountTitle(platformName(t, wanted.platform))}
+          </div>
           <p className="mt-1 text-[11px] leading-relaxed text-muted">
-            {P.needXBody}
+            {P.needAccountBody}
           </p>
           <Link href="/me/profile" className="mt-2 inline-block text-[12px] text-tide underline-offset-2 hover:underline">
-            {P.needXLink}
+            {P.needAccountLink}
           </Link>
         </div>
       ) : null}
@@ -126,7 +181,7 @@ export default function PostPanel({campaign, reviewed}: {campaign: Campaign; rev
           setUrl(e.target.value);
           setResult(null);
         }}
-        placeholder={PLACEHOLDER[platform] ?? "https://…"}
+        placeholder={wanted?.example ?? "https://…"}
         className="mt-4"
         inputMode="url"
       />

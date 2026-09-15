@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+    <channel>
+        <title><![CDATA[네이버 블로그팀 공식블로그]]></title>
+        <link><![CDATA[https://blog.naver.com/blogpeople?fromRss=true]]></link>
+        <description><![CDATA[naru-bd6a30dbc9cde7fc 네이버 블로그팀입니다. 이웃으로 추가해주세요.]]></description>
+        <item>
+            <title><![CDATA[어떤 글]]></title>
+            <description><![CDATA[글마다 붙는 설명이다. 소개글이 아니다.]]></description>
+        </item>
+    </channel>
+</rss>

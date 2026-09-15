@@ -9,6 +9,14 @@ import type {common as Ko} from "../ko/common";
  * (UX.md §8.1). Money terms: escrow, deposit, payout, settle.
  */
 export const common: typeof Ko = {
+  platform: {
+    x: "X",
+    telegram: "Telegram",
+    naver: "Naver Blog",
+    farcaster: "Farcaster",
+    tiktok: "TikTok",
+  } as Record<string, string>,
+
   meta: {
     title: "NARU — influencer marketing, paid out on verified results",
     description:
@@ -136,7 +144,13 @@ export const common: typeof Ko = {
   },
 
   term: {
-    post: {label: "Content post", desc: "Flat fee once it goes up per the brief", unitLabel: "post", source: "X post"},
+    post: {
+      label: "Content post",
+      desc: "Flat fee once it goes up per the brief",
+      unitLabel: "post",
+      source: "the post itself",
+      onPlatform: (platform) => `the ${platform} post`,
+    },
     conversion: {
       label: "Purchase",
       desc: "Paid per order that came through the discount code",

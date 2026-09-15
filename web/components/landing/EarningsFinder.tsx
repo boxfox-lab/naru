@@ -6,6 +6,7 @@ import {won} from "@/lib/core/store";
 import type {Campaign} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
 import {termCopy} from "@/lib/i18n/format";
+import {platformName} from "@/lib/i18n/format";
 
 /**
  * 크리에이터용 광고 찾기 — 목록이지 설득 섹션이 아니다.
@@ -78,7 +79,7 @@ function Card({c}: {c: Campaign}) {
           {c.eligibility.platform ? (
             <>
               <span className="mx-1.5">·</span>
-              {c.eligibility.platform}
+              {platformName(t, c.eligibility.platform)}
             </>
           ) : null}
         </p>

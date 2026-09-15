@@ -4,7 +4,7 @@ import {formatUnits, resolveToken} from "@/lib/core/tokens";
 import {won} from "@/lib/core/store";
 import type {Campaign, Term, TermKind} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
-import {termCopy} from "@/lib/i18n/format";
+import {termCopy, termSource} from "@/lib/i18n/format";
 import {StepHead} from "./Chrome";
 
 /* ─────────────────────────── 5. KPI 설정 ─────────────────────────── */
@@ -83,7 +83,7 @@ export default function KpiStep({draft, setDraft}: {draft: Campaign; setDraft: (
                     <TrustBadge trust={term.trust} />
                   </div>
                   <div className="mt-1 text-[11px] text-dim">
-                    {K.verifiedBy(copy.source)}
+                    {K.verifiedBy(termSource(t, term.kind, draft.eligibility.platform))}
                     {term.retentionDays > 0 ? K.retention(term.retentionDays) : ""}
                   </div>
                 </div>

@@ -12,6 +12,7 @@ import {useFunding} from "@/hooks/useFunding";
 import {useWallet} from "@/hooks/useWallet";
 import {useT} from "@/lib/i18n";
 import {termCopy} from "@/lib/i18n/format";
+import {platformName} from "@/lib/i18n/format";
 
 /** 고정되는 값 한 줄. 라벨을 왼쪽에 두고 값을 오른쪽 끝에 붙여 훑어보게 한다 */
 function Fixed({k, v}: {k: string; v: string}) {
@@ -203,7 +204,7 @@ export default function FundPage() {
               />
               <Fixed
                 k={f.gates.categoryPlatform}
-                v={`${campaign.eligibility.category} · ${campaign.eligibility.platform}`}
+                v={`${campaign.eligibility.category} · ${platformName(t, campaign.eligibility.platform)}`}
               />
               <Fixed k={f.gates.seats} v={f.gates.seatsValue(campaign.seats)} />
               {campaign.access === "allowlist" ? (

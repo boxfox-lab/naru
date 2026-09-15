@@ -21,7 +21,13 @@ export const TERM_PRESETS: TermPreset[] = [
     desc: "브리프대로 올리면 정액 지급",
     schema: "naru.post.v1",
     unitLabel: "건",
-    source: "X 게시물",
+    /*
+     * ⚠️ **매체를 못 박지 않는다.** `X 게시물` 이었는데, 커머스 목표는 기본 매체가
+     * 네이버 블로그라 (`defaultPlatform`) 화면이 실제와 다른 증거 출처를 선언했다.
+     * 매체 이름은 캠페인의 `eligibility.platform` 을 보고 화면이 붙인다
+     * (`lib/i18n/format.ts` `termSource`).
+     */
+    source: "게시물 원문",
     live: true,
     trust: "top",
     unitPrice: 150_000,
@@ -333,6 +339,17 @@ function rulesFor(segment: GoalSegment, text: Record<string, string>): BriefRule
   return shape.map((r) => ({...r, text: text[r.id] ?? ""}));
 }
 
+/**
+ * 이 목표가 기본으로 요구하는 매체 (온체인 표기).
+ *
+ * ⚠️ **한곳에서만 정한다.** 초안을 만드는 쪽과 그 초안을 설명하는 화면이 각자
+ * 계산하면 갈리고, 갈리면 화면이 실제와 다른 매체를 안내한다 — 그런데
+ * `eligibility` 는 예치 뒤에 못 고친다 (`CampaignEscrow.sol`, setter 없음).
+ */
+export function defaultPlatform(segment: GoalSegment): string {
+  return segment === "web3" ? "X" : "NaverBlog";
+}
+
 export function draftFromGoal(
   goal: Goal,
   brandName: string,
@@ -352,12 +369,19 @@ export function draftFromGoal(
     claimGraceDays: 14,
     disputeWindowDays: 3,
     access: "reputation",
-    /* Web3 KOL은 X(트위터)가 주 무대다. 목표에 따라 기본 조건이 갈린다 */
+    /*
+     * Web3 KOL은 X(트위터)가 주 무대다. 목표에 따라 기본 조건이 갈린다.
+     *
+     * ⚠️ 커머스 기본값이 `Instagram` 이었다. 인스타그램은 관측기가 없어서, 그
+     * 조건으로 예치된 캠페인은 참여해도 체인이 `PlatformMismatch` 로 되돌린다 —
+     * 그리고 `eligibility` 는 예치 뒤에 못 고친다 (`CampaignEscrow.sol`, setter
+     * 없음). 붙어 있는 매체만 기본값으로 쓴다 (`lib/observe/index.ts`).
+     */
     eligibility: {
       minTemp: 38,
       minFollowers: 10_000,
       category: goal.category,
-      platform: goal.segment === "web3" ? "X" : "Instagram",
+      platform: defaultPlatform(goal.segment),
     },
     allowlist: [],
     terms: goal.termKinds.map((k) => presetToTerm(preset(k), GOAL_BUDGET[k])),

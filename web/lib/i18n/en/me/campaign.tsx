@@ -80,15 +80,19 @@ Three drops at night, mostly on the dry patches.`,
     directBody:
       "This campaign has no advertiser review. Post per the requirements below, then paste the link.",
     observable: " It's checked the moment you paste it, and if it passes the posting fee lands right away.",
-    needXTitle: "Link your X account first",
-    needXBody: "We have to confirm the post came from your account before money goes out. Once is enough.",
-    needXLink: "My record → link it under Account",
+    needAccountTitle: (platform: string) => `Link your ${platform} account first`,
+    needAccountBody:
+      "We have to confirm the post came from your account before money goes out. Once is enough.",
+    needAccountLink: "My record → link it under Account",
     authorMismatch: (author, mine) =>
       `That post is from @${author}. Paste the link to a post from your linked account (@${mine}).`,
+    authorNotMine: (author) =>
+      `That post is from ${author}. Paste the link to a post from the account you verified.`,
+    notAuthored: "That post was forwarded. Paste the link to a post written on this channel.",
     mismatch: "What went up differs from what was reviewed",
     mismatchHint: (author) =>
       `Fix the post and paste the same link again. We checked it against @${author}.`,
-    unreadTitle: "We couldn't read the post from X just now",
+    unreadTitle: "We couldn't read the post just now",
     unreadBody: " · Nothing is wrong with what you posted. Submit it as-is and the advertiser checks it by eye.",
     submitPlain: "Submit it as-is",
     checking: "Checking the post…",
@@ -98,7 +102,10 @@ Three drops at night, mostly on the dry patches.`,
     noPost: "There's no post at that link. Check the address.",
     cannotCheck: "Can't check it right now",
     awaitingApproval: "The advertiser's approval isn't on-chain yet. The money goes out as soon as it is.",
-    noXLink: "We couldn't confirm your X account link. Reconnect it under My record → Account.",
+    noAccountLink:
+      "We couldn't confirm a verified account on the platform this campaign asks for. Verify it under My record → Account.",
+    platformMismatch:
+      "That post isn't on the platform this campaign asks for. Paste a link to a post on that platform.",
     capReached: "You've already received everything this campaign pays you. Leave the post up.",
     capUnknown: "We couldn't check how many you have left",
   },

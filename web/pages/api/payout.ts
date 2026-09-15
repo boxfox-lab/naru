@@ -1,13 +1,27 @@
 import type {NextApiRequest, NextApiResponse} from "next";
 import type {Address} from "viem";
-import {campaignFromChain} from "@/lib/chain/campaignMeta";
+import {b32ToString, campaignFromChain} from "@/lib/chain/campaignMeta";
 import {isAddress} from "@/lib/chain";
 import {checkBrief} from "@/lib/core/brief";
-import {observeXPost, parseXPostId} from "@/lib/observe/x";
-import {readCampaignMetaFor, readChainCampaign, readUnitsClaimed} from "@/lib/chain/onchain";
+import {
+  isVerified,
+  mismatchedGates,
+  unverifiedGates,
+  type QualificationSource,
+} from "@/lib/core/qualification";
+import {routePostUrl} from "@/lib/observe";
+import type {ObserveAdapter} from "@/lib/observe/types";
+import {findIdentities, type Identity} from "@/lib/server/identity";
+import {handleOwner} from "@/lib/server/identityIndex";
+import {
+  readCampaignMetaFor,
+  readChainCampaign,
+  readMembership,
+  readUnitsClaimed,
+} from "@/lib/chain/onchain";
 import {attestorReady, payOnchain, revertCode} from "@/lib/server/attestor";
 import {resolveQualification} from "@/lib/server/qualification";
-import {requireSession} from "@/lib/server/session";
+import {requireSession, type Session} from "@/lib/server/session";
 
 /**
  * 게시물이 확인되면 온체인으로 지급한다.
@@ -16,11 +30,64 @@ import {requireSession} from "@/lib/server/session";
  * 클라이언트가 보낸 관측 결과를 믿지 않는다. 돈이 나가는 판정이라 근거는
  * 서버가 직접 만든 것이어야 한다.
  *
- * 같은 이유로 **받는 주소와 X 계정도 본문에서 받지 않는다.** 둘 다 세션에서
- * 꺼낸다 — 서버가 서명으로 확인한 주소(`/api/session/address`)와 서버가 코드
- * 게시를 확인한 핸들(`/api/session/x`)이다. 전에는 본문에서 받아서, 주소와
- * 캠페인 번호만 알면 남의 게시물로 자기 지갑에 지급을 유발할 수 있었다.
+ * 같은 이유로 **받는 주소와 계정도 본문에서 받지 않는다.** 주소는 세션에서 꺼내고
+ * (서버가 서명으로 확인한 것), 계정은 **체인의 신원 기록**에서 읽는다. 전에는
+ * 본문에서 받아서, 주소와 캠페인 번호만 알면 남의 게시물로 자기 지갑에 지급을
+ * 유발할 수 있었다.
+ *
+ * ⚠️ **매체는 주소의 호스트에서 고른다** (`routePostUrl`). 그리고 캠페인이 조건으로
+ * 건 매체와 같아야 한다 — 다르면 관측 전에 끝낸다. 예전에는 체인까지 가서
+ * `PlatformMismatch` 로 되돌아왔고, 그때는 이미 어테스테이션 발급 가스를 쓴 뒤였다.
  */
+
+/** 작성자 대조에 쓸 계정. 불변 식별자가 없는 옛 기록은 핸들로만 대조한다 */
+interface LinkedAuthor {
+  authorId: string | null;
+  handle: string;
+}
+
+/**
+ * 이 지갑이 이 매체에서 "내가 올린 글" 이라고 말할 수 있는 계정을 고른다.
+ *
+ * 근거는 체인의 신원 기록이다. 다만 그것만 보면 **참여는 되는데 지급만 안 되는**
+ * 비대칭이 생긴다: `/api/session/link` 는 소유 증명을 끝낸 뒤 `issueIdentity` 가
+ * 가스 부족·RPC 오류로 실패하면 `onchain: false` 로 연결만 알리고 쿠키에 핸들을
+ * 남기는데, `resolveQualification` 은 바로 그 경우를 위해 쿠키 폴백을 두고 있어서
+ * `/api/join` 은 온체인에 올라간다. 여기서만 `no_account_link` 로 끝내면
+ * 크리에이터는 "인증해 주세요" 를 받고, 시키는 대로 다시 인증해도 `issueIdentity`
+ * 가 계속 실패하는 한 같은 자리에 멈춘다.
+ *
+ * 쿠키가 말할 수 있는 매체는 X 하나뿐이다 — `link.ts` 가 X 만 쿠키에 넣는다.
+ */
+async function linkedAuthor(
+  adapter: ObserveAdapter,
+  identities: Identity[],
+  session: Session,
+  recipient: string,
+): Promise<LinkedAuthor | null> {
+  const want = adapter.onchain.trim().toLowerCase();
+  const identity = identities.find((i) => i.platform.trim().toLowerCase() === want);
+  if (identity) return {authorId: identity.authorId, handle: identity.handle};
+
+  if (want !== "x" || !session.xHandle) return null;
+
+  /*
+   * ⚠️ **쿠키를 쓰기 전에 이 핸들의 주인을 체인에 다시 묻는다.**
+   *
+   * 쿠키는 발급 시점의 사실이고 그대로 남는다. 그 사이에 다른 지갑이 같은 계정을
+   * 제대로 묶었으면, 쿠키를 그냥 믿을 때 한 계정으로 두 지갑이 각각 대금을 받는다
+   * (`link.ts` 가 잠금까지 걸어 막고 있는 바로 그것이다).
+   *
+   * 못 읽으면 쓰지 않는다 — 인증은 다시 하면 되지만 잘못 지급하면 되돌릴 경로가
+   * 없다. `link.ts` 의 중복 검사와 같은 방향으로 닫는다.
+   */
+  const owned = await handleOwner(adapter.onchain, session.xHandle);
+  if (owned.status !== "ok") return null;
+  if (owned.owner && owned.owner.toLowerCase() !== recipient.toLowerCase()) return null;
+
+  /* 옛 X 어테스테이션과 같다 — 불변 식별자가 없으니 핸들로 대조한다 */
+  return {authorId: null, handle: session.xHandle};
+}
 
 interface Body {
   url?: unknown;
@@ -47,12 +114,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!recipient || !isAddress(recipient)) {
     return res.status(400).json({error: "no payout address in session", code: "no_session_address"});
   }
-  /* 서버가 확인한 X 계정. 없으면 "이 사람이 올렸다"를 말할 수 없어 지급하지 않는다 */
-  const handle = session.xHandle;
-  if (!handle) {
-    return res.status(200).json({status: "no_x_link", code: "no_x_link"});
-  }
-
   const {url, campaignId, termId, units} = (req.body ?? {}) as Body;
 
   if (typeof url !== "string" || !url.trim()) {
@@ -71,14 +132,52 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(400).json({error: "termId must be a non-negative integer"});
   }
 
-  let postId: string;
-  try {
-    postId = parseXPostId(url);
-  } catch (err) {
-    return res.status(400).json({error: (err as Error).message});
+  const routed = routePostUrl(url);
+  if (!routed.ok) {
+    /* 주소가 틀린 건 관측 실패가 아니다. 고쳐서 다시 넣으면 된다 */
+    return res.status(400).json({error: "could not read that link", code: routed.code});
+  }
+  const {adapter} = routed;
+
+  /*
+   * 캠페인이 건 매체와 다르면 여기서 끝낸다.
+   *
+   * 조건을 안 걸었으면(빈 값) 아무 매체나 받는다 — 컨트랙트도 그렇게 본다.
+   */
+  const chain = await readChainCampaign(campaignId);
+  if (!chain) return res.status(400).json({error: "no such campaign on chain"});
+
+  const wantPlatform = b32ToString(chain.eligibility.platform);
+  if (wantPlatform && wantPlatform.toLowerCase() !== adapter.onchain.toLowerCase()) {
+    return res.status(200).json({status: "platform_mismatch", code: "platform_mismatch"});
   }
 
-  const seen = await observeXPost(postId);
+  /*
+   * 이 매체의 계정이 이 지갑에 묶여 있어야 한다. 없으면 "이 사람이 올렸다" 를
+   * 말할 수 없어 지급하지 않는다.
+   *
+   * ⚠️ 근거는 체인이다. 쿠키(`session.xHandle`)를 보면 세션이 만료된 크리에이터가
+   * 이미 인증했는데도 지급에서 막힌다.
+   */
+  const lookup = await findIdentities(recipient as Address);
+  if (lookup.status === "unreadable") {
+    /*
+     * 못 읽은 것을 "안 묶여 있음" 으로 바꾸지 않는다. 바꾸면 이미 인증한 사람에게
+     * 다시 인증하라고 말하게 되고, 시키는 대로 해도 원인과 무관해서 안 풀린다.
+     */
+    return res.status(200).json({status: "identity_unreadable", code: "identity_unreadable"});
+  }
+  const author = await linkedAuthor(adapter, lookup.identities, session, recipient);
+  if (!author) {
+    /*
+     * ⚠️ 상태 이름이 `no_x_link` 였다. 화면이 그 이름으로 분기해서 "X 계정 연결을
+     * 확인하지 못했어요" 를 띄웠는데, 없는 건 이 광고가 요구하는 매체의 계정이지
+     * X 가 아니다 — 시키는 대로 X 를 다시 연결해도 안 풀린다.
+     */
+    return res.status(200).json({status: "no_account_link", code: "no_account_link"});
+  }
+
+  const seen = await adapter.observePost(routed.ref);
   if (seen.status !== "ok") {
     /* 관측이 안 되면 지급하지 않는다. 미달성으로 기록하지도 않는다 (RULES.md §3.2) */
     return res.status(200).json({
@@ -87,9 +186,35 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       reason: seen.status === "deleted" ? undefined : seen.reason,
     });
   }
-  /* 세션에 묶인 계정이 올린 글이어야 한다. 남의 글로는 통과하지 못한다 */
-  if (seen.observation.authorHandle.toLowerCase() !== handle.replace(/^@/, "").toLowerCase()) {
+  /*
+   * 이 지갑에 묶인 계정이 올린 글이어야 한다. 남의 글로는 통과하지 못한다.
+   *
+   * ⚠️ **불변 식별자로 대조한다.** 핸들은 바뀌고, 놓아준 핸들은 남이 가져간다 —
+   * 문자열만 비교하면 인증했던 계정이 아닌 계정의 글이 통과할 수 있다.
+   * 옛 X 어테스테이션에는 식별자가 없으므로(`authorId === null`) 그때는
+   * 지금까지처럼 핸들로 비교한다.
+   */
+  const sameAuthor =
+    author.authorId && seen.observation.authorId
+      ? author.authorId === seen.observation.authorId
+      : seen.observation.authorHandle.trim().toLowerCase() ===
+        author.handle.replace(/^@/, "").trim().toLowerCase();
+  if (!sameAuthor) {
     return res.status(200).json({status: "author_mismatch", author: seen.observation.authorHandle});
+  }
+
+  /*
+   * 작성자가 맞아도 **직접 쓴 글이 아닐 수 있다.**
+   *
+   * 텔레그램은 남의 채널 글을 한 번 전달하면 주소·`data-post`·채널 id 가 전부 내
+   * 채널 것이 되고 본문만 원본이다 — 바로 위 대조가 통과하고 규칙도 통과한다.
+   * 같은 원본 글을 N 개 채널이 각자 전달하면 N 명이 각자 받는다. 인증 경로는
+   * 이걸 막고 있었는데(`ownershipGuard`) 그건 계정을 묶을 때 한 번뿐이라
+   * 지급에는 아무 효력이 없었다.
+   */
+  const authored = await adapter.authorGuard?.(seen.observation);
+  if (authored) {
+    return res.status(200).json({status: "not_authored", code: authored});
   }
 
   /*
@@ -102,9 +227,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
    * 예치할 때 컨트랙트에 고정된 `rulesHash`와 같은지 본다. 다르면 판정하지 않는다 —
    * "나중에 규칙을 바꿔 지급을 거부할 수 없다"가 이 대조로 성립한다.
    */
-  const chain = await readChainCampaign(campaignId);
-  if (!chain) return res.status(400).json({error: "no such campaign on chain"});
-
   const found = await readCampaignMetaFor(chain);
   if (!found) {
     return res.status(200).json({
@@ -126,6 +248,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (failed.length > 0) {
     return res.status(200).json({
       status: "rules_failed",
+      /* 화면은 코드로 문장을 만든다. `checks` 의 `text` 는 광고주가 적은 원문이다 */
+      code: "rules_failed",
       checks: failed.map((c) => ({text: c.text, note: c.note})),
     });
   }
@@ -168,7 +292,74 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
    * 올리기 때문이다 (참여 때 실패했거나 예전 방식으로 참여한 사람을 막지 않으려고).
    * 본문에서 받지 않는다 — 받으면 팔로워를 적어 보내 조건을 우회할 수 있다.
    */
-  const q = await resolveQualification(session);
+  /*
+   * ⚠️ **위에서 읽은 신원을 넘긴다.** 안 넘기면 지급 한 번에 체인 훑기가 두 번 돈다 —
+   * 지연이 두 배가 되고, 그 읽기는 fail-closed 라 `identity_unreadable` 로 떨어질
+   * 확률도 두 배가 된다 (규칙을 다 통과한 사람이 대금을 못 받는다). 같은 주소
+   * (`recipient === session.address`)로 읽은 목록이라 그대로 쓸 수 있다.
+   */
+  const q = await resolveQualification(session, {platform: adapter.onchain, lookup});
+  if (q.unreadable) {
+    /*
+     * 위에서 읽은 목록을 넘겼으니 지금은 여기 걸리지 않는다. 그래도 남겨 둔다 —
+     * 넘기는 인자가 빠지는 날 이 자리가 조용히 "미확인" 으로 눕지 않게 하는 그물이다.
+     */
+    return res.status(200).json({status: "identity_unreadable", code: "identity_unreadable"});
+  }
+
+  /*
+   * 참여 때와 **같은 잣대로** 본다.
+   *
+   * `/api/join` 은 확인하지 못한 값으로 서명하지 않으려고 `unverifiedGates` 를
+   * 거친다. 그런데 지급 경로에는 그 검사가 없었고, 바로 아래 `payOnchain` 은
+   * 참여가 없으면 그 자리에서 참여를 올린다 — 참여에서 막힌 사람이 지급을 직접
+   * 부르면 같은 값이 검사 없이 서명돼 통과했다. 매체가 잘라 준 팔로워가 임계값
+   * 눈금 안에 드는 경우가 그 구멍이었다 (`followersAmbiguous`).
+   *
+   * ⚠️ Reputation 캠페인에서만 본다. 다른 접근 방식(공개·allowlist)에서는
+   * 컨트랙트가 자격 어테스테이션을 아예 안 읽으므로, 조건이 적혀 있어도 그건
+   * 판정에 쓰이지 않는다 — 거기서 막으면 안 막아도 될 사람을 막는다.
+   *
+   * ⚠️ **그리고 참여가 아직 안 올라갔을 때만 본다.**
+   *
+   * 컨트랙트의 `pay()` 는 Reputation 캠페인에서 `joined[campaignId][influencer]`
+   * 하나만 확인한다 — 자격 값을 다시 읽지 않는다 (`CampaignEscrow.sol`). 그래서
+   * 이미 참여를 마친 사람에게 이 검사를 걸면, 체인이 내주는 대금을 서버가 막는
+   * 것이 된다. 참여할 때 `/api/join` 이 같은 잣대로 이미 통과시킨 사람이다.
+   * 매체 프로필을 그 순간 못 읽어 팔로워가 `unverified` 로 눕기만 해도 그렇게
+   * 되고, `score`·`category` 는 `resolveQualification` 이 늘 `unverified` 로
+   * 두므로 그 둘을 건 캠페인에서는 다시 눌러도 영영 안 풀린다.
+   *
+   * 막으려던 구멍은 **참여가 없을 때만** 열린다: 그때 아래 `payOnchain` 이 그
+   * 자리에서 `joinCampaign` 을 올리므로, 참여에서 걸린 사람이 지급을 직접 부르면
+   * 같은 값이 검사 없이 서명된다. 그 경우에만 검사한다.
+   *
+   * 못 읽으면(`null`) 검사하는 쪽으로 둔다 — 구멍을 열어 두지 않는다. 그때는
+   * `payOnchain` 의 `joinOnchain` 도 같은 값을 못 읽어 어차피 지급이 안 나간다.
+   */
+  const membership = chain.access === 2 ? await readMembership(campaignId, recipient as Address) : null;
+  if (chain.access === 2 && !membership?.joined) {
+    const el = {
+      minTemp: chain.eligibility.minScore / 10,
+      minFollowers: chain.eligibility.minFollowers,
+      category: b32ToString(chain.eligibility.category),
+      platform: wantPlatform,
+    };
+    const ungated = [...mismatchedGates(el, q.set), ...unverifiedGates(el, q.set)];
+    if (ungated.length > 0) {
+      const fields = [...new Set(ungated.map((g) => g.field))];
+      return res.status(200).json({
+        status: "unverifiable",
+        fields,
+        /*
+         * 눈금 때문에 판정이 안 되는 것과 계정을 안 묶은 것은 크리에이터가 할 수
+         * 있는 일이 다르다. 합쳐서 "인증해 주세요" 만 띄우면, 이미 인증한 사람이
+         * 다시 인증해도 매체가 값을 반올림해 주는 한 결과가 안 바뀐다.
+         */
+        code: onlyAmbiguousFollowers(fields, q) ? "followers_ambiguous" : "unverifiable_payout",
+      });
+    }
+  }
 
   try {
     const result = await payOnchain({
@@ -180,6 +371,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       snapshotHash: seen.observation.snapshotHash as `0x${string}`,
       postId: seen.observation.postId,
       observedAt: seen.observation.fetchedAt,
+      /* 어느 경로로 봤는지를 어테스테이션에 남긴다 — 감사자가 신뢰도를 구분한다 */
+      sourceKind: adapter.sourceKind,
       credential: {
         score: q.set.score.value,
         followers: q.set.followers.value,
@@ -206,4 +399,18 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       reason: message.slice(0, 200),
     });
   }
+}
+
+/**
+ * 막고 있는 것이 **팔로워 눈금 하나뿐**인가.
+ *
+ * 매체가 유효숫자로 잘라 준 팔로워가 임계값 눈금 안에 들면 통과라고도 미달이라고도
+ * 말할 수 없다 (`followersAmbiguous`). 값은 이미 확인된 것이라 계정 인증을 다시
+ * 해도 달라지지 않는다 — 안내를 갈라야 하는 이유가 그것이다.
+ */
+function onlyAmbiguousFollowers(
+  fields: string[],
+  q: {set: {followers: {source: QualificationSource}}},
+): boolean {
+  return fields.length === 1 && fields[0] === "followers" && isVerified(q.set.followers.source);
 }

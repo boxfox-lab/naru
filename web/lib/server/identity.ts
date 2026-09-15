@@ -80,10 +80,46 @@ const FIELDS = [
   {type: "bytes32"}, // sourceHash — 관측 원문 해시
 ] as const;
 
+
+/**
+ * 어테스테이션에 적히는 `handle` 문자열의 형식.
+ *
+ * 매체가 하나였을 때는 X 핸들 한 줄이면 됐다. 매체가 늘면서 **불변 식별자**를 같이
+ * 실어야 한다 — 핸들은 바뀌고, 놓아준 핸들은 남이 가져간다. 텔레그램 채널 id,
+ * 네이버 blogNo, Farcaster fid, TikTok author.id 가 그 자리에 들어간다.
+ *
+ * ⚠️ 스키마는 그대로다. `handle` 이 이미 `string` 이라 길이 제한이 없고,
+ * `IDENTITY_SCHEMA_UID` 는 필드 타입에서 파생되므로 다시 등록할 필요가 없다.
+ *
+ * ⚠️ **구분자가 없으면 옛 X 어테스테이션이다.** 2026-08 이전에 발급된 것들이 그렇고,
+ * 그것들은 여전히 유효해야 한다. 다섯 매체의 핸들 문자셋에 `|` 가 없어서 이 구분이
+ * 안전하다 (X `[A-Za-z0-9_]`, 텔레그램·네이버·TikTok·Farcaster 도 마찬가지).
+ */
+const HANDLE_V2 = "v2";
+
+export function formatIdentityHandle(handle: string, authorId: string): string {
+  /* 식별자를 못 얻은 매체는 옛 형식으로 남긴다 — 없는 값을 지어내지 않는다 */
+  if (!authorId) return handle;
+  return `${HANDLE_V2}|${handle}|${authorId}`;
+}
+
+export function parseIdentityHandle(stored: string): {handle: string; authorId: string | null} {
+  const parts = stored.split("|");
+  if (parts.length === 3 && parts[0] === HANDLE_V2) {
+    return {handle: parts[1] ?? "", authorId: parts[2] || null};
+  }
+  return {handle: stored, authorId: null};
+}
+
 export interface Identity {
   address: Address;
   platform: string;
   handle: string;
+  /**
+   * 플랫폼 내부의 불변 식별자. 핸들이 바뀌어도 이건 그대로다.
+   * 옛 X 어테스테이션에는 없다 (`null`) — 그때는 핸들 문자열로만 대조한다.
+   */
+  authorId: string | null;
   followers: number;
   verifiedAt: number;
   /** 관측 원문 해시. 같은 핸들을 다시 쳐서 대조할 수 있다 */
@@ -110,6 +146,8 @@ export async function issueIdentity(input: {
   address: Address;
   platform: string;
   handle: string;
+  /** 플랫폼 내부의 불변 식별자. 없으면 빈 문자열 (옛 형식으로 적힌다) */
+  authorId?: string;
   followers: number;
   sourceHash: Hex;
 }): Promise<Hex> {
@@ -132,7 +170,7 @@ export async function issueIdentity(input: {
           data: encodeAbiParameters(FIELDS, [
             input.address,
             stringToHex(input.platform, {size: 32}),
-            input.handle,
+            formatIdentityHandle(input.handle, input.authorId ?? ""),
             BigInt(Math.max(0, Math.floor(input.followers))),
             BigInt(Math.floor(Date.now() / 1000)),
             input.sourceHash,
@@ -152,64 +190,144 @@ export async function issueIdentity(input: {
 }
 
 /**
- * 이 주소의 신원을 체인에서 읽는다. 가장 최근에 확인된 것.
+ * 신원 어테스테이션을 읽어 온다 — **오래된 것부터** 순서대로.
  *
- * 스키마·발급자·수신자가 모두 인덱스된 토픽이라 좁혀 물을 수 있다 —
- * 전체를 훑지 않는다.
+ * `recipient` 를 주면 그 주소 것만, 안 주면 우리 어테스터가 낸 것 전부다.
+ * 스키마·발급자·수신자가 전부 인덱스된 토픽이라 좁혀 물을 수 있다.
+ *
+ * ⚠️ 실패를 빈 배열로 바꾸지 않는다 — 던진다. "안 묶여 있음" 과 "못 읽음" 을 합치면
+ * RPC 가 흔들릴 때 남의 핸들이 통과한다.
  */
-export async function findIdentity(address: Address): Promise<Identity | null> {
-  if (!identityReady()) return null;
+async function readIdentities(recipient?: Address): Promise<Identity[]> {
   const {pub, account} = clients();
-  try {
-    const head = await pub.getBlockNumber();
-    const logs = await getLogsChunked(ESCROW_FROM_BLOCK, head, (fromBlock, toBlock) =>
-      pub.getLogs({
-        address: EAS_ADDRESS as Address,
-        event: ATTESTED_EVENT,
-        args: {
-          schemaUID: IDENTITY_SCHEMA_UID as Hex,
-          attester: account.address,
-          recipient: address,
-        },
-        fromBlock,
-        toBlock,
-      }),
-    );
+  const head = await pub.getBlockNumber();
+  const logs = await getLogsChunked(ESCROW_FROM_BLOCK, head, (fromBlock, toBlock) =>
+    pub.getLogs({
+      address: EAS_ADDRESS as Address,
+      event: ATTESTED_EVENT,
+      args: {
+        schemaUID: IDENTITY_SCHEMA_UID as Hex,
+        attester: account.address,
+        ...(recipient ? {recipient} : {}),
+      },
+      fromBlock,
+      toBlock,
+    }),
+  );
 
-    /* 최근 것부터 본다. 팔로워는 변하므로 마지막 확인이 맞다 */
-    for (const log of logs.reverse()) {
-      const a = await pub
-        .readContract({
-          address: EAS_ADDRESS as Address,
-          abi: EAS_READ_ABI,
-          functionName: "getAttestation",
-          args: [log.args.uid as Hex],
-        })
-        .catch(() => null);
-      if (!a || a.revocationTime > 0n) continue;
-      try {
-        const [who, platform, handle, followers, verifiedAt, sourceHash] = decodeAbiParameters(
-          FIELDS,
-          a.data,
-        );
-        if ((who as string).toLowerCase() !== address.toLowerCase()) continue;
-        return {
-          address: who as Address,
-          platform: (platform as string).replace(/^0x/, "")
-            ? Buffer.from((platform as string).slice(2), "hex").toString("utf8").replace(/\0+$/, "")
-            : "",
-          handle: handle as string,
-          followers: Number(followers),
-          verifiedAt: Number(verifiedAt),
-          sourceHash: sourceHash as Hex,
-          uid: log.args.uid as Hex,
-        };
-      } catch {
-        continue;
-      }
+  const out: Identity[] = [];
+  for (const log of logs) {
+    /*
+     * ⚠️ **읽기 실패를 건너뛰지 않는다.**
+     *
+     * 전에는 `.catch(() => null)` 뒤에 `continue` 였다. 그러면 RPC 가 이 한 건에만
+     * 흔들려도 그 신원이 목록에서 조용히 빠지는데, 함수는 정상 반환한다 — 부르는
+     * 쪽에서는 "안 묶여 있음" 과 구분되지 않는다. 그 상태로 색인이 5분간 캐시되면
+     * 이미 남에게 묶인 계정이 두 번째 지갑에도 묶이고, 같은 게시물로 1인당 상한을
+     * 두 배로 받는다 (`identityIndex.ts` 머리말이 막겠다고 한 바로 그 경로다).
+     *
+     * 그래서 몇 번 다시 물어보고, 그래도 안 되면 던진다. 목록 전체가 실패해야
+     * 부르는 쪽이 fail-closed 로 갈 수 있다.
+     */
+    const a = await readAttestation(pub, log.args.uid as Hex);
+    /* 철회된 것은 없는 것으로 본다 — 핸들 이전의 유일한 탈출구가 철회다 */
+    if (a.revocationTime > 0n) continue;
+    try {
+      const [who, platform, stored, followers, verifiedAt, sourceHash] = decodeAbiParameters(
+        FIELDS,
+        a.data,
+      );
+      if (recipient && (who as string).toLowerCase() !== recipient.toLowerCase()) continue;
+      const {handle, authorId} = parseIdentityHandle(stored as string);
+      out.push({
+        address: who as Address,
+        platform: b32Text(platform as string),
+        handle,
+        authorId,
+        followers: Number(followers),
+        verifiedAt: Number(verifiedAt),
+        sourceHash: sourceHash as Hex,
+        uid: log.args.uid as Hex,
+      });
+    } catch {
+      continue;
     }
-  } catch {
-    /* 못 읽으면 null. 지어내지 않는다 */
   }
-  return null;
+  return out;
+}
+
+/**
+ * 어테스테이션 하나를 읽는다. 몇 번 다시 물어보고, 그래도 안 되면 던진다.
+ *
+ * 실패를 값으로 바꾸지 않는 게 이 함수의 전부다 — "못 읽었다" 가 "없다" 로
+ * 둔갑하는 자리를 하나도 남기지 않는다.
+ */
+async function readAttestation(
+  pub: ReturnType<typeof clients>["pub"],
+  uid: Hex,
+  attempts = 3,
+) {
+  let last: unknown;
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      return await pub.readContract({
+        address: EAS_ADDRESS as Address,
+        abi: EAS_READ_ABI,
+        functionName: "getAttestation",
+        args: [uid],
+      });
+    } catch (err) {
+      last = err;
+      if (i < attempts) await new Promise((f) => setTimeout(f, 200 * i));
+    }
+  }
+  throw new Error(`could not read attestation ${uid}: ${(last as Error)?.message ?? "unknown"}`);
+}
+
+/** bytes32 에 담긴 문자열을 되꺼낸다 (뒤쪽 0 패딩 제거) */
+function b32Text(raw: string): string {
+  if (!raw || !raw.startsWith("0x")) return "";
+  return Buffer.from(raw.slice(2), "hex").toString("utf8").replace(/\0+$/, "");
+}
+
+/**
+ * 신원 조회 결과.
+ *
+ * ⚠️ **"안 묶여 있다" 와 "지금 못 읽었다" 를 절대 합치지 않는다.** 전에는 읽기가
+ * 실패하면 빈 배열이었다. 그러면 X 를 이미 인증한 사람이 텔레그램 어테스테이션
+ * 하나 때문에 지급에서 막히고, 화면은 "이 매체의 계정 인증이 확인되지 않았어요.
+ * 내 기록에서 먼저 인증해 주세요" 를 띄운다 — 이미 한 일을 다시 하라는 말이고,
+ * 시키는 대로 해도 원인(다른 매체 한 건의 읽기 실패)과 무관해서 안 풀린다.
+ */
+export type IdentityLookup =
+  | {status: "ok"; identities: Identity[]}
+  /** 지금은 모른다. 인증이 없다는 뜻이 **아니다** */
+  | {status: "unreadable"};
+
+/**
+ * 이 주소의 신원을 **매체별로 하나씩** 돌려준다. 각 매체의 가장 최근 확인.
+ *
+ * ⚠️ 매체별로 나눠야 하는 이유: 예전에는 "가장 최근 하나" 만 돌려줬다. 그러면
+ * 텔레그램을 인증하는 순간 그 사람의 기존 X 캠페인이 체인에서 `PlatformMismatch`
+ * 로 막힌다 — 인증을 하나 더 했다고 이미 하던 일이 끊기는 건 말이 안 된다.
+ */
+export async function findIdentities(address: Address): Promise<IdentityLookup> {
+  /* 어테스터 설정이 없으면 체인에 아무것도 없다. 못 읽은 것과 다르다 */
+  if (!identityReady()) return {status: "ok", identities: []};
+  try {
+    const all = await readIdentities(address);
+    const latest = new Map<string, Identity>();
+    /* 오래된 것부터 오므로 나중 것이 이긴다 */
+    for (const id of all) latest.set(id.platform.toLowerCase(), id);
+    return {status: "ok", identities: [...latest.values()]};
+  } catch {
+    /* 못 읽으면 못 읽었다고 말한다. 빈 목록으로 바꾸지 않는다 */
+    return {status: "unreadable"};
+  }
+}
+
+/** 우리 어테스터가 낸 신원 전부. 핸들 색인(`identityIndex.ts`)이 쓴다 */
+export async function readAllIdentities(): Promise<Identity[]> {
+  if (!identityReady()) throw new Error("attestor is not configured");
+  return readIdentities();
 }

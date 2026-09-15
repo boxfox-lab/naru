@@ -1,26 +1,21 @@
-import {keccak256, toHex} from "viem";
+import {hasLinkCode as has, linkCode} from "./link";
 
 /**
- * X 계정 인증 코드.
+ * X 인증 코드 — `link.ts` 의 얇은 껍데기.
  *
- * 문제: 게시물을 읽어도 "이 사람이 올렸다"는 말할 수 없다. 남의 글 주소를 넣어도
- * 규칙만 맞으면 통과하기 때문이다.
+ * ⚠️ **값이 달라졌다.** 재료(`x-link:{소문자 주소}` 의 keccak)는 그대로지만 길이가
+ * 8자에서 16자로 늘었다 (`link.ts` 의 `CODE_LEN`). 새 코드는 옛 코드로 시작하는
+ * 접두 확장이라 눈으로는 비슷해 보이는데, `hasLinkCode` 는 16자 문자열을 통째로
+ * 찾으므로 **옛 8자 코드만 담은 글로는 재인증이 안 된다** — 그 사람은 새 코드로
+ * 한 번 더 올려야 한다.
  *
- * 해결: 우리가 준 코드를 그 계정으로 한 번 올리게 한다. 그 계정에 글을 쓸 수 있는
- * 사람만 코드를 게시할 수 있으므로, 게시물의 작성자 핸들을 그 사람 것으로 묶는다.
- *
- * ⚠️ 코드는 **지갑 주소**에서 나온다. 예전에는 크리에이터 id 였는데, 지갑이 신원이
- * 되면서 그러면 안 된다 — 세션이 바뀌거나 다시 로그인하면 코드가 달라져서, 이미
- * 올려 둔 글로 재인증을 못 하게 된다. 주소로 묶으면 언제 다시 와도 같은 코드다.
- *
- * ⚠️ 코드는 계정 소유를 증명하지, 비밀을 지키지 않는다. 공개된 게시물에 들어가므로
- * 남이 볼 수 있다 — 다만 남의 계정으로는 올릴 수 없으니 목적은 달성된다.
+ * 그래도 되돌리지 않는다. 8자는 32비트라 남의 코드와 같은 코드가 나오는 지갑을
+ * 갈아서 만들 수 있었다 — 길이가 곧 방어인 이유는 `link.ts` 머리말에 적혀 있다.
  */
 export function xLinkCode(address: string): string {
-  return `naru-${keccak256(toHex(`x-link:${address.toLowerCase()}`)).slice(2, 10)}`;
+  return linkCode("x", address);
 }
 
-/** 인증용 게시물이 맞는지 — 코드가 본문에 있어야 한다 */
 export function hasLinkCode(text: string, address: string): boolean {
-  return text.toLowerCase().includes(xLinkCode(address).toLowerCase());
+  return has(text, "x", address);
 }

@@ -1,8 +1,8 @@
 import {Tag} from "@/components/ui";
-import {GOALS} from "@/lib/core/presets";
+import {GOALS, defaultPlatform} from "@/lib/core/presets";
 import type {Goal} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
-import {termCopy} from "@/lib/i18n/format";
+import {termCopy, termSource} from "@/lib/i18n/format";
 import {StepHead} from "./Chrome";
 
 /* ─────────────────────────── 1. 목표 선택 ─────────────────────────── */
@@ -51,7 +51,10 @@ export default function GoalStep({onPick}: {onPick: (goal: Goal) => void}) {
                 return (
                   <div key={kind} className="flex items-baseline gap-2">
                     <dt className="text-[12px] font-medium text-fg">{copy.label}</dt>
-                    <dd className="text-[11px] text-dim">{copy.source}</dd>
+                    {/* 아직 초안이 없다 — 이 목표를 고르면 정해질 매체로 말한다 */}
+                    <dd className="text-[11px] text-dim">
+                      {termSource(t, kind, defaultPlatform(goal.segment))}
+                    </dd>
                   </div>
                 );
               })}

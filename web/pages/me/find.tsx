@@ -9,6 +9,7 @@ import {amountText, resolveToken, won} from "@/lib/core/tokens";
 import type {AppState, Campaign, Influencer, TermKind} from "@/lib/core/types";
 import {type Dict, useT} from "@/lib/i18n";
 import {gateMissingText, termCopy} from "@/lib/i18n/format";
+import {platformName} from "@/lib/i18n/format";
 
 /**
  * 참여할 수 있는 광고.
@@ -237,7 +238,7 @@ function AdCard({row}: {row: Row}) {
         <Meter value={row.taken} max={c.seats} tone={almostFull ? "lantern" : "tide"} />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-dim">
           <span>
-            {c.eligibility.platform} · {c.eligibility.category}
+            {platformName(t, c.eligibility.platform)} · {c.eligibility.category}
           </span>
           <span className={almostFull ? "font-semibold text-lantern" : undefined}>
             {row.seatsLeft > 0 ? F.card.seatsLeft(c.seats, row.seatsLeft) : F.card.seatsFull}

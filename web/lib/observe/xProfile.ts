@@ -16,6 +16,10 @@
  * 못 읽은 것을 "없다"로 바꾸지 않는다.
  */
 
+import {normalizeHandle, type ProfileResult} from "./types";
+
+export {normalizeHandle};
+
 /** X 웹 클라이언트의 공개 베어러. 비밀이 아니다 — 브라우저 번들에 들어 있는 값이다 */
 const PUBLIC_BEARER =
   "AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA";
@@ -42,22 +46,6 @@ const FEATURES = {
   responsive_web_graphql_timeline_navigation_enabled: true,
 };
 
-export interface XProfile {
-  handle: string;
-  followers: number;
-  /** 계정 개설 시각(초). 갓 만든 계정을 거를 때 쓸 수 있다 */
-  createdAt: number | null;
-  /** 관측 원문의 해시. 제3자가 같은 핸들을 다시 쳐서 대조하는 기준점 */
-  snapshotHash: string;
-  fetchedAt: number;
-}
-
-export type ProfileResult =
-  | {status: "ok"; profile: XProfile}
-  /** 그 핸들이 없다 (또는 정지) */
-  | {status: "missing"}
-  /** 지금은 읽지 못했다. **조건 미달이 아니다** */
-  | {status: "unavailable"; reason: string};
 
 /**
  * 게스트 토큰은 짧게 산다. 요청마다 새로 받는 대신 잠깐 재사용한다 —
@@ -81,11 +69,6 @@ async function guestToken(): Promise<string | null> {
   } catch {
     return null;
   }
-}
-
-/** `@` 를 떼고 소문자로. 핸들 비교는 대소문자를 구분하지 않는다 */
-export function normalizeHandle(handle: string): string {
-  return handle.trim().replace(/^@/, "").toLowerCase();
 }
 
 export async function observeXProfile(handle: string): Promise<ProfileResult> {
@@ -125,9 +108,17 @@ export async function observeXProfile(handle: string): Promise<ProfileResult> {
 
   try {
     const data = JSON.parse(raw) as {
-      data?: {user?: {result?: {legacy?: {screen_name?: string; followers_count?: number; created_at?: string}}}};
+      data?: {
+        user?: {
+          result?: {
+            rest_id?: string;
+            legacy?: {screen_name?: string; followers_count?: number; created_at?: string};
+          };
+        };
+      };
     };
-    const legacy = data.data?.user?.result?.legacy;
+    const result = data.data?.user?.result;
+    const legacy = result?.legacy;
     /* 없는 핸들은 user.result 가 비어서 온다. 읽기 실패와 구분해야 한다 */
     if (!legacy || typeof legacy.followers_count !== "number") {
       if (data.data && !data.data.user?.result) return {status: "missing"};
@@ -141,7 +132,12 @@ export async function observeXProfile(handle: string): Promise<ProfileResult> {
       status: "ok",
       profile: {
         handle: legacy.screen_name ?? screenName,
+        /* 숫자 id. 핸들은 바뀌고 놓아준 핸들은 남이 가져간다 */
+        authorId: result?.rest_id ?? "",
         followers: legacy.followers_count,
+        /* X 는 정확한 수를 준다. 자르지 않는다 */
+        resolution: 1,
+        bio: "",
         createdAt: Number.isNaN(created) ? null : Math.floor(created / 1000),
         snapshotHash: keccak256(toHex(raw)),
         fetchedAt: Math.floor(Date.now() / 1000),

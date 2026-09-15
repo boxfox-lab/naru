@@ -429,6 +429,25 @@ export function reducer(state: AppState, action: Action): AppState {
       if (!action.observation?.verified) return posted;
       if (!postTerm) return posted;
 
+      /*
+       * ⚠️ **체인 캠페인은 지급 트랜잭션이 있어야 정산한다.**
+       *
+       * 전에는 `observation.verified` 만 보고 `payTerm` 을 돌렸다. 그런데 `verified`
+       * 는 "우리가 그 글을 관측해서 작성자까지 확인했다" 는 뜻이지 "돈이 나갔다" 가
+       * 아니다. 서버가 지급을 거절한 경우(`platform_mismatch` · `rules_failed` ·
+       * `no_brief` · `brief_mismatch` · `deleted` · `unverifiable` · `cap_reached` ·
+       * `awaiting_approval` …)에도 `runPostSubmission` 은 접수 자체는 시키려고
+       * `ok: true` 로 돌려주므로, 여기까지 그대로 내려와 **체인에서는 한 푼도 안
+       * 나갔는데 잔고와 정산 내역이 늘었다.** 화면에는 오류 문구가 같이 떠서 더
+       * 나빴다 — 실패했다면서 돈은 들어와 있는 상태다.
+       *
+       * 거절 상태를 하나씩 막는 대신 여기서 막는다. 새 거절 상태가 생겨도 새지 않는다.
+       *
+       * 예치되지 않은 로컬 캠페인(`onchainId == null`)은 애초에 체인에 돈이 없으므로
+       * 종전대로 둔다 — 거기서 움직이는 건 전부 화면 안의 장부다.
+       */
+      if (campaign?.onchainId != null && !action.payTx) return posted;
+
       return payTerm(posted, action.campaignId, postTerm.id, state.session, 1);
     }
 

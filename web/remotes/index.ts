@@ -19,10 +19,16 @@ import type {GateField} from "@/lib/i18n/format";
 /**
  * 서버가 `{error}` 만 주는 경우(400·401 등)를 `{status: "error", reason}` 으로 맞춘다.
  * 화면이 `status` 하나만 보면 되게 하려는 것이다.
+ *
+ * ⚠️ **본문을 통째로 펼친다. `code` 를 흘리면 안 된다.** 전에는 `error` 만 옮겨
+ * 담아서 `code` 가 사라졌다 — 서버가 `{error, code}` 로 400 을 내도 화면에는
+ * 코드가 없는 상태로 도착해서, 옮길 수 있는 응답인데 영어 한 줄이 한국어 화면에
+ * 그대로 실렸다 (주소 파싱 오류 `short_link`·`unsupported_host`·`bad_post_url` 이
+ * 전부 그 경로였다).
  */
 function normalize<T>(body: any): T {
   if (body && typeof body === "object" && !("status" in body) && "error" in body) {
-    return {status: "error", reason: body.error, error: body.error} as T;
+    return {...body, status: "error", reason: body.reason ?? body.error} as T;
   }
   return body as T;
 }
@@ -59,12 +65,16 @@ async function get<T>(path: string): Promise<T> {
 /* ─────────────────────────── 관측 ─────────────────────────── */
 
 export interface ObservedPost {
+  /** 어느 매체에서 봤는가. 매체는 서버가 주소의 호스트에서 정한다 */
+  platform?: string;
   postId: string;
   authorHandle: string;
+  /** 플랫폼 내부의 불변 계정 식별자. 못 얻은 매체는 빈 문자열 */
+  authorId?: string;
   text: string;
   restored: string;
   createdAt: number | null;
-  metrics: {like?: number; reply?: number};
+  metrics: {like?: number; reply?: number; share?: number; view?: number};
   snapshotHash: string;
   fetchedAt: number;
 }
@@ -93,8 +103,12 @@ export type JoinResponse =
   | {status: "already"}
   | {status: "skipped"; code?: string}
   /** 캠페인이 조건으로 건 값을 서버가 확인하지 못했다. `fields` 는 항목 코드다 */
-  | {status: "unverifiable"; fields: GateField[]; code?: string}
+  | {status: "unverifiable"; fields: GateField[]; code?: string; platform?: string}
+  /** 확인은 됐는데 조건과 다르다. `platform` 은 이 광고가 요구하는 매체 코드다 */
+  | {status: "mismatch"; fields: GateField[]; code?: string; platform?: string}
   | {status: "disabled"; code?: string}
+  /** 지금은 판정할 수 없다 (인증 기록을 못 읽었다). 조건 미달이 **아니다** */
+  | {status: "unavailable"; code?: string; reason?: string}
   | {status: "failed"; code?: string; reason?: string}
   | {status: "error"; code?: string; reason?: string};
 
@@ -112,10 +126,19 @@ export function joinCampaign(campaignId: number) {
 
 export type PayoutResponse =
   | {status: "paid"; payTx?: string; attestationUid?: string; preApprovalUid?: string}
-  | {status: "rules_failed"; checks: {text: string; note?: string}[]}
+  | {status: "rules_failed"; code?: string; checks: {text: string; note?: string}[]}
   | {status: "author_mismatch"; author: string}
+  /** 작성자는 맞는데 직접 쓴 글이 아니다 (텔레그램 전달) */
+  | {status: "not_authored"; code?: string}
+  /** 인증 기록을 못 읽었다. "인증이 없다" 가 아니다 */
+  | {status: "identity_unreadable"; code?: string}
   | {status: "awaiting_approval"; code?: string}
-  | {status: "no_x_link"; code?: string}
+  /** 이 광고가 요구하는 매체의 계정이 이 지갑에 안 묶여 있다 */
+  | {status: "no_account_link"; code?: string}
+  /** 낸 주소의 매체가 이 광고가 요구하는 매체와 다르다 */
+  | {status: "platform_mismatch"; code?: string}
+  /** 조건으로 걸린 값을 확인하지 못했다 (참여와 같은 잣대) */
+  | {status: "unverifiable"; fields: GateField[]; code?: string}
   | {status: "no_brief"; code?: string}
   | {status: "brief_mismatch"; code?: string}
   /** 이 광고에서 받을 수 있는 건수를 이미 다 받았다 (1인당 상한) */
@@ -186,13 +209,37 @@ export async function submitLead(body: unknown): Promise<{ok: boolean; message?:
 
 /* ─────────────────────────── 세션 ─────────────────────────── */
 
+/**
+ * 인증된 계정 하나.
+ *
+ * `platform` 은 **매체 코드**(`"x"`·`"telegram"`·`"naver"`…)다. 온체인 표기가
+ * 아니다 — 화면이 `platformName` 으로 옮기는 열쇠이고, 사전 키가 코드 쪽이다.
+ * 두 API 가 서로 다른 판을 실어 보내면 한쪽이 사전을 못 타서 한국어 화면에
+ * `NaverBlog` 가 그대로 뜬다.
+ */
+export interface AccountLink {
+  platform: string;
+  handle: string;
+  followers: number;
+}
+
 export interface SessionInfo {
   id: string;
   email: string;
+  /** X 계정. 매체가 여럿이 되면서 `links` 가 정본이고 이건 옛 화면용이다 */
   xHandle?: string;
   address?: string;
-  /** 서버가 체인에서 읽은 팔로워 수. 참여 자격 판정에 쓴다 */
+  /** 서버가 체인에서 읽은 **X** 팔로워 수. 참여 자격 판정에 쓴다 */
   followers?: number | null;
+  /** 이 지갑에 묶인 계정 전부 — 매체별로 하나씩 */
+  links?: AccountLink[];
+  /**
+   * `links` 를 **읽지 못했다.** 비어 있는 것과 다르다.
+   *
+   * ⚠️ 이게 참이면 화면은 "인증이 없다" 로 굳혀 말하면 안 된다 — 이미 인증한
+   * 사람에게 다시 인증하라고 말하게 되고, 시키는 대로 해도 안 풀린다.
+   */
+  linksUnreadable?: boolean;
 }
 
 /** 지금 세션. 없으면 null */
@@ -230,23 +277,41 @@ export function bindSessionAddress(address: string, signature: string) {
   });
 }
 
-export type XLinkResponse =
+export type LinkResponse =
   /** `onchain` 이 false면 확인은 됐지만 체인 기록이 안 됐다 (어테스터 설정 없음 등) */
   | {
       status: "linked";
+      platform: string;
       handle: string;
       followers: number | null;
       onchain: boolean;
       uid?: string;
       reason?: string;
     }
-  | {status: "deleted" | "no_code"}
+  /**
+   * 거절. `platform` 은 **서버가 주소의 호스트로 정한 매체**다 — 화면에서 고른
+   * 것과 다를 수 있고, 안내 문구는 이쪽을 따라야 한다.
+   */
+  | {status: "deleted" | "no_code"; code?: string; platform?: string}
   /** 지갑을 먼저 묶어야 한다 — 신원 기록의 수신자가 그 주소다 */
   | {status: "no_wallet"; code?: string}
-  | {status: "unavailable"; reason?: string}
-  | {status: "error"; code?: string; reason?: string};
+  /** 이 계정이 이미 다른 지갑에 묶여 있다 */
+  | {status: "handle_taken"; code?: string; platform?: string}
+  /** 매체별 소유 증명 가드에 걸렸다 (텔레그램 그룹·전달된 글·지갑 미연결) */
+  | {status: "not_a_channel" | "forwarded_post" | "no_wallet_verification"; code?: string; platform?: string}
+  | {status: "unavailable"; reason?: string; code?: string; platform?: string}
+  | {status: "error"; code?: string; reason?: string; platform?: string};
 
-/** X 계정 연결 — 코드 확인을 서버가 한다 */
-export function linkXAccount(url: string) {
-  return post<XLinkResponse>("/api/session/x", {url});
+/**
+ * 계정 연결 — 코드(또는 지갑) 확인을 서버가 한다.
+ *
+ * **매체를 보내지 않는다.** 서버가 주소의 호스트에서 고른다 — 여기서 보내면
+ * 주소와 다른 매체를 주장할 수 있다.
+ */
+export function linkAccount(url: string) {
+  return post<LinkResponse>("/api/session/link", {url});
 }
+
+/** 옛 이름. 부르는 곳이 남아 있어 alias 로 둔다 */
+export const linkXAccount = linkAccount;
+export type XLinkResponse = LinkResponse;

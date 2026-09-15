@@ -119,9 +119,22 @@ const seen = (verified: boolean) => ({
 
 freshCampaignAsCreator();
 const b8 = bal(CREATOR.id);
-go({type: "SUBMIT_POST", campaignId: C, url: "https://x.com/tester/status/1", observation: seen(true)});
+/* 실서비스에서는 `/api/payout` 이 지급 tx 를 돌려주고 그게 그대로 실린다 */
+go({type: "SUBMIT_POST", campaignId: C, url: "https://x.com/tester/status/1", observation: seen(true), payTx: "0xpaid"});
 ok("확인되면 광고주 없이 지급", bal(CREATOR.id) === b8 + postTerm().unitPrice, `+${postTerm().unitPrice.toLocaleString()}원`);
 ok("관측 기록 남음", !!draftSub()?.observation?.verified);
+
+/*
+ * ⚠️ 관측은 됐는데 체인에서 지급이 안 나간 경우. 서버가 거절한 상태
+ * (`platform_mismatch` · `rules_failed` · `no_brief` · `cap_reached` …)가 전부 여기다 —
+ * `runPostSubmission` 이 접수는 시키려고 `ok: true` 로 돌려주기 때문이다.
+ * 여기서 정산되면 체인에 없는 돈이 화면에만 생긴다.
+ */
+freshCampaignAsCreator();
+const b8b = bal(CREATOR.id);
+go({type: "SUBMIT_POST", campaignId: C, url: "https://x.com/tester/status/1", observation: seen(true)});
+ok("지급 tx 가 없으면 정산하지 않는다", bal(CREATOR.id) === b8b, `${bal(CREATOR.id) - b8b}원`);
+ok("그래도 게시는 접수된다 (관측 성공)", draftSub()?.status === "posted");
 
 freshCampaignAsCreator();
 const b9 = bal(CREATOR.id);
@@ -150,7 +163,7 @@ go({type: "LOGIN_WALLET", id: CREATOR.id, address: CREATOR.address});
 go({type: "JOIN", campaignId: C});
 const b10 = bal(CREATOR.id);
 ok("초안 없이 시작", !s.submissions.some((x: any) => x.campaignId === C && x.influencerId === CREATOR.id));
-go({type: "SUBMIT_POST", campaignId: C, url: "https://x.com/tester/status/2", observation: seen(true)});
+go({type: "SUBMIT_POST", campaignId: C, url: "https://x.com/tester/status/2", observation: seen(true), payTx: "0xpaid"});
 ok("초안 없이도 접수된다", draftSub()?.status === "posted", draftSub()?.postUrl);
 ok("승인 없이 지급된다", bal(CREATOR.id) === b10 + postTerm().unitPrice, `+${postTerm().unitPrice.toLocaleString()}원`);
 
@@ -228,11 +241,21 @@ const {runPostSubmission} = await import("../lib/flows/postSubmission.js");
 /** 다음 `/api/observe` 응답. 각 절이 이걸 바꿔 놓고 부른다 */
 let observeReply: any = null;
 const realFetch = globalThis.fetch;
+/** 다음 `/api/payout` 응답. 지급 절만 이걸 채운다 */
+let payoutReply: any = null;
 globalThis.fetch = (async (url: any) => {
   const path = String(url);
   if (path.startsWith("/api/observe")) {
     if (observeReply === "throw") throw new Error("서버에 못 닿음");
     return {ok: true, json: async () => observeReply} as any;
+  }
+  /* 지갑을 이미 묶어 둔 세션 — 그래야 `bindPayoutAddress` 가 서명을 안 받는다 */
+  if (path.startsWith("/api/session")) {
+    return {ok: true, json: async () => ({session: {id: CREATOR.id, address: CREATOR.address}})} as any;
+  }
+  if (path.startsWith("/api/payout")) {
+    if (payoutReply === null) throw new Error("이 절은 지급을 부르면 안 된다");
+    return {ok: true, json: async () => payoutReply} as any;
   }
   throw new Error(`이 테스트가 부르지 않아야 하는 주소: ${path}`);
 }) as any;
@@ -318,6 +341,69 @@ ok("접수는 된다", noPostTerm.ok === true, noPostTerm.ok ? "" : `code=${(noP
 ok("지급을 부르지 않는다",
   noPostTerm.ok === true && noPostTerm.payTx === undefined && noPostTerm.payNote === undefined);
 
+/*
+ * 서버가 지급을 거절했는데 화면이 아무 말도 안 하는 자리.
+ *
+ * 작성자 대조는 화면과 서버 두 군데서 돈다. 화면은 X 핸들 하나만 알아서 **X 글만**
+ * 본다 — 다른 매체는 서버가 체인의 신원 기록으로 대조한다. 그래서 텔레그램·네이버·
+ * TikTok·Farcaster 에서는 남의 글이 서버까지 가고, 거기서 온 `author_mismatch` 를
+ * 받는 분기가 없으면 **돈은 안 나갔는데 접수는 됐다고** 화면에 남는다.
+ */
+console.log("\n13) 지급이 거절된 이유는 반드시 돌려준다");
+
+/* 지갑 서명을 받지 않도록 주입 지갑을 흉내 낸다 (세션 주소가 이미 같다) */
+(globalThis as any).window = {
+  ethereum: {
+    request: async ({method}: {method: string}) =>
+      method === "eth_requestAccounts" ? [CREATOR.address] : "0xsig",
+  },
+};
+
+const seenOn = (platform: string, author: string) => ({
+  status: "ok",
+  observation: {
+    platform,
+    postId: "42",
+    authorHandle: author,
+    authorId: "c1",
+    text: "#광고 비건 인증 받은 제품이라 편했어요",
+    restored: "#광고 비건 인증 받은 제품이라 편했어요",
+    createdAt: null, metrics: {}, snapshotHash: "0xabc", fetchedAt: 0,
+  },
+});
+
+const submitTelegram = async (paid: any) => {
+  observeReply = seenOn("telegram", "othercorp");
+  payoutReply = paid;
+  return runPostSubmission({
+    url: "https://t.me/othercorp/42",
+    campaign: cam(),
+    me: ME,
+  });
+};
+
+/* 화면 대조는 X 글만 본다 — 텔레그램 글은 그대로 서버까지 간다 */
+const foreign = await submitTelegram({status: "author_mismatch", author: "othercorp"});
+ok("남의 채널 글은 접수되지 않는다",
+  foreign.ok === false && foreign.code === "authorMismatch",
+  foreign.ok === false ? foreign.code : "접수됨(ok:true)");
+/* 화면은 내 계정 이름을 모른다. 모르는 값을 지어내지 않는다 */
+ok("내 계정 이름은 비워서 온다",
+  foreign.ok === false && foreign.code === "authorMismatch" && foreign.mine === undefined);
+
+/* 서버가 규칙을 다시 판정해 떨어뜨렸다 — 접수는 받되 이유는 반드시 말한다 */
+const serverFailed = await submitTelegram({status: "rules_failed", code: "rules_failed", checks: []});
+ok("서버 규칙 판정 실패도 안내한다",
+  serverFailed.ok === true && serverFailed.payNote?.code === "apiError",
+  serverFailed.ok === true ? (serverFailed.payNote?.code ?? "없음") : "");
+
+/* 요청사항을 체인에서 못 읽었다 */
+const noBrief = await submitTelegram({status: "no_brief", code: "brief_missing"});
+ok("요청사항을 못 읽은 것도 안내한다",
+  noBrief.ok === true && noBrief.payNote?.code === "apiError");
+
+delete (globalThis as any).window;
+payoutReply = null;
 globalThis.fetch = realFetch;
 
 /*
@@ -327,7 +413,7 @@ globalThis.fetch = realFetch;
  * 넣기 때문에 길이가 늘지 않았다. 그래서 다음 캠페인의 초안이 같은 번호를 받고,
  * `APPROVE_DRAFT` 가 id 로 훑을 때 남의 캠페인 초안까지 승인됐다.
  */
-console.log("\n13) 제출 id — 초안을 다시 내도 다음 캠페인과 겹치지 않는다");
+console.log("\n14) 제출 id — 초안을 다시 내도 다음 캠페인과 겹치지 않는다");
 const A = freshCampaign();
 const goalB = GOALS.find((g: any) => g.id === "launch") ?? GOALS[0];
 const campB = {
@@ -360,7 +446,7 @@ ok("승인이 남의 캠페인으로 번지지 않는다", subB?.status === "dra
  * 저장본에는 체인 캠페인이 없다 (`provider.tsx` 가 저장 전에 걸러낸다).
  * 다른 탭이 저장할 때마다 `HYDRATE` 가 오는데, 통째로 앉히면 목록이 사라진다.
  */
-console.log("\n14) 다른 탭이 저장해도 체인 목록이 남는다");
+console.log("\n15) 다른 탭이 저장해도 체인 목록이 남는다");
 freshCampaign();
 const fromChain = {
   ...s.campaigns[0],
@@ -386,7 +472,7 @@ ok("겹쳐 들어오지 않는다", s.campaigns.filter((c: any) => c.id === "cmp
  * 성공했을 때도 `undefined` 라 구분이 안 됐다. 그래서 아무도 참여하지 않은
  * 새 캠페인이 "남은 자리 0" — 다 찬 것처럼 보였다.
  */
-console.log("\n15) 남은 자리 — 0명과 못 셌다를 가른다");
+console.log("\n16) 남은 자리 — 0명과 못 셌다를 가른다");
 const {seatsLeft, totalSeats} = await import("../lib/landing/campaigns.js");
 const seatCase = (joined: number | undefined) => ({seats: 20, joined}) as any;
 ok("0명이면 자리가 다 남는다", seatsLeft(seatCase(0)) === 20, String(seatsLeft(seatCase(0))));
@@ -405,7 +491,7 @@ ok("합계는 아는 것만 더한다",
  * 판정을 처음 마주치는 곳이 **이미 올린 트윗**이 된다 — 되돌릴 수 없는 자리다.
  * 그래서 초안은 쓰되, 규칙을 통과하면 그 자리에서 승인으로 넘어가야 한다.
  */
-console.log("\n16) 자동 검수 — 승인이 안 걸린 광고는 기다리지 않는다");
+console.log("\n17) 자동 검수 — 승인이 안 걸린 광고는 기다리지 않는다");
 const {hasDraftStage, brandApprovesDraft} = await import("../lib/core/review.js");
 
 /*
@@ -477,7 +563,7 @@ ok(
  *
  * 예치 뒤에는 못 고치는 값이라 여기서 못 박는다.
  */
-console.log("\n17) 온체인 항목 — 1인당 상한이 캠페인 전체 상한으로 새지 않는다");
+console.log("\n18) 온체인 항목 — 1인당 상한이 캠페인 전체 상한으로 새지 않는다");
 {
   /*
    * 스키마 UID 는 모듈을 들여올 때 한 번 읽힌다. 비어 있으면 `hex()` 가 거절하므로
@@ -508,6 +594,81 @@ console.log("\n17) 온체인 항목 — 1인당 상한이 캠페인 전체 상�
     chainTerm.maxUnitsPerInfluencer !== BigInt(term.maxUnits));
   /* 상한이 0이면 컨트랙트는 무제한으로 읽는다 (`maxUnitsPerInfluencer == 0`) */
   ok("상한이 0이 아니다 (0은 무제한이다)", chainTerm.maxUnitsPerInfluencer > 0n);
+}
+
+console.log("\n전달된 글 — 서버가 지급을 거절하면 화면도 정산하지 않는다");
+{
+  /*
+   * ⚠️ **돈이 움직이는 경로다.** 텔레그램은 남의 채널 글을 한 번 전달하면 주소도
+   * 작성자도 자기 채널 것이 되고 본문은 원본 그대로다. 서버는 그걸 `not_authored`
+   * 로 거절하는데, 흐름이 `ok: true` 로 흘려보내면 리듀서가 `verified: true` 를 보고
+   * 게시 항목을 그 자리에서 정산한다 — 체인에서는 한 푼도 안 나갔는데 화면에는
+   * 잔고와 정산 내역이 늘어난다. 원본 하나를 여러 채널이 각자 전달하면 각자 그렇게 된다.
+   */
+  const {runPostSubmission} = await import("../lib/flows/postSubmission.js");
+
+  s = initialState();
+  go({type: "SIGNUP", email: "", brandName: "테스트 광고주", method: "wallet", address: "0xB0b0"});
+  const goal = GOALS.find((g: any) => g.id === "launch") ?? GOALS[0];
+  const draft = draftFromGoal(goal, "테스트 광고주", {});
+  const c: any = {...draft, id: "cmp_fwd", title: "전달 글 테스트", status: "funding"};
+  go({type: "CREATE_CAMPAIGN", campaign: c});
+  go({type: "FUND", id: c.id, txHash: "0xdead", onchainId: 0});
+  go({type: "LOGIN_WALLET", id: CREATOR.id, address: CREATOR.address});
+  go({type: "JOIN", campaignId: c.id});
+
+  const live = () => s.campaigns.find((x: any) => x.id === c.id);
+  const text = `#광고 ${live().discountCode} 로 샀어요. 비건 인증 제품입니다.`;
+  go({type: "SUBMIT_DRAFT", campaignId: c.id, body: text});
+  go({type: "APPROVE_DRAFT", submissionId: s.submissions.find((x: any) => x.campaignId === c.id).id});
+
+  /* 지갑·서버를 흉내 낸다. 관측은 성공하고 지급만 `not_authored` 로 거절된다 */
+  const win = (globalThis as any).window;
+  const fetched = (globalThis as any).fetch;
+  (globalThis as any).window = {
+    ethereum: {
+      request: async ({method}: any) =>
+        method === "eth_requestAccounts" ? [CREATOR.address] : "0xsig",
+    },
+  };
+  (globalThis as any).fetch = async (path: string) => ({
+    json: async () =>
+      String(path).includes("/api/session") && !String(path).includes("link")
+        ? {session: {id: CREATOR.id, email: "", address: CREATOR.address}}
+        : String(path).includes("/api/observe")
+          ? {status: "ok", observation: {
+              platform: "telegram", postId: "ch/1", authorHandle: "ch", authorId: "-100S",
+              text, restored: text, createdAt: null, metrics: {},
+              snapshotHash: "0x1", fetchedAt: 1,
+            }}
+          : {status: "not_authored", code: "forwarded_post"},
+  });
+
+  let outcome: any;
+  try {
+    outcome = await runPostSubmission({
+      url: "https://t.me/ch/1",
+      campaign: live(),
+      me: {id: CREATOR.id, address: CREATOR.address},
+    });
+  } finally {
+    (globalThis as any).window = win;
+    (globalThis as any).fetch = fetched;
+  }
+
+  ok("전달된 글은 접수되지 않는다", outcome.ok === false, outcome.code ?? "ok:true");
+  ok("이유를 코드로 알린다", outcome.code === "notAuthored", String(outcome.code));
+
+  /* 화면 배선과 같은 규칙: `ok` 일 때만 접수한다 (`usePostSubmission`) */
+  if (outcome.ok) {
+    go({type: "SUBMIT_POST", campaignId: c.id, url: "https://t.me/ch/1",
+        payTx: outcome.payTx, observation: outcome.observation});
+  }
+  const postTerm = live().terms.find((t: any) => t.kind === "post");
+  ok("잔고가 늘지 않는다", (s.balances[CREATOR.id] ?? 0) === 0, String(s.balances[CREATOR.id] ?? 0));
+  ok("정산 내역이 안 생긴다", s.payouts.length === 0, String(s.payouts.length));
+  ok("나간 돈이 0 이다", live().released === 0, String(live().released));
+  ok("게시 항목이 안 쓰인다", postTerm.spent === 0, String(postTerm.spent));
 }
 
 console.log(fail === 0 ? "\n전부 통과" : `\n실패 ${fail}건`);

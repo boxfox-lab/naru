@@ -5,10 +5,10 @@ import {
   loginWithWallet,
   requestLoginNonce,
   destroySession,
-  linkXAccount,
+  linkAccount,
   readSession,
   type SessionInfo,
-  type XLinkResponse,
+  type LinkResponse,
 } from "@/remotes";
 import {getInjectedProvider} from "@/lib/chain";
 import {bindMessage, loginMessage} from "./signedMessages";
@@ -134,7 +134,10 @@ export function bindReason(t: Dict, r: Exclude<BindResult, {ok: true}>): string 
   return r.reason === "failed" && r.message ? r.message : t.auth.wallet.bindFailed;
 }
 
-/** X 계정 연결 — 코드 확인을 서버가 한다 */
-export function linkX(url: string): Promise<XLinkResponse> {
-  return linkXAccount(url);
+/**
+ * 계정 연결 — 코드(또는 지갑) 확인을 서버가 한다.
+ * 매체는 주소의 호스트에서 서버가 고른다.
+ */
+export function linkX(url: string): Promise<LinkResponse> {
+  return linkAccount(url);
 }

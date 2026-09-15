@@ -1,7 +1,8 @@
 import type {NextApiRequest, NextApiResponse} from "next";
 import {recoverMessageAddress, type Address, type Hex} from "viem";
 import {isAddress} from "@/lib/chain";
-import {findIdentity} from "@/lib/server/identity";
+import {adapterForOnchain} from "@/lib/observe";
+import {findIdentities} from "@/lib/server/identity";
 import {
   SESSION_SECRET_SET,
   checkNonce,
@@ -34,16 +35,57 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
      */
     let xHandle = session?.xHandle;
     let followers: number | null = null;
+    let links: Array<{platform: string; handle: string; followers: number}> = [];
+    /** 신원을 **못 읽었다**. `links` 가 비어 있는 이유가 "없어서" 가 아니다 */
+    let linksUnreadable = false;
     if (session?.address) {
-      const identity = await findIdentity(session.address as Address);
-      if (identity) {
-        xHandle = xHandle || identity.handle;
-        followers = identity.followers;
+      const lookup = await findIdentities(session.address as Address);
+      /*
+       * 못 읽었으면 `links` 를 비운 채로 내보내되, **비었다는 것과 못 읽었다는 것을
+       * 가르는 필드를 같이 준다.**
+       *
+       * ⚠️ 전에는 이 주석이 화면더러 "인증이 없다" 로 굳히지 말라고만 하고 정작
+       * 가를 수단을 안 줬다. 그래서 RPC 가 흔들리면 이미 인증한 사람에게 게시 화면이
+       * "계정을 먼저 연결해 주세요" 를, 내 기록이 "아직 연결한 계정이 없어요" 를
+       * 띄웠다 — 시키는 대로 해도 원인과 무관해서 안 풀린다.
+       * `/api/join`·`/api/payout` 이 `identity_unreadable` 로 가르는 것과 같은 구분이다.
+       */
+      if (lookup.status === "unreadable") linksUnreadable = true;
+      const identities = lookup.status === "ok" ? lookup.identities : [];
+      /*
+       * ⚠️ **매체 코드로 눕혀서 내보낸다.** 체인에는 온체인 표기(`NaverBlog`)가
+       * 적혀 있고 `/api/session/link` 는 어댑터 코드(`naver`)를 돌려준다. 두 판이
+       * 섞여 오면 화면이 사전을 못 타서 한국어 화면에 `NaverBlog` 가 그대로 뜨고,
+       * 같은 계정이 `NaverBlog`·`네이버 블로그` 두 줄로 남는다 (중복 제거가
+       * 문자열 비교라 빗나간다). 모르는 표기는 그대로 흘린다.
+       */
+      links = identities.map((i) => ({
+        platform: adapterForOnchain(i.platform)?.platform ?? i.platform,
+        handle: i.handle,
+        followers: i.followers,
+      }));
+      /*
+       * `xHandle`·`followers` 는 X 화면의 옛 경로를 위해 남긴다. 매체가 여럿이면
+       * `links` 를 본다 — 여기에 아무 매체나 실으면 X 캠페인 화면이 텔레그램
+       * 핸들을 X 계정이라고 띄운다.
+       */
+      const x = identities.find((i) => i.platform.trim().toLowerCase() === "x");
+      if (x) {
+        xHandle = xHandle || x.handle;
+        followers = x.followers;
       }
     }
     return res.status(200).json({
       session: session
-        ? {id: session.id, email: session.email, xHandle, address: session.address, followers}
+        ? {
+            id: session.id,
+            email: session.email,
+            xHandle,
+            address: session.address,
+            followers,
+            links,
+            linksUnreadable,
+          }
         : null,
       /* 배포에 SESSION_SECRET이 없으면 재시작마다 로그인이 풀린다. 숨기지 않는다 */
       persistent: SESSION_SECRET_SET,

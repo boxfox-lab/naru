@@ -7,6 +7,20 @@
  */
 
 export const common = {
+  /**
+   * 매체 이름.
+   *
+   * 온체인 표기(`lib/observe/index.ts` 의 `onchain`)와 다르다 — 그쪽은 대조에
+   * 쓰는 값이라 번역하지 않는다. 여기는 사람이 읽는 이름이다.
+   */
+  platform: {
+    x: "X",
+    telegram: "텔레그램",
+    naver: "네이버 블로그",
+    farcaster: "Farcaster",
+    tiktok: "틱톡",
+  } as Record<string, string>,
+
   /* ── 문서 메타 (pages/_app.tsx) ── */
   meta: {
     title: "NARU — 인플루언서 마케팅 대금, 확인된 성과만큼만 지급됩니다",
@@ -156,7 +170,17 @@ export const common = {
    * 저장된 값은 만든 사람의 언어라, 영어 화면에 한국어가 그대로 실린다.
    */
   term: {
-    post: {label: "콘텐츠 게시", desc: "브리프대로 올리면 정액 지급", unitLabel: "건", source: "X 게시물"},
+    post: {
+      label: "콘텐츠 게시",
+      desc: "브리프대로 올리면 정액 지급",
+      unitLabel: "건",
+      /*
+       * ⚠️ 매체를 못 박지 않는다. 이 광고가 요구하는 매체를 알면 아래 `onPlatform`
+       * 이 이름을 넣어 말한다 (`termSource`) — 커머스 광고는 네이버 블로그다.
+       */
+      source: "게시물 원문",
+      onPlatform: (platform: string) => `${platform} 게시물`,
+    },
     conversion: {
       label: "구매 전환",
       desc: "할인코드로 들어온 주문 1건당 지급",

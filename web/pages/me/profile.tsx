@@ -5,145 +5,203 @@ import MeShell from "@/components/me/MeShell";
 import TempGauge from "@/components/TempGauge";
 import {Button, Card, Input} from "@/components/ui";
 import {shortHash} from "@/lib/chain";
-import {bindPayoutAddress, bindReason, closeSession, currentSession, linkX} from "@/lib/identity/creatorSession";
+import {bindPayoutAddress, bindReason, closeSession, currentSession} from "@/lib/identity/creatorSession";
 import {useApp, useMe, useMyCampaigns} from "@/lib/core/store";
 import {amountText, resolveToken, won} from "@/lib/core/tokens";
 import {BCP47, useLocale, useT} from "@/lib/i18n";
-import {apiErrorText} from "@/lib/i18n/format";
-import {xLinkCode} from "@/lib/identity/xLink";
+import {apiErrorText, platformName} from "@/lib/i18n/format";
+import {linkCode} from "@/lib/identity/link";
+import {PLATFORM_CHOICES, type PlatformChoice} from "@/lib/observe/catalog";
+import {linkAccount, type AccountLink} from "@/remotes";
 import type {Influencer} from "@/lib/core/types";
 
 /**
- * X 계정 연결.
+ * 계정 연결 — 매체를 가리지 않는다.
  *
- * 우리가 준 코드를 그 계정으로 한 번 올리게 하고, 그 게시물을 읽어 작성자를 묶는다.
+ * 우리가 준 코드를 그 계정에 한 번 남기게 하고(게시물 또는 소개글), 서버가 읽어
+ * 확인한다. Farcaster 는 계정에 이미 붙어 있는 지갑을 대조하므로 코드가 없다.
  * 이게 없으면 게시물 제출에서 "이 사람이 올렸다"를 말할 수 없다 (UX.md §8.2).
+ *
+ * ⚠️ **매체를 서버에 보내지 않는다.** 아래 선택은 안내 문구를 고르는 것뿐이고,
+ * 실제 매체는 서버가 주소의 호스트에서 정한다 — 보내면 주소와 다른 매체를 주장할
+ * 수 있다.
  */
-function XLinkPanel({me, address}: {me: Influencer; address: string | null}) {
+function AccountLinkPanel({address}: {address: string | null}) {
   const t = useT();
-  const P = t.me.profile;
+  const P = t.me.profile.link;
   const {dispatch} = useApp();
   const [open, setOpen] = useState(false);
+  const [choice, setChoice] = useState<PlatformChoice>(PLATFORM_CHOICES[0]!);
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   /** 서버가 아는 연결 상태. 로컬 저장소가 아니라 이걸 진실로 삼는다 */
-  const [linked, setLinked] = useState<{handle: string; followers: number | null} | null>(null);
+  const [links, setLinks] = useState<AccountLink[]>([]);
+  /** 서버가 그걸 **못 읽었다**. 비어 있는 것과 다르게 말해야 한다 */
+  const [unknown, setUnknown] = useState(false);
 
   /*
-   * 코드는 **주소**에서 나온다. 크리에이터 id 로 만들면 다시 로그인할 때 코드가
-   * 달라져서, 이미 올려 둔 글로 재인증을 못 한다.
+   * 코드는 **주소 + 매체**에서 나온다. 주소로 만들어야 다시 로그인해도 같은
+   * 코드고, 매체를 섞어야 X 에 올린 코드로 텔레그램을 인증하지 못한다.
    */
-  const code = address ? xLinkCode(address) : null;
+  const code = address ? linkCode(choice.platform, address) : null;
 
   /*
    * 서버에 물어서 연결 상태를 정한다.
    *
-   * ⚠️ 전에는 `me.xHandle`(로컬 저장소)을 보고 "연결됨" 을 띄웠다. 세션이 만료되면
-   * 서버는 연결을 잊는데 화면은 계속 연결됐다고 해서, 정산에서 원인 모르게 막혔다.
+   * ⚠️ 전에는 로컬 저장소를 보고 "연결됨" 을 띄웠다. 세션이 만료되면 서버는
+   * 연결을 잊는데 화면은 계속 연결됐다고 해서, 정산에서 원인 모르게 막혔다.
    */
   useEffect(() => {
     void currentSession().then((s) => {
-      if (!s?.xHandle) return;
-      setLinked({handle: s.xHandle, followers: s.followers ?? null});
+      if (!s) return;
+      /*
+       * ⚠️ 못 읽었으면 빈 목록으로 받지 않는다. 받으면 이미 인증한 사람에게
+       * "아직 연결한 계정이 없어요" 를 띄우게 된다 — 인증이 풀린 게 아니라
+       * 그 순간 체인을 못 읽은 것이라, 다시 인증해도 원인과 무관하다.
+       */
+      if (s.linksUnreadable) {
+        setUnknown(true);
+        return;
+      }
+      setUnknown(false);
+      setLinks(s.links ?? []);
       /*
        * 프로필에도 적는다. 참여 자격 판정이 프로필의 팔로워를 보기 때문에,
        * 다른 브라우저에서 다시 로그인했을 때도 여기서 되찾아야 광고가 안 잠긴다.
        */
-      dispatch({type: "LINK_X", handle: s.xHandle, followers: s.followers ?? null});
+      if (s.xHandle) dispatch({type: "LINK_X", handle: s.xHandle, followers: s.followers ?? null});
     });
   }, [dispatch]);
 
-  /*
-   * 코드 확인을 서버가 한다.
-   *
-   * 전에는 여기서 글을 읽고 코드가 들어 있는지 브라우저가 판정한 다음 핸들을
-   * 저장했다. 그러면 아무 핸들이나 적어 넣을 수 있고, 그 핸들로 남의 게시물을
-   * 자기 성과라고 낼 수 있다. 서버가 확인해서 서명된 세션에 적어야 지급 판정에
-   * 쓸 수 있다 (`/api/session/x`).
-   */
   const verify = async () => {
     setBusy(true);
     setNote(null);
-    const r = await linkX(url.trim());
+    const r = await linkAccount(url.trim());
     setBusy(false);
 
     if (r.status === "linked") {
-      dispatch({type: "LINK_X", handle: r.handle, followers: r.followers});
-      setLinked({handle: r.handle, followers: r.followers});
+      setLinks((prev) => [
+        ...prev.filter((l) => l.platform.toLowerCase() !== r.platform.toLowerCase()),
+        {platform: r.platform, handle: r.handle, followers: r.followers ?? 0},
+      ]);
+      /* 방금 하나는 확실히 안다. 다만 목록 전체를 안다는 뜻은 아니다 */
+      setUnknown(false);
+      /* X 만 프로필에 적는다 — 화면의 X 전용 경로가 아직 그 값을 본다 */
+      if (r.platform.toLowerCase() === "x") {
+        dispatch({type: "LINK_X", handle: r.handle, followers: r.followers});
+      }
+      setUrl("");
       setOpen(false);
       /* 체인 기록이 안 됐으면 그것도 알려 준다. 확인은 됐지만 반쪽이다 */
-      if (!r.onchain) setNote(P.x.onchainFailed);
+      if (!r.onchain) setNote(P.onchainFailed);
       return;
     }
-    if (r.status === "no_wallet") return setNote(apiErrorText(t, r, P.x.failed));
-    if (r.status === "deleted") return setNote(P.x.deleted);
+    /*
+     * ⚠️ **매체는 서버가 주소의 호스트로 정한다** (`adapterForUrl`). 아래 칩은
+     * 사람이 따로 고른 것이라 둘이 갈릴 수 있다 — 칩을 X 에 둔 채 텔레그램 글
+     * 주소를 넣는 것이 흔한 경우다. 갈린 채로 안내하면 화면이 **한 번도 보여준
+     * 적 없는 코드**를 두고 "거기에 이 코드가 없어요" 라고 말하고, 시키는 대로
+     * 다시 해도 영영 안 풀린다. 서버가 판정한 매체로 화면을 맞춘 뒤 안내한다.
+     */
+    const routed = ("platform" in r ? r.platform : null) ?? null;
+    const detected = routed ? PLATFORM_CHOICES.find((c) => c.platform === routed) : undefined;
+    if (detected && detected.platform !== choice.platform) setChoice(detected);
+
+    if (r.status === "deleted") return setNote(P.deleted);
+    if (r.status === "unavailable") return setNote(P.unreadable);
     if (r.status === "no_code") {
-      return setNote(P.x.noCode(code ?? ""));
+      const shown = address ? linkCode(detected?.platform ?? choice.platform, address) : "";
+      return setNote(P.noCode(shown));
     }
-    if (r.status === "unavailable") {
-      return setNote(P.x.unreadable);
-    }
-    setNote(r.status === "error" ? apiErrorText(t, r, P.x.failed) : P.x.failed);
+    /* 나머지는 전부 서버가 코드를 준다 — 문장은 사전이 만든다 */
+    setNote(apiErrorText(t, r as {code?: string}, P.failed));
   };
 
-  if (linked) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5">
-        <span className="text-[12px] text-dim">{P.x.label}</span>
-        <span className="text-[13px] text-tide">
-          @{linked.handle} · 확인됨
-          {linked.followers !== null ? (
-            <span className="tnum ml-1 text-muted">
-              {P.x.followers(linked.followers.toLocaleString("en-US"))}
-            </span>
-          ) : null}
-        </span>
-      </div>
-    );
-  }
+  const guide = P.guide[
+    choice.ownership === "wallet_proof" ? "wallet" : choice.ownership === "bio_code" ? "bio" : "post"
+  ](platformName(t, choice.platform));
 
   return (
     <div className="px-5 py-3.5">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-[12px] text-dim">{P.x.label}</span>
+        <span className="text-[12px] text-dim">{P.label}</span>
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
           disabled={!address}
           className="text-[13px] text-tide underline-offset-2 hover:underline disabled:text-dim"
         >
-          {!address ? P.x.needWallet : open ? P.x.collapse : P.x.verify}
+          {!address ? P.needWallet : open ? P.collapse : links.length > 0 ? P.add : P.verify}
         </button>
       </div>
 
-      {!address ? (
-        <p className="mt-2 text-[11px] leading-relaxed text-dim">
-          {P.x.needWalletBody}
+      {links.length > 0 ? (
+        <ul className="mt-2 space-y-1">
+          {links.map((l) => (
+            <li key={l.platform} className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[12px] text-muted">{platformName(t, l.platform)}</span>
+              <span className="text-[13px] text-tide">
+                {l.handle} · {P.verified}
+                {l.followers > 0 ? (
+                  <span className="tnum ml-1 text-muted">
+                    {P.followers(l.followers.toLocaleString("en-US"))}
+                  </span>
+                ) : null}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : !open ? (
+        <p className="mt-2 text-[11px] text-dim">
+          {!address ? P.needWalletBody : unknown ? P.unknown : P.none}
         </p>
       ) : null}
 
       {open && code ? (
         <div className="mt-3 rounded-lg border border-line bg-ink/40 p-3">
-          <p className="text-[12px] leading-relaxed text-muted">
-            {P.x.guide}
-          </p>
-          <div className="mt-2 rounded-md border border-line bg-surface px-3 py-2 font-mono text-[13px] text-fg">
-            {code}
+          <p className="text-[12px] text-dim">{P.choose}</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {PLATFORM_CHOICES.map((c) => (
+              <button
+                key={c.platform}
+                type="button"
+                onClick={() => setChoice(c)}
+                className={`rounded-md border px-2 py-1 text-[12px] ${
+                  c.platform === choice.platform
+                    ? "border-tide text-tide"
+                    : "border-line text-muted hover:text-fg"
+                }`}
+              >
+                {platformName(t, c.platform)}
+              </button>
+            ))}
           </div>
+
+          <p className="mt-3 text-[12px] leading-relaxed text-muted">
+            {guide} {P.followersNote}
+          </p>
+
+          {/* 지갑 대조로 확인하는 매체는 코드가 없다. 없는 것을 보여주지 않는다 */}
+          {choice.ownership === "wallet_proof" ? null : (
+            <div className="mt-2 break-all rounded-md border border-line bg-surface px-3 py-2 font-mono text-[13px] text-fg">
+              {code}
+            </div>
+          )}
+
           <Input
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://x.com/…"
+            placeholder={choice.example}
             className="mt-2"
             inputMode="url"
           />
           {note ? <p className="mt-2 text-[11px] text-alert">{note}</p> : null}
           <Button size="sm" className="mt-2 w-full" disabled={!url.trim() || busy} onClick={verify}>
-            {busy ? P.x.checking : P.x.verify}
+            {busy ? P.checking : P.verify}
           </Button>
           <p className="mt-2 text-[11px] leading-relaxed text-dim">
-            {P.x.kept}
+            {P.kept} {P.unsupported}
           </p>
         </div>
       ) : null}
@@ -379,7 +437,7 @@ export default function ProfilePage() {
           </div>
           {/* 지갑이 먼저다 — 계정 인증 기록의 수신자가 그 주소다 */}
           <PayoutWallet me={me} onBound={setBoundAddress} />
-          <XLinkPanel me={me} address={boundAddress} />
+          <AccountLinkPanel address={boundAddress} />
           {/*
             은행 계좌 칸이 있었다. 대금은 지갑으로 직접 가므로 받을 이유가 없다 —
             받아 두면 언젠가 그리로 보내 준다는 약속이 된다 (2026-08-05에 지웠다).

@@ -4,10 +4,21 @@ import {amountText, formatAmount} from "@/lib/core/tokens";
 import type {PayToken} from "@/lib/core/tokens";
 import type {TermStat} from "@/lib/core/store";
 import {useT} from "@/lib/i18n";
-import {termCopy} from "@/lib/i18n/format";
+import {termCopy, termSource} from "@/lib/i18n/format";
 
 /** 예치는 끝났는데 아직 안 나간 돈이 얼마인지, 몇 건까지 더 받을 수 있는지 */
-export default function TermRow({stat, token, right}: {stat: TermStat; token: PayToken; right?: React.ReactNode}) {
+export default function TermRow({
+  stat,
+  token,
+  right,
+  /** 이 캠페인이 요구하는 매체 (온체인 표기). 게시 항목의 검증 출처가 여기서 갈린다 */
+  platform,
+}: {
+  stat: TermStat;
+  token: PayToken;
+  right?: React.ReactNode;
+  platform?: string;
+}) {
   const t = useT();
   const c = t.app.campaign.terms;
   const {term, paidUnits, remainingUnits} = stat;
@@ -31,7 +42,7 @@ export default function TermRow({stat, token, right}: {stat: TermStat; token: Pa
         <div className="text-[11px] text-dim">
           {c.unitLine(amountText(term.unitPrice, token), copy.unitLabel, paidUnits, remainingUnits)}
           {term.retentionDays > 0 ? c.retention(term.retentionDays) : ""}
-          <span className="ml-1">{c.source(copy.source)}</span>
+          <span className="ml-1">{c.source(termSource(t, term.kind, platform))}</span>
         </div>
         {right}
       </div>

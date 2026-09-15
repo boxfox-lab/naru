@@ -5,7 +5,7 @@ import {useApp, useMe} from "@/lib/core/store";
 import type {MyCampaign} from "@/lib/core/store";
 import {joinCampaign} from "@/remotes";
 import {useT} from "@/lib/i18n";
-import {apiErrorText, gateLabel, gateName, gateValueText} from "@/lib/i18n/format";
+import {apiErrorText, gateLabel, gateName, gateValueText, platformName} from "@/lib/i18n/format";
 
 export default function JoinPanel({row}: {row: MyCampaign}) {
   const t = useT();
@@ -50,14 +50,30 @@ export default function JoinPanel({row}: {row: MyCampaign}) {
          * 확인하지 않은 값을 확인했다고 선언하지 않기 때문이다 — 참여도 여기서 멈춘다.
          * 화면 참여만 시켜 두면 나중에 지급에서 막혀 헛일이 된다.
          */
-        if (body.status === "unverifiable") {
+        /*
+         * `mismatch` 도 같이 받는다. 전에는 이 상태를 아무 데서도 안 받아서,
+         * 체인에는 참여가 안 올라갔는데 화면만 참여로 바뀌었다.
+         */
+        if (body.status === "unverifiable" || body.status === "mismatch") {
           setBusy(false);
-          /* 항목 이름은 서버가 아니라 여기서 붙인다 — 서버는 읽는 언어를 모른다 */
+          /* 항목 이름·매체 이름은 서버가 아니라 여기서 붙인다 — 서버는 읽는 언어를 모른다 */
           setNote(
             body.code === "unverifiable_other"
               ? t.errors.unverifiable_other(body.fields.map((f) => gateLabel(t, f)).join(" · "))
-              : apiErrorText(t, body),
+              : body.code === "verify_platform" && body.platform
+                ? t.errors.verify_platform(platformName(t, body.platform))
+                : apiErrorText(t, body),
           );
+          return;
+        }
+        /*
+         * 인증 기록을 못 읽었다. 조건 미달이 아니므로 화면 참여까지 밀어 넣지
+         * 않는다 — 밀어 넣으면 체인에는 참여가 없는데 화면만 참여로 바뀌고,
+         * 나중에 지급에서 막혀 헛일이 된다.
+         */
+        if (body.status === "unavailable") {
+          setBusy(false);
+          setNote(apiErrorText(t, body));
           return;
         }
         if (body.status === "failed") setNote(apiErrorText(t, body));

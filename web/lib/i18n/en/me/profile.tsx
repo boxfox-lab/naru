@@ -3,22 +3,35 @@ import type {profile as Ko} from "../../ko/me/profile";
 export const profile: typeof Ko = {
   title: "My record",
 
-  x: {
-    label: "X account",
+  link: {
+    label: "Linked accounts",
     followers: (n) => `${n} followers`,
+    verified: "verified",
+    none: "No accounts linked yet",
+    unknown: "We couldn't read your linked accounts just now. Nothing has been unlinked.",
     needWallet: "Connect a wallet first",
     collapse: "Collapse",
     verify: "Verify",
+    add: "Add an account",
     needWalletBody: "Connect your wallet above first. The verification is tied to that address.",
-    guide:
-      "Post the code below from your X account and paste that post's link here. Only someone who can post from that account could do it, which is what confirms it's you. Your follower count is read at the same time, so there's nothing to type in.",
+    choose: "Which account is it?",
+    guide: {
+      post: (name) =>
+        `Post the code below from your ${name} account and paste that post's link here. Only someone who can post from that account could do it, which is what confirms it's you.`,
+      bio: (name) =>
+        `Put the code below in your ${name} account bio and paste your account link here. Only the owner can edit a bio, which is what confirms it's you. You can remove it once verified.`,
+      wallet: (name) =>
+        `If this wallet is connected to your ${name} account, no code is needed. Just paste your account link.`,
+    },
+    followersNote: "Your follower count is read at the same time, so there's nothing to type in.",
     checking: "Checking…",
-    kept: "The result is kept on-chain, so verification survives signing in again. You can delete the post afterwards.",
+    kept: "The result is kept on-chain, so verification survives signing in again.",
     onchainFailed: "The account checked out, but we couldn't record it on-chain. Try again before settlement.",
-    deleted: "There's no post at that link.",
-    unreadable: "We couldn't read it from X just now. Try again in a moment.",
-    noCode: (code) => `That post doesn\u0027t contain ${code}. Paste the link to a post that includes the code.`,
+    deleted: "We found nothing at that link.",
+    unreadable: "We couldn't read it just now. Try again in a moment.",
+    noCode: (code) => `The code ${code} isn\u0027t there. Add it and try again.`,
     failed: "Couldn't verify that.",
+    unsupported: "Instagram and YouTube can't be verified yet.",
   },
 
   wallet: {

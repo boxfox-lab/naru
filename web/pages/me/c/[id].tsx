@@ -13,6 +13,7 @@ import type {PayToken} from "@/lib/core/tokens";
 import type {Campaign} from "@/lib/core/types";
 import {type Dict, useT} from "@/lib/i18n";
 import {stageLabel, termCopy} from "@/lib/i18n/format";
+import {platformName} from "@/lib/i18n/format";
 
 /**
  * 광고 한 건을 크리에이터 눈으로 본 화면.
@@ -62,7 +63,7 @@ const TONE: Record<string, "good" | "bad" | "mock" | "neutral"> = {
  * 들어가 있었다. 여기 쓰는 값은 전부 체인에서 읽히는 것들이다.
  */
 function whatToDo(t: Dict, c: Campaign, token: PayToken): string {
-  const platform = c.eligibility.platform || "SNS";
+  const platform = c.eligibility.platform ? platformName(t, c.eligibility.platform) : "SNS";
   const post = c.terms.find((t) => t.kind === "post");
   if (post) {
     return t.me.campaign.whatToDo(
@@ -172,7 +173,7 @@ export default function MyCampaignPage() {
         ) : null}
       </p>
       <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-dim">
-        <li>{c.eligibility.platform}</li>
+        <li>{platformName(t, c.eligibility.platform)}</li>
         {c.eligibility.category ? <li>{c.eligibility.category}</li> : null}
         {c.eligibility.minFollowers > 0 ? (
           <li>{C.minFollowers(c.eligibility.minFollowers.toLocaleString("en-US"))}</li>

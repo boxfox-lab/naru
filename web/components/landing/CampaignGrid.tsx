@@ -6,6 +6,7 @@ import {won} from "@/lib/core/store";
 import type {Campaign} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
 import {termCopy} from "@/lib/i18n/format";
+import {platformName} from "@/lib/i18n/format";
 
 /**
  * 캠페인 그리드 — 메인 랜딩의 본문.
@@ -95,7 +96,7 @@ function Card({c}: {c: Campaign}) {
               </Tag>
             ) : null}
             <p className="tnum text-[12px] text-dim">
-              {c.eligibility.platform}
+              {c.eligibility.platform ? platformName(t, c.eligibility.platform) : null}
               {c.eligibility.platform ? <span className="mx-1.5">·</span> : null}
               {t.landing.parts.grid.budget(won(c.funded))}
             </p>

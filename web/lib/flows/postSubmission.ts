@@ -23,8 +23,13 @@ import type {Campaign, PostObservation, RuleCheck} from "@/lib/core/types";
 export type PayNote =
   /** 광고주 승인이 아직 체인에 없다 (`requirePreApproval`) */
   | {code: "awaitingApproval"}
-  /** X 계정이 세션에 안 묶였다 — "이 사람이 올렸다"를 말할 수 없다 */
-  | {code: "noXLink"}
+  /**
+   * 이 광고가 요구하는 매체의 계정이 지갑에 안 묶였다 — "이 사람이 올렸다"를
+   * 말할 수 없다. X 라고 단정하지 않는다: 요구 매체는 네이버 블로그일 수도 있다
+   */
+  | {code: "noAccountLink"}
+  /** 낸 주소의 매체가 이 광고가 요구하는 매체와 다르다 */
+  | {code: "platformMismatch"}
   /** 이 광고에서 받을 수 있는 건수를 이미 다 받았다 */
   | {code: "capReached"}
   /** 남은 건수를 확인하지 못했다. 미달이 아니라 보류다 */
@@ -48,10 +53,33 @@ export type PostOutcome =
   | {ok: false; code: "postDeleted"}
   /** 지금은 못 읽는다. 미달성이 아니라 보류다 (RULES.md §3.2) */
   | {ok: false; code: "unreadable"; reason?: string}
-  /** 서버가 오류를 냈다. `reason` 은 원문이라 번역할 수 없다 */
-  | {ok: false; code: "serverError"; reason: string}
-  /** 연결한 계정이 올린 글이 아니다 */
-  | {ok: false; code: "authorMismatch"; author: string; mine: string}
+  /**
+   * 서버가 오류를 냈다.
+   *
+   * ⚠️ **`serverCode` 를 같이 들고 간다.** 주소 파싱 실패는 여기로 오는데
+   * (`short_link`·`unsupported_host`·`bad_post_url`), 코드를 버리면 화면이
+   * `reason` 에 담긴 영어 한 줄(`could not read that link`)을 한국어 화면에
+   * 그대로 띄운다. 사전에 문장이 있어도 도달하지 못한다.
+   * `reason` 은 코드가 없을 때의 원문이다.
+   */
+  | {ok: false; code: "serverError"; serverCode?: string; reason: string}
+  /**
+   * 연결한 계정이 올린 글이 아니다.
+   *
+   * `mine` 은 화면이 아는 경우에만 있다 — 화면은 X 핸들 하나만 알고, 다른
+   * 매체는 서버가 체인의 신원 기록으로 대조한다 (`/api/payout`).
+   */
+  | {ok: false; code: "authorMismatch"; author: string; mine?: string}
+  /**
+   * 작성자는 맞는데 **직접 쓴 글이 아니다** (텔레그램에서 남의 글을 전달한 것).
+   *
+   * ⚠️ `authorMismatch` 와 같이 접수까지 막는다. 전에는 `payNote` 만 달고
+   * `ok: true` 로 흘려보냈는데, 그러면 리듀서가 `verified: true` 를 보고 게시 항목을
+   * 그 자리에서 정산한다 (`reducer.ts` `payTerm`) — 체인에서는 한 푼도 안 나갔는데
+   * 화면에는 잔고와 정산 내역이 늘어난다. 원본 글 하나를 여러 채널이 각자 전달하면
+   * 각자 그 상태가 된다.
+   */
+  | {ok: false; code: "notAuthored"}
   /** 규칙이 깨졌다. 반려가 아니라 고칠 기회를 주는 자리다 */
   | {ok: false; code: "rulesFailed"; checks: RuleCheck[]; author: string}
   /** 대금 받을 지갑을 못 묶었다. 묶기 전에는 지급할 곳이 없어서 여기서 멈춘다 */
@@ -85,7 +113,12 @@ export async function runPostSubmission(input: PostSubmissionInput): Promise<Pos
   if (data.status === "error") {
     /* 우리 서버에 못 닿은 것과 서버가 오류를 낸 것은 다른 상태다 (`remotes`) */
     if (data.code === "unreachable") return {ok: false, code: "noServer"};
-    return {ok: false, code: "serverError", reason: data.reason ?? data.error ?? ""};
+    return {
+      ok: false,
+      code: "serverError",
+      serverCode: data.code,
+      reason: data.reason ?? data.error ?? "",
+    };
   }
   if (data.status === "deleted") return {ok: false, code: "postDeleted"};
   if (data.status !== "ok") {
@@ -96,9 +129,17 @@ export async function runPostSubmission(input: PostSubmissionInput): Promise<Pos
 
   /*
    * 연결한 계정이 올린 글인가.
-   * 이게 없으면 남의 글 주소를 넣어도 규칙만 맞으면 통과한다.
+   *
+   * ⚠️ **화면이 아는 건 X 핸들뿐이라 X 글만 여기서 본다.** 매체가 늘면서 다른
+   * 매체의 글을 이 자리에서 X 핸들과 비교하면 정상적인 제출이 통째로 막힌다
+   * (텔레그램 글을 낸 사람이 X 도 인증해 뒀으면 반드시 어긋난다).
+   *
+   * 진짜 대조는 서버가 한다 — 체인의 신원 기록에서 그 매체의 계정을 읽고 불변
+   * 식별자로 맞춰 본다 (`pages/api/payout.ts`). 여기 것은 크리에이터가 주소를
+   * 잘못 붙여 넣었을 때 빨리 알려 주는 용도다.
    */
-  if (me.xHandle && o.authorHandle.toLowerCase() !== me.xHandle.toLowerCase()) {
+  const isX = !o.platform || o.platform === "x";
+  if (isX && me.xHandle && o.authorHandle.toLowerCase() !== me.xHandle.toLowerCase()) {
     return {ok: false, code: "authorMismatch", author: o.authorHandle, mine: me.xHandle};
   }
 
@@ -108,8 +149,10 @@ export async function runPostSubmission(input: PostSubmissionInput): Promise<Pos
   }
 
   const observation: PostObservation = {
+    platform: o.platform,
     postId: o.postId,
     authorHandle: o.authorHandle,
+    authorId: o.authorId,
     text: o.restored,
     createdAt: o.createdAt,
     metrics: o.metrics,
@@ -157,11 +200,52 @@ export async function runPostSubmission(input: PostSubmissionInput): Promise<Pos
       units: 1,
     });
     if (paid.status === "paid") payTx = paid.payTx;
-    else if (paid.status === "failed" || paid.status === "error") {
+    /*
+     * 이 지갑에 묶인 계정이 올린 글이 아니다.
+     *
+     * ⚠️ **접수까지 막는다.** 위 화면 대조(`isX`)는 X 글만 보므로, 텔레그램·네이버·
+     * TikTok·Farcaster 에서는 남의 글이 여기까지 온다. 흘려보내면 남의 글이
+     * `verified: true` 로 접수되고 화면은 아무 말도 안 한다 — 돈은 안 나갔는데
+     * 크리에이터는 접수됐다고 읽는다.
+     */
+    else if (paid.status === "author_mismatch") {
+      return {ok: false, code: "authorMismatch", author: paid.author};
+    } else if (paid.status === "failed" || paid.status === "error") {
       payNote = {code: "apiError", body: paid};
     } else if (paid.status === "awaiting_approval") payNote = {code: "awaitingApproval"};
-    else if (paid.status === "no_x_link") payNote = {code: "noXLink"};
+    else if (paid.status === "no_account_link") payNote = {code: "noAccountLink"};
+    /*
+     * 작성자는 맞는데 직접 쓴 글이 아니다 (텔레그램에서 남의 글을 전달한 경우).
+     *
+     * ⚠️ **접수까지 막는다** — 바로 위 `author_mismatch` 와 같은 이유다. 흘려보내면
+     * 남의 글이 `verified: true` 로 접수되고, 리듀서가 그걸 보고 게시 항목을 그
+     * 자리에서 정산한다 (`reducer.ts` `payTerm`). 체인에서는 안 나간 돈이 화면에서만
+     * 잔고·정산 내역으로 남는다.
+     */
+    else if (paid.status === "not_authored") {
+      return {ok: false, code: "notAuthored"};
+    }
+    /* 인증 기록을 못 읽었다. "인증이 없다" 로 안내하면 이미 한 일을 다시 하란 말이 된다 */
+    else if (paid.status === "identity_unreadable") payNote = {code: "apiError", body: paid};
+    /*
+     * 낸 주소의 매체가 이 광고가 요구하는 매체와 다르다. 서버는 관측도 하기 전에
+     * 여기서 끝낸다 — 흘려보내면 돈은 안 왔는데 화면은 접수됐다고만 말한다.
+     */
+    else if (paid.status === "platform_mismatch") payNote = {code: "platformMismatch"};
+    /* 조건으로 걸린 값을 확인하지 못했다. 참여와 같은 잣대다 */
+    else if (paid.status === "unverifiable") payNote = {code: "apiError", body: paid};
     else if (paid.status === "cap_reached") payNote = {code: "capReached"};
+    /*
+     * 서버가 규칙을 다시 판정해 떨어뜨렸다. 화면이 통과시킨 것과 갈렸다는 뜻이라
+     * (서버는 자기가 관측한 본문으로 판정한다) 반드시 알려야 한다.
+     */
+    else if (paid.status === "rules_failed") payNote = {code: "apiError", body: paid};
+    /* 요청사항을 체인에서 못 읽었거나(`no_brief`) 고정된 해시와 달랐다 */
+    else if (paid.status === "no_brief" || paid.status === "brief_mismatch") {
+      payNote = {code: "apiError", body: paid};
+    }
+    /* 서버가 다시 읽었을 때는 글이 없었다 */
+    else if (paid.status === "deleted") payNote = {code: "apiError", body: paid};
     /*
      * 남은 건수를 못 읽었다. 서버가 지급을 안 부른 것이라 알려야 한다 —
      * 여기서 흘려보내면 돈은 안 왔는데 화면은 아무 말도 안 하는 상태가 된다.

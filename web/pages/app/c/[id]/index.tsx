@@ -12,6 +12,7 @@ import {isMine, useApp, useCampaignView} from "@/lib/core/store";
 import {formatAmount, formatUnits, resolveToken, won} from "@/lib/core/tokens";
 import type {CampaignStatus} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
+import {platformName} from "@/lib/i18n/format";
 
 /** 이름은 사전에 있다 (`t.app.shared.status`) */
 const STATUS_TONE: Record<CampaignStatus, "good" | "mock" | "neutral" | "proto"> = {
@@ -156,7 +157,12 @@ export default function CampaignDetailPage() {
               <span className="text-[11px] text-dim">{C.terms.count(campaign.terms.length)}</span>
             </div>
             {termStats.map((s) => (
-              <TermRow key={s.term.id} stat={s} token={token} />
+              <TermRow
+                key={s.term.id}
+                stat={s}
+                token={token}
+                platform={platformName(t, campaign.eligibility.platform)}
+              />
             ))}
           </Card>
 
@@ -241,7 +247,7 @@ export default function CampaignDetailPage() {
                 ],
                 [
                   C.gates.categoryPlatform,
-                  `${campaign.eligibility.category} · ${campaign.eligibility.platform}`,
+                  `${campaign.eligibility.category} · ${platformName(t, campaign.eligibility.platform)}`,
                 ],
               ].map(([k, v]) => (
                 <div key={k}>

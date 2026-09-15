@@ -3,7 +3,7 @@ import {CHAIN_ENABLED, tokenTarget} from "@/lib/chain";
 import {won} from "@/lib/core/store";
 import type {Campaign} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
-import {termCopy} from "@/lib/i18n/format";
+import {termCopy, termSource} from "@/lib/i18n/format";
 import {StepHead} from "./Chrome";
 
 /* ─────────────────────────── 7. 검토 ─────────────────────────── */
@@ -69,7 +69,12 @@ export default function ReviewStep({draft}: {draft: Campaign}) {
               <div>
                 <div className="text-[13px] text-fg">{copy.label}</div>
                 <div className="text-[11px] text-dim">
-                  {R.termLine(won(term.unitPrice), copy.unitLabel, term.maxUnits, copy.source)}
+                  {R.termLine(
+                    won(term.unitPrice),
+                    copy.unitLabel,
+                    term.maxUnits,
+                    termSource(t, term.kind, draft.eligibility.platform),
+                  )}
                 </div>
               </div>
               <div className="tnum text-[14px] font-semibold text-fg">{won(term.budget)}</div>

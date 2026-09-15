@@ -313,10 +313,17 @@ export interface RuleCheck {
  * 관측이 안 될 때는 이 값이 없다 — 그때만 광고주가 손으로 확인한다.
  */
 export interface PostObservation {
+  /** 어느 매체에서 봤는가. 없으면 X (매체가 하나였던 시절의 기록) */
+  platform?: string;
   postId: string;
-  /** 게시물 작성자. 크리에이터의 X 계정 연결은 아직 없어서 대조는 못 한다 */
+  /**
+   * 게시물 작성자의 핸들. **대조는 불변 식별자로 한다** (`authorId`) —
+   * 핸들은 바뀌고, 놓아준 핸들은 남이 가져간다.
+   */
   authorHandle: string;
-  /** t.co를 원본 링크로 되돌린 본문 */
+  /** 플랫폼 내부의 불변 계정 식별자. 못 얻은 매체는 빈 문자열 */
+  authorId?: string;
+  /** 매체가 손댄 것을 되돌린 본문 (X 는 t.co 복원) */
   text: string;
   createdAt: number | null;
   metrics: {like?: number; reply?: number};

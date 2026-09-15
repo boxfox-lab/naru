@@ -174,11 +174,17 @@ export function clearSession(res: NextApiResponse): void {
   res.setHeader("Set-Cookie", `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
 }
 
-/** 세션이 없으면 401을 내고 null. 있으면 그대로 돌려준다 */
+/**
+ * 세션이 없으면 401을 내고 null. 있으면 그대로 돌려준다.
+ *
+ * ⚠️ **코드를 같이 낸다.** 세션은 만료된다 — 브라우저에 남은 화면은 로그인한 것처럼
+ * 보이는데 쿠키만 없는 상태가 흔하다. 코드가 없으면 화면이 영어 한 줄(`sign-in
+ * required`)을 그대로 띄워서, 크리에이터는 무엇을 해야 하는지 알 수 없다.
+ */
 export function requireSession(req: NextApiRequest, res: NextApiResponse): Session | null {
   const session = readSession(req);
   if (!session) {
-    res.status(401).json({error: "sign-in required"});
+    res.status(401).json({error: "sign-in required", code: "sign_in_required"});
     return null;
   }
   return session;

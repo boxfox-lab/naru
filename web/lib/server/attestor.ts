@@ -282,6 +282,11 @@ export interface PayoutInput {
   snapshotHash: Hex;
   postId: string;
   observedAt: number;
+  /**
+   * 관측 출처의 등급 (`lib/observe/types.ts` 의 `SourceKind`).
+   * 매체마다 다르다 — 전에는 X 하나뿐이라 `1`(syndication) 로 박혀 있었다.
+   */
+  sourceKind?: number;
   /** Reputation 캠페인일 때 자격 증명에 쓸 값 */
   credential: {score: number; followers: number; category: string; platform: string};
   /** 자격 선언의 근거 요약 (`lib/server/qualification.ts`) */
@@ -472,7 +477,7 @@ export async function payOnchain(input: PayoutInput): Promise<PayoutResult> {
         {type: "bytes32"}, // snapshotHash
         {type: "bytes32"}, // conditionHash
         {type: "uint256"}, // observedValue
-        {type: "uint8"}, //   sourceKind — 1 = syndication
+        {type: "uint8"}, //   sourceKind — 매체별 관측 경로 등급
         {type: "bytes32"}, // postIdHash
         {type: "uint64"}, //  observedAt
       ],
@@ -483,7 +488,7 @@ export async function payOnchain(input: PayoutInput): Promise<PayoutResult> {
         input.snapshotHash,
         keccak256(toHex("post.published")),
         BigInt(input.units),
-        1,
+        input.sourceKind ?? 1,
         keccak256(toHex(input.postId)),
         BigInt(input.observedAt),
       ],

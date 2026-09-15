@@ -3,6 +3,7 @@ import type {EligibilityCheck} from "@/lib/core/eligibility";
 import type {PayToken} from "@/lib/core/tokens";
 import type {MyStage, ParticipantStage} from "@/lib/core/selectors";
 import type {RuleNote, TermKind} from "@/lib/core/types";
+import {choiceForOnchain} from "@/lib/observe/catalog";
 import type {WalletError} from "@/hooks/useWallet";
 
 /**
@@ -41,6 +42,26 @@ export function termCopy(t: Dict, kind: TermKind) {
 }
 
 /**
+ * 이 항목을 **무엇으로** 검증하는가.
+ *
+ * ⚠️ 게시 항목의 출처는 캠페인이 요구하는 매체의 글이다. 사전에 `X 게시물` 로
+ * 박아 두면 네이버 블로그를 요구하는 커머스 광고에서 화면이 실제와 다른 증거
+ * 출처를 선언한다 — 참여도 관측도 네이버로 도는데 화면만 X 라고 말한다.
+ *
+ * `onchainPlatform` 은 `Eligibility.platform` 의 온체인 표기다(`NaverBlog`).
+ * 매체를 안 건 광고이거나 모르는 표기면 매체 없이 말한다.
+ */
+export function termSource(t: Dict, kind: TermKind, onchainPlatform?: string | null): string {
+  if (kind === "post") {
+    const choice = choiceForOnchain(onchainPlatform);
+    return choice
+      ? t.common.term.post.onPlatform(platformName(t, choice.platform))
+      : t.common.term.post.source;
+  }
+  return t.common.term[kind].source;
+}
+
+/**
  * 서버가 돌려준 것을 문장으로.
  *
  * API 응답은 `{code?, error?, reason?}` 꼴이다. **코드가 있으면 코드가 이긴다** —
@@ -71,6 +92,33 @@ export function walletErrorText(t: Dict, err: WalletError | null): string | null
   if (err.code === "notFound") return t.auth.wallet.notFound;
   if (err.code === "rejected") return t.auth.wallet.connectRejected;
   return t.auth.wallet.connectFailed;
+}
+
+/**
+ * 매체 이름.
+ *
+ * 서버·어댑터는 매체 **코드**만 돌려준다 (`Platform`). 문장은 여기서 만든다 —
+ * 서버는 보는 사람이 어느 언어로 읽는지 모른다. 모르는 코드는 그대로 흘린다
+ * (온체인 표기가 그대로 온 경우다).
+ */
+export function platformName(t: Dict, platform: string): string {
+  const key = platform.trim().toLowerCase();
+  if (!key) return platform;
+  const direct = t.common.platform[key];
+  if (direct) return direct;
+  /*
+   * ⚠️ **온체인 표기로 한 번 더 찾는다** (`NaverBlog` → `naver`).
+   *
+   * 캠페인의 `eligibility.platform` 은 체인에 적힌 값이라 사전 키와 다르다.
+   * 전에는 그게 사전을 못 찾아 **`NaverBlog에 글 1건 올리면…` 처럼 온체인 표기가
+   * 한국어 문장 안에 그대로 실렸다.** 커머스 캠페인의 기본 매체가 네이버 블로그라
+   * 기본 경로였다.
+   *
+   * 호출부에서 옮겨 넘기게 하지 않는다 — 그러면 새 호출부마다 같은 함정을
+   * 다시 밟는다. 여기서 둘 다 받는다.
+   */
+  const choice = choiceForOnchain(platform);
+  return (choice && t.common.platform[choice.platform]) ?? platform;
 }
 
 /** 자격 항목 이름 — `unverifiedGates`가 돌려주는 필드 코드를 옮긴다 */

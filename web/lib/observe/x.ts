@@ -10,6 +10,16 @@
  */
 
 import {keccak256, toHex} from "viem";
+import {
+  SourceKind,
+  canonicalize,
+  retryObserve,
+  type ObserveAdapter,
+  type ObserveResult,
+  type Observation,
+  type ParseResult,
+} from "./types";
+import {observeXProfile} from "./xProfile";
 
 const ENDPOINT = "https://cdn.syndication.twimg.com/tweet-result";
 
@@ -55,37 +65,15 @@ export function parseXPostId(input: string): string {
   return match[1];
 }
 
-export interface XObservation {
-  postId: string;
-  authorHandle: string;
-  /** 게시본 원문. t.co 축약이 그대로 들어 있다 */
-  text: string;
-  /**
-   * t.co를 원본 링크로 되돌린 본문. **줄바꿈은 살려 둔다.**
-   * "첫 3줄 안에 노출" 같은 규칙이 있어서, 줄을 뭉개면 판정이 달라진다.
-   * 규칙 판정은 이걸 쓴다.
-   */
-  restored: string;
-  /** 위에서 줄바꿈·연속 공백까지 정리한 것. 해시와 동일성 대조용이다 */
-  canonical: string;
-  createdAt: number | null;
-  metrics: {like?: number; reply?: number};
-  /** 관측 원문의 해시. 제3자가 같은 주소를 다시 쳐서 대조하는 기준점 */
-  snapshotHash: string;
-  fetchedAt: number;
+/** 어댑터 경계가 쓰는 모양. 던지지 않고 코드를 돌려준다 */
+function parseRef(input: string): ParseResult {
+  try {
+    return {ok: true, ref: parseXPostId(input)};
+  } catch (err) {
+    const message = (err as Error).message;
+    return {ok: false, code: message.includes("not an X") ? "unsupported_host" : "bad_post_url"};
+  }
 }
-
-/**
- * 관측 결과 3분기.
- *
- * ⚠️ `unavailable` 과 `deleted` 를 절대 합치지 말 것.
- * 이 CDN은 멀쩡한 게시물에도 빈 200을 돌려줄 때가 있다. 그걸 삭제로 처리하면
- * 크리에이터가 일하고도 못 받는다 — 우리가 파는 것의 정반대다 (RULES.md §3.2).
- */
-export type ObserveResult =
-  | {status: "ok"; observation: XObservation}
-  | {status: "deleted"; postId: string}
-  | {status: "unavailable"; reason: string};
 
 interface TweetResult {
   __typename?: string;
@@ -118,11 +106,6 @@ function restore(
   /* 미디어 링크는 플랫폼이 붙인 것이라 초안에 없다 */
   for (const mediaUrl of mediaUrls) out = out.split(mediaUrl).join("");
   return out.normalize("NFC");
-}
-
-/** 해시·동일성 대조용. 줄바꿈까지 공백 하나로 눕힌다 */
-function canonicalize(restored: string): string {
-  return restored.replace(/\s+/g, " ").trim();
 }
 
 async function fetchOnce(postId: string): Promise<ObserveResult> {
@@ -168,30 +151,63 @@ async function fetchOnce(postId: string): Promise<ObserveResult> {
 
   const restored = restore(json.text, urls, mediaUrls);
 
-  return {
-    status: "ok",
-    observation: {
-      postId: json.id_str ?? postId,
-      authorHandle: json.user.screen_name,
-      text: json.text,
-      restored,
-      canonical: canonicalize(restored),
-      createdAt: json.created_at ? Math.floor(Date.parse(json.created_at) / 1000) : null,
-      metrics: {like: json.favorite_count, reply: json.conversation_count},
-      snapshotHash: keccak256(toHex(buf)),
-      fetchedAt,
-    },
+  const observation: Observation = {
+    platform: "x",
+    postId: json.id_str ?? postId,
+    /* 응답에 있는데 안 쓰고 있었다. 핸들은 바뀌고 재사용되므로 이게 있어야 대조가 선다 */
+    authorId: json.user.id_str ?? "",
+    authorHandle: json.user.screen_name,
+    text: json.text,
+    restored,
+    canonical: canonicalize(restored),
+    createdAt: json.created_at ? Math.floor(Date.parse(json.created_at) / 1000) : null,
+    metrics: {like: json.favorite_count, reply: json.conversation_count},
+    /*
+     * ⚠️ X 만 응답 바이트를 그대로 해시한다. 이미 지급된 기록들이 이 계산으로
+     * 남아 있어서, 바꾸면 그것들과 대조가 안 된다. 새로 붙는 매체는 뽑아낸
+     * 부분집합을 해시한다 (`observe/types.ts` 의 `snapshotHash` 주석).
+     */
+    snapshotHash: keccak256(toHex(buf)),
+    fetchedAt,
   };
+
+  return {status: "ok", observation};
 }
 
 /** 관측 실패는 재시도한다. 삭제는 확정 판정이라 재시도하지 않는다 */
 export async function observeXPost(postId: string, retries = 3): Promise<ObserveResult> {
-  let last = "unknown";
-  for (let attempt = 1; attempt <= retries; attempt++) {
-    const result = await fetchOnce(postId);
-    if (result.status !== "unavailable") return result;
-    last = result.reason;
-    if (attempt < retries) await new Promise((f) => setTimeout(f, 400 * attempt));
-  }
-  return {status: "unavailable", reason: `failed after ${retries} attempts: ${last}`};
+  return retryObserve(() => fetchOnce(postId), retries);
 }
+
+/** `https://x.com/{handle}` 또는 `@handle` */
+function parseHandle(input: string): ParseResult {
+  const trimmed = input.trim().replace(/^@/, "");
+  if (/^[A-Za-z0-9_]{1,15}$/.test(trimmed)) return {ok: true, ref: trimmed};
+  let url: URL;
+  try {
+    url = new URL(input.trim());
+  } catch {
+    return {ok: false, code: "bad_post_url"};
+  }
+  const host = url.hostname.replace(/^www\./, "").toLowerCase();
+  if (!["x.com", "twitter.com", "mobile.x.com", "mobile.twitter.com"].includes(host)) {
+    return {ok: false, code: "unsupported_host"};
+  }
+  const handle = url.pathname.split("/").filter(Boolean)[0] ?? "";
+  return /^[A-Za-z0-9_]{1,15}$/.test(handle)
+    ? {ok: true, ref: handle}
+    : {ok: false, code: "bad_post_url"};
+}
+
+export const xAdapter: ObserveAdapter = {
+  platform: "x",
+  /* 이미 예치된 캠페인들이 이 표기를 쓰고 있다. 바꿀 수 없다 */
+  onchain: "X",
+  sourceKind: SourceKind.SYNDICATION,
+  ownership: "post_code",
+  hosts: ["x.com", "twitter.com", "mobile.x.com", "mobile.twitter.com"],
+  parseRef,
+  parseHandle,
+  observePost: (ref) => observeXPost(ref),
+  observeProfile: (handle) => observeXProfile(handle),
+};
