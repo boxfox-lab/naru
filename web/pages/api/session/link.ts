@@ -1,6 +1,7 @@
 import type {NextApiRequest, NextApiResponse} from "next";
 import type {Address} from "viem";
 import {adapterForUrl} from "@/lib/observe";
+import {choiceForOnchain} from "@/lib/observe/catalog";
 import {normalizeHandle, type ObserveAdapter, type Observation} from "@/lib/observe/types";
 import {hasLinkCode} from "@/lib/identity/link";
 import {identityReady, issueIdentity} from "@/lib/server/identity";
@@ -57,6 +58,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const adapter = adapterForUrl(url);
   if (!adapter) {
     return res.status(200).json({status: "error", code: "unsupported_host"});
+  }
+  /*
+   * 어댑터는 있는데 지금 권하지 않는 매체다 (`catalog.ts` 의 `enabled`).
+   *
+   * ⚠️ 여기서 걸러야 "읽지 못했어요" 로 안내되지 않는다. 그 문구는 다시 해 보라는
+   * 뜻인데, 꺼진 매체는 몇 번을 해도 안 된다 — 크리에이터가 영영 못 푸는 안내를
+   * 받는다. 화면 선택지에서는 이미 빠져 있지만 주소를 직접 붙여 넣으면 여기로 온다.
+   */
+  const choice = choiceForOnchain(adapter.onchain);
+  if (choice && !choice.enabled) {
+    return res.status(200).json({status: "error", code: "platform_disabled"});
   }
 
   const proof =

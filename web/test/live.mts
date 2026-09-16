@@ -14,13 +14,23 @@
  * ⚠️ 남의 계정·남의 글을 읽는다. 값이 바뀌면 이 파일도 같이 고친다 — 실패했다고
  * 매체가 죽었다고 단정하지 말 것.
  */
+/**
+ * 지금 재는 매체가 켜져 있는가 (`catalog.ts` 의 `enabled`).
+ *
+ * ⚠️ **꺼진 매체의 실패는 실패로 세지 않는다.** 세면 이 스크립트가 늘 1 로 끝나서
+ * 신호가 죽는다 — 정작 켜 둔 매체가 깨졌을 때 아무도 알아채지 못한다. 대신 꺼진
+ * 매체도 그대로 재서, **다시 켤 수 있게 됐는지**를 눈으로 볼 수 있게 둔다.
+ */
+let live = true;
 let fail = 0;
 const ok = (label: string, cond: boolean, extra = "") => {
-  console.log(`  ${cond ? "✓" : "✗"} ${label}${extra ? "  " + extra : ""}`);
-  if (!cond) fail++;
+  const mark = cond ? "✓" : live ? "✗" : "·";
+  console.log(`  ${mark} ${label}${extra ? "  " + extra : ""}`);
+  if (!cond && live) fail++;
 };
 
 const {ADAPTERS} = await import("../lib/observe/index.js");
+const {choiceForOnchain} = await import("../lib/observe/catalog.js");
 
 interface Probe {
   platform: string;
@@ -56,7 +66,9 @@ for (const probe of PROBES) {
     ok(`${probe.platform}: 어댑터가 없다`, false);
     continue;
   }
-  console.log(`\n${probe.platform} (${adapter.onchain})`);
+  const choice = choiceForOnchain(adapter.onchain);
+  live = choice?.enabled ?? true;
+  console.log(`\n${probe.platform} (${adapter.onchain})${live ? "" : "  — 꺼져 있음. 실패로 세지 않는다"}`);
 
   const parsed: any = adapter.parseRef(probe.post);
   ok("주소를 읽는다", parsed.ok, parsed.ok ? parsed.ref : parsed.code);
@@ -86,5 +98,9 @@ for (const probe of PROBES) {
   }
 }
 
-console.log(fail === 0 ? "\n전부 통과" : `\n실패 ${fail}건 — 실패한 매체는 켜지 않는다`);
+console.log(
+  fail === 0
+    ? "\n켜 둔 매체 전부 통과"
+    : `\n실패 ${fail}건 — 켜 둔 매체가 깨졌다. 끄거나 고치고 배포한다`,
+);
 process.exit(fail === 0 ? 0 : 1);

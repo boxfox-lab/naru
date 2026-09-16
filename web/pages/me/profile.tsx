@@ -11,7 +11,7 @@ import {amountText, resolveToken, won} from "@/lib/core/tokens";
 import {BCP47, useLocale, useT} from "@/lib/i18n";
 import {apiErrorText, platformName} from "@/lib/i18n/format";
 import {linkCode} from "@/lib/identity/link";
-import {PLATFORM_CHOICES, type PlatformChoice} from "@/lib/observe/catalog";
+import {LINKABLE_CHOICES, PLATFORM_CHOICES, type PlatformChoice} from "@/lib/observe/catalog";
 import {linkAccount, type AccountLink} from "@/remotes";
 import type {Influencer} from "@/lib/core/types";
 
@@ -31,7 +31,7 @@ function AccountLinkPanel({address}: {address: string | null}) {
   const P = t.me.profile.link;
   const {dispatch} = useApp();
   const [open, setOpen] = useState(false);
-  const [choice, setChoice] = useState<PlatformChoice>(PLATFORM_CHOICES[0]!);
+  const [choice, setChoice] = useState<PlatformChoice>(LINKABLE_CHOICES[0]!);
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -162,7 +162,7 @@ function AccountLinkPanel({address}: {address: string | null}) {
         <div className="mt-3 rounded-lg border border-line bg-ink/40 p-3">
           <p className="text-[12px] text-dim">{P.choose}</p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {PLATFORM_CHOICES.map((c) => (
+            {LINKABLE_CHOICES.map((c) => (
               <button
                 key={c.platform}
                 type="button"

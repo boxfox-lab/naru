@@ -17,7 +17,9 @@ export const errors: typeof Ko = {
     "Something this campaign requires isn't confirmed yet, so the payout didn't go through. Check your account verification under My record.",
   no_account_link: "There's no verified account for this platform. Verify it from My record first.",
   post_deleted: "There's no post there.",
-  unsupported_host: "We can't read that link yet. Paste an X, Telegram, Naver Blog, Farcaster, or TikTok link.",
+  unsupported_host: "We can't read that link yet. Paste an X, Telegram, Naver Blog, or Farcaster link.",
+  platform_disabled:
+    "That platform isn't available to link yet. We can't verify it reliably right now, so we haven't opened it. X, Telegram, Naver Blog and Farcaster all work.",
   bad_post_url: "We couldn't make sense of that post link. Paste the link to a single post.",
   short_link: "Short links can't be read. Open it and paste the address it lands on.",
   sign_in_required: "You've been signed out. Sign in with your wallet again, then paste the same link.",
