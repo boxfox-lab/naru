@@ -446,19 +446,43 @@ export async function readCampaignMetas(): Promise<Map<number, {meta: CampaignMe
       toBlock,
     }),
   );
-  /* 오래된 것부터 넣어서, 같은 캠페인에 여러 번 붙었으면 나중 것이 뒤에 온다 */
-  const attestations = await Promise.all(
-    logs.map((l) =>
-      pub
-        .readContract({
+  /*
+   * 오래된 것부터 넣어서, 같은 캠페인에 여러 번 붙었으면 나중 것이 뒤에 온다.
+   *
+   * ⚠️ **실패를 `null` 로 삼키지 않는다** (2026-09-30). 전에는 `Promise.all` 로
+   * 전부 동시에 날리고 `.catch(() => null)` 로 버렸다. RPC 가 몰린 호출 일부를
+   * 거절하면 **그 캠페인만 제목이 없는 것이 되어 목록에서 조용히 사라졌다** —
+   * 같은 시각에 같은 방식으로 예치한 네 건 중 하나만 뜨는 식이다. 못 읽은 것을
+   * "없다" 로 바꾸지 않는다는 원칙이 여기서만 깨져 있었다.
+   *
+   * 한 번에 다섯씩만 묻고, 실패하면 한 번 다시 묻는다. 그래도 안 되면 던진다 —
+   * `campaignCache` 가 마지막으로 성공한 목록을 계속 쓴다. 제목 없는 캠페인을
+   * 보여 주는 것보다 낫다.
+   */
+  const readOne = async (uid: Hex) => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await pub.readContract({
           address: EAS_ADDRESS as Address,
           abi: EAS_META_ABI,
           functionName: "getAttestation",
-          args: [l.args.uid as Hex],
-        })
-        .catch(() => null),
-    ),
-  );
+          args: [uid],
+        });
+      } catch (err) {
+        if (attempt === 1) throw err;
+      }
+    }
+    /* 위에서 반드시 반환하거나 던진다 */
+    throw new Error("unreachable");
+  };
+
+  const attestations: Awaited<ReturnType<typeof readOne>>[] = [];
+  const BATCH = 5;
+  for (let i = 0; i < logs.length; i += BATCH) {
+    const slice = logs.slice(i, i + BATCH);
+    attestations.push(...(await Promise.all(slice.map((l) => readOne(l.args.uid as Hex)))));
+  }
+
   for (const a of attestations) {
     if (!a) continue;
     /* 철회된 선언은 없는 것으로 본다 — 광고주가 제목을 고치는 방법이 이것뿐이다 */
