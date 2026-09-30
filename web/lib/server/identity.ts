@@ -14,6 +14,7 @@ import {
 import {privateKeyToAccount} from "viem/accounts";
 import {EAS_ADDRESS, ESCROW_FROM_BLOCK, GIWA_SEPOLIA} from "@/lib/chain";
 import {getLogsCached} from "@/lib/chain/onchain";
+import {rpcTransport} from "@/lib/chain/rpc";
 
 /**
  * 크리에이터 신원 — 온체인 기록.
@@ -131,8 +132,8 @@ function clients() {
   const account = privateKeyToAccount(KEY as Hex);
   return {
     account,
-    wallet: createWalletClient({account, chain, transport: http(RPC)}),
-    pub: createPublicClient({chain, transport: http(RPC)}),
+    wallet: createWalletClient({account, chain, transport: rpcTransport(RPC)}),
+    pub: createPublicClient({chain, transport: rpcTransport(RPC)}),
   };
 }
 

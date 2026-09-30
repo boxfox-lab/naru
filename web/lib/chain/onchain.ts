@@ -29,6 +29,7 @@ import {
 } from "./campaignMeta";
 import {computeBriefHash} from "@/lib/core/brief";
 import type {Campaign} from "@/lib/core/types";
+import {rpcTransport} from "./rpc";
 
 /**
  * 온체인 읽기·쓰기.
@@ -79,7 +80,7 @@ export const rawToTokenUnits = (raw: bigint, decimals = 18) =>
   Number((raw * 1_000_000n) / 10n ** BigInt(decimals)) / 1_000_000;
 
 function client() {
-  return createPublicClient({chain: giwa, transport: http(GIWA_SEPOLIA.rpc)});
+  return createPublicClient({chain: giwa, transport: rpcTransport(GIWA_SEPOLIA.rpc)});
 }
 
 function escrow(): Address {
@@ -462,8 +463,8 @@ function isRateLimited(err: unknown): boolean {
     shortMessage?: string;
     message?: string;
   };
-  /* -32005 = limit exceeded (JSON-RPC) · 429 = Too Many Requests */
-  if (e?.code === -32005 || e?.status === 429) return true;
+  /* GIWA 는 HTTP 429 + `-32016` 로 준다 (2026-09-30 실측). -32005 는 표준 쪽 */
+  if (e?.code === -32016 || e?.code === -32005 || e?.status === 429) return true;
   const text = `${e?.details ?? ""} ${e?.shortMessage ?? ""} ${e?.message ?? ""}`.toLowerCase();
   return (
     text.includes("rate limit") ||
@@ -534,69 +535,75 @@ export async function readCampaignCount(): Promise<number> {
   return Number(n);
 }
 
-/** 캠페인 한 건을 항목·자격까지 통째로. 없으면 null */
+/**
+ * 캠페인 한 건을 항목·자격까지 통째로. **없으면 `null`, 못 읽으면 던진다.**
+ *
+ * ⚠️ 전에는 `catch { return null }` 이었다. 그러면 없는 번호와 RPC 가 흔들린 것이
+ * 같은 값이 되고, 부르는 쪽(`listChainCampaigns`)이 그 캠페인을 그냥 건너뛴다.
+ * 2026-09-30 에 GIWA 쿼터가 몰려 15건 읽기가 전부 실패했고, 랜딩이 예외 하나 없이
+ * `0건 · ₩0` 으로 떴다 — `campaignCache` 의 마지막 성공본도 못 쓴다. "읽기가
+ * 깨졌다"가 예외로 올라와야 그 바닥이 작동한다.
+ *
+ * 없는 번호는 컨트랙트가 빈 구조체를 주므로 주소가 0인 것으로 가린다.
+ */
 export async function readChainCampaign(id: number): Promise<ChainCampaign | null> {
   if (!CHAIN_ENABLED) return null;
   const pub = client();
-  try {
-    const c = await pub.readContract({
+  const c = await pub.readContract({
+    address: escrow(),
+    abi: ESCROW_ABI,
+    functionName: "campaigns",
+    args: [BigInt(id)],
+  });
+  if (c[0] === "0x0000000000000000000000000000000000000000") return null;
+
+  const termCount = Number(c[4]);
+  const [elig, ...rows] = await Promise.all([
+    pub.readContract({
       address: escrow(),
       abi: ESCROW_ABI,
-      functionName: "campaigns",
+      functionName: "eligibility",
       args: [BigInt(id)],
-    });
-    if (c[0] === "0x0000000000000000000000000000000000000000") return null;
-
-    const termCount = Number(c[4]);
-    const [elig, ...rows] = await Promise.all([
+    }),
+    ...Array.from({length: termCount}, (_, i) =>
       pub.readContract({
         address: escrow(),
         abi: ESCROW_ABI,
-        functionName: "eligibility",
-        args: [BigInt(id)],
+        functionName: "terms",
+        args: [BigInt(id), BigInt(i)],
       }),
-      ...Array.from({length: termCount}, (_, i) =>
-        pub.readContract({
-          address: escrow(),
-          abi: ESCROW_ABI,
-          functionName: "terms",
-          args: [BigInt(id), BigInt(i)],
-        }),
-      ),
-    ]);
+    ),
+  ]);
 
-    return {
-      id,
-      brand: c[0],
-      deadline: Number(c[1]),
-      access: Number(c[2]),
-      cancelled: c[3],
-      token: c[5],
-      claimGrace: Number(c[6]),
-      disputeWindow: Number(c[7]),
-      attestor: c[8],
-      rulesHash: c[9],
-      fundedRaw: c[10],
-      releasedRaw: c[11],
-      eligibility: {
-        minScore: Number(elig[0]),
-        minFollowers: Number(elig[2]),
-        category: elig[4],
-        platform: elig[5],
-      },
-      terms: rows.map((t) => ({
-        briefHash: t[1],
-        unitPriceRaw: t[2],
-        maxUnits: Number(t[3]),
-        requirePreApproval: t[4],
-        budgetRaw: t[5],
-        spentRaw: t[6],
-        retentionDays: Math.round(Number(t[8]) / 86400),
-      })),
-    };
-  } catch {
-    return null;
-  }
+  return {
+    id,
+    brand: c[0],
+    deadline: Number(c[1]),
+    access: Number(c[2]),
+    cancelled: c[3],
+    token: c[5],
+    claimGrace: Number(c[6]),
+    disputeWindow: Number(c[7]),
+    attestor: c[8],
+    rulesHash: c[9],
+    fundedRaw: c[10],
+    releasedRaw: c[11],
+    eligibility: {
+      minScore: Number(elig[0]),
+      minFollowers: Number(elig[2]),
+      category: elig[4],
+      platform: elig[5],
+    },
+    terms: rows.map((t) => ({
+      briefHash: t[1],
+      unitPriceRaw: t[2],
+      maxUnits: Number(t[3]),
+      requirePreApproval: t[4],
+      budgetRaw: t[5],
+      spentRaw: t[6],
+      retentionDays: Math.round(Number(t[8]) / 86400),
+    })),
+  };
 }
 
 /**
