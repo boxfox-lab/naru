@@ -289,15 +289,46 @@ const JOINED_EVENT = parseAbiItem(
  * 소용이 없고(위 8/8 실패), 결과가 너무 많다는 거절(`max results 20000`)도 같은
  * 방법으로 풀린다.
  */
+/**
+ * 한 번에 던질 덩이 수.
+ *
+ * ⚠️ **8 이 상한이다.** GIWA RPC 로 80덩이를 동시성별로 재 봤다 (2026-09-30):
+ *
+ *   동시성  1 →  74.5초 · 성공 16/16
+ *   동시성  8 →  10.6초 · 성공 80/80   ← 여기
+ *   동시성 16 →  10.0초 · 성공 46/80   ← 레이트리밋이 걸린다
+ *   동시성 24 →   8.8초 · 성공  0/80   ← 전면 차단
+ *
+ * 더 올려도 빨라지지 않고 실패만 는다. 실패하면 `fetchSplitting` 이 쪼개 다시 묻는
+ * 구조라 **부하를 더 키우는 쪽으로 번진다** — 그래서 8 을 넘기지 않는다.
+ */
+const LOG_CONCURRENCY = Number((process.env.NEXT_PUBLIC_LOG_CONCURRENCY ?? "").trim() || "8");
+
 export async function getLogsChunked<T>(
   fromBlock: bigint,
   toBlock: bigint,
   fetch: (from: bigint, to: bigint) => Promise<T[]>,
 ): Promise<T[]> {
-  const out: T[] = [];
+  /*
+   * ⚠️ **순차로 돌면 넓은 구간에서 라우트가 죽는다.** 에스크로 시작 블록부터 보면
+   * 폭이 527만이고, RPC 한도가 1만이라 528덩이다. 순차로는 74초 걸려서
+   * `/api/payout` 의 신원 조회가 타임아웃했다 — 크리에이터가 글을 올려도 지급이
+   * 안 나가는 상태였다. 여덟씩 묶어 던지면 같은 구간이 10초다.
+   *
+   * 순서는 지킨다. 지급 내역·신원은 **오래된 것부터**여야 나중 것이 이긴다.
+   */
+  const ranges: Array<[bigint, bigint]> = [];
   for (let from = fromBlock; from <= toBlock; from += LOG_MAX_SPAN) {
     const to = from + LOG_MAX_SPAN - 1n > toBlock ? toBlock : from + LOG_MAX_SPAN - 1n;
-    out.push(...(await fetchSplitting(from, to, fetch, 0)));
+    ranges.push([from, to]);
+  }
+
+  const out: T[] = [];
+  for (let i = 0; i < ranges.length; i += LOG_CONCURRENCY) {
+    const batch = ranges.slice(i, i + LOG_CONCURRENCY);
+    /* 한 덩이라도 끝내 실패하면 던진다 — 못 읽은 것을 "없다"로 바꾸지 않는다 */
+    const done = await Promise.all(batch.map(([f, t]) => fetchSplitting(f, t, fetch, 0)));
+    for (const chunk of done) out.push(...chunk);
   }
   return out;
 }
