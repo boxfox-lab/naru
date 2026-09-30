@@ -61,9 +61,23 @@ export function isAddress(value: string) {
  * 수 없으므로 결과가 달라지지 않는다. 재배포하면 같이 고친다.
  * ──────────────────────────────────────────────────────────── */
 
-/** eth_getLogs 한 번에 볼 수 있는 블록 수 */
+/**
+ * `eth_getLogs` 한 번에 볼 수 있는 블록 수.
+ *
+ * ⚠️ **GIWA RPC 가 2026-09-30 에 한도를 10만에서 1만으로 낮췄다.** 실측:
+ *
+ *   폭 94,618 → `block range greater than 10000 max`
+ *   폭 50,000 → 같은 오류
+ *   폭 10,000 → 통과
+ *
+ * 10만으로 두면 `fetchSplitting` 이 받아 주긴 하지만 덩이마다 4번을 실패하고
+ * 쪼개느라 요청 수가 폭발한다. 라우트가 그 전에 죽어서 랜딩이 통째로 비었다.
+ * 1만으로 맞추면 같은 구간이 10덩이 · 1초에 끝난다 (실측).
+ *
+ * 한도는 또 바뀔 수 있다. `NEXT_PUBLIC_LOG_MAX_SPAN` 으로 코드 수정 없이 내릴 수 있다.
+ */
 export const LOG_MAX_SPAN = BigInt(
-  (process.env.NEXT_PUBLIC_LOG_MAX_SPAN ?? "").trim() || "100000",
+  (process.env.NEXT_PUBLIC_LOG_MAX_SPAN ?? "").trim() || "10000",
 );
 
 /** 에스크로 프록시가 배포된 블록. 이 앞에 캠페인·지급 이벤트는 없다 */

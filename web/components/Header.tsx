@@ -263,7 +263,7 @@ function StartButton() {
   return (
     <Link
       href="/start"
-      className="rounded-full bg-fg px-4 py-1.5 text-[13px] font-semibold text-ink transition-colors hover:bg-fg/90"
+      className="rounded-full bg-fg px-4 py-1.5 text-[13px] font-semibold whitespace-nowrap text-ink transition-colors hover:bg-fg/90"
     >
       {t.common.action.start}
     </Link>
@@ -275,17 +275,26 @@ export default function Header() {
   const {pathname} = useRouter();
   return (
     <header className="sticky top-0 z-50 border-b border-line/70 bg-ink/85 backdrop-blur-md">
-      <div className="mx-auto flex h-14 max-w-6xl items-center gap-6 px-5">
+      {/*
+        ⚠️ **좁은 화면에서 잘리던 것** (2026-09-30). 한 줄 flex 에 모바일 대응이
+        없어서, 폭이 모자라면 메뉴 글자가 두 줄로 접히고 오른쪽 `시작하기` 가
+        화면 밖으로 밀려 눌리지 않았다.
+
+        메뉴를 숨기지 않고 **가로로 넘겨 보게** 둔다 — 숨기면 모바일에서 그 화면에
+        닿을 길이 사라진다. 오른쪽(언어·시작하기·지갑)은 `shrink-0` 으로 고정해
+        먼저 줄어들지 않게 한다.
+      */}
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:gap-6 sm:px-5">
         <Link href="/" className="shrink-0">
           <Logo />
         </Link>
-        <nav className="flex items-center gap-1">
+        <nav className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {NAV.map((item) => (
             <Link
               key={item.href}
               href={item.href}
               className={cx(
-                "rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors",
+                "rounded-md px-2.5 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors",
                 /* startsWith만 쓰면 /intro-video에서 "둘러보기"까지 켜진다.
                    정확히 같거나 그 하위 경로일 때만 활성으로 본다 */
                 pathname === item.href || pathname.startsWith(`${item.href}/`)
@@ -298,7 +307,7 @@ export default function Header() {
           ))}
         </nav>
         {/* 오른쪽은 지갑 자리다. 연결돼 있으면 칩, 아니면 시작하기 — 둘이 같이 뜨지 않는다 */}
-        <div className="ml-auto flex items-center gap-2.5">
+        <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-2.5">
           <LocaleSwitch />
           <StartButton />
           <WalletChip />
