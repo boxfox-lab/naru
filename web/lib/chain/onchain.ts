@@ -229,7 +229,7 @@ export async function readPayouts(id: number, who: Address, decimals = 18): Prom
      * 0번 블록부터 물으면 RPC가 10만 블록 제한으로 통째로 거절한다. 그 예외를
      * 아래 catch가 삼켜서, 크리에이터 화면의 온체인 지급 내역이 항상 비어 있었다.
      */
-    const raw = await getLogsChunked(ESCROW_FROM_BLOCK, head, (fromBlock, toBlock) =>
+    const raw = await getLogsCached("escrow:all", ESCROW_FROM_BLOCK, head, (fromBlock, toBlock) =>
       pub.getLogs({address: escrow(), fromBlock, toBlock}),
     );
     /* 토픽으로 거르지 않고 받아서 파싱한다 — ABI 항목을 타입으로 좁히는 것보다 단순하다 */
@@ -292,15 +292,13 @@ const JOINED_EVENT = parseAbiItem(
 /**
  * 한 번에 던질 덩이 수.
  *
- * ⚠️ **8 이 상한이다.** GIWA RPC 로 80덩이를 동시성별로 재 봤다 (2026-09-30):
+ * 순차는 528덩이에 74.5초라 지급 경로가 타임아웃했다. 여덟씩 묶으면 같은 구간이
+ * 10초다.
  *
- *   동시성  1 →  74.5초 · 성공 16/16
- *   동시성  8 →  10.6초 · 성공 80/80   ← 여기
- *   동시성 16 →  10.0초 · 성공 46/80   ← 레이트리밋이 걸린다
- *   동시성 24 →   8.8초 · 성공  0/80   ← 전면 차단
- *
- * 더 올려도 빨라지지 않고 실패만 는다. 실패하면 `fetchSplitting` 이 쪼개 다시 묻는
- * 구조라 **부하를 더 키우는 쪽으로 번진다** — 그래서 8 을 넘기지 않는다.
+ * ⚠️ **더 올려도 총 시간은 안 줄어든다.** 처음엔 "동시성 16 이면 레이트리밋" 으로
+ * 읽었는데, 다시 재 보니 동시성 16 으로 64건은 전부 통과한다 (2026-09-30).
+ * 쿼터는 동시성이 아니라 **누적 요청 수**에 걸린다 — 아래 `isRateLimited` 주석.
+ * 그래서 동시성을 올리면 쿼터에 더 빨리 닿고, 그만큼 더 오래 쉬게 된다.
  */
 const LOG_CONCURRENCY = Number((process.env.NEXT_PUBLIC_LOG_CONCURRENCY ?? "").trim() || "8");
 
@@ -326,11 +324,153 @@ export async function getLogsChunked<T>(
   const out: T[] = [];
   for (let i = 0; i < ranges.length; i += LOG_CONCURRENCY) {
     const batch = ranges.slice(i, i + LOG_CONCURRENCY);
+    /* 앞 배치가 쿼터를 건드렸으면 다음 배치를 늦춘다 (아래 `coolDown`) */
+    await waitOutCooldown();
     /* 한 덩이라도 끝내 실패하면 던진다 — 못 읽은 것을 "없다"로 바꾸지 않는다 */
     const done = await Promise.all(batch.map(([f, t]) => fetchSplitting(f, t, fetch, 0)));
     for (const chunk of done) out.push(...chunk);
   }
   return out;
+}
+
+/* ─────────────────── 누적 캐시 (같은 이력을 다시 훑지 않는다) ───────────────────
+ *
+ * 528덩이를 부를 때마다 다시 던지면 쿼터에 닿아 57초다. 지급 경로(`/api/payout`)는
+ * 요청 안에서 신원을 읽으므로 그 시간을 감당할 수 없다.
+ *
+ * 그래서 읽은 데까지를 들고 있다가 **다음부터는 새로 쌓인 블록만** 묻는다.
+ * GIWA 는 1초 블록이라 보통 몇 덩이로 끝난다.
+ *
+ * ⚠️ 프로세스 안에만 산다 (`lib/server/campaignCache.ts` 와 같은 전제). 실패하면
+ * 캐시를 갱신하지 않고 던진다 — 못 읽은 것을 "없다"로 바꾸지 않는다.
+ */
+
+/** 재조직으로 뒤집힐 수 있는 꼬리는 겹쳐 다시 읽는다 */
+const REORG_OVERLAP = 128n;
+
+type Located = {
+  blockNumber?: bigint | null;
+  logIndex?: number | null;
+  transactionHash?: string | null;
+};
+
+interface CacheEntry {
+  from: bigint;
+  head: bigint;
+  logs: unknown[];
+}
+
+const logCache = new Map<string, CacheEntry>();
+
+function locate(l: Located): string {
+  return `${l.blockNumber ?? "?"}:${l.transactionHash ?? "?"}:${l.logIndex ?? "?"}`;
+}
+
+/**
+ * `getLogsChunked` 와 같은 값을 주지만, 앞서 읽은 구간은 다시 묻지 않는다.
+ *
+ * `key` 는 조회를 구분하는 이름이다. **같은 이름에 다른 필터를 쓰면 서로의 결과를
+ * 물려받는다** — 조회마다 다른 이름을 준다. 주소처럼 값이 계속 늘어나는 것을
+ * 이름에 섞지 말 것: 주소마다 캐시가 따로 생겨 새 주소가 또 통째로 훑는다.
+ * 넓게 한 번 읽고 메모리에서 거르는 쪽이 맞다.
+ */
+export async function getLogsCached<T extends Located>(
+  key: string,
+  fromBlock: bigint,
+  toBlock: bigint,
+  fetch: (from: bigint, to: bigint) => Promise<T[]>,
+): Promise<T[]> {
+  const prev = logCache.get(key);
+
+  /* 시작 블록이 바뀌었으면(재배포) 들고 있던 것을 못 믿는다 */
+  if (!prev || prev.from !== fromBlock || prev.head > toBlock) {
+    const logs = await getLogsChunked(fromBlock, toBlock, fetch);
+    logCache.set(key, {from: fromBlock, head: toBlock, logs});
+    return logs;
+  }
+
+  const restart = prev.head > REORG_OVERLAP ? prev.head - REORG_OVERLAP + 1n : fromBlock;
+  const fresh = restart <= toBlock ? await getLogsChunked(restart, toBlock, fetch) : [];
+
+  const kept = (prev.logs as T[]).filter((l) => (l.blockNumber ?? 0n) < restart);
+  const seen = new Set(kept.map(locate));
+  const merged = [...kept];
+  for (const l of fresh) {
+    const at = locate(l);
+    if (seen.has(at)) continue;
+    seen.add(at);
+    merged.push(l);
+  }
+
+  logCache.set(key, {from: fromBlock, head: toBlock, logs: merged});
+  return merged;
+}
+
+/** 도구·테스트용. 다음 호출이 통째로 다시 읽는다 */
+export function clearLogCache(key?: string): void {
+  if (key === undefined) logCache.clear();
+  else logCache.delete(key);
+}
+
+/* ─────────────────── 레이트리밋 (구간 거절과 다른 병이다) ───────────────────
+ *
+ * GIWA RPC 는 **누적 요청 수**에 쿼터가 있다. 실측 (2026-09-30):
+ *
+ *   24초에 162건  → `over rate limit`
+ *   3초쯤 쉬면    → 풀린다
+ *   동시성 16 으로 64건은 전부 통과  ← 동시성이 아니라 총량 문제다
+ *
+ * 에스크로 시작 블록부터 보면 528덩이라 쿼터의 3배가 넘는다. 그래서 전체 이력을
+ * 훑는 조회(`readJoinedCounts` · `findIdentities`)가 **매번 통째로 실패했다** —
+ * 랜딩의 "남은 자리"가 0 으로 굳고 지급 경로가 신원을 못 읽던 것이 이것이다.
+ *
+ * ⚠️ **레이트리밋에 `fetchSplitting` 을 쓰면 안 된다.** 구간을 반으로 갈라 두 번
+ * 묻는 처방이라 요청 수가 늘어난다 — 원인이 요청 수인데 요청을 늘리는 셈이다.
+ * 여기서는 **같은 구간을 기다렸다 다시** 묻는다.
+ */
+
+const RATE_LIMIT_RETRIES = 5;
+/** 첫 대기. 실패할 때마다 두 배로 늘린다 (1 → 2 → 4 → 8 → 16초) */
+const RATE_LIMIT_BACKOFF_MS = 1_000;
+
+/** 쿼터를 건드린 시각 + 대기. 이 시각까지는 새 배치를 시작하지 않는다 */
+let cooldownUntil = 0;
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function coolDown(ms: number): void {
+  const until = Date.now() + ms;
+  if (until > cooldownUntil) cooldownUntil = until;
+}
+
+async function waitOutCooldown(): Promise<void> {
+  const left = cooldownUntil - Date.now();
+  if (left > 0) await sleep(left);
+}
+
+/**
+ * 쿼터에 막힌 것인가.
+ *
+ * viem 이 감싸는 층이 여러 겹이라 코드·상태·문구를 다 본다. 놓치면 `fetchSplitting`
+ * 이 쪼개기로 넘어가 부하를 키운다.
+ */
+function isRateLimited(err: unknown): boolean {
+  const e = err as {
+    code?: number;
+    status?: number;
+    details?: string;
+    shortMessage?: string;
+    message?: string;
+  };
+  /* -32005 = limit exceeded (JSON-RPC) · 429 = Too Many Requests */
+  if (e?.code === -32005 || e?.status === 429) return true;
+  const text = `${e?.details ?? ""} ${e?.shortMessage ?? ""} ${e?.message ?? ""}`.toLowerCase();
+  return (
+    text.includes("rate limit") ||
+    text.includes("too many request") ||
+    text.includes("limit exceeded") ||
+    text.includes("429")
+  );
 }
 
 /**
@@ -347,14 +487,27 @@ async function fetchSplitting<T>(
   fetch: (from: bigint, to: bigint) => Promise<T[]>,
   depth: number,
 ): Promise<T[]> {
-  try {
-    return await fetch(from, to);
-  } catch (err) {
-    if (from >= to || depth >= MAX_SPLIT_DEPTH) throw err;
-    const mid = from + (to - from) / 2n;
-    const head = await fetchSplitting(from, mid, fetch, depth + 1);
-    const tail = await fetchSplitting(mid + 1n, to, fetch, depth + 1);
-    return [...head, ...tail];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetch(from, to);
+    } catch (err) {
+      /*
+       * 쿼터에 막힌 것은 쪼개서 풀리지 않는다. 같은 구간을 기다렸다 다시 묻고,
+       * 남은 배치도 같이 늦춘다 — 한 덩이만 쉬면 나머지가 곧바로 또 막는다.
+       */
+      if (isRateLimited(err)) {
+        if (attempt >= RATE_LIMIT_RETRIES) throw err;
+        const wait = RATE_LIMIT_BACKOFF_MS * 2 ** attempt;
+        coolDown(wait);
+        await sleep(wait);
+        continue;
+      }
+      if (from >= to || depth >= MAX_SPLIT_DEPTH) throw err;
+      const mid = from + (to - from) / 2n;
+      const head = await fetchSplitting(from, mid, fetch, depth + 1);
+      const tail = await fetchSplitting(mid + 1n, to, fetch, depth + 1);
+      return [...head, ...tail];
+    }
   }
 }
 
@@ -468,14 +621,18 @@ export async function readCampaignMetas(): Promise<Map<number, {meta: CampaignMe
   if (!CHAIN_ENABLED) return out;
   const pub = client();
   const head = await pub.getBlockNumber();
-  const logs = await getLogsChunked(CAMPAIGN_META_FROM_BLOCK, head, (fromBlock, toBlock) =>
-    pub.getLogs({
-      address: EAS_ADDRESS as Address,
-      event: ATTESTED_EVENT,
-      args: {schemaUID: CAMPAIGN_META_SCHEMA_UID as Hex},
-      fromBlock,
-      toBlock,
-    }),
+  const logs = await getLogsCached(
+    "eas:campaignMeta",
+    CAMPAIGN_META_FROM_BLOCK,
+    head,
+    (fromBlock, toBlock) =>
+      pub.getLogs({
+        address: EAS_ADDRESS as Address,
+        event: ATTESTED_EVENT,
+        args: {schemaUID: CAMPAIGN_META_SCHEMA_UID as Hex},
+        fromBlock,
+        toBlock,
+      }),
   );
   /*
    * 오래된 것부터 넣어서, 같은 캠페인에 여러 번 붙었으면 나중 것이 뒤에 온다.
@@ -604,7 +761,7 @@ export async function readJoinedCounts(): Promise<Map<number, number> | null> {
   const pub = client();
   try {
     const head = await pub.getBlockNumber();
-    const logs = await getLogsChunked(ESCROW_FROM_BLOCK, head, (fromBlock, toBlock) =>
+    const logs = await getLogsCached("escrow:joined", ESCROW_FROM_BLOCK, head, (fromBlock, toBlock) =>
       pub.getLogs({
         address: escrow(),
         event: JOINED_EVENT,

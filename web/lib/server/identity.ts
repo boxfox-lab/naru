@@ -13,7 +13,7 @@ import {
 } from "viem";
 import {privateKeyToAccount} from "viem/accounts";
 import {EAS_ADDRESS, ESCROW_FROM_BLOCK, GIWA_SEPOLIA} from "@/lib/chain";
-import {getLogsChunked} from "@/lib/chain/onchain";
+import {getLogsCached} from "@/lib/chain/onchain";
 
 /**
  * 크리에이터 신원 — 온체인 기록.
@@ -201,19 +201,31 @@ export async function issueIdentity(input: {
 async function readIdentities(recipient?: Address): Promise<Identity[]> {
   const {pub, account} = clients();
   const head = await pub.getBlockNumber();
-  const logs = await getLogsChunked(ESCROW_FROM_BLOCK, head, (fromBlock, toBlock) =>
-    pub.getLogs({
-      address: EAS_ADDRESS as Address,
-      event: ATTESTED_EVENT,
-      args: {
-        schemaUID: IDENTITY_SCHEMA_UID as Hex,
-        attester: account.address,
-        ...(recipient ? {recipient} : {}),
-      },
-      fromBlock,
-      toBlock,
-    }),
+  /*
+   * ⚠️ **`recipient` 를 RPC 필터에 넣지 않는다** (2026-09-30).
+   *
+   * 넣으면 주소마다 스캔이 달라져 캐시를 주소별로 쪼개야 하고, 그러면 **처음 지급받는
+   * 크리에이터가 528덩이를 통째로 문다** — 쿼터에 닿아 57초다. 지급이 요청 안에서
+   * 일어나는 경로라 그 시간이 곧 타임아웃이었다.
+   *
+   * 우리 어테스터가 낸 신원은 많지 않다. 넓게 한 번 읽어 캐시에 두고 주소로는
+   * 메모리에서 거른다 — 두 번째 호출부터는 새로 쌓인 블록만 묻는다.
+   */
+  const all = await getLogsCached(
+    "eas:identity",
+    ESCROW_FROM_BLOCK,
+    head,
+    (fromBlock, toBlock) =>
+      pub.getLogs({
+        address: EAS_ADDRESS as Address,
+        event: ATTESTED_EVENT,
+        args: {schemaUID: IDENTITY_SCHEMA_UID as Hex, attester: account.address},
+        fromBlock,
+        toBlock,
+      }),
   );
+  const want = recipient?.toLowerCase();
+  const logs = want ? all.filter((l) => l.args.recipient?.toLowerCase() === want) : all;
 
   const out: Identity[] = [];
   for (const log of logs) {
