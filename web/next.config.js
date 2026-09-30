@@ -21,6 +21,17 @@ const DECKS = {
 const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   /**
+   * 정적 생성 한도. 기본 60초로는 랜딩이 못 만들어진다 (2026-09-30).
+   *
+   * 랜딩(`/`·`/influencer`)은 `getStaticProps` 에서 체인을 읽는다. GIWA RPC 가
+   * 쿼터에 막히면 재시도로 몇 초씩 쉬어서(`lib/chain/rpc.ts`) 한 장에 1분을 넘길 수
+   * 있고, 그러면 `next build` 가 그 페이지를 세 번 재시도한 뒤 **빌드를 실패시킨다** —
+   * 코드 문제가 없는데 배포가 안 붙는다.
+   *
+   * 빌드는 Jenkins 가 돌리는 것이고 사람이 기다리는 화면이 아니다. 넉넉히 준다.
+   */
+  staticPageGenerationTimeout: 180,
+  /**
    * 영어가 기본이고 한국어는 `/ko/…` 에 붙는다 (2026-08-28 뒤집었다).
    *
    * 처음 오는 사람이 어디서 오는지가 바뀌었다 — X·GASOK·GIWA 생태계 디렉터리에서

@@ -761,6 +761,15 @@ export interface ChainListed {
  * 라이브의 #5(30자리)·#6(20자리)이 그 상태였다.
  *
  * 이제 Map 이 오면 **읽기가 성공한 것**이고, 항목이 없는 캠페인은 참여 0명이다.
+ *
+ * ⚠️ **시작 블록이 `CAMPAIGN_META_FROM_BLOCK` 이다. 에스크로 배포 블록이 아니다**
+ * (2026-09-30). 거기서부터 보면 528덩이라 찬 스캔이 50초고, `next build` 의 정적
+ * 생성 한도(60초)를 넘겨 랜딩 생성이 재시도로 넘어갔다 — 배포가 통째로 위태로워진다.
+ *
+ * 줄여도 되는 근거: **그 블록보다 앞에 예치된 캠페인은 이미 화면에 못 뜬다.** 제목을
+ * 찾는 `readCampaignMetas` 가 같은 블록부터 보기 때문에 `metaMissing` 이 된다.
+ * 참여 인원을 못 세도 보여 줄 캠페인이 아니다 — 두 값이 같은 블록을 쓰는 한 어긋나지
+ * 않는다. **그래서 한쪽만 옮기지 말 것.**
  */
 export async function readJoinedCounts(): Promise<Map<number, number> | null> {
   const out = new Map<number, number>();
@@ -768,13 +777,18 @@ export async function readJoinedCounts(): Promise<Map<number, number> | null> {
   const pub = client();
   try {
     const head = await pub.getBlockNumber();
-    const logs = await getLogsCached("escrow:joined", ESCROW_FROM_BLOCK, head, (fromBlock, toBlock) =>
-      pub.getLogs({
-        address: escrow(),
-        event: JOINED_EVENT,
-        fromBlock,
-        toBlock,
-      }),
+    const logs = await getLogsCached(
+      "escrow:joined",
+      /* ⚠️ 메타와 같은 블록이다. 위 머리말의 이유 — 한쪽만 옮기면 자리 수가 틀어진다 */
+      CAMPAIGN_META_FROM_BLOCK,
+      head,
+      (fromBlock, toBlock) =>
+        pub.getLogs({
+          address: escrow(),
+          event: JOINED_EVENT,
+          fromBlock,
+          toBlock,
+        }),
     );
     /* 같은 사람이 두 번 들어올 수는 없다 (컨트랙트가 막는다). 로그 수가 곧 인원이다 */
     for (const l of logs) {
@@ -793,6 +807,11 @@ export async function readJoinedCounts(): Promise<Map<number, number> | null> {
  *
  * 메타가 없거나 광고주가 아닌 사람이 붙인 것뿐이면 `metaMissing`으로 표시한다.
  * 제목을 지어내지 않는다 (UX.md §8.1).
+ *
+ * ⚠️ **갱신 한 번에 `eth_call` 이 캠페인 수 × 4쯤 나간다** (캠페인 본체 + 자격 +
+ * 항목들). 지금 15건이라 60여 건이고, `campaignCache` TTL 이 20초라 분당 180건쯤
+ * 된다 — GIWA 쿼터(24초에 162건)와 같은 자리수다. 캠페인이 늘면 여기가 먼저 막힌다.
+ * 닫힌 캠페인은 화면에 못 뜨니 다시 읽을 이유가 없다 — 줄일 여지가 거기 있다.
  */
 export async function listChainCampaigns(): Promise<ChainListed[]> {
   const count = await readCampaignCount();
