@@ -29,6 +29,7 @@ export const errors: typeof Ko = {
     "What went up doesn't match the requirements, so the payout didn't go through. Fix the post and paste the same link again.",
   brief_missing: "This campaign's requirements aren't on-chain, so the rules can't be checked.",
   brief_mismatch: "The requirements published on-chain don't match the hash fixed at deposit time.",
+  wrong_template: "This mission isn't claimed with a post.",
   awaiting_approval: "The advertiser's approval isn't on-chain yet. Try again after they approve.",
 
   preapproval_disabled: "Pre-approval isn't configured.",

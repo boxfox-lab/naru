@@ -4,6 +4,7 @@ import {
   CHAIN_ENABLED,
   EAS_ADDRESS,
   ESCROW_ADDRESS,
+  isAddress,
   tokenTarget,
   type EthereumProvider,
 } from ".";
@@ -14,6 +15,7 @@ import {
 } from "./campaignMeta";
 import {readCampaignId} from "./onchain";
 import type {Campaign} from "@/lib/core/types";
+import {missionHash, missionsRootHash, missionTermsProblem} from "@/lib/core/mission";
 
 /*
  * 여기서 돌려주는 `error` 는 **번역하지 않는다.**
@@ -145,8 +147,12 @@ export function toChainTerms(
      * 지급만 영영 안 되는 캠페인이 된다.
      */
     schema: hex(SOCIAL_SCHEMA_UID),
-    /* 이미 keccak256 결과다. 문자열로 다시 인코딩하면 안 된다 */
-    briefHash: hex(campaign.briefHash),
+    /*
+     * 이미 keccak256 결과다. 문자열로 다시 인코딩하면 안 된다.
+     * 미션 항목은 항목마다 자기 해시를 받는다 — 규칙이 항목에 있기 때문이다
+     * (PROJECT-PAGES.md §3.2). 옛 캠페인은 전부 캠페인 해시 하나다.
+     */
+    briefHash: t.mission ? missionHash(t.mission) : hex(campaign.briefHash),
     unitPrice: toRaw(t.unitPrice, rate, decimals),
     /*
      * ⚠️ **`maxUnits` 가 아니다.** 둘은 이름이 비슷하고 뜻이 반대다:
@@ -165,6 +171,17 @@ export function toChainTerms(
     verifier: ZERO,
     retentionPeriod: BigInt(t.retentionDays * 86400),
   }));
+}
+
+/**
+ * 캠페인 단위로 컨트랙트에 고정하는 해시.
+ *
+ * 옛 캠페인은 캠페인 규칙의 해시(`briefHash`)다. 미션 캠페인은 규칙이 항목에 있으므로
+ * 예치 시점 항목들의 해시를 이은 값이다 — 판정은 항목 해시로 하고, 이건 기록이다.
+ */
+export function campaignRulesHash(campaign: Pick<Campaign, "terms" | "briefHash">): Hex {
+  const missions = campaign.terms.flatMap((t) => (t.mission ? [t.mission] : []));
+  return missions.length > 0 ? missionsRootHash(missions) : hex(campaign.briefHash);
 }
 
 export interface FundResult {
@@ -200,6 +217,15 @@ export async function fundCampaign(
   const canGoOnChain = CHAIN_ENABLED && !!provider && !!account && !!target;
 
   if (!canGoOnChain) return {onChain: false};
+
+  /*
+   * 어테스터 주소가 없으면 예치하지 않는다. 예전에는 광고주 지갑을 대신 넣었는데,
+   * 그러면 서버가 그 캠페인에 영영 지급하지 못하고 돈만 마감까지 묶인다
+   * (USECASES.md §5.8-2). 설정 하나 빠진 걸 예치 뒤에 알 방법이 없다.
+   */
+  if (!isAddress(ATTESTOR_ADDRESS)) return {onChain: false, error: "attestor address is not configured"};
+  const problem = missionTermsProblem(campaign.terms);
+  if (problem) return {onChain: false, error: problem};
 
   try {
     const decimals = await readDecimals(provider!, target!.address);
@@ -270,10 +296,10 @@ export async function fundCampaign(
          * 어테스터 — "조건이 충족됐다"를 선언할 수 있는 주소다.
          * 광고주 자신을 넣고 있었다. 그러면 광고주가 선언을 안 해 버리면 지급이
          * 영영 안 나간다 — 우리가 없앴다고 말하는 그 리스크가 그대로 살아난다.
-         * 설정이 없으면 예전처럼 광고주를 넣되, 그 캠페인은 자동 지급이 안 된다.
+         * 설정이 없으면 위에서 예치를 막는다 (광고주로 대신 채우지 않는다).
          */
-        hex(ATTESTOR_ADDRESS || account),
-        hex(campaign.briefHash),
+        hex(ATTESTOR_ADDRESS),
+        hex(campaignRulesHash(campaign)),
         BigInt(Math.floor(Date.now() / 1000) + campaign.deadlineDays * 86400),
         campaign.claimGraceDays * 86400,
         campaign.disputeWindowDays * 86400,
@@ -358,7 +384,7 @@ export async function publishCampaignMeta(
                   /* 철회 가능하게 둔다 — 제목을 고치는 방법이 이것뿐이다 */
                   revocable: true,
                   refUID: `0x${"00".repeat(32)}`,
-                  data: encodeCampaignMeta(onchainId, hex(campaign.briefHash), meta),
+                  data: encodeCampaignMeta(onchainId, campaignRulesHash(campaign), meta),
                   value: 0n,
                 },
               },

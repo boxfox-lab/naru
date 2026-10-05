@@ -24,10 +24,10 @@ import {
   CAMPAIGN_META_SCHEMA_UID,
   campaignFromChain,
   decodeCampaignMeta,
+  metaVerified,
   type CampaignMeta,
   type ChainCampaign,
 } from "./campaignMeta";
-import {computeBriefHash} from "@/lib/core/brief";
 import type {Campaign} from "@/lib/core/types";
 import {rpcTransport} from "./rpc";
 
@@ -697,10 +697,24 @@ export async function readCampaignMetas(): Promise<Map<number, {meta: CampaignMe
  * 발급자(attester)가 인덱스된 토픽이라 그 주소로 좁혀서 묻는다 — 전체를 훑지 않는다.
  * `verified`는 **메타의 규칙이 예치할 때 컨트랙트에 고정된 해시와 같은가**다.
  * 이게 false면 규칙이 잠긴 그것과 다르다는 뜻이라, 지급 판정의 근거로 쓸 수 없다.
+ *
+ * 화면용이다 — 가장 최근 것을 준다 (제목을 고치는 방법이 다시 내는 것이다).
+ * ⚠️ 지급 판정에는 `readCampaignMetasFor` 로 **맞는 것**을 고른다. 최근 것만 보면
+ * 광고주가 틀린 메타를 하나 더 내서 지급을 막을 수 있다.
  */
 export async function readCampaignMetaFor(
   chain: ChainCampaign,
 ): Promise<{meta: CampaignMeta; verified: boolean} | null> {
+  const all = await readCampaignMetasFor(chain);
+  const newest = all?.[0];
+  return newest ? {meta: newest, verified: metaVerified(newest, chain)} : null;
+}
+
+/**
+ * 광고주가 이 캠페인에 낸 메타 전부, 최근 것부터. 철회된 것 · 못 읽는 것은 뺀다.
+ * 못 읽으면 null — 빈 배열(낸 적 없음)과 구분한다.
+ */
+export async function readCampaignMetasFor(chain: ChainCampaign): Promise<CampaignMeta[] | null> {
   if (!CHAIN_ENABLED) return null;
   const pub = client();
   try {
@@ -714,7 +728,7 @@ export async function readCampaignMetaFor(
         toBlock,
       }),
     );
-    /* 나중에 낸 것이 이긴다 — 제목을 고치는 방법이 다시 내는 것이다 */
+    const out: CampaignMeta[] = [];
     for (const log of logs.reverse()) {
       const a = await pub
         .readContract({
@@ -727,15 +741,13 @@ export async function readCampaignMetaFor(
       if (!a || a.revocationTime > 0n) continue;
       const decoded = decodeCampaignMeta(a.data);
       if (!decoded || decoded.campaignId !== chain.id) continue;
-      return {
-        meta: decoded.meta,
-        verified: computeBriefHash(decoded.meta.rules ?? []).toLowerCase() === chain.rulesHash.toLowerCase(),
-      };
+      out.push(decoded.meta);
     }
+    return out;
   } catch {
     /* 못 읽으면 null. 지어내지 않는다 */
+    return null;
   }
-  return null;
 }
 
 export interface ChainListed {

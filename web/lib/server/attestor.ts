@@ -292,6 +292,12 @@ export interface PayoutInput {
   credential: {score: number; followers: number; category: string; platform: string};
   /** 자격 선언의 근거 요약 (`lib/server/qualification.ts`) */
   sourceHash?: Hex;
+  /**
+   * 무엇을 조건으로 판정했나. 미션 항목이면 그 항목의 `missionHash` 를 넣는다 —
+   * 지급 하나에서 판정 기준까지 따라갈 수 있게 된다 (USECASES.md R-F1).
+   * 없으면 옛 값(`keccak256("post.published")`)이다.
+   */
+  conditionHash?: Hex;
 }
 
 export interface PayoutResult {
@@ -487,7 +493,7 @@ export async function payOnchain(input: PayoutInput): Promise<PayoutResult> {
         BigInt(input.termId),
         BigInt(input.units),
         input.snapshotHash,
-        keccak256(toHex("post.published")),
+        input.conditionHash ?? keccak256(toHex("post.published")),
         BigInt(input.units),
         input.sourceKind ?? 1,
         keccak256(toHex(input.postId)),

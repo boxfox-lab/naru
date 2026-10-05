@@ -14,6 +14,30 @@ import type {BriefRule, Campaign, RuleCheck} from "./types";
  */
 
 const COMPETITORS = ["설화수", "이니스프리", "라네즈", "sulwhasoo", "innisfree", "laneige"];
+/** GIWA 생태계 프로젝트 계정 — 명단은 흩어져 있어 다시 모을 때 소모전이 된다 (memory: gasok-phase3-roster) */
+const GIWA_PROJECTS = [
+  "@baro_quest",
+  "@giwadoteco",
+  "@giwaecosystem",
+  "@giwa_cn",
+  "@layerggofficial",
+  "@giwa_by_upbit",
+  "@giwaterfinance",
+  "@ammorahq",
+  "@quadrixfinance",
+  "@kachidotxyz",
+  "@joseonfun",
+  "@mapaegiwa",
+  "@shortchall",
+  "@thebingofi",
+  "@boutletio",
+  "@flizyapp",
+  "@vitlane_",
+  "@naru_giwa",
+  "@hanok_io",
+  "@umul_giwa",
+  "@kaachi_io",
+];
 const MEDICAL = ["치료", "완치", "의학적", "cure", "heals"];
 /** 수익 보장은 국내에서 표시광고법·자본시장법 문제가 되고, 해외도 대체로 금지된다 */
 const RETURN_PROMISE = [
@@ -35,17 +59,60 @@ const RETURN_PROMISE = [
  *
  * 부르는 곳은 셋이다: 초안 검수 화면 · 게시본 재판정 · `/api/payout`.
  */
-export function checkBrief(body: string, campaign: Campaign): RuleCheck[] {
+export function checkBrief(body: string, campaign: Campaign, termId?: number): RuleCheck[] {
+  /*
+   * 미션 항목은 규칙이 항목에 있다 (PROJECT-PAGES.md §3.2). 캠페인 규칙으로 판정하면
+   * 소개 트윗을 다른 미션의 규칙으로 떨어뜨린다.
+   */
+  /*
+   * 항목 번호 없이 부르는 곳(초안 검수 · 구 화면)은 **첫 게시 항목**으로 청구한다
+   * (`lib/flows/postSubmission.ts` 의 `postTermId`). 판정도 그 항목으로 맞춘다 —
+   * 캠페인 규칙(미션 캠페인에선 빈 배열)으로 보면 화면은 다 통과시키고 서버가 떨어뜨린다.
+   */
+  const idx = termId ?? (campaign.terms.some((t) => t.mission) ? campaign.terms.findIndex((t) => t.kind === "post") : -1);
+  const mission = idx >= 0 ? campaign.terms[idx]?.mission : undefined;
+  if (mission) {
+    const code = typeof mission.params.code === "string" ? mission.params.code : "";
+    return checkRules(body, mission.rules, code);
+  }
+  return checkRules(body, campaign.rules, campaign.discountCode);
+}
+
+/**
+ * 본문에 태그된 핸들 — `@` 포함 소문자. X 핸들 문자만 이어 읽는다.
+ * `@` 앞에 글자가 붙어 있으면 태그가 아니다 — `me@flizyapp.com` 이 `@flizyapp` 으로 잡혔다.
+ */
+export function taggedHandles(body: string): Set<string> {
+  return new Set(
+    /*
+     * 뒤를 보는 단언(`(?<!…)`)을 쓰지 않는다. Safari 16.4 미만은 그 정규식을 **파싱하다
+     * 죽고**, 이 파일은 리듀서가 들여오므로 화면 전체가 같이 죽는다.
+     */
+    [...body.matchAll(/(^|[^A-Za-z0-9_])@([A-Za-z0-9_]{1,15})(?![A-Za-z0-9_])/g)].map((m) => `@${m[2].toLowerCase()}`),
+  );
+}
+
+/** 명단 중 본문에 태그된 서로 다른 곳 수 */
+function countTagged(tagged: Set<string>, handles: string[]): number {
+  return new Set(handles.map((h) => `@${h.replace(/^@/, "").toLowerCase()}`).filter((h) => tagged.has(h))).size;
+}
+
+function checkRules(body: string, rules: BriefRule[], discountCode: string): RuleCheck[] {
   const lower = body.toLowerCase();
   const head = body.split("\n").slice(0, 3).join("\n").toLowerCase();
-  const code = campaign.discountCode.toLowerCase();
+  const code = discountCode.toLowerCase();
+  /*
+   * 태그는 **핸들 단위로 정확히** 맞춘다. 부분 문자열로 보면 `@giwa_cn` 이
+   * `@giwa_cnxyz` 안에서 걸린다 (USECASES.md §5 R-C1).
+   */
+  const tagged = taggedHandles(body);
 
   const forbid = (base: {ruleId: string; text: string}, words: string[]): RuleCheck => {
     const hit = words.find((w) => lower.includes(w.toLowerCase()));
     return {...base, state: hit ? "fail" : "pass", note: hit ? {code: "found", word: hit} : undefined};
   };
 
-  return campaign.rules.map((rule): RuleCheck => {
+  return rules.map((rule): RuleCheck => {
     const base = {ruleId: rule.id, text: rule.text};
     switch (rule.check) {
       case "vegan_mention":
@@ -67,6 +134,15 @@ export function checkBrief(body: string, campaign: Campaign): RuleCheck[] {
         return forbid(base, MEDICAL);
       case "no_return_promise":
         return forbid(base, RETURN_PROMISE);
+      case "mentions_giwa_project":
+        return {...base, state: countTagged(tagged, GIWA_PROJECTS) >= 1 ? "pass" : "fail"};
+      case "mentions_any": {
+        const handles = rule.params?.handles ?? [];
+        /* 명단이 비어 있으면 무엇을 봐야 할지 모른다. 통과시키지 않는다 */
+        if (handles.length === 0) return {...base, state: "fail"};
+        const min = Math.max(1, rule.params?.min ?? 1);
+        return {...base, state: countTagged(tagged, handles) >= min ? "pass" : "fail"};
+      }
       /* 톤·비방은 기계가 못 본다. 광고주가 초안 검수에서 판정하고, 승인하면 거기서 끝난다 */
       case "manual":
         return {...base, state: "later", note: {code: "manual"}};

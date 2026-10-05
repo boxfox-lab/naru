@@ -1,5 +1,7 @@
 import {decodeAbiParameters, encodeAbiParameters, hexToString, type Hex} from "viem";
-import type {Access, BriefRule, Campaign, Eligibility, Term, TermKind, Trust} from "@/lib/core/types";
+import type {Access, BriefRule, Campaign, Eligibility, Mission, Term, TermKind, Trust} from "@/lib/core/types";
+import {computeBriefHash} from "@/lib/core/brief";
+import {missionHash, missionProblem} from "@/lib/core/mission";
 
 /**
  * 캠페인의 사람이 읽는 부분 — 온체인 저장.
@@ -47,6 +49,11 @@ export interface MetaTerm {
   live: boolean;
   /** 1인당 상한. 체인의 `maxUnitsPerInfluencer`는 캠페인 전체 상한이라 다른 값이다 */
   perPerson: number;
+  /**
+   * 미션 항목이면 템플릿·입력값·규칙. 체인의 `terms[i].briefHash` 가 이 값의
+   * `missionHash` 여야 판정한다 (`termVerified`). `v:1` 판에 나중에 붙인 필드다.
+   */
+  mission?: Mission;
 }
 
 export interface CampaignMeta {
@@ -146,6 +153,7 @@ export function buildCampaignMeta(campaign: Campaign, tokenDecimals: number): Ca
       trust: t.trust,
       live: t.live,
       perPerson: t.perPerson,
+      mission: t.mission,
     })),
   };
 }
@@ -258,6 +266,7 @@ export function campaignFromChain(chain: ChainCampaign, meta: CampaignMeta): Cam
       trust: m?.trust ?? "low",
       live: m?.live ?? false,
       perPerson: m?.perPerson ?? 1,
+      mission: m?.mission,
       unitPrice: krw(t.unitPriceRaw),
       maxUnits: t.maxUnits,
       requirePreApproval: t.requirePreApproval,
@@ -314,4 +323,29 @@ export function campaignFromChain(chain: ChainCampaign, meta: CampaignMeta): Cam
     txHash: meta.fundTx,
     onchainId: chain.id,
   };
+}
+
+/**
+ * 메타가 체인에 고정된 것과 같은가.
+ *
+ * - 옛 캠페인: 메타 규칙의 해시 == 캠페인 `rulesHash` (지금까지와 같다)
+ * - 미션 캠페인: **항목마다** 메타의 `missionHash` == 체인 `terms[i].briefHash`.
+ *   나중에 `addTerm` 한 항목은 캠페인 해시에 못 들어가므로 항목 해시만이 근거다
+ */
+export function metaVerified(meta: CampaignMeta, chain: Pick<ChainCampaign, "rulesHash" | "terms">): boolean {
+  if (!meta.terms.some((t) => t?.mission)) {
+    return computeBriefHash(meta.rules ?? []).toLowerCase() === chain.rulesHash.toLowerCase();
+  }
+  /* 체인에 항목이 없으면 대조할 것도 없다. 빈 `every` 의 참을 "맞다" 로 읽지 않는다 */
+  return chain.terms.length > 0 && chain.terms.every((_, i) => termVerified(meta, chain, i));
+}
+
+/** 미션 항목 하나가 체인에 고정된 것과 같은가. 메타가 그 항목을 모르면 false */
+export function termVerified(meta: CampaignMeta, chain: Pick<ChainCampaign, "terms">, termId: number): boolean {
+  const mission = meta.terms[termId]?.mission;
+  const onchain = chain.terms[termId]?.briefHash;
+  if (!mission || !onchain) return false;
+  /* 해시가 맞아도 판정할 수 없는 모양이면 거부한다 — 판정기가 던지는 대신 여기서 닫는다 */
+  if (missionProblem(mission)) return false;
+  return missionHash(mission).toLowerCase() === onchain.toLowerCase();
 }

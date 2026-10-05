@@ -61,6 +61,7 @@ export const errors = {
   rules_failed: "올라온 글이 요청사항과 달라서 지급하지 못했어요. 게시물을 고친 뒤 같은 주소를 다시 넣어주세요.",
   brief_missing: "이 캠페인의 요청사항이 체인에 없어 규칙을 확인할 수 없어요.",
   brief_mismatch: "체인에 공개된 요청사항이 예치할 때 고정된 해시와 달라요.",
+  wrong_template: "이 미션은 게시물로 청구하는 미션이 아니에요.",
   awaiting_approval: "광고주 승인이 아직 체인에 기록되지 않았어요. 승인 후 다시 시도해 주세요.",
 
   /* ── 사전승인 (`/api/approve`) ── */

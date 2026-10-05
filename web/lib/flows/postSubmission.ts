@@ -241,7 +241,7 @@ export async function runPostSubmission(input: PostSubmissionInput): Promise<Pos
      */
     else if (paid.status === "rules_failed") payNote = {code: "apiError", body: paid};
     /* 요청사항을 체인에서 못 읽었거나(`no_brief`) 고정된 해시와 달랐다 */
-    else if (paid.status === "no_brief" || paid.status === "brief_mismatch") {
+    else if (paid.status === "no_brief" || paid.status === "brief_mismatch" || paid.status === "wrong_template") {
       payNote = {code: "apiError", body: paid};
     }
     /* 서버가 다시 읽었을 때는 글이 없었다 */

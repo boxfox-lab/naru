@@ -50,6 +50,8 @@ export interface Term extends Omit<TermPreset, "desc"> {
    * 구매·설치처럼 여럿이 나눠 갖는 항목은 상한이 커서 사실상 예산이 먼저 마른다.
    */
   perPerson: number;
+  /** 미션 항목이면 템플릿·입력값·규칙. 없으면 옛 방식(캠페인 규칙)으로 판정한다 */
+  mission?: Mission;
 }
 
 /** 캠페인 목표 — 생성 첫 화면. 고르면 Term·예산·브리프가 채워진다 */
@@ -103,6 +105,14 @@ export type RuleCheckKind =
   | "no_competitor_brand"
   | "no_medical_claim"
   | "no_return_promise"
+  /** GIWA 생태계 프로젝트 계정을 하나 이상 태그했는가 */
+  | "mentions_giwa_project"
+  /**
+   * `params.handles` 중 서로 다른 `params.min` 곳 이상을 태그했는가 (기본 1).
+   * 명단이 코드가 아니라 규칙에 실린다 — 프로젝트가 자기 핸들을 넣는다 (PROJECT-PAGES.md §3.3).
+   * 미션 항목에서만 쓴다. 입력값까지 `missionHash` 에 들어가므로 나중에 못 바꾼다.
+   */
+  | "mentions_any"
   /** 기계가 판정할 수 없다 — 광고주 검수나 시간이 필요하다 */
   | "manual"
   | "retention";
@@ -118,6 +128,32 @@ export interface BriefRule {
    * 엉뚱한 기준으로 지급을 거부하게 되므로, 모르면 판정을 미룬다.
    */
   check?: RuleCheckKind;
+  /** 판정에 쓰는 입력값. 지금은 `mentions_any` 만 쓴다 */
+  params?: RuleParams;
+}
+
+export interface RuleParams {
+  /** `@` 를 붙인 핸들. 비교는 대소문자를 가리지 않는 정확 일치다 */
+  handles?: string[];
+  min?: number;
+}
+
+/**
+ * 미션 템플릿. 판정기가 배포된 것만 여기 있다 — 목록에 있으면 판정할 수 있다는 뜻이다.
+ * `presets.ts` 의 `live` 처럼 따로 켜는 플래그를 두지 않는다. 플래그와 실제가 갈라져
+ * 판정기 없는 항목에 예산이 묶였다 (USECASES.md R-A7).
+ */
+export type MissionTemplateId = "tweet";
+
+/**
+ * 항목 하나가 미션이면 붙는다. 이게 있는 항목은 **규칙이 캠페인이 아니라 항목에** 있고,
+ * 체인의 `Term.briefHash` 가 이 값의 `missionHash` 다 (`lib/core/mission.ts`).
+ */
+export interface Mission {
+  template: MissionTemplateId;
+  /** 템플릿이 정한 입력 칸. `tweet` 은 `code`(본문 앞 세 줄에 들어갈 코드) */
+  params: Record<string, string | number | boolean | string[]>;
+  rules: BriefRule[];
 }
 
 export type CampaignStatus = "draft" | "funding" | "active" | "closed";

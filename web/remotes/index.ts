@@ -141,6 +141,8 @@ export type PayoutResponse =
   | {status: "unverifiable"; fields: GateField[]; code?: string}
   | {status: "no_brief"; code?: string}
   | {status: "brief_mismatch"; code?: string}
+  /** 게시물로 판정하지 않는 미션 템플릿 항목을 이 입구로 청구했다 */
+  | {status: "wrong_template"; code?: string}
   /** 이 광고에서 받을 수 있는 건수를 이미 다 받았다 (1인당 상한) */
   | {status: "cap_reached"; code?: string}
   | {status: "deleted" | "unavailable"; code?: string; reason?: string}

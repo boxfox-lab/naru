@@ -1,8 +1,9 @@
 import type {NextApiRequest, NextApiResponse} from "next";
 import type {Address} from "viem";
-import {b32ToString, campaignFromChain} from "@/lib/chain/campaignMeta";
+import {b32ToString, campaignFromChain, metaVerified, termVerified} from "@/lib/chain/campaignMeta";
 import {isAddress} from "@/lib/chain";
 import {checkBrief} from "@/lib/core/brief";
+import {missionHash} from "@/lib/core/mission";
 import {
   isVerified,
   mismatchedGates,
@@ -14,7 +15,7 @@ import type {ObserveAdapter} from "@/lib/observe/types";
 import {findIdentities, type Identity} from "@/lib/server/identity";
 import {handleOwner} from "@/lib/server/identityIndex";
 import {
-  readCampaignMetaFor,
+  readCampaignMetasFor,
   readChainCampaign,
   readMembership,
   readUnitsClaimed,
@@ -227,23 +228,46 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
    * 예치할 때 컨트랙트에 고정된 `rulesHash`와 같은지 본다. 다르면 판정하지 않는다 —
    * "나중에 규칙을 바꿔 지급을 거부할 수 없다"가 이 대조로 성립한다.
    */
-  const found = await readCampaignMetaFor(chain);
-  if (!found) {
+  const metas = await readCampaignMetasFor(chain);
+  if (!metas || metas.length === 0) {
     return res.status(200).json({
       status: "no_brief",
       code: "brief_missing",
     });
   }
-  if (!found.verified) {
+  /*
+   * **맞는 메타**를 고른다. 가장 최근 것이 아니다.
+   *
+   * 최근 것만 보면 광고주가 미션을 지운(또는 바꾼) 메타를 하나 더 내서 지급을 마감까지
+   * 막을 수 있다 — "나중에 규칙을 바꿔 지급을 거부할 수 없다" 가 깨진다. 체인에 고정된
+   * 해시와 맞는 메타가 하나라도 있으면 그걸로 판정한다.
+   *
+   * - 미션 항목: 이 항목의 `missionHash` 가 체인 `terms[termId].briefHash` 와 맞는 메타
+   *   (PROJECT-PAGES.md §3.2). 나중에 붙인 항목의 메타가 늦어도 다른 항목은 안 막힌다
+   * - 옛 캠페인: 캠페인 규칙 해시가 `rulesHash` 와 맞는 메타
+   *
+   * 두 해시는 접두사가 달라(`naru.mission.v1` / `kind:text`) 서로 위조할 수 없다.
+   */
+  const missionMeta = metas.find((m) => termVerified(m, chain, termId));
+  const legacyMeta = missionMeta
+    ? undefined
+    : metas.find((m) => !m.terms.some((t) => t?.mission) && metaVerified(m, chain));
+  const verifiedMeta = missionMeta ?? legacyMeta;
+  if (!verifiedMeta) {
     return res.status(200).json({
       status: "brief_mismatch",
       code: "brief_mismatch",
     });
   }
+  const mission = missionMeta?.terms[termId]?.mission;
+  /* 게시물로 판정하는 건 트윗 미션뿐이다. 다른 템플릿을 이 입구로 청구하지 못한다 */
+  if (mission && mission.template !== "tweet") {
+    return res.status(200).json({status: "wrong_template", code: "wrong_template"});
+  }
 
-  const campaign = campaignFromChain(chain, found.meta);
+  const campaign = campaignFromChain(chain, verifiedMeta);
 
-  const checks = checkBrief(seen.observation.restored, campaign);
+  const checks = checkBrief(seen.observation.restored, campaign, mission ? termId : undefined);
   const failed = checks.filter((c) => c.state === "fail");
   if (failed.length > 0) {
     return res.status(200).json({
@@ -380,6 +404,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         platform: q.set.platform.value,
       },
       sourceHash: q.sourceHash,
+      conditionHash: mission ? missionHash(mission) : undefined,
     });
     return res.status(200).json({status: "paid", ...result});
   } catch (err) {
