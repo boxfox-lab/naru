@@ -1,4 +1,4 @@
-import {encodeFunctionData, parseAbi, stringToHex, toHex, type Hex} from "viem";
+import {decodeFunctionResult, encodeFunctionData, parseAbi, stringToHex, toHex, type Hex} from "viem";
 import abi from "./escrowAbi.json";
 import {
   CHAIN_ENABLED,
@@ -15,7 +15,7 @@ import {
 } from "./campaignMeta";
 import {readCampaignId} from "./onchain";
 import type {Campaign} from "@/lib/core/types";
-import {missionHash, missionsRootHash, missionTermsProblem} from "@/lib/core/mission";
+import {missionAccessProblem, missionHash, missionsRootHash, missionTermsProblem} from "@/lib/core/mission";
 
 /*
  * 여기서 돌려주는 `error` 는 **번역하지 않는다.**
@@ -26,6 +26,10 @@ import {missionHash, missionsRootHash, missionTermsProblem} from "@/lib/core/mis
  */
 export const NO_WALLET = "wallet is not connected";
 export const NOT_MINTABLE = "this token cannot be minted from the screen";
+/** 판정기가 없는 항목이 끼어 있다 — 화면이 사전(`t.errors.unjudged_term`)으로 옮긴다 */
+export const UNJUDGED_TERM = "a term has no judge yet";
+/** 화면이 들고 있는 미션 수와 체인의 미션 수가 다르다 — 새로고침이 필요하다 */
+export const STALE_TERMS = "the season changed on-chain; reload and try again";
 
 
 const ERC20 = parseAbi([
@@ -224,8 +228,10 @@ export async function fundCampaign(
    * (USECASES.md §5.8-2). 설정 하나 빠진 걸 예치 뒤에 알 방법이 없다.
    */
   if (!isAddress(ATTESTOR_ADDRESS)) return {onChain: false, error: "attestor address is not configured"};
-  const problem = missionTermsProblem(campaign.terms);
+  const problem = missionTermsProblem(campaign.terms) ?? missionAccessProblem(campaign.access, campaign.terms);
   if (problem) return {onChain: false, error: problem};
+  /* 판정기가 없는 항목에 예산을 넣지 않는다 — 나가지 못하고 묶이기만 한다 (R-A7). 목표 프리셋이 채워 넣었어도 */
+  if (campaign.terms.some((t) => !t.mission && !t.live)) return {onChain: false, error: UNJUDGED_TERM};
 
   try {
     const decimals = await readDecimals(provider!, target!.address);
@@ -471,5 +477,159 @@ export async function mintTestTokens(
     return {txHash};
   } catch (err) {
     return {error: ((err as {message?: string})?.message ?? "minting failed").slice(0, 140)};
+  }
+}
+
+/* ──────────────────── 시즌 관리 — 미션 추가 · 충전 · 회수 ────────────────────
+ * 프로젝트 관리 화면(`/app/p/[slug]`)이 쓴다 (PROJECT-PAGES.md §6.4 · R-A3 · R-A4 · R-A5).
+ * 셋 다 광고주(캠페인을 만든 지갑)만 부를 수 있다 — 컨트랙트가 `NotBrand` 로 막는다.
+ * ───────────────────────────────────────────────────────────────────────── */
+
+/*
+ * `escrowAbi.json` 에는 `addTerm` · `refundUnreleased` 가 없다 (ABI 를 뽑은 뒤 컨트랙트에 생겼다).
+ * Term 튜플은 그 파일의 `createCampaign` 에서 그대로 꺼낸다 — 손으로 다시 적으면 칸 순서가 어긋날 수 있다.
+ */
+const TERM_TUPLE = (abi as Array<{name?: string; inputs?: Array<{name: string}>}>)
+  .find((f) => f.name === "createCampaign")!
+  .inputs!.find((i) => i.name === "newTerms")!;
+export const MANAGE_ABI = [
+  {
+    type: "function",
+    name: "addTerm",
+    stateMutability: "nonpayable",
+    inputs: [{name: "campaignId", type: "uint256"}, {...TERM_TUPLE, name: "newTerm", type: "tuple"}],
+    outputs: [{name: "termId", type: "uint256"}],
+  },
+  {
+    type: "function",
+    name: "topUp",
+    stateMutability: "nonpayable",
+    inputs: [
+      {name: "campaignId", type: "uint256"},
+      {name: "termId", type: "uint256"},
+      {name: "amount", type: "uint128"},
+    ],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "refundUnreleased",
+    stateMutability: "nonpayable",
+    inputs: [{name: "campaignId", type: "uint256"}],
+    outputs: [],
+  },
+] as const;
+
+/**
+ * 관리 작업이 쓸 토큰 — **체인의 실제 예치 토큰**. 심볼로 고르면(`tokenTarget`) 광고주가 `USDT` 같은
+ * 등록 심볼을 적었을 때 우리 테스트 토큰을 고른다 (M5 리뷰 M3).
+ */
+function manageToken(campaign: Campaign): string | null {
+  return campaign.chainToken ?? tokenTarget(campaign)?.address ?? null;
+}
+
+/** 체인에 지금 몇 개의 항목이 있나 — 미션을 붙이기 전에 화면과 맞는지 본다 */
+async function readTermCount(provider: EthereumProvider, campaignId: number): Promise<number> {
+  const data = encodeFunctionData({abi: CAMPAIGNS_ABI, functionName: "campaigns", args: [BigInt(campaignId)]});
+  const raw = (await provider.request({method: "eth_call", params: [{to: hex(ESCROW_ADDRESS), data}, "latest"]})) as Hex;
+  const out = decodeFunctionResult({abi: CAMPAIGNS_ABI, functionName: "campaigns", data: raw});
+  return Number(out[4]);
+}
+const CAMPAIGNS_ABI = parseAbi([
+  "function campaigns(uint256) view returns (address brand, uint64 deadline, uint8 access, bool cancelled, uint8 termCount, address token, uint32 claimGrace, uint32 disputeWindow, address attestor, bytes32 rulesHash, uint128 funded, uint128 released)",
+]);
+
+/** 에스크로가 끌어갈 만큼 승인돼 있게 한다. 모자라면 승인 서명이 한 번 뜬다 */
+async function ensureAllowance(provider: EthereumProvider, account: string, token: string, amount: bigint) {
+  const raw = (await provider.request({
+    method: "eth_call",
+    params: [
+      {to: hex(token), data: encodeFunctionData({abi: ERC20, functionName: "allowance", args: [hex(account), hex(ESCROW_ADDRESS)]})},
+      "latest",
+    ],
+  })) as string;
+  if (BigInt(raw || "0x0") >= amount) return;
+  const tx = (await provider.request({
+    method: "eth_sendTransaction",
+    params: [{from: account, to: hex(token), data: encodeFunctionData({abi: ERC20, functionName: "approve", args: [hex(ESCROW_ADDRESS), amount]})}],
+  })) as string;
+  await waitMined(provider, tx);
+}
+
+async function sendEscrow(provider: EthereumProvider, account: string, data: Hex): Promise<string> {
+  const tx = (await provider.request({method: "eth_sendTransaction", params: [{from: account, to: hex(ESCROW_ADDRESS), data}]})) as string;
+  await waitMined(provider, tx);
+  return tx;
+}
+
+export type ManageResult = {ok: true; txHash: string} | {ok: false; error: string};
+
+const fail = (err: unknown): ManageResult => ({ok: false, error: ((err as {message?: string})?.message ?? "the transaction failed").slice(0, 140)});
+
+/**
+ * 진행 중인 시즌에 미션 하나를 붙인다. 예산만큼 토큰이 함께 예치된다.
+ *
+ * ⚠️ **메타를 먼저 올리고 이걸 부른다** (관리 화면 · M5 리뷰 H1). 거꾸로 하면 메타 발급이 실패했을 때
+ * 예치된 미션이 영영 판정되지 않는다 — 미션 내용은 해시에서 되살릴 수 없다. 메타에 체인보다 항목이
+ * 하나 더 있는 건 무해하다 (읽는 쪽은 체인에 있는 항목만 대조한다).
+ *
+ * 화면이 들고 있는 항목 수가 체인과 다르면 멈춘다 — 새 항목이 메타의 다른 자리에 붙는다.
+ */
+export async function addMissionTerm(
+  provider: EthereumProvider | null,
+  account: string | null,
+  campaign: Campaign,
+  term: Campaign["terms"][number],
+): Promise<ManageResult> {
+  if (!provider || !account || campaign.onchainId === undefined) return {ok: false, error: "NO_WALLET"};
+  const all = [...campaign.terms, term];
+  const problem = missionTermsProblem(all) ?? missionAccessProblem(campaign.access, all);
+  if (problem) return {ok: false, error: problem};
+  const token = manageToken(campaign);
+  if (!token) return {ok: false, error: "no token address"};
+  try {
+    if ((await readTermCount(provider, campaign.onchainId)) !== campaign.terms.length) return {ok: false, error: STALE_TERMS};
+    const decimals = await readDecimals(provider, token);
+    const budget = toRaw(term.budget, campaign.tokenRate, decimals);
+    await ensureAllowance(provider, account, token, budget);
+    const [chainTerm] = toChainTerms({...campaign, terms: [term]}, [budget], campaign.tokenRate, decimals);
+    const data = encodeFunctionData({abi: MANAGE_ABI, functionName: "addTerm", args: [BigInt(campaign.onchainId), chainTerm]});
+    return {ok: true, txHash: await sendEscrow(provider, account, data)};
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** 미션 하나의 예산을 늘린다 (마감 + 청구 유예까지) */
+export async function topUpTerm(
+  provider: EthereumProvider | null,
+  account: string | null,
+  campaign: Campaign,
+  termId: number,
+  amount: number,
+): Promise<ManageResult> {
+  if (!provider || !account || campaign.onchainId === undefined) return {ok: false, error: "NO_WALLET"};
+  const token = manageToken(campaign);
+  if (!token) return {ok: false, error: "no token address"};
+  if (!Number.isSafeInteger(amount) || amount <= 0) return {ok: false, error: "amount must be a positive whole number"};
+  try {
+    const decimals = await readDecimals(provider, token);
+    const raw = toRaw(amount, campaign.tokenRate, decimals);
+    await ensureAllowance(provider, account, token, raw);
+    const data = encodeFunctionData({abi: MANAGE_ABI, functionName: "topUp", args: [BigInt(campaign.onchainId), BigInt(termId), raw]});
+    return {ok: true, txHash: await sendEscrow(provider, account, data)};
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** 마감 + 청구 유예가 지난 시즌의 남은 예산을 돌려받는다 */
+export async function refundSeason(provider: EthereumProvider | null, account: string | null, campaign: Campaign): Promise<ManageResult> {
+  if (!provider || !account || campaign.onchainId === undefined) return {ok: false, error: "NO_WALLET"};
+  try {
+    const data = encodeFunctionData({abi: MANAGE_ABI, functionName: "refundUnreleased", args: [BigInt(campaign.onchainId)]});
+    return {ok: true, txHash: await sendEscrow(provider, account, data)};
+  } catch (err) {
+    return fail(err);
   }
 }

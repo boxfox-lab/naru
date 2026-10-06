@@ -302,6 +302,7 @@ export function campaignFromChain(chain: ChainCampaign, meta: CampaignMeta): Cam
     wanted: meta.wanted,
     token: meta.token,
     tokenAddress: meta.tokenAddress,
+    chainToken: chain.token,
     tokenDecimals: dec,
     tokenRate: rate,
     seats: meta.seats,

@@ -1,0 +1,99 @@
+import type {NextApiRequest, NextApiResponse} from "next";
+import type {Address} from "viem";
+import {isAddress} from "@/lib/chain";
+import {readChainCampaign, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
+import {readCampaignMetasFor} from "@/lib/chain/onchain";
+import {readPerfAttestations, isUsed} from "@/lib/server/ledger";
+import {verifiedMission} from "@/lib/server/missions";
+import {readSession} from "@/lib/server/session";
+
+/**
+ * 지금 보는 사람의 미션 진행 — `GET /api/mission/status?c=11&c=12` (PROJECT-PAGES.md §6.1).
+ *
+ * 프로젝트 페이지는 공개라 정적으로 그리고, 내 상태만 여기서 따로 읽는다. 전부 체인 값이다:
+ * 참여 여부 · 항목별 받은 건수(`unitsClaimed`) · 게시 유지 보너스를 받을 수 있는 시각
+ * (기준 트윗 지급 어테스테이션의 발급 시각 + 기간).
+ *
+ * 로그인 안 했으면 `{session: null}` — 오류가 아니다. 페이지는 그대로 보여 준다.
+ */
+
+export interface CampaignStatus {
+  joined: boolean | null;
+  /** 항목 번호 → 받은 건수. 못 읽었으면 null */
+  claimed: Record<number, number | null>;
+  /** 게시 유지 항목 번호 → 청구할 수 있는 시각(초). 기준 트윗을 아직 안 받았으면 null */
+  keepAvailableAt: Record<number, number | null>;
+}
+
+const MAX_CAMPAIGNS = 4;
+/**
+ * 사람 · 캠페인 묶음별로 잠깐 들고 있는다. 페이지를 열 때마다 · 행동할 때마다 부르므로
+ * 그대로 두면 RPC 쿼터를 먹는다 (M3 코드 리뷰 H3). 행동 직후 새로고침은 `fresh=1` 로 건너뛴다.
+ */
+const TTL = 15_000;
+const memo = new Map<string, {at: number; body: unknown}>();
+
+export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  if (req.method !== "GET") {
+    res.setHeader("Allow", "GET");
+    return res.status(405).json({error: "GET only"});
+  }
+  const session = readSession(req);
+  const address = session?.address;
+  if (!address || !isAddress(address)) return res.status(200).json({session: null});
+
+  const raw = req.query.c;
+  const ids = [...new Set((Array.isArray(raw) ? raw : raw ? [raw] : []).map(Number))]
+    .filter((n) => Number.isSafeInteger(n) && n >= 0)
+    .slice(0, MAX_CAMPAIGNS);
+
+  const key = `${address.toLowerCase()}|${ids.join(",")}`;
+  const hit = memo.get(key);
+  if (hit && req.query.fresh !== "1" && Date.now() - hit.at < TTL) return res.status(200).json(hit.body);
+  if (memo.size > 500) memo.clear();
+
+  const who = address as Address;
+  const campaigns: Record<number, CampaignStatus> = {};
+  try {
+    let ledger: Awaited<ReturnType<typeof readPerfAttestations>> | null = null;
+
+    for (const id of ids) {
+      const chain = await readChainCampaign(id);
+      if (!chain) continue;
+      const metas = (await readCampaignMetasFor(chain)) ?? [];
+      const membership = chain.access === 2 ? await readMembership(id, who) : null;
+      const status: CampaignStatus = {
+        joined: chain.access === 2 ? (membership ? membership.joined : null) : true,
+        claimed: {},
+        keepAvailableAt: {},
+      };
+      for (const termId of chain.terms.keys()) {
+        status.claimed[termId] = await readUnitsClaimed(id, termId, who);
+        const mission = verifiedMission(chain, metas, termId);
+        if (mission?.template !== "keep_post") continue;
+        try {
+          ledger ??= await readPerfAttestations();
+          const source = mission.params.source as number;
+          const days = mission.params.days as number;
+          let at: number | null = null;
+          for (const a of ledger) {
+            if (a.revoked || a.campaignId !== id || a.termId !== source) continue;
+            if (a.recipient.toLowerCase() !== who.toLowerCase()) continue;
+            if (await isUsed(a.uid)) at = a.time + days * 86_400;
+          }
+          status.keepAvailableAt[termId] = at;
+        } catch {
+          status.keepAvailableAt[termId] = null;
+        }
+      }
+      campaigns[id] = status;
+    }
+  } catch {
+    /* 못 읽었다. 화면은 상태 없이 그린다 — 500 으로 터뜨리지 않는다 (M3 코드 리뷰 M5) */
+    return res.status(200).json({session: {address, xHandle: session?.xHandle ?? null}, campaigns: {}, unreadable: true});
+  }
+
+  const body = {session: {address, xHandle: session?.xHandle ?? null}, campaigns};
+  memo.set(key, {at: Date.now(), body});
+  return res.status(200).json(body);
+}

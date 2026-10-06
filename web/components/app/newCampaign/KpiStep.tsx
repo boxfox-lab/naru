@@ -39,7 +39,11 @@ export default function KpiStep({draft, setDraft}: {draft: Campaign; setDraft: (
   /** 아직 안 넣은 항목들. 비어 있을 때는 펼쳐 두고, 아닐 때는 접어 둔다 */
   const picker = (
     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-      {TERM_PRESETS.filter((p) => !draft.terms.some((x) => x.kind === p.kind)).map((p) => {
+      {/*
+        판정기가 없는 항목(`live: false`)은 고를 수 없다. 고르면 그 예산은 나가지 못하고 마감 + 유예까지
+        묶였다가 돌아온다 (USECASES.md R-A7). 판정기가 생기면 `presets.ts` 에서 켠다.
+      */}
+      {TERM_PRESETS.filter((p) => p.live && !draft.terms.some((x) => x.kind === p.kind)).map((p) => {
         const copy = termCopy(t, p.kind);
         return (
           <button

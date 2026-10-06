@@ -6,7 +6,10 @@ import {readChainCampaign} from "@/lib/chain/onchain";
 import {isVerified, mismatchedGates, unverifiedGates} from "@/lib/core/qualification";
 import {attestorReady, joinOnchain, revertCode} from "@/lib/server/attestor";
 import {resolveQualification} from "@/lib/server/qualification";
-import {requireSession} from "@/lib/server/session";
+import {readSession, requireSession} from "@/lib/server/session";
+import {withLock} from "@/lib/server/locks";
+import {payOrphans} from "@/lib/server/ledger";
+import {payJoinMissions} from "@/lib/server/missions";
 
 /**
  * 캠페인 참여를 온체인에 올린다.
@@ -27,7 +30,13 @@ interface Body {
   campaignId?: unknown;
 }
 
+/** 같은 사람 · 같은 캠페인의 참여를 줄 세운다 — 참여 보상을 두 번 발급하지 않게 (`payout.ts` 와 같은 이유) */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const who = readSession(req)?.address?.toLowerCase() ?? "anon";
+  return withLock(`join:${who}:${String((req.body ?? {}).campaignId)}`, () => handle(req, res));
+}
+
+async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).json({error: "POST only"});
@@ -50,6 +59,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const chain = await readChainCampaign(campaignId);
   if (!chain) return res.status(400).json({error: "no such campaign on chain"});
+  void payOrphans(session.address as Address).catch(() => {});
 
   const el = {
     minTemp: chain.eligibility.minScore / 10,
@@ -148,13 +158,24 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       },
       sourceHash: q.sourceHash,
     });
+    /*
+     * 참여 보상 미션이 있으면 그 자리에서 준다. 이미 받았으면 건너뛴다. 실패해도 참여는
+     * 되돌리지 않는다 — 발급 뒤 지급만 실패한 몫은 장부가 다음 청구 때 줍는다.
+     * Open 캠페인(참여 기록 없음)도 같다 — 참여 버튼이 곧 시즌 입장이다.
+     */
+    const rewards = await payJoinMissions(chain, session.address as Address).catch((err: Error) => {
+      console.error("[api/join] join reward failed:", err.message);
+      return [];
+    });
+    const rewardTx = rewards.map((r) => r.payTx);
     if (result.skipped === "not_reputation") {
-      return res.status(200).json({status: "skipped", code: "not_reputation"});
+      return res.status(200).json({status: "skipped", code: "not_reputation", rewardTx});
     }
-    if (result.already) return res.status(200).json({status: "already"});
+    if (result.already) return res.status(200).json({status: "already", rewardTx});
     return res.status(200).json({
       status: "joined",
       joinTx: result.joinTx,
+      rewardTx,
       /* 화면이 "팔로워 N명으로 확인됐어요" 를 쓸 수 있게 돌려준다 */
       followers: q.set.followers.source === "platform_api" ? q.set.followers.value : null,
     });

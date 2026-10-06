@@ -1,0 +1,100 @@
+/**
+ * 프로젝트 레코드 회귀 테스트 (PROJECT-PAGES.md M2).
+ *
+ * slug 규칙 · 레코드 검사 · 체인 레코드 → 현재 프로젝트 정리(첫 소유자 우선 · 수정 · X 중복).
+ *
+ *   pnpm check
+ */
+const {slugProblem, projectProblem, resolveProjects, slugForXHandle, sameRecord} = await import("../lib/core/project.js");
+const {buildLeaderboards} = await import("../lib/server/projectPage.js");
+const {encodeProject, decodeProject, PROJECT_SCHEMA_UID, PROJECT_SCHEMA_DEF} = await import("../lib/chain/project.js");
+const {keccak256, encodePacked, encodeAbiParameters} = await import("viem");
+
+let fail = 0;
+const ok = (label: string, cond: boolean, extra = "") => {
+  console.log(`  ${cond ? "✓" : "✗"} ${label}${extra ? "  " + extra : ""}`);
+  if (!cond) fail++;
+};
+
+const A = "0xAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAaAa";
+const B = "0xBbBbBbBbBbBbBbBbBbBbBbBbBbBbBbBbBbBbBbBb";
+const rec = (over: any = {}) => ({
+  v: 1 as const, slug: "kachi", name: "Kachi", about: "한 줄", links: {site: "https://kachi.xyz"},
+  xHandle: "kachidotxyz", xAuthorId: "111", ...over,
+});
+const entry = (owner: string, over: any = {}, time = 1, revoked = false) => ({uid: `0x${time}`, owner, time, record: rec(over), revoked});
+
+console.log("1) slug");
+ok("소문자·숫자·하이픈", slugProblem("giwa-swap2") === null);
+ok("대문자 거부", slugProblem("Kachi") === "format");
+ok("하이픈으로 끝나면 거부", slugProblem("kachi-") === "format");
+ok("두 글자 거부", slugProblem("ab") === "format");
+ok("예약어 거부", slugProblem("app") === "reserved" && slugProblem("naru") === "reserved");
+ok("운영 도구는 예약어 허용", slugProblem("naru", {allowReserved: true}) === null);
+
+console.log("2) 레코드 검사");
+ok("정상 레코드", projectProblem(rec()) === null);
+ok("http 링크 거부", projectProblem(rec({links: {site: "http://kachi.xyz"}})) === "url");
+ok("javascript: 거부", projectProblem(rec({logo: "javascript:alert(1)"})) === "url");
+ok("t.me 가 아닌 텔레그램 거부", projectProblem(rec({links: {telegram: "https://evil.com/x"}})) === "telegram");
+ok("불변 식별자 없으면 거부", projectProblem(rec({xAuthorId: ""})) === "x_author_id");
+
+console.log("3) 체인 레코드 → 프로젝트");
+const m1 = resolveProjects([entry(A), entry(B, {name: "가짜 Kachi", xAuthorId: "222"}, 2)]);
+ok("첫 소유자가 이긴다", m1.get("kachi")?.owner === A && m1.get("kachi")?.name === "Kachi");
+const m2 = resolveProjects([entry(A), entry(A, {name: "Kachi v2"}, 2)]);
+ok("같은 소유자의 나중 레코드는 수정", m2.get("kachi")?.name === "Kachi v2");
+const m3 = resolveProjects([entry(A), entry(B, {slug: "kachi2"}, 2)]);
+ok("같은 X 로 다른 slug 는 무시", !m3.has("kachi2"));
+const m4 = resolveProjects([entry(A), entry(A, {xAuthorId: "333", xHandle: "kachi_new"}, 2), entry(B, {slug: "other"}, 3)]);
+ok("수정으로 X 를 바꾸면 옛 X 는 풀린다", m4.get("other")?.owner === B);
+const m5 = resolveProjects([entry(A, {slug: "Bad Slug"})]);
+ok("형식이 틀린 레코드는 무시", m5.size === 0);
+
+console.log("4) 인코딩 · 스키마");
+const enc = encodeProject(rec());
+ok("왕복", decodeProject(enc)?.name === "Kachi");
+/* 디코딩 전에 slug 칸으로 거르는데, JSON 안의 slug 가 다르면 그 거름이 거짓말이 된다 */
+const mismatched = encodeAbiParameters([{type: "string"}, {type: "string"}], ["kachi", JSON.stringify(rec({slug: "other"}))]);
+ok("slug 칸과 JSON 의 slug 가 다르면 거부", decodeProject(mismatched) === null);
+ok("스키마 UID = keccak(def, 0, true)",
+  PROJECT_SCHEMA_UID === keccak256(encodePacked(["string", "address", "bool"], [PROJECT_SCHEMA_DEF, "0x0000000000000000000000000000000000000000", true])));
+
+console.log("5) 코드 리뷰에서 나온 것");
+/* H1: 수정 두 번 뒤 마지막 것만 철회하고 B 에게 이전 — 옛 레코드가 되살아나면 안 된다 */
+const moved = resolveProjects([
+  entry(A, {}, 1), entry(A, {name: "Kachi v2"}, 2, true), entry(B, {name: "Kachi (B)", xAuthorId: "444", xHandle: "kachi_b"}, 3),
+]);
+ok("철회는 그 소유자의 앞선 레코드까지 놓는다", moved.get("kachi")?.owner === B);
+ok("철회한 소유자의 옛 X 도 풀린다", resolveProjects([
+  entry(A, {}, 1), entry(A, {}, 2, true), entry(B, {slug: "other"}, 3),
+]).get("other")?.owner === B);
+ok("철회 뒤에 같은 소유자가 다시 받을 수 있다", resolveProjects([
+  entry(A, {}, 1, true), entry(A, {name: "다시"}, 5),
+]).get("kachi")?.name === "다시");
+/* M3: 칸이 빠진 레코드 하나가 전체를 죽이면 안 된다 */
+const broken = {uid: "0xbad", owner: A, time: 0, record: {v: 1, slug: "bad", name: "x", links: {}} as any};
+let threw = false;
+let survived: any;
+try { survived = resolveProjects([broken, entry(B, {slug: "fine", xAuthorId: "555"}, 2)]); } catch { threw = true; }
+ok("칸이 빠진 레코드는 그 하나만 버린다", !threw && survived.has("fine") && !survived.has("bad"));
+ok("X 핸들 → slug", slugForXHandle("Kachi_xyz") === "kachi-xyz" && slugForXHandle("@ab") === null);
+ok("같은 레코드는 같다", sameRecord(rec(), rec()) && !sameRecord(rec(), rec({about: "다름"})));
+/* M5: 같은 심볼, 다른 토큰 */
+const camp = (id: number, token: string, chainToken: string) => ({onchainId: id, token, chainToken, tokenDecimals: 18}) as any;
+const boards = buildLeaderboards(
+  [camp(1, "USDC", "0x1111"), camp(2, "USDC", "0x2222")],
+  [{campaignId: 1, influencer: A, amountRaw: 10n ** 18n}, {campaignId: 2, influencer: A, amountRaw: 5n * 10n ** 18n},
+    {campaignId: 2, influencer: B, amountRaw: 7n * 10n ** 18n}, {campaignId: 9, influencer: B, amountRaw: 1n}],
+  new Map([[A.toLowerCase(), "alice"]]),
+);
+ok("같은 심볼이라도 토큰 주소가 다르면 따로 센다", boards.length === 2);
+const b2 = boards.find((b: any) => b.tokenAddress === "0x2222");
+ok("순위는 큰 금액부터", b2?.rows[0].address === B.toLowerCase() && b2?.rows[0].amount === 7);
+ok("핸들을 붙인다", boards.find((b: any) => b.tokenAddress === "0x1111")?.rows[0].handle === "alice");
+
+if (fail > 0) {
+  console.log(`\n✗ ${fail}건 실패`);
+  process.exit(1);
+}
+console.log("\n✓ 프로젝트 레코드 전부 통과");

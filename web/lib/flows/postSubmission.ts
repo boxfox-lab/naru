@@ -1,5 +1,6 @@
 import {bindPayoutAddress, type BindResult} from "@/lib/identity/creatorSession";
 import {checkBrief} from "@/lib/core/brief";
+import {firstPostTermId} from "@/lib/core/mission";
 import {observePost, requestPayout, type ObserveResponse} from "@/remotes";
 import type {Campaign, PostObservation, RuleCheck} from "@/lib/core/types";
 
@@ -178,7 +179,7 @@ export async function runPostSubmission(input: PostSubmissionInput): Promise<Pos
    * 크리에이터에게는 번역도 안 되는 원문 오류가 떴다 — 사실은 아무 문제 없이
    * 접수된 상황이다. 지급을 부르지 않고 접수만 한다.
    */
-  const postTermId = campaign.terms.findIndex((term) => term.kind === "post");
+  const postTermId = firstPostTermId(campaign.terms);
   if (postTermId < 0) return {ok: true, observation};
 
   /*

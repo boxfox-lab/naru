@@ -12,6 +12,7 @@ import {
   type Hex,
 } from "viem";
 import {privateKeyToAccount} from "viem/accounts";
+import {nonceManager} from "viem";
 import {EAS_ADDRESS, ESCROW_FROM_BLOCK, GIWA_SEPOLIA} from "@/lib/chain";
 import {getLogsCached} from "@/lib/chain/onchain";
 import {rpcTransport} from "@/lib/chain/rpc";
@@ -129,7 +130,7 @@ export interface Identity {
 }
 
 function clients() {
-  const account = privateKeyToAccount(KEY as Hex);
+  const account = privateKeyToAccount(KEY as Hex, {nonceManager});
   return {
     account,
     wallet: createWalletClient({account, chain, transport: rpcTransport(RPC)}),

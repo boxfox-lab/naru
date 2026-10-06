@@ -143,6 +143,14 @@ export type PayoutResponse =
   | {status: "brief_mismatch"; code?: string}
   /** 게시물로 판정하지 않는 미션 템플릿 항목을 이 입구로 청구했다 */
   | {status: "wrong_template"; code?: string}
+  /** 게시 유지 보너스: 이 글로 기준 미션을 받은 적이 없다 */
+  | {status: "keep_not_paid"; code?: string}
+  /** 게시 유지 보너스: 기간이 아직 안 지났다. `availableAt` 은 초 */
+  | {status: "keep_too_early"; code?: string; availableAt?: number}
+  /** 게시 유지 보너스: 고쳐진 옛 판이다 */
+  | {status: "keep_edited"; code?: string}
+  /** 마감 · 취소, 또는 남은 예산이 한 건 값보다 적다 — 관측 전에 끝낸다 */
+  | {status: "campaign_closed" | "budget_exhausted"; code?: string}
   /** 이 광고에서 받을 수 있는 건수를 이미 다 받았다 (1인당 상한) */
   | {status: "cap_reached"; code?: string}
   | {status: "deleted" | "unavailable"; code?: string; reason?: string}
@@ -317,3 +325,58 @@ export function linkAccount(url: string) {
 /** 옛 이름. 부르는 곳이 남아 있어 alias 로 둔다 */
 export const linkXAccount = linkAccount;
 export type XLinkResponse = LinkResponse;
+
+/* ─────────────────────────── 미션 진행 ─────────────────────────── */
+
+export interface MissionStatusResponse {
+  /** 로그인 안 했으면 null — 오류가 아니다 */
+  session: {address: string; xHandle: string | null} | null;
+  campaigns?: Record<
+    number,
+    {joined: boolean | null; claimed: Record<number, number | null>; keepAvailableAt: Record<number, number | null>}
+  >;
+}
+
+/** 프로젝트 페이지의 내 진행 — 참여 · 항목별 받은 건수 · 유지 보너스 시각 (`/api/mission/status`) */
+export async function readMissionStatus(campaignIds: number[], fresh = false): Promise<MissionStatusResponse | null> {
+  try {
+    const qs = campaignIds.map((id) => `c=${id}`).join("&") + (fresh ? "&fresh=1" : "");
+    return await get<MissionStatusResponse>(`/api/mission/status?${qs}`);
+  } catch {
+    return null;
+  }
+}
+
+/** 텔레그램 그룹 가입 미션 청구 — 위젯 값을 그대로 넘긴다. 서버가 봇 토큰으로 확인한다 */
+export function claimTelegram(args: {campaignId: number; termId: number; auth: unknown}) {
+  return post<{status: string; code?: string; payTx?: string}>("/api/telegram/claim", args);
+}
+
+/* ─────────────────────────── 프로젝트 (담당자) ─────────────────────────── */
+
+export interface MyProjectResponse {
+  project: import("@/lib/core/project").Project | null;
+  /** 새로 만들 때 쓰일 공식 X 와 그 slug. 없으면 X 를 먼저 연결해야 한다 */
+  x: {handle: string; slug: string | null} | null;
+  status?: string;
+  code?: string;
+}
+
+/** 로그인한 지갑의 프로젝트 (`GET /api/project`) */
+export async function readMyProject(): Promise<MyProjectResponse | null> {
+  try {
+    return await get<MyProjectResponse>("/api/project");
+  } catch {
+    return null;
+  }
+}
+
+/** 프로젝트 만들기 · 고치기. slug 와 공식 X 는 서버가 체인 신원에서 정한다 */
+export function saveProject(body: {name: string; about: string; logo?: string; links: {site?: string; telegram?: string}}) {
+  return post<{status: string; code?: string; slug?: string}>("/api/project", body);
+}
+
+/** 내가 관리하는, NARU 봇을 넣은 텔레그램 그룹 (위젯 값으로 확인) */
+export function readTelegramGroups(auth: unknown) {
+  return post<{status: string; code?: string; groups?: {chat: string; title: string; type: string}[]}>("/api/telegram/groups", {auth});
+}

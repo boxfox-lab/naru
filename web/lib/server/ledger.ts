@@ -1,0 +1,208 @@
+import {createPublicClient, decodeAbiParameters, keccak256, parseAbi, parseAbiItem, toHex, type Address, type Hex} from "viem";
+import {ATTESTOR_ADDRESS, EAS_ADDRESS, ESCROW_ADDRESS, ESCROW_FROM_BLOCK, GIWA_SEPOLIA, isAddress} from "@/lib/chain";
+import {getLogsCached, readChainCampaign, readUnitsClaimed} from "@/lib/chain/onchain";
+import {rpcTransport} from "@/lib/chain/rpc";
+import {payExisting} from "./attestor";
+
+/**
+ * 우리가 낸 성과 어테스테이션의 장부 (PROJECT-PAGES.md §4.3 · §4.4).
+ *
+ * DB 를 두지 않는다. 필요한 기록은 체인에 이미 있다:
+ * - **지급 실패** — 발급은 됐는데 `usedAttestation` 이 false 인 것. 그걸로 `pay()` 만 다시 부른다
+ * - **어느 글로 받았나** — 게시 유지 보너스가 "이 사람이 이 글로 기준 미션을 받았다" 를 확인한다
+ *   (`postIdHash`). 화면이 글 주소를 잃어도 다른 글로는 청구가 안 된다
+ *
+ * ⚠️ 로그는 **넓게 한 번** 읽고 메모리에서 거른다. 캐시 이름에 주소를 섞으면 처음 오는
+ * 사람마다 전체 이력을 다시 문다 (`CLAUDE.md` 함정 · `identity.ts` 와 같은 이유).
+ */
+
+const RPC = (process.env.NEXT_PUBLIC_GIWA_RPC ?? "").trim() || GIWA_SEPOLIA.rpc;
+const SOCIAL_SCHEMA = (process.env.SOCIAL_SCHEMA_UID ?? process.env.NEXT_PUBLIC_SOCIAL_SCHEMA_UID ?? "").trim();
+
+const chain = {
+  id: GIWA_SEPOLIA.id,
+  name: GIWA_SEPOLIA.name,
+  nativeCurrency: GIWA_SEPOLIA.currency,
+  rpcUrls: {default: {http: [RPC]}},
+} as const;
+
+const ATTESTED_EVENT = parseAbiItem(
+  "event Attested(address indexed recipient, address indexed attester, bytes32 uid, bytes32 indexed schemaUID)",
+);
+const EAS_READ_ABI = parseAbi([
+  "struct Attestation { bytes32 uid; bytes32 schema; uint64 time; uint64 expirationTime; uint64 revocationTime; bytes32 refUID; address recipient; address attester; bool revocable; bytes data; }",
+  "function getAttestation(bytes32 uid) view returns (Attestation)",
+]);
+const ESCROW_READ_ABI = parseAbi(["function usedAttestation(bytes32) view returns (bool)"]);
+
+/** `lib/server/attestor.ts` 의 성과 어테스테이션 칸과 같다 */
+const PERF_FIELDS = [
+  {type: "uint256"}, // campaignId
+  {type: "uint256"}, // termId
+  {type: "uint256"}, // units
+  {type: "bytes32"}, // snapshotHash
+  {type: "bytes32"}, // conditionHash
+  {type: "uint256"}, // observedValue
+  {type: "uint8"}, //   sourceKind
+  {type: "bytes32"}, // postIdHash
+  {type: "uint64"}, //  observedAt
+] as const;
+
+export interface PerfAttestation {
+  uid: Hex;
+  recipient: Address;
+  campaignId: number;
+  termId: number;
+  units: number;
+  postIdHash: Hex;
+  /** 발급 시각 (초) */
+  time: number;
+  revoked: boolean;
+}
+
+export function ledgerReady(): boolean {
+  return isAddress(ATTESTOR_ADDRESS) && isAddress(ESCROW_ADDRESS) && /^0x[0-9a-fA-F]{64}$/.test(SOCIAL_SCHEMA);
+}
+
+/** 어테스테이션은 바뀌지 않는다 (철회 표시만 빼고). uid 로 한 번만 읽는다 */
+const memo = new Map<string, PerfAttestation | null>();
+
+const pub = () => createPublicClient({chain, transport: rpcTransport(RPC)});
+
+/** 게시물 id → 어테스테이션의 `postIdHash`. 발급 쪽(`attestor.ts`)과 같은 계산이어야 한다 */
+export const postIdHash = (postId: string): Hex => keccak256(toHex(postId));
+
+/** 우리가 낸 성과 어테스테이션 전부. 못 읽으면 던진다 */
+export async function readPerfAttestations(): Promise<PerfAttestation[]> {
+  if (!ledgerReady()) return [];
+  const client = pub();
+  const head = await client.getBlockNumber();
+  const logs = await getLogsCached("eas:social", ESCROW_FROM_BLOCK, head, (fromBlock, toBlock) =>
+    client.getLogs({
+      address: EAS_ADDRESS as Address,
+      event: ATTESTED_EVENT,
+      args: {schemaUID: SOCIAL_SCHEMA as Hex, attester: ATTESTOR_ADDRESS as Address},
+      fromBlock,
+      toBlock,
+    }),
+  );
+  const out: PerfAttestation[] = [];
+  for (const log of logs) {
+    const uid = log.args.uid as Hex;
+    if (!memo.has(uid)) memo.set(uid, await readOne(client, uid));
+    const a = memo.get(uid);
+    if (a) out.push(a);
+  }
+  return out;
+}
+
+async function readOne(client: ReturnType<typeof pub>, uid: Hex): Promise<PerfAttestation | null> {
+  const a = await client.readContract({address: EAS_ADDRESS as Address, abi: EAS_READ_ABI, functionName: "getAttestation", args: [uid]});
+  try {
+    const [campaignId, termId, units, , , , , postId] = decodeAbiParameters(PERF_FIELDS, a.data);
+    return {
+      uid,
+      recipient: a.recipient,
+      campaignId: Number(campaignId),
+      termId: Number(termId),
+      units: Number(units),
+      postIdHash: postId as Hex,
+      time: Number(a.time),
+      revoked: a.revocationTime > 0n,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function isUsed(uid: Hex): Promise<boolean> {
+  return pub().readContract({address: ESCROW_ADDRESS as Address, abi: ESCROW_READ_ABI, functionName: "usedAttestation", args: [uid]});
+}
+
+/** 다시 불러도 안 되는 실패 — 같은 어테스테이션으로 다시 부르지 않는다 (M3 코드 리뷰 M6) */
+const PERMANENT = ["UnitCapReached", "WrongSchema", "ClaimWindowClosed", "CampaignCancelled", "AttestationReused", "AttestationRevoked", "ScopeMismatch", "UnknownTerm"];
+const dead = new Set<string>();
+/** 사람마다 마지막으로 장부를 훑은 시각. 요청마다 훑으면 RPC 쿼터를 먹는다 (M3 코드 리뷰 H3) */
+const lastSweep = new Map<string, number>();
+const SWEEP_EVERY_MS = 5 * 60_000;
+
+/**
+ * 이 사람의 지급 실패분을 다시 지급한다. 성공한 tx 들을 돌려준다.
+ *
+ * 청구 입구(`/api/payout` · `/api/join`)가 입력을 다 확인한 뒤 부른다 — 사람이 다시 오면 지난번에
+ * 못 받은 몫부터 받는다. 실패는 삼킨다: 이번 청구를 막지 않는다.
+ *
+ * ⚠️ **미션 항목만 다시 지급한다.** 옛 캠페인 #3~#6 은 체인의 1인 상한이 캠페인 전체 상한으로
+ * 잘못 들어가 있어서 서버가 상한을 지킨다 (`payout.ts`). 거기서 발급만 된 옛 어테스테이션을
+ * 다시 지급하면 한 사람이 두 번 받는다 (M3 코드 리뷰 H1). 미션 항목은 체인 상한이 1인 상한이다
+ * (`fund.ts` 가 `perPerson` 을 넣는다) — 그래도 남은 건수를 먼저 잰다.
+ */
+export async function payOrphans(recipient: Address): Promise<Hex[]> {
+  if (!ledgerReady()) return [];
+  const who = recipient.toLowerCase();
+  if (Date.now() - (lastSweep.get(who) ?? 0) < SWEEP_EVERY_MS) return [];
+  lastSweep.set(who, Date.now());
+
+  let all: PerfAttestation[];
+  try {
+    all = await readPerfAttestations();
+  } catch {
+    return [];
+  }
+  const mine = all.filter((a) => !a.revoked && !dead.has(a.uid) && a.recipient.toLowerCase() === who);
+  const chains = new Map<number, Awaited<ReturnType<typeof readChainCampaign>>>();
+  const paid: Hex[] = [];
+  for (const a of mine) {
+    try {
+      if (await isUsed(a.uid)) continue;
+      if (!chains.has(a.campaignId)) chains.set(a.campaignId, await readChainCampaign(a.campaignId));
+      const chain = chains.get(a.campaignId);
+      const term = chain?.terms[a.termId];
+      if (!chain || !term) continue;
+      /* 미션 항목은 항목 해시가 캠페인 해시와 다르다 (`missionsRootHash`). 옛 항목은 같다 */
+      if (term.briefHash.toLowerCase() === chain.rulesHash.toLowerCase()) continue;
+      if (chain.cancelled || Date.now() / 1000 > chain.deadline + chain.claimGrace) {
+        dead.add(a.uid);
+        continue;
+      }
+      const claimed = await readUnitsClaimed(a.campaignId, a.termId, recipient);
+      if (claimed === null) continue;
+      if (claimed + a.units > term.maxUnits) {
+        dead.add(a.uid);
+        continue;
+      }
+      paid.push(await payExisting(a.campaignId, a.termId, a.uid));
+    } catch (err) {
+      const message = (err as Error)?.message ?? "";
+      if (PERMANENT.some((name) => message.includes(name))) dead.add(a.uid);
+    }
+  }
+  return paid;
+}
+
+/**
+ * 이 사람이 이 글로 이 항목을 **받았는가** — 받았으면 그 어테스테이션 (발급 시각 포함).
+ * 게시 유지 보너스의 근거다. 발급만 되고 지급이 안 된 것은 받은 것이 아니다.
+ */
+export async function findPaidPost(
+  recipient: Address,
+  campaignId: number,
+  termId: number,
+  postId: string,
+): Promise<PerfAttestation | null> {
+  const want = postIdHash(postId).toLowerCase();
+  for (const a of await readPerfAttestations()) {
+    if (a.revoked || a.campaignId !== campaignId || a.termId !== termId) continue;
+    if (a.recipient.toLowerCase() !== recipient.toLowerCase() || a.postIdHash.toLowerCase() !== want) continue;
+    if (await isUsed(a.uid)) return a;
+  }
+  return null;
+}
+
+/** 이 근거(`postIdHash`)로 이 항목에 이미 발급했는가 — 초대처럼 서버가 알아서 주는 지급의 중복 방지 */
+export async function alreadyAttested(campaignId: number, termId: number, evidence: string): Promise<boolean> {
+  const want = postIdHash(evidence).toLowerCase();
+  return (await readPerfAttestations()).some(
+    (a) => !a.revoked && a.campaignId === campaignId && a.termId === termId && a.postIdHash.toLowerCase() === want,
+  );
+}

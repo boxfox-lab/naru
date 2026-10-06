@@ -1,5 +1,6 @@
 import {keccak256, toHex} from "viem";
 import type {BriefRule, Campaign, RuleCheck} from "./types";
+import {firstPostTermId, isMissionCampaign} from "./mission";
 
 /**
  * 브리프 검사기 — **돈이 나가는 판정이 여기서 난다.**
@@ -69,7 +70,7 @@ export function checkBrief(body: string, campaign: Campaign, termId?: number): R
    * (`lib/flows/postSubmission.ts` 의 `postTermId`). 판정도 그 항목으로 맞춘다 —
    * 캠페인 규칙(미션 캠페인에선 빈 배열)으로 보면 화면은 다 통과시키고 서버가 떨어뜨린다.
    */
-  const idx = termId ?? (campaign.terms.some((t) => t.mission) ? campaign.terms.findIndex((t) => t.kind === "post") : -1);
+  const idx = termId ?? (isMissionCampaign(campaign.terms) ? firstPostTermId(campaign.terms) : -1);
   const mission = idx >= 0 ? campaign.terms[idx]?.mission : undefined;
   if (mission) {
     const code = typeof mission.params.code === "string" ? mission.params.code : "";

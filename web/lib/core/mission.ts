@@ -49,10 +49,28 @@ export function stableJson(value: unknown): string {
 }
 
 /** 판정기가 있는 템플릿. 여기 없는 템플릿은 예치도 지급도 안 된다 */
-export const MISSION_TEMPLATES: readonly MissionTemplateId[] = ["tweet"];
+export const MISSION_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "join", "referral", "keep_post", "telegram_join"];
+
+/** 게시물을 근거로 판정하는 템플릿 — `/api/payout` 이 받는다 */
+export const POST_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "keep_post"];
+
+/** 게시 유지 기간의 범위(일). 길면 시즌이 끝나 청구 기한(마감 + 유예)을 넘긴다 */
+export const KEEP_DAYS = {min: 1, max: 30};
 
 export function isMissionCampaign(terms: Pick<Term, "mission">[]): boolean {
   return terms.some((t) => !!t.mission);
+}
+
+/**
+ * 게시물 하나로 청구하는 화면(캠페인 상세 · 초안 검수)이 쓰는 항목.
+ *
+ * 옛 캠페인은 첫 `post` 항목이다. 미션 캠페인은 **첫 트윗 미션**이다 — 참여 보상 · 게시 유지도
+ * 종류가 `post` 라서, 종류로 고르면 참여 보상 항목으로 게시물을 청구하게 된다.
+ */
+export function firstPostTermId(terms: Pick<Term, "mission" | "kind">[]): number {
+  return isMissionCampaign(terms)
+    ? terms.findIndex((t) => t.mission?.template === "tweet")
+    : terms.findIndex((t) => t.kind === "post");
 }
 
 /**
@@ -64,15 +82,49 @@ export function isMissionCampaign(terms: Pick<Term, "mission">[]): boolean {
  * - 사전승인: `/api/approve` 는 아직 캠페인 단위 해시로 승인을 낸다. 항목 해시가
  *   항목마다 다르면 승인이 컨트랙트 대조(`_verifyPreApproval`)를 못 넘는다
  */
-export function missionTermsProblem(terms: Pick<Term, "mission" | "requirePreApproval">[]): string | null {
+export function missionTermsProblem(
+  terms: Pick<Term, "mission" | "requirePreApproval" | "perPerson">[],
+): string | null {
   if (!isMissionCampaign(terms)) return null;
   for (const [i, t] of terms.entries()) {
     if (!t.mission) return `term ${i}: mission campaigns need a mission on every term`;
     if (t.requirePreApproval) return `term ${i}: pre-approval is not supported on mission terms yet`;
     const problem = missionProblem(t.mission);
     if (problem) return `term ${i}: ${problem}`;
+    const cross = crossTermProblem(terms, i);
+    if (cross) return `term ${i}: ${cross}`;
   }
   return null;
+}
+
+/**
+ * 항목끼리 맞물리는 조건. 예치 뒤에는 못 고치므로 여기서 막는다.
+ *
+ * - `join` 은 1인 1회
+ * - `referral` · `keep_post` 의 `source` 는 이 캠페인의 **트윗 미션**이고 1인 1회여야 한다.
+ *   여러 번이면 피초대자 한 명이 초대자를 여러 번 세고, 유지 보너스가 어느 글 것인지 갈린다
+ */
+function crossTermProblem(terms: Pick<Term, "mission" | "perPerson">[], i: number): string | null {
+  const m = terms[i].mission!;
+  if ((m.template === "join" || m.template === "telegram_join") && terms[i].perPerson !== 1) return `${m.template} is once per person`;
+  if (m.template === "referral" || m.template === "keep_post") {
+    const src = m.params.source;
+    if (typeof src !== "number" || src === i) return "source must point at another term";
+    const source = terms[src];
+    if (source?.mission?.template !== "tweet") return "source must be a tweet mission";
+    if (source.perPerson !== 1) return "source tweet must be once per person";
+    if (m.template === "keep_post" && terms[i].perPerson !== 1) return "keep_post is once per person";
+  }
+  return null;
+}
+
+/**
+ * 참여 · 초대 보상은 **확인된 사람**에게만 준다 — 모집 방식이 평판(X 연결 + 조건)이어야 한다.
+ * 아무나(Open) 받으면 지갑만 새로 만들어 참여 보상을 털어 간다. 예치 뒤 못 바꾸므로 여기서 막는다.
+ */
+export function missionAccessProblem(access: string, terms: Pick<Term, "mission">[]): string | null {
+  const gated = terms.some((t) => ["join", "referral", "telegram_join"].includes(t.mission?.template ?? ""));
+  return gated && access !== "reputation" ? "join, referral and telegram missions need reputation access" : null;
 }
 
 const HANDLE = /^@[A-Za-z0-9_]{1,15}$/;
@@ -91,12 +143,34 @@ export function missionProblem(mission: Mission): string | null {
   if (!mission || typeof mission !== "object") return "mission is not an object";
   if (!MISSION_TEMPLATES.includes(mission.template)) return `no judge for template "${mission.template}"`;
   if (!mission.params || typeof mission.params !== "object" || Array.isArray(mission.params)) return "params must be an object";
-  if (!Array.isArray(mission.rules) || mission.rules.length === 0) return "a mission needs rules";
+  if (!Array.isArray(mission.rules)) return "rules must be an array";
   try {
     stableJson(mission);
   } catch (err) {
     return (err as Error).message;
   }
+  /* 게시물이 아닌 미션은 규칙 문장이 없다 — 판정 근거가 체인(참여 · 지급 기록)이다 */
+  if (mission.template !== "tweet") {
+    if (mission.rules.length > 0) return `${mission.template} takes no rules`;
+    if (mission.template === "referral" || mission.template === "keep_post") {
+      /* 지급 때도 이 함수를 지난다 (`termVerified`). 기준이 숫자가 아니면 판정 자리가 없다 */
+      if (!Number.isSafeInteger(mission.params.source) || (mission.params.source as number) < 0) return "source must be a term index";
+    }
+    if (mission.template === "telegram_join") {
+      const chat = mission.params.chat;
+      if (typeof chat !== "string" || !/^(@[A-Za-z0-9_]{5,32}|-\d{5,20})$/.test(chat)) return "telegram_join needs chat (@group or numeric id)";
+      const url = mission.params.url;
+      if (url !== undefined && (typeof url !== "string" || !/^https:\/\/t\.me\/[A-Za-z0-9_+/-]+$/.test(url))) return "telegram_join url must be a t.me link";
+    }
+    if (mission.template === "keep_post") {
+      const days = mission.params.days;
+      if (!Number.isSafeInteger(days) || (days as number) < KEEP_DAYS.min || (days as number) > KEEP_DAYS.max) {
+        return `keep_post days must be ${KEEP_DAYS.min}..${KEEP_DAYS.max}`;
+      }
+    }
+    return null;
+  }
+  if (mission.rules.length === 0) return "a mission needs rules";
   let machine = 0;
   for (const r of mission.rules) {
     if (!r || typeof r.id !== "string" || typeof r.text !== "string") return "rule needs id and text";
@@ -117,3 +191,20 @@ export function missionProblem(mission: Mission): string | null {
   if (machine === 0) return "a mission needs at least one machine-checked must rule";
   return null;
 }
+
+/** 트윗 초안. 미션이 요구한 것(코드 · 태그 · 광고 표기)과 초대자를 미리 넣는다 */
+export function tweetDraft(mission: Mission, inviter: string | null, me: string | null): string {
+  const lines: string[] = [];
+  if (typeof mission.params.code === "string" && mission.params.code) lines.push(mission.params.code);
+  const tags: string[] = [];
+  for (const r of mission.rules) {
+    if (r.check !== "mentions_any") continue;
+    const need = Math.max(1, r.params?.min ?? 1);
+    tags.push(...(r.params?.handles ?? []).slice(0, need));
+  }
+  if (inviter && inviter.toLowerCase() !== (me ?? "").toLowerCase()) tags.push(`@${inviter}`);
+  if (tags.length > 0) lines.push(tags.join(" "));
+  if (mission.rules.some((r) => r.check === "ad_disclosure")) lines.push("#ad");
+  return lines.join("\n");
+}
+

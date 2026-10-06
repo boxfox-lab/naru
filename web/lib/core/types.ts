@@ -143,7 +143,17 @@ export interface RuleParams {
  * `presets.ts` 의 `live` 처럼 따로 켜는 플래그를 두지 않는다. 플래그와 실제가 갈라져
  * 판정기 없는 항목에 예산이 묶였다 (USECASES.md R-A7).
  */
-export type MissionTemplateId = "tweet";
+export type MissionTemplateId =
+  /** 게시물 — 규칙을 기계가 판정한다 */
+  | "tweet"
+  /** 시즌 참여 — `joinCampaign` 이 되면 그 자리에서 준다 */
+  | "join"
+  /** 친구 초대 — 피초대자의 기준 트윗이 지급되면, 그 글에 태그된 첫 참여자에게 준다 */
+  | "referral"
+  /** 게시 유지 — 기준 트윗을 지급받고 N일 뒤에도 살아 있으면 참여자가 청구한다 */
+  | "keep_post"
+  /** 텔레그램 그룹 가입 — 봇이 그 그룹에서 이 사람을 확인한다 (판정 근거가 우리 말이다 · USECASES.md) */
+  | "telegram_join";
 
 /**
  * 항목 하나가 미션이면 붙는다. 이게 있는 항목은 **규칙이 캠페인이 아니라 항목에** 있고,
@@ -151,7 +161,12 @@ export type MissionTemplateId = "tweet";
  */
 export interface Mission {
   template: MissionTemplateId;
-  /** 템플릿이 정한 입력 칸. `tweet` 은 `code`(본문 앞 세 줄에 들어갈 코드) */
+  /**
+   * 템플릿이 정한 입력 칸.
+   * - `tweet`: `code`(본문 앞 세 줄에 들어갈 코드)
+   * - `referral` · `keep_post`: `source`(기준 트윗 미션의 항목 번호). `keep_post` 는 `days` 도
+   * - `telegram_join`: `chat`(봇이 물을 그룹 — `@공개그룹` 또는 `-100…` 숫자 id), `url`(참여자에게 보여 줄 초대 링크)
+   */
   params: Record<string, string | number | boolean | string[]>;
   rules: BriefRule[];
 }
@@ -208,6 +223,11 @@ export interface Campaign {
   token: string;
   /** 자체 토큰일 때 컨트랙트 주소 */
   tokenAddress?: string;
+  /**
+   * 체인 캠페인의 실제 예치 토큰 주소 (`campaigns(id).token`). `tokenAddress` · `token` 은
+   * 광고주가 메타에 적은 값이라, 같은 심볼의 다른 토큰을 가를 때는 이걸 쓴다.
+   */
+  chainToken?: string;
   /**
    * 토큰의 소수 자리. 체인에서 읽은 캠페인에만 있다.
    * 온체인 수량을 정확히 되돌리는 데 필요하다 — 18이라고 단정하면 6자리 토큰에서

@@ -252,6 +252,40 @@ export async function readPayouts(id: number, who: Address, decimals = 18): Prom
   }
 }
 
+/** 지급 한 건 (토큰 최소 단위 그대로) */
+export interface PaidEvent {
+  campaignId: number;
+  termId: number;
+  influencer: Address;
+  amountRaw: bigint;
+  blockNumber: bigint;
+}
+
+/**
+ * 에스크로의 지급 전부. 순위표가 쓴다 (PROJECT-PAGES.md §6.1).
+ *
+ * ⚠️ **순위는 이걸로만 센다. 토큰 잔고로 세지 않는다.** NPT 는 누구나 발행할 수 있어서
+ * (`MockToken.mint`) 잔고로 세면 직접 찍어서 1등을 한다 (USECASES.md F8).
+ *
+ * `readPayouts` 와 같은 캐시(`escrow:all`)를 쓴다 — 로그를 두 번 훑지 않는다.
+ * 못 읽으면 던진다. 빈 순위표와 못 읽은 순위표를 구분해야 한다.
+ */
+export async function readAllPaid(): Promise<PaidEvent[]> {
+  if (!CHAIN_ENABLED) return [];
+  const pub = client();
+  const head = await pub.getBlockNumber();
+  const raw = await getLogsCached("escrow:all", ESCROW_FROM_BLOCK, head, (fromBlock, toBlock) =>
+    pub.getLogs({address: escrow(), fromBlock, toBlock}),
+  );
+  return parseEventLogs({abi: ESCROW_ABI, eventName: "Paid", logs: raw}).map((l) => ({
+    campaignId: Number(l.args.campaignId),
+    termId: Number(l.args.termId),
+    influencer: l.args.influencer,
+    amountRaw: l.args.amount,
+    blockNumber: l.blockNumber,
+  }));
+}
+
 /* ──────────────────── 캠페인 목록 (체인이 원본) ────────────────────
  * 크리에이터에게 보이는 목록을 로컬 상태가 아니라 체인에서 만든다.
  * 돈과 조건은 에스크로에서, 제목·규칙 본문은 광고주가 발급한 EAS 어테스테이션에서
@@ -716,6 +750,31 @@ export async function readCampaignMetaFor(
  */
 export async function readCampaignMetasFor(chain: ChainCampaign): Promise<CampaignMeta[] | null> {
   if (!CHAIN_ENABLED) return null;
+  /*
+   * 짧게 들고 있는다. 지급 · 참여 · 진행 조회가 같은 캠페인 메타를 몇 초 사이에 여러 번
+   * 묻는다 — 매번 전체 구간을 훑으면 GIWA 쿼터(24초에 162건)를 먼저 넘긴다 (M3 코드 리뷰 H3).
+   * 키는 캠페인 번호다 — 늘어나는 값(주소)을 키에 섞지 않는다.
+   */
+  const key = `${chain.id}:${chain.brand.toLowerCase()}`;
+  const hit = metaMemo.get(key);
+  if (hit && Date.now() - hit.at < META_TTL) return hit.metas;
+  const pending = metaInFlight.get(key);
+  if (pending) return pending;
+  const p = readCampaignMetasUncached(chain)
+    .then((metas) => {
+      if (metas) metaMemo.set(key, {at: Date.now(), metas});
+      return metas ?? metaMemo.get(key)?.metas ?? null;
+    })
+    .finally(() => metaInFlight.delete(key));
+  metaInFlight.set(key, p);
+  return p;
+}
+
+const META_TTL = 30_000;
+const metaMemo = new Map<string, {at: number; metas: CampaignMeta[]}>();
+const metaInFlight = new Map<string, Promise<CampaignMeta[] | null>>();
+
+async function readCampaignMetasUncached(chain: ChainCampaign): Promise<CampaignMeta[] | null> {
   const pub = client();
   try {
     const head = await pub.getBlockNumber();

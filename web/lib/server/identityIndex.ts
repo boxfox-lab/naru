@@ -152,3 +152,19 @@ export async function authorIdOwner(platform: string, authorId: string): Promise
   }
   return {status: "ok", owner};
 }
+
+/**
+ * 신원 전부 — 화면 표시용 (순위표의 주소 → 핸들).
+ *
+ * ⚠️ **검사에 쓰지 말 것.** 못 읽으면 마지막 성공본을 준다 (fail-open). 중복 검사는
+ * `handleOwner` · `authorIdOwner` 를 쓴다 — 그쪽은 못 읽으면 `unreadable` 이다.
+ */
+export async function identitiesForDisplay(): Promise<Identity[]> {
+  if (!identityReady()) return [];
+  if (cache && Date.now() - cache.at < TTL) return cache.data;
+  try {
+    return await load();
+  } catch {
+    return lastGood ?? [];
+  }
+}

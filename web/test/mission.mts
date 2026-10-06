@@ -9,9 +9,9 @@
 /* fund.ts 가 모듈을 읽을 때 스키마 UID 를 잡는다. 체인에 안 나가므로 아무 값이면 된다 */
 process.env.NEXT_PUBLIC_SOCIAL_SCHEMA_UID ||= "0x" + "11".repeat(32);
 const {GOALS, draftFromGoal} = await import("../lib/core/presets.js");
-const {missionHash, missionsRootHash, missionTermsProblem, missionProblem, stableJson} = await import(
-  "../lib/core/mission.js"
-);
+const {missionHash, missionsRootHash, missionTermsProblem, missionProblem, stableJson, missionAccessProblem, firstPostTermId, tweetDraft} =
+  await import("../lib/core/mission.js");
+const {visibleText} = await import("../lib/observe/x.js");
 const {checkBrief, computeBriefHash, taggedHandles} = await import("../lib/core/brief.js");
 const {buildCampaignMeta, campaignFromChain, metaVerified, termVerified} = await import(
   "../lib/chain/campaignMeta.js"
@@ -152,6 +152,73 @@ broken.terms[0].mission.params = {};
 const chainBroken = {...chain, terms: [{...chain.terms[0], briefHash: missionHash(broken.terms[0].mission)}, chain.terms[1]]};
 ok("해시가 맞아도 판정할 수 없는 모양이면 거부", !termVerified(broken, chainBroken, 0));
 ok("체인 항목이 없으면 미션 메타는 맞지 않다", !metaVerified(read, {...chain, terms: []}));
+
+console.log("10) M3 — 참여 · 초대 · 게시 유지");
+const T = (mission: any, perPerson = 1) => ({mission, perPerson, requirePreApproval: false, kind: "post"});
+const JOIN = {template: "join", params: {}, rules: []};
+const REF = (source: number) => ({template: "referral", params: {source}, rules: []});
+const KEEP = (source: number, days = 7) => ({template: "keep_post", params: {source, days}, rules: []});
+const season = [T(JOIN), T(INTRO), T(REF(1), 10), T(KEEP(1))];
+ok("시즌 구성 통과", missionTermsProblem(season as any) === null);
+ok("참여 보상이 1인 1회가 아니면 거부", missionTermsProblem([T(JOIN, 2), T(INTRO)] as any) !== null);
+ok("초대 기준이 트윗이 아니면 거부", missionTermsProblem([T(JOIN), T(INTRO), T(REF(0), 10)] as any) !== null);
+ok("초대 기준이 자기 자신이면 거부", missionTermsProblem([T(INTRO), T(REF(1), 10)] as any) !== null);
+ok("기준 트윗이 1인 여러 번이면 거부", missionTermsProblem([T(INTRO, 3), T(REF(0), 10)] as any) !== null);
+ok("게시 유지 기간 범위 밖 거부", missionTermsProblem([T(INTRO), T(KEEP(0, 0))] as any) !== null);
+ok("게시 아닌 미션에 규칙을 달면 거부", missionProblem({...JOIN, rules: [INTRO.rules[0]]} as any) !== null);
+ok("참여 · 초대 보상은 평판 모집만", missionAccessProblem("open", season as any) !== null && missionAccessProblem("reputation", season as any) === null);
+ok("구 화면은 참여 보상이 아니라 첫 트윗 미션으로 청구", firstPostTermId(season as any) === 1);
+ok("옛 캠페인은 첫 post 항목", firstPostTermId([{kind: "referral"}, {kind: "post"}] as any) === 1);
+const draft = tweetDraft(INTRO as any, "friend_a", "me");
+ok("트윗 초안에 코드 · 필수 태그 · 초대자", draft.startsWith("NARU-S1") && draft.includes("@narupay_com") && draft.includes("@friend_a"));
+ok("자기 자신은 초대자로 넣지 않는다", !tweetDraft(INTRO as any, "me", "me").includes("@me"));
+ok("답글 앞 자동 @ 를 뺀다", visibleText("@kachidotxyz @flizyapp 좋아요", [23, 26]) === "좋아요");
+ok("이모지가 있어도 코드 포인트로 자른다", visibleText("@a 🎉 hi", [5, 7]) === "hi");
+ok("범위가 없으면 그대로", visibleText("hello") === "hello");
+
+console.log("11) M3 코드 리뷰에서 나온 것");
+const {isSuperseded} = await import("../lib/observe/x.js");
+ok("고친 글의 옛 판은 최신이 아니다", isSuperseded("1", ["1", "2"]) && !isSuperseded("2", ["1", "2"]) && !isSuperseded("1"));
+ok("기준이 숫자가 아니면 지급 때도 거부", missionProblem({template: "referral", params: {source: "1"}, rules: []} as any) !== null);
+
+console.log("12) M5 — 카탈로그");
+const {seasonCampaign, seasonProblem, draftMission} = await import("../lib/core/catalog.js");
+const COPY = {tags: (h: string[], m: number) => `${h.join(",")}:${m}`, code: (c: string) => `code ${c}`, disclosure: "ad", noPromise: "no"};
+const drafts: any[] = [
+  {template: "join", reward: 100, slots: 50},
+  {template: "tweet", reward: 500, slots: 50, tags: ["narupay_com", "@kachidotxyz"], minTags: 5, code: "S1", disclosure: true, noPromise: true},
+  {template: "referral", reward: 500, slots: 50, perPerson: 10, source: 1},
+  {template: "keep_post", reward: 300, slots: 50, days: 7, source: 1},
+];
+const s1 = seasonCampaign({brand: "Kachi", title: "Kachi S1", token: {symbol: "KCH", address: "0x" + "ab".repeat(20), decimals: 18}, days: 28, minFollowers: 10, drafts, copy: COPY});
+ok("카탈로그로 만든 시즌이 예치 전 검사를 통과", seasonProblem(s1, drafts) === null, String(seasonProblem(s1, drafts)));
+const tw = draftMission(drafts[1], COPY);
+ok("태그에 @ 를 붙이고 min 은 명단 크기로 자른다", (tw.rules[0].params as any).handles[0] === "@narupay_com" && (tw.rules[0].params as any).min === 2);
+ok("규칙 문장은 입력에서 만든다", tw.rules.some((r: any) => r.check === "code_in_head" && r.text === "code S1"));
+ok("예치 총액 = 보상 × 건수 합", s1.funded === (100 + 500 + 500 + 300) * 50);
+ok("유지 기간보다 청구 유예가 길다", s1.claimGraceDays >= 14);
+ok("이름이 없으면 막는다", seasonProblem({...s1, title: " "}, drafts) === "title");
+ok("미션이 없으면 막는다", seasonProblem(seasonCampaign({brand: "K", title: "x", token: {symbol: "K", address: "0x", decimals: 18}, days: 28, minFollowers: 10, drafts: [], copy: COPY}), []) === "no_missions");
+const bad = [...drafts.slice(0, 1), {...drafts[2], source: 0}];
+ok("초대 기준이 트윗이 아니면 막는다", seasonProblem(seasonCampaign({brand: "K", title: "x", token: {symbol: "K", address: "0x", decimals: 18}, days: 28, minFollowers: 10, drafts: bad, copy: COPY}), bad) !== null);
+
+console.log("13) M5 코드 리뷰에서 나온 것");
+const {MANAGE_ABI} = await import("../lib/chain/fund.js");
+const {toFunctionSelector} = await import("viem");
+const addTermAbi = (MANAGE_ABI as any[]).find((f) => f.name === "addTerm");
+ok("addTerm 셀렉터가 배포된 컨트랙트와 같다", toFunctionSelector(addTermAbi) === "0x133b13d9", toFunctionSelector(addTermAbi));
+/* 미션 추가: 메타 먼저(체인보다 한 칸 많음) → 체인 추가 */
+const appended = {...back, terms: [...back.terms, {...back.terms[1], id: "extra", mission: weeklyFewerTags}]};
+const metaAhead = JSON.parse(JSON.stringify(buildCampaignMeta(appended as any, 18)));
+ok("메타가 체인보다 한 칸 많아도 기존 항목은 통과", metaVerified(metaAhead, chain) && termVerified(metaAhead, chain, 0));
+const chainAfter = {...chain, terms: [...chain.terms, {...chain.terms[0], briefHash: missionHash(weeklyFewerTags)}]};
+ok("체인에 붙인 뒤 새 항목도 통과", termVerified(metaAhead, chainAfter, 2) && metaVerified(metaAhead, chainAfter));
+const base: any = {brand: "K", title: "x", token: {symbol: "KCH", address: "0x" + "ab".repeat(20), decimals: 18}, days: 28, minFollowers: 10, copy: COPY};
+const frac = [{template: "join", reward: 0.4, slots: 10}];
+ok("소수 보상은 막는다", seasonProblem(seasonCampaign({...base, drafts: frac}), frac) === "reward_slots");
+const j1 = [{template: "join", reward: 100, slots: 10}];
+ok("등록 심볼(USDT)은 막는다", seasonProblem(seasonCampaign({...base, token: {...base.token, symbol: "usdt"}, drafts: j1}), j1) === "token_symbol");
+ok("토큰 주소가 없으면 막는다", seasonProblem(seasonCampaign({...base, token: {...base.token, address: ""}, drafts: j1}), j1) === "token_address");
 
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);

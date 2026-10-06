@@ -3,7 +3,9 @@ import type {Address} from "viem";
 import {b32ToString, campaignFromChain, metaVerified, termVerified} from "@/lib/chain/campaignMeta";
 import {isAddress} from "@/lib/chain";
 import {checkBrief} from "@/lib/core/brief";
-import {missionHash} from "@/lib/core/mission";
+import {missionHash, POST_TEMPLATES} from "@/lib/core/mission";
+import {payOrphans} from "@/lib/server/ledger";
+import {checkKeepPost, payReferral, termUnpayable} from "@/lib/server/missions";
 import {
   isVerified,
   mismatchedGates,
@@ -22,7 +24,8 @@ import {
 } from "@/lib/chain/onchain";
 import {attestorReady, payOnchain, revertCode} from "@/lib/server/attestor";
 import {resolveQualification} from "@/lib/server/qualification";
-import {requireSession, type Session} from "@/lib/server/session";
+import {readSession, requireSession, type Session} from "@/lib/server/session";
+import {withLock} from "@/lib/server/locks";
 
 /**
  * 게시물이 확인되면 온체인으로 지급한다.
@@ -97,7 +100,17 @@ interface Body {
   units?: unknown;
 }
 
+/**
+ * 같은 사람 · 같은 항목의 청구를 줄 세운다. 동시에 두 번 누르면 둘 다 상한 검사를 통과해 둘 다
+ * 발급하고, 체인은 하나만 지급한다 — 나머지는 가스만 쓰고 장부에 쌓인다 (M3 코드 리뷰 M7).
+ */
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  const who = readSession(req)?.address?.toLowerCase() ?? "anon";
+  const body = (req.body ?? {}) as Body;
+  return withLock(`claim:${who}:${String(body.campaignId)}:${String(body.termId)}`, () => handle(req, res));
+}
+
+async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).json({error: "POST only"});
@@ -115,6 +128,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!recipient || !isAddress(recipient)) {
     return res.status(400).json({error: "no payout address in session", code: "no_session_address"});
   }
+
   const {url, campaignId, termId, units} = (req.body ?? {}) as Body;
 
   if (typeof url !== "string" || !url.trim()) {
@@ -147,6 +161,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
    */
   const chain = await readChainCampaign(campaignId);
   if (!chain) return res.status(400).json({error: "no such campaign on chain"});
+  /* 지난번에 발급만 되고 못 받은 몫부터 준다 (장부 · PROJECT-PAGES.md §4.4). 이번 청구를 기다리게 하지 않는다 */
+  void payOrphans(recipient as Address).catch(() => {});
+  /* 돈을 낼 수 없는 항목이면 관측 · 발급 가스를 쓰기 전에 끝낸다 (M4 리뷰 M4) */
+  const unpayable = termUnpayable(chain, termId);
+  if (unpayable) return res.status(200).json({status: unpayable, code: unpayable});
 
   const wantPlatform = b32ToString(chain.eligibility.platform);
   if (wantPlatform && wantPlatform.toLowerCase() !== adapter.onchain.toLowerCase()) {
@@ -260,14 +279,19 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
   }
   const mission = missionMeta?.terms[termId]?.mission;
-  /* 게시물로 판정하는 건 트윗 미션뿐이다. 다른 템플릿을 이 입구로 청구하지 못한다 */
-  if (mission && mission.template !== "tweet") {
+  /* 게시물로 판정하는 미션만 이 입구로 받는다 — 트윗, 그리고 그 트윗의 게시 유지 보너스 */
+  if (mission && !POST_TEMPLATES.includes(mission.template)) {
     return res.status(200).json({status: "wrong_template", code: "wrong_template"});
   }
 
   const campaign = campaignFromChain(chain, verifiedMeta);
 
-  const checks = checkBrief(seen.observation.restored, campaign, mission ? termId : undefined);
+  /*
+   * 게시 유지 보너스는 **기준 트윗의 규칙**으로 같은 글을 다시 판정한다. 받은 뒤 글을 고쳐
+   * 조건을 지웠으면(텔레그램은 고쳐도 id 가 그대로다) 여기서 걸린다.
+   */
+  const judgeTerm = mission?.template === "keep_post" ? (mission.params.source as number) : termId;
+  const checks = checkBrief(seen.observation.restored, campaign, mission ? judgeTerm : undefined);
   const failed = checks.filter((c) => c.state === "fail");
   if (failed.length > 0) {
     return res.status(200).json({
@@ -276,6 +300,26 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       code: "rules_failed",
       checks: failed.map((c) => ({text: c.text, note: c.note})),
     });
+  }
+
+  if (mission?.template === "keep_post") {
+    /*
+     * X 에서 글을 고치면 새 id 가 생기고 옛 id 는 옛 본문을 계속 보여 준다. 받은 뒤 고쳐서
+     * 광고 표기나 태그를 지웠어도 옛 id 로는 통과한다 — 고친 글은 유지된 글이 아니다 (M3 리뷰 M4).
+     */
+    if (seen.observation.superseded) {
+      return res.status(200).json({status: "keep_edited", code: "keep_edited"});
+    }
+    let keep: Awaited<ReturnType<typeof checkKeepPost>>;
+    try {
+      keep = await checkKeepPost({campaignId, recipient: recipient as Address, mission, postId: seen.observation.postId});
+    } catch {
+      /* 장부를 못 읽었다. 미달이 아니다 — 다시 누르면 된다 (M3 리뷰 M5) */
+      return res.status(200).json({status: "unavailable", code: "ledger_unreadable"});
+    }
+    if (!keep.ok) {
+      return res.status(200).json({status: keep.status, code: keep.status, availableAt: keep.availableAt});
+    }
   }
 
   /*
@@ -293,6 +337,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const term = campaign.terms[termId];
   if (!term) return res.status(400).json({error: "no such term in this campaign"});
 
+  /*
+   * 트윗 미션이 지급되면 그 글로 초대를 센다. 응답을 기다리게 하지 않는다 — 초대자 지급이
+   * 실패해도 이 사람의 지급은 끝났다. 발급 뒤 지급만 실패한 몫은 장부가 나중에 줍는다.
+   */
+  const triggerReferral = () =>
+    void payReferral({
+      chain,
+      sourceTermId: termId,
+      invitee: recipient as Address,
+      inviteeHandle: seen.observation.authorHandle,
+      postText: seen.observation.restored,
+      postId: seen.observation.postId,
+      metas,
+    }).catch((err: Error) => console.error("[api/payout] referral failed:", err.message));
+
   const claimed = await readUnitsClaimed(campaignId, termId, recipient as Address);
   if (claimed === null) {
     /*
@@ -304,6 +363,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const room = Math.max(0, term.perPerson - claimed);
   if (room === 0) {
+    /*
+     * 이미 받은 트윗이면 초대만 다시 센다. 지급 직후 초대 판정이 실패했으면(메타 · 신원을 못
+     * 읽음 등) 그 초대는 다시 셀 길이 없었다 — 같은 글을 다시 내면 여기서 센다. `ref:<글 id>`
+     * 로 발급하므로 두 번 나가지 않는다 (M3 리뷰 M1).
+     */
+    if (mission?.template === "tweet") triggerReferral();
     return res.status(200).json({status: "cap_reached", code: "unit_cap_reached"});
   }
 
@@ -406,6 +471,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       sourceHash: q.sourceHash,
       conditionHash: mission ? missionHash(mission) : undefined,
     });
+    /*
+     * 트윗 미션이 지급되면 그 글로 초대를 센다. 응답을 기다리게 하지 않는다 — 초대자 지급이
+     * 실패해도 이 사람의 지급은 끝났다. 발급 뒤 지급만 실패한 몫은 장부가 나중에 줍는다.
+     */
+    if (mission?.template === "tweet") triggerReferral();
     return res.status(200).json({status: "paid", ...result});
   } catch (err) {
     const message = (err as Error).message ?? "payout failed";

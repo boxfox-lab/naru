@@ -13,6 +13,7 @@ import {
   type Hex,
 } from "viem";
 import {privateKeyToAccount} from "viem/accounts";
+import {nonceManager} from "viem";
 import {EAS_ADDRESS, ESCROW_ADDRESS, ESCROW_FROM_BLOCK, GIWA_SEPOLIA} from "@/lib/chain";
 import {getLogsChunked} from "@/lib/chain/onchain";
 import {rpcTransport} from "@/lib/chain/rpc";
@@ -63,7 +64,12 @@ const chain = {
 } as const;
 
 function clients() {
-  const account = privateKeyToAccount(KEY as Hex);
+  /*
+   * 같은 키로 여러 곳이 동시에 보낸다 (지급 · 초대 지급 · 장부 재지급 · 신원 · 프로젝트).
+   * 보낼 때마다 노드에 nonce 를 물으면 둘이 같은 nonce 를 받아 하나가 거절된다 — 발급은 됐는데
+   * 지급이 거절돼 장부에 쌓인다 (M3 코드 리뷰 H2). 프로세스 안에서 nonce 를 이어서 센다.
+   */
+  const account = privateKeyToAccount(KEY as Hex, {nonceManager});
   return {
     account,
     wallet: createWalletClient({account, chain, transport: rpcTransport(RPC)}),
@@ -298,6 +304,14 @@ export interface PayoutInput {
    * 없으면 옛 값(`keccak256("post.published")`)이다.
    */
   conditionHash?: Hex;
+  /**
+   * 참여가 없으면 그 자리에서 올리지 말고 멈춘다.
+   *
+   * 게시물 지급은 참여 때 실패한 사람을 구하려고 여기서 참여를 올린다. 그런데 초대 · 참여
+   * 보상처럼 **본인이 청구하지 않은 지급**은 자격을 다시 확인할 자리가 없다 — 올리면
+   * 확인 안 한 값으로 자격 증명을 쓰게 된다. 그런 지급은 이미 참여한 사람에게만 한다.
+   */
+  noAutoJoin?: boolean;
 }
 
 export interface PayoutResult {
@@ -441,7 +455,10 @@ export async function payOnchain(input: PayoutInput): Promise<PayoutResult> {
    * 그래도 여기서 한 번 더 보는 이유는, 참여만 하고 그때 실패했거나 예전 방식으로
    * 참여한 사람이 지급에서 `NotEligible`로 막히지 않게 하기 위해서다.
    */
-  if (access === 2) {
+  if (access === 2 && input.noAutoJoin) {
+    const joined = await pub.readContract({address: escrow, abi: ESCROW_ABI, functionName: "joined", args: [id, input.recipient]});
+    if (!joined) throw new Error("NotEligible: recipient has not joined");
+  } else if (access === 2) {
     const joinResult = await joinOnchain({
       campaignId: input.campaignId,
       influencer: input.recipient,
@@ -514,4 +531,24 @@ export async function payOnchain(input: PayoutInput): Promise<PayoutResult> {
   if (receipt.status !== "success") throw new Error("the payout transaction failed");
 
   return {...(out as PayoutResult), payTx};
+}
+
+/**
+ * 이미 발급한 성과 어테스테이션으로 지급만 다시 부른다 (PROJECT-PAGES.md §4.4).
+ *
+ * 발급은 됐는데 `pay()` 가 실패하면 그 어테스테이션이 체인에 남는다 — 그게 곧 실패 기록이다.
+ * 새로 발급하지 않고 그걸로 다시 부른다. 돈은 어테스테이션의 수신자에게만 간다.
+ */
+export async function payExisting(campaignId: number, termId: number, uid: Hex): Promise<Hex> {
+  if (!attestorReady()) throw new Error("attestor is not configured (ATTESTOR_PRIVATE_KEY)");
+  const {wallet, pub} = clients();
+  const payTx = await wallet.writeContract({
+    address: ESCROW_ADDRESS as Address,
+    abi: ESCROW_ABI,
+    functionName: "pay",
+    args: [BigInt(campaignId), BigInt(termId), uid],
+  });
+  const receipt = await pub.waitForTransactionReceipt({hash: payTx});
+  if (receipt.status !== "success") throw new Error("the payout transaction failed");
+  return payTx;
 }

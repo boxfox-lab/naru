@@ -1,0 +1,206 @@
+import {
+  createPublicClient,
+  createWalletClient,
+  parseAbi,
+  parseAbiItem,
+  parseEventLogs,
+  type Address,
+  type Hex,
+} from "viem";
+import {privateKeyToAccount} from "viem/accounts";
+import {nonceManager} from "viem";
+import {ATTESTOR_ADDRESS, EAS_ADDRESS, GIWA_SEPOLIA, isAddress} from "@/lib/chain";
+import {getLogsCached} from "@/lib/chain/onchain";
+import {decodeProject, encodeProject, PROJECT_SCHEMA_UID} from "@/lib/chain/project";
+import {rpcTransport} from "@/lib/chain/rpc";
+import {resolveProjects, type Project, type ProjectEntry, type ProjectRecord} from "@/lib/core/project";
+
+/**
+ * 프로젝트 레코드 — 발급과 색인 (PROJECT-PAGES.md §2).
+ *
+ * 발급자는 우리 어테스터다. 읽을 때도 **우리 어테스터가 낸 것만** 본다 — 같은 스키마로
+ * 아무나 레코드를 낼 수 있어서, 발급자를 안 거르면 남이 slug 를 만들어 끼운다.
+ * 읽기에는 키가 필요 없다 (공개 주소 `NEXT_PUBLIC_ATTESTOR_ADDRESS`). 공개 페이지가
+ * 키 없는 환경에서도 그려져야 한다.
+ */
+
+const RPC = (process.env.NEXT_PUBLIC_GIWA_RPC ?? "").trim() || GIWA_SEPOLIA.rpc;
+const KEY = (process.env.ATTESTOR_PRIVATE_KEY ?? "").trim();
+
+const chain = {
+  id: GIWA_SEPOLIA.id,
+  name: GIWA_SEPOLIA.name,
+  nativeCurrency: GIWA_SEPOLIA.currency,
+  rpcUrls: {default: {http: [RPC]}},
+} as const;
+
+const EAS_ABI = parseAbi([
+  "struct AttestationRequestData { address recipient; uint64 expirationTime; bool revocable; bytes32 refUID; bytes data; uint256 value; }",
+  "struct AttestationRequest { bytes32 schema; AttestationRequestData data; }",
+  "function attest(AttestationRequest request) payable returns (bytes32)",
+  "event Attested(address indexed recipient, address indexed attester, bytes32 uid, bytes32 indexed schemaUID)",
+  "struct Attestation { bytes32 uid; bytes32 schema; uint64 time; uint64 expirationTime; uint64 revocationTime; bytes32 refUID; address recipient; address attester; bool revocable; bytes data; }",
+  "function getAttestation(bytes32 uid) view returns (Attestation)",
+]);
+
+const ATTESTED_EVENT = parseAbiItem(
+  "event Attested(address indexed recipient, address indexed attester, bytes32 uid, bytes32 indexed schemaUID)",
+);
+
+export function projectsReadable(): boolean {
+  return isAddress(ATTESTOR_ADDRESS) && isAddress(EAS_ADDRESS);
+}
+
+export function projectsWritable(): boolean {
+  return projectsReadable() && /^0x[0-9a-fA-F]{64}$/.test(KEY);
+}
+
+const pub = () => createPublicClient({chain, transport: rpcTransport(RPC)});
+
+/**
+ * 프로젝트 레코드는 이 블록 뒤에만 있다 — 스키마가 그 뒤에 생겼다 (2026-10-05 · 37,841,017).
+ * 에스크로 시작 블록부터 훑으면 첫 요청이 528덩이를 문다 (`CLAUDE.md` 함정). 재배포와 무관하다 —
+ * EAS 는 프리디플로이라 주소가 안 바뀐다.
+ */
+const PROJECT_FROM_BLOCK = BigInt(process.env.NEXT_PUBLIC_PROJECT_FROM_BLOCK || "37840000");
+
+async function readAttestation(client: ReturnType<typeof pub>, uid: Hex, attempts = 3) {
+  let last: unknown;
+  for (let i = 1; i <= attempts; i++) {
+    try {
+      return await client.readContract({address: EAS_ADDRESS as Address, abi: EAS_ABI, functionName: "getAttestation", args: [uid]});
+    } catch (err) {
+      last = err;
+      if (i < attempts) await new Promise((f) => setTimeout(f, 200 * i));
+    }
+  }
+  throw new Error(`could not read attestation ${uid}: ${(last as Error)?.message ?? "unknown"}`);
+}
+
+/**
+ * 우리 어테스터가 낸 프로젝트 레코드 전부, 오래된 것부터. 못 읽으면 던진다.
+ * 철회된 것도 `revoked` 로 넘긴다 — 그 소유자의 앞선 레코드까지 놓게 하는 근거다 (`resolveProjects`).
+ */
+async function readEntries(): Promise<ProjectEntry[]> {
+  const client = pub();
+  const head = await client.getBlockNumber();
+  const logs = await getLogsCached("eas:project", PROJECT_FROM_BLOCK, head, (fromBlock, toBlock) =>
+    client.getLogs({
+      address: EAS_ADDRESS as Address,
+      event: ATTESTED_EVENT,
+      args: {schemaUID: PROJECT_SCHEMA_UID, attester: ATTESTOR_ADDRESS as Address},
+      fromBlock,
+      toBlock,
+    }),
+  );
+  const out: ProjectEntry[] = [];
+  for (const log of logs) {
+    const a = await readAttestation(client, log.args.uid as Hex);
+    const record = decodeProject(a.data);
+    if (!record) continue;
+    out.push({uid: a.uid, owner: a.recipient, time: Number(a.time), record, revoked: a.revocationTime > 0n});
+  }
+  return out;
+}
+
+/* ─────────── 색인 — identityIndex 와 같은 모양 (TTL · 마지막 성공본 · 세대) ─────────── */
+
+const TTL = 60_000;
+let cache: {at: number; data: Map<string, Project>} | null = null;
+let lastGood: Map<string, Project> | null = null;
+let inFlight: {gen: number; p: Promise<Map<string, Project>>} | null = null;
+let generation = 0;
+
+/** 발급하면 색인이 낡는다. 다음 읽기가 새 값을 보게 비운다 (identityIndex 와 같은 이유로 셋 다) */
+export function dropProjectIndex() {
+  cache = null;
+  lastGood = null;
+  generation += 1;
+  inFlight = null;
+}
+
+function load(): Promise<Map<string, Project>> {
+  if (inFlight) return inFlight.p;
+  const gen = generation;
+  const p = readEntries()
+    .then((entries) => {
+      const data = resolveProjects(entries);
+      if (gen === generation) {
+        cache = {at: Date.now(), data};
+        lastGood = data;
+      }
+      return data;
+    })
+    .finally(() => {
+      if (inFlight?.gen === gen) inFlight = null;
+    });
+  inFlight = {gen, p};
+  return p;
+}
+
+export type ProjectsRead = {status: "ok"; projects: Map<string, Project>} | {status: "unreadable"};
+
+/**
+ * 프로젝트 전부.
+ *
+ * - 화면(공개 페이지)은 `allowStale` 로 부른다 — RPC 가 흔들려도 마지막 성공본으로 그린다
+ * - 발급(중복 검사)은 `allowStale` 없이 부른다 — 낡은 스냅샷으로 검사하면 같은 slug 가
+ *   두 지갑에 간다. 못 읽으면 `unreadable` 이고 부르는 쪽이 거절한다 (fail-closed)
+ */
+export async function readProjects(opts: {allowStale?: boolean; fresh?: boolean} = {}): Promise<ProjectsRead> {
+  if (!projectsReadable()) return {status: "ok", projects: new Map()};
+  /*
+   * 발급 전 중복 검사는 `fresh` 로 부른다. 캐시는 이 프로세스가 낸 것만 비워진다 —
+   * 운영 도구(다른 프로세스)가 낸 레코드나 철회는 TTL 동안 안 보인다 (코드 리뷰 M2).
+   */
+  if (opts.fresh) {
+    try {
+      return {status: "ok", projects: resolveProjects(await readEntries())};
+    } catch {
+      return {status: "unreadable"};
+    }
+  }
+  if (cache && Date.now() - cache.at < TTL) return {status: "ok", projects: cache.data};
+  try {
+    return {status: "ok", projects: await load()};
+  } catch {
+    if (opts.allowStale && lastGood) return {status: "ok", projects: lastGood};
+    return {status: "unreadable"};
+  }
+}
+
+/** 레코드를 발급한다. 검사는 부르는 쪽 몫이다 (`pages/api/project.ts` · `tools/issueProject.mts`) */
+export async function issueProject(owner: Address, record: ProjectRecord): Promise<Hex> {
+  if (!projectsWritable()) throw new Error("attestor is not configured");
+  const account = privateKeyToAccount(KEY as Hex, {nonceManager});
+  if (account.address.toLowerCase() !== ATTESTOR_ADDRESS.toLowerCase()) {
+    /* 다른 키로 발급하면 읽는 쪽이 발급자로 걸러 버린다 — 발급은 됐는데 페이지가 안 뜬다 */
+    throw new Error("ATTESTOR_PRIVATE_KEY does not match NEXT_PUBLIC_ATTESTOR_ADDRESS");
+  }
+  const wallet = createWalletClient({account, chain, transport: rpcTransport(RPC)});
+  const hash = await wallet.writeContract({
+    address: EAS_ADDRESS as Address,
+    abi: EAS_ABI,
+    functionName: "attest",
+    args: [
+      {
+        schema: PROJECT_SCHEMA_UID,
+        data: {
+          recipient: owner,
+          expirationTime: 0n,
+          /* 이전 · 분쟁은 철회 후 재발급으로 한다 */
+          revocable: true,
+          refUID: `0x${"00".repeat(32)}`,
+          data: encodeProject(record),
+          value: 0n,
+        },
+      },
+    ],
+  });
+  const receipt = await pub().waitForTransactionReceipt({hash});
+  if (receipt.status !== "success") throw new Error("the project record transaction failed");
+  const uid = parseEventLogs({abi: EAS_ABI, eventName: "Attested", logs: receipt.logs})[0]?.args.uid;
+  if (!uid) throw new Error("no UID found in the Attested event");
+  dropProjectIndex();
+  return uid;
+}

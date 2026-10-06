@@ -66,6 +66,11 @@ export interface Observation {
   restored: string;
   /** 위에서 줄바꿈·연속 공백까지 정리한 것. 동일성 대조용이다 */
   canonical: string;
+  /**
+   * 이 글이 고쳐져서 더 새 판이 있다 (X 만 안다). 옛 id 는 옛 본문을 계속 보여 준다.
+   * 없으면 모른다는 뜻이다 — 고쳐지지 않았다는 뜻이 아니다.
+   */
+  superseded?: boolean;
   createdAt: number | null;
   metrics: {like?: number; reply?: number; share?: number; view?: number};
   /**

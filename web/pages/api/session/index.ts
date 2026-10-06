@@ -1,4 +1,5 @@
 import type {NextApiRequest, NextApiResponse} from "next";
+import {TELEGRAM_USER_PLATFORM} from "@/lib/server/telegram";
 import {recoverMessageAddress, type Address, type Hex} from "viem";
 import {isAddress} from "@/lib/chain";
 import {adapterForOnchain} from "@/lib/observe";
@@ -59,7 +60,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
        * 같은 계정이 `NaverBlog`·`네이버 블로그` 두 줄로 남는다 (중복 제거가
        * 문자열 비교라 빗나간다). 모르는 표기는 그대로 흘린다.
        */
-      links = identities.map((i) => ({
+      /* 텔레그램 사용자 신원은 그룹 가입 확인용 HMAC 값이다 — 보여 줄 계정이 아니다 (`lib/server/telegram.ts`) */
+      links = identities.filter((i) => i.platform !== TELEGRAM_USER_PLATFORM).map((i) => ({
         platform: adapterForOnchain(i.platform)?.platform ?? i.platform,
         handle: i.handle,
         followers: i.followers,

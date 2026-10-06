@@ -1,4 +1,5 @@
 import {keccak256, toHex} from "viem";
+import {TELEGRAM_USER_PLATFORM} from "./telegram";
 import type {Address, Hex} from "viem";
 import {ADAPTERS, adapterForOnchain} from "../observe";
 import type {ObserveAdapter, Profile} from "../observe/types";
@@ -69,7 +70,12 @@ export interface Wanted {
  * 캠페인이 매체를 걸었으면 그 매체 것만 쓴다 — 다른 매체 것을 들고 가면 체인이
  * 거절한다. 안 걸었으면 가장 최근 것을 쓴다 (지금까지의 동작).
  */
-function pick(all: Identity[], want: Wanted): Identity | null {
+function pick(found: Identity[], want: Wanted): Identity | null {
+  /*
+   * 텔레그램 사용자 신원은 그룹 가입 확인용 HMAC 값이다 — 매체 계정이 아니다. 섞으면 매체를 안 건
+   * 캠페인에서 "가장 최근 신원" 으로 이게 뽑혀 팔로워 0 으로 참여가 막힌다 (M4 리뷰 H1).
+   */
+  const all = found.filter((i) => i.platform !== TELEGRAM_USER_PLATFORM);
   if (all.length === 0) return null;
   if (want.platform) {
     const target = want.platform.trim().toLowerCase();

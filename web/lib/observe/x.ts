@@ -80,6 +80,13 @@ interface TweetResult {
   id_str?: string;
   text?: string;
   created_at?: string;
+  /**
+   * 본문 중 화면에 보이는 구간 (코드 포인트 기준).
+   * 답글은 원글 참여자 `@` 가 본문 앞에 **자동으로** 붙고, 그 끝이 시작점이다.
+   */
+  display_text_range?: [number, number];
+  /** 고친 글이면 판 id 들이 순서대로 온다. 마지막이 최신판이다 */
+  edit_control?: {edit_tweet_ids?: string[]};
   favorite_count?: number;
   conversation_count?: number;
   user?: {id_str?: string; screen_name?: string};
@@ -149,7 +156,12 @@ async function fetchOnce(postId: string): Promise<ObserveResult> {
     .map((u) => ({shortUrl: u.url, expandedUrl: u.expanded_url}));
   const mediaUrls = (json.entities?.media ?? []).map((m) => m.url).filter((u): u is string => !!u);
 
-  const restored = restore(json.text, urls, mediaUrls);
+  /*
+   * 답글 앞에 X 가 자동으로 붙인 `@` 는 판정에서 뺀다. 그대로 두면 프로젝트를 태그한
+   * 스레드에 답글만 달아도 태그 규칙이 통과한다 — 쓴 사람이 태그한 게 아니다.
+   * 인덱스는 코드 포인트라 `Array.from` 으로 자른다 (UTF-16 로 자르면 이모지에서 어긋난다).
+   */
+  const restored = restore(visibleText(json.text, json.display_text_range), urls, mediaUrls);
 
   const observation: Observation = {
     platform: "x",
@@ -161,6 +173,7 @@ async function fetchOnce(postId: string): Promise<ObserveResult> {
     restored,
     canonical: canonicalize(restored),
     createdAt: json.created_at ? Math.floor(Date.parse(json.created_at) / 1000) : null,
+    superseded: isSuperseded(json.id_str ?? postId, json.edit_control?.edit_tweet_ids),
     metrics: {like: json.favorite_count, reply: json.conversation_count},
     /*
      * ⚠️ X 만 응답 바이트를 그대로 해시한다. 이미 지급된 기록들이 이 계산으로
@@ -211,3 +224,14 @@ export const xAdapter: ObserveAdapter = {
   observePost: (ref) => observeXPost(ref),
   observeProfile: (handle) => observeXProfile(handle),
 };
+
+/** 답글 앞에 자동으로 붙은 `@` 를 뺀 본문. 인덱스는 코드 포인트다 (위 `observePost` 주석) */
+export function visibleText(text: string, range?: [number, number]): string {
+  const start = range?.[0] ?? 0;
+  return start > 0 ? Array.from(text).slice(start).join("") : text;
+}
+
+/** 판 목록이 있고 마지막이 이 글이 아니면, 이 글은 고쳐진 옛 판이다 */
+export function isSuperseded(id: string, versions?: string[]): boolean {
+  return Array.isArray(versions) && versions.length > 0 && versions[versions.length - 1] !== id;
+}
