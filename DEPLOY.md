@@ -69,6 +69,40 @@ SESSION_SECRET=$NARU_SESSION_SECRET   # Credentials 'NARU_SESSION_SECRET'
 `ATTESTOR_PRIVATE_KEY`에는 **`NEXT_PUBLIC_`을 붙이지 말 것.** 붙이면 번들에 들어가
 브라우저로 나간다.
 
+### 텔레그램 미션 (M4 · 2026-10-05 추가)
+
+텔레그램 그룹 가입 미션(`telegram_join`)은 아래가 다 있어야 돈다. 하나라도 없으면 화면은
+"텔레그램 확인은 아직 준비 중이에요" 를 띄우고 버튼을 그리지 않는다 (거짓 버튼을 두지 않는다).
+
+```bash
+# 봇 토큰. 위젯 서명을 확인하고 getChatMember 를 부른다. Credentials 'NARU_TELEGRAM_BOT_TOKEN'
+TELEGRAM_BOT_TOKEN=$NARU_TELEGRAM_BOT_TOKEN
+# 텔레그램 user id 에 씌우는 HMAC 비밀 (32자 이상). Credentials 'NARU_TELEGRAM_ID_SECRET'
+TELEGRAM_ID_SECRET=$NARU_TELEGRAM_ID_SECRET
+# 위젯이 그릴 봇 이름 (@ 없이). 빌드 시점에 들어간다
+NEXT_PUBLIC_TELEGRAM_BOT=naru_mission_bot   # 2026-10-05 생성 (t.me/naru_mission_bot)
+```
+
+- **등록 완료 (2026-10-06):** Credentials `NARU_TELEGRAM_BOT_TOKEN` · `NARU_TELEGRAM_ID_SECRET` 을 만들고 잡에
+  StringBinding + `.env.local` 세 줄을 넣었다. ID 비밀은 서버에서 `openssl rand -hex 32` 로 만들어 **Jenkins 에만**
+  있다 — 다른 사본이 없다. Jenkins 를 옮기거나 잃으면 이 값부터 챙긴다
+- 봇 토큰은 테스트용으로 대화에 노출된 값이다. 정식 오픈 전 BotFather `/revoke` 로 바꾸고 Credential 만 갱신한다
+- ⚠️ **`TELEGRAM_ID_SECRET` 은 한 번 정하면 바꾸지 않는다.** 체인 신원에 이 값으로 만든 HMAC 이
+  적힌다. 바꾸면 이미 묶인 텔레그램 계정이 다른 값이 되어 **다른 지갑에 또 묶일 수 있다**
+  (`web/lib/server/telegram.ts`)
+- BotFather 에서 `/setdomain` 으로 사이트 도메인을 등록해야 위젯이 뜬다. **봇 하나에 도메인 하나뿐이다** —
+  참여자가 실제로 여는 도메인(프로젝트 페이지 주소)으로 등록한다. 다른 도메인에서는 버튼이 안 뜬다.
+  localhost 는 등록이 안 된다 — 로컬에서는 버튼이 안 보이는 게 정상이다
+- 봇을 **그룹에 넣어야** 명단을 물을 수 있다 (채널이면 관리자로). 안 넣으면 `getChatMember` 가
+  "chat not found" 를 주고, 화면은 "지금 확인하지 못했어요" 를 띄운다 — 참여자 탓으로 돌리지 않는다
+- 비공개 그룹(`t.me/+…`)은 숫자 chat id 가 필요하다: 봇을 넣고 그룹에 메시지 하나 → `web/tools/telegramChats.mts`
+- NARU 그룹: `NaruPay` · chat id `-5240350189` (일반 그룹, 2026-10-05). 슈퍼그룹으로 바뀌면 id 가 바뀌지만
+  서버가 텔레그램의 `migrate_to_chat_id` 안내를 따라가므로 미션에 고정된 옛 id 를 그대로 써도 된다
+- `NEXT_PUBLIC_TELEGRAM_BOT` 과 `TELEGRAM_BOT_TOKEN` 은 **같은 봇**이어야 한다. 다르면 위젯은 뜨는데
+  모든 청구가 `tg_auth_invalid` 로 떨어진다
+- `TELEGRAM_ID_SECRET` 이 새면 체인의 HMAC 값에서 텔레그램 user id 를 되찾을 수 있다 (id 가 10자리 숫자라
+  다 대입해 볼 수 있다). 비밀 관리는 어테스터 키와 같은 급으로 한다 (`PRIVACY.md`)
+
 ### 어테스터 키 분리 (2026-08-03 완료)
 
 이 키는 "조건이 충족됐다"고 선언하는 권한이다. 예전에는 에스크로 owner 키와 같은
