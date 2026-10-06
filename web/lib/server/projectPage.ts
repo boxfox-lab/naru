@@ -63,11 +63,18 @@ export async function loadProjectPage(slug: string): Promise<ProjectPageResult> 
 
   let leaderboards: Leaderboard[] = [];
   let rankUnreadable = false;
-  try {
-    leaderboards = await rank(mine);
-  } catch {
-    rankUnreadable = true;
-  }
+  /*
+   * 순위표가 페이지를 붙잡지 않게 한다. 지급 로그의 첫 읽기(에스크로 전 구간)는 느리고 쿼터에 걸리기
+   * 쉬워서, 기다리면 미션 목록까지 못 그렸다 (2026-10-06 실배포). 8초 안에 안 되면 "순위를 못 읽음" 으로
+   * 그리고, 읽기는 뒤에서 계속 돌아 다음 갱신 때 채워진다.
+   */
+  const ranked = rank(mine);
+  ranked.catch(() => {});
+  const result = await Promise.race([ranked, new Promise<null>((resolve) => setTimeout(() => resolve(null), 8_000))]).catch(
+    () => null,
+  );
+  if (result) leaderboards = result;
+  else rankUnreadable = true;
 
   return {status: "ok", data: {project, open, past, leaderboards, rankUnreadable}};
 }
