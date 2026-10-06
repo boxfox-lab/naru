@@ -47,7 +47,15 @@ export const getStaticProps: GetStaticProps<Props> = async ({params}) => {
   const {loadProjectPage} = await import("@/lib/server/projectPage");
   let r: Awaited<ReturnType<typeof loadProjectPage>>;
   try {
-    r = await loadProjectPage(slug);
+    /*
+     * 배포 직후 첫 요청은 캐시가 비어 있어 캠페인 · 지급 로그 · 신원을 전부 훑는다. 그게 nginx 한도(60초)를
+     * 넘어 504 가 났다 (2026-10-06 실측). 25초 안에 안 끝나면 "못 읽음" 으로 먼저 그리고 10초 뒤 다시
+     * 만든다 — 읽기는 뒤에서 계속 돌아 캐시를 채운다.
+     */
+    r = await Promise.race([
+      loadProjectPage(slug),
+      new Promise<{status: "unreadable"}>((resolve) => setTimeout(() => resolve({status: "unreadable"}), 25_000)),
+    ]);
   } catch {
     r = {status: "unreadable"};
   }

@@ -1,5 +1,5 @@
 import {createPublicClient, decodeAbiParameters, keccak256, parseAbi, parseAbiItem, toHex, type Address, type Hex} from "viem";
-import {ATTESTOR_ADDRESS, EAS_ADDRESS, ESCROW_ADDRESS, ESCROW_FROM_BLOCK, GIWA_SEPOLIA, isAddress} from "@/lib/chain";
+import {ATTESTOR_ADDRESS, EAS_ADDRESS, ESCROW_ADDRESS, GIWA_SEPOLIA, isAddress} from "@/lib/chain";
 import {getLogsCached, readChainCampaign, readUnitsClaimed} from "@/lib/chain/onchain";
 import {rpcTransport} from "@/lib/chain/rpc";
 import {payExisting} from "./attestor";
@@ -60,6 +60,15 @@ export interface PerfAttestation {
   revoked: boolean;
 }
 
+/**
+ * 장부는 이 블록부터 읽는다 — 미션 캠페인은 전부 이 뒤에 생겼다 (M1 배포 · 2026-10-05).
+ *
+ * 에스크로 시작 블록부터 훑으면 첫 읽기가 528덩이라 GIWA 쿼터(24초에 162건)를 혼자 다 먹고, 그동안
+ * 진행 조회 · 지급의 다른 읽기가 전부 거절된다 (2026-10-06 실배포에서 실측). 장부가 쓰이는 곳(재지급 ·
+ * 유지 보너스 · 초대 중복)은 전부 미션 항목만 본다 — 그 앞의 어테스테이션은 필요 없다.
+ */
+const LEDGER_FROM_BLOCK = BigInt(process.env.NEXT_PUBLIC_LEDGER_FROM_BLOCK || "37840000");
+
 export function ledgerReady(): boolean {
   return isAddress(ATTESTOR_ADDRESS) && isAddress(ESCROW_ADDRESS) && /^0x[0-9a-fA-F]{64}$/.test(SOCIAL_SCHEMA);
 }
@@ -77,7 +86,7 @@ export async function readPerfAttestations(): Promise<PerfAttestation[]> {
   if (!ledgerReady()) return [];
   const client = pub();
   const head = await client.getBlockNumber();
-  const logs = await getLogsCached("eas:social", ESCROW_FROM_BLOCK, head, (fromBlock, toBlock) =>
+  const logs = await getLogsCached("eas:social", LEDGER_FROM_BLOCK, head, (fromBlock, toBlock) =>
     client.getLogs({
       address: EAS_ADDRESS as Address,
       event: ATTESTED_EVENT,
