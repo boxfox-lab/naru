@@ -51,15 +51,41 @@ pnpm 워크스페이스 루트를 새로 만들어야 하고 그게 `naru-fronte
 그리고 뽑을 코드가 아니다. 전환이 끝나면 **web 쪽이 사라진다** — 아래가 색인
 API 로 넘어갈 자리다:
 
-| web | 쓰는 곳 |
-|---|---|
-| `readAllPaid` | 프로젝트 페이지 순위표 → `GET /v1/leaderboard` |
-| `readPayouts` | `/me` 지급 내역 → `GET /v1/payouts` |
-| `readJoinedCounts` | 랜딩 "남은 자리" → `GET /v1/joined/counts` |
-| `readCampaignMetas` | 캠페인 제목·규칙 → `GET /v1/attestations?schema=campaignMeta` |
-| `lib/server/ledger.ts` | 재지급 방지 → `GET /v1/attestations?schema=social` |
-| `lib/server/identity.ts` | X 인증 조회 → `GET /v1/attestations?schema=identity` |
-| `lib/server/project.ts` | 프로젝트 레코드 → `GET /v1/attestations?schema=project` |
+| web | 쓰는 곳 | 상태 |
+|---|---|---|
+| `readAllPaid` | 프로젝트 페이지 순위표 → `GET /v1/leaderboard` | ✅ 넘겼다 (60,455ms → 33ms) |
+| `lib/server/project.ts` | 프로젝트 레코드 → `?schema=project` | ✅ 넘겼다 (차가울 때 실패하던 읽기) |
+| `lib/server/identity.ts` | X 인증 조회 → `?schema=identity` | ✅ 넘겼다 (52,920ms → ms) |
+| `readCampaignMetas` | 캠페인 제목·규칙 → `?schema=campaignMeta` | ✅ 넘겼다 (`campaignCache` 가 주입한다) |
+| `readJoinedCounts` | 랜딩 "남은 자리" → `GET /v1/joined/counts` | ✅ 넘겼다 |
+| `readPayouts` | `/me` 지급 내역 → `GET /v1/payouts` | ⬜ **브라우저에서 돈다** — `pages/api/` 프록시가 필요하다 (3170 은 127.0.0.1 이다) |
+| `lib/server/ledger.ts` | 재지급 방지 → `?schema=social` | ⬜ |
+
+넘긴 읽기도 **RPC 경로를 지우지 않았다.** `INDEXER_URL` 이 비면 전처럼 RPC 로
+읽는다 — 로컬 개발에서 색인 서버 없이도 떠야 하고, 색인 서버가 죽었을 때 무엇이
+느려지는지가 코드에 남아 있어야 한다.
+
+### 주입으로 넣는다 (`lib/chain` 에 서버 코드를 안 들인다)
+
+`readCampaignMetas`·`readJoinedCounts` 는 `lib/chain/onchain.ts` 에 있고 그
+모듈은 **브라우저 번들에도 들어간다.** 거기서 `lib/server/indexer.ts` 를
+들여오면 서버 전용 코드가 같이 실려 간다. 그래서 `listChainCampaigns` 가
+읽기 함수를 인자로 받고, 서버 전용인 `lib/server/campaignCache.ts` 가 색인
+서버 판을 넣는다.
+
+### 비어 있음을 사실로 믿는 자리 (`caughtUp`)
+
+색인기가 백필 중이면 결과가 비어 있다. 그걸 그대로 믿으면 **프로젝트 레코드
+0건이 "프로젝트가 없다"(404)** 가 된다 — 순위표에서 고쳤던 고장이 더 조용한
+자리에서 반복된다. 그래서 모든 응답에 `caughtUp` 이 실린다:
+
+```json
+{"cursors":{"eas":"38013000"},"caughtUp":{"escrow":true,"eas":true}}
+```
+
+web 은 따라붙지 않은 스트림의 결과를 받으면 **던진다** (`requireCaughtUp`).
+부르는 쪽이 "못 읽음" 을 띄우거나 마지막 성공본을 쓴다. `caughtUp` 이 아예
+없는 응답(옛 색인기)도 거짓으로 본다 — 모르면 못 믿는다.
 
 ## 설치
 
