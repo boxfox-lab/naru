@@ -1,4 +1,5 @@
 import {rawToTokenUnits, readAllPaid, type PaidEvent} from "@/lib/chain/onchain";
+import {fetchAllPaid, INDEXER_ENABLED} from "./indexer";
 import type {Project} from "@/lib/core/project";
 import type {Campaign} from "@/lib/core/types";
 import {loadChainCampaigns, toCampaigns} from "./campaignCache";
@@ -64,23 +65,45 @@ export async function loadProjectPage(slug: string): Promise<ProjectPageResult> 
   let leaderboards: Leaderboard[] = [];
   let rankUnreadable = false;
   /*
-   * 순위표가 페이지를 붙잡지 않게 한다. 지급 로그의 첫 읽기(에스크로 전 구간)는 느리고 쿼터에 걸리기
-   * 쉬워서, 기다리면 미션 목록까지 못 그렸다 (2026-10-06 실배포). 8초 안에 안 되면 "순위를 못 읽음" 으로
-   * 그리고, 읽기는 뒤에서 계속 돌아 다음 갱신 때 채워진다.
+   * 색인 서버가 있으면 그냥 기다린다 — 커서를 들고 있어서 밀리초에 답한다.
+   *
+   * 색인 서버가 없으면(로컬 개발) RPC 로 전 구간을 훑는데, 그건 580덩이라 쿼터에
+   * 걸려 끝나지 않는다. 기다리면 미션 목록까지 못 그렸다 (2026-10-06 실배포).
+   * 그래서 그 경로만 8초로 끊고 "순위를 못 읽음" 으로 그린다.
+   *
+   * ⚠️ 실패를 삼키지 않는다. 전에는 `ranked.catch(() => {})` 로 버려서 **왜 못 읽는지
+   * 로그가 한 줄도 남지 않았다** — 순위표가 몇 주 동안 깨진 채였는데 아무도 몰랐다.
    */
-  const ranked = rank(mine);
-  ranked.catch(() => {});
-  const result = await Promise.race([ranked, new Promise<null>((resolve) => setTimeout(() => resolve(null), 8_000))]).catch(
-    () => null,
-  );
-  if (result) leaderboards = result;
-  else rankUnreadable = true;
+  try {
+    if (INDEXER_ENABLED) {
+      leaderboards = await rank(mine);
+    } else {
+      const ranked = rank(mine);
+      const result = await Promise.race([
+        ranked,
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 8_000)),
+      ]);
+      if (result) leaderboards = result;
+      else {
+        rankUnreadable = true;
+        ranked.catch((err) => console.error("[projectPage] 순위 읽기 실패(RPC)", err));
+      }
+    }
+  } catch (err) {
+    console.error("[projectPage] 순위 읽기 실패", err);
+    rankUnreadable = true;
+  }
 
   return {status: "ok", data: {project, open, past, leaderboards, rankUnreadable}};
 }
 
 async function rank(campaigns: Campaign[]): Promise<Leaderboard[]> {
-  const paid = await readAllPaid();
+  /*
+   * 색인 서버가 설정돼 있으면 거기서 읽는다. **실패하면 RPC 로 되돌아가지 않는다** —
+   * 되돌아가면 쿼터에 걸려 어차피 안 되고, 그 사이 페이지가 붙잡힌다. 던져서
+   * "순위를 못 읽음" 으로 그리는 쪽이 맞다 (`INDEXER_URL` 을 비우면 RPC 로 간다).
+   */
+  const paid = INDEXER_ENABLED ? await fetchAllPaid() : await readAllPaid();
   const handles = new Map<string, string>();
   for (const id of await identitiesForDisplay()) {
     if (id.platform.toLowerCase() === "x") handles.set(id.address.toLowerCase(), id.handle);

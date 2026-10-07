@@ -37,6 +37,8 @@ cache/
 
 # PM2 로그 (배포 서버에서 생성)
 web/logs/
+backend/logs/
+backend/dist/
 
 # Claude Code 로컬 도구. skills 가 저장소 밖 심볼릭 링크라 커밋하면 남에게는 깨진다
 .claude/

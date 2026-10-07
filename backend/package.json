@@ -1,0 +1,47 @@
+{
+  "name": "backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NARU 색인 서버 — 체인 이벤트를 Postgres 에 모으고 읽기 API 로 낸다",
+  "scripts": {
+    "build": "nest build && tsc-alias -p tsconfig.json",
+    "start": "nest start",
+    "start:dev": "nest start --watch",
+    "start:prod": "node dist/main",
+    "typecheck": "tsc --noEmit",
+    "migration:run": "node -r ts-node/register/transpile-only ./node_modules/typeorm/cli.js migration:run -d src/database/data-source.ts",
+    "migration:revert": "node -r ts-node/register/transpile-only ./node_modules/typeorm/cli.js migration:revert -d src/database/data-source.ts",
+    "migration:show": "node -r ts-node/register/transpile-only ./node_modules/typeorm/cli.js migration:show -d src/database/data-source.ts",
+    "pm2:start": "pm2 delete naru-backend 2>/dev/null; pm2 start ecosystem.config.js",
+    "pm2:restart": "pm2 restart naru-backend",
+    "pm2:logs": "pm2 logs naru-backend"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/config": "^4.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "@nestjs/schedule": "^5.0.0",
+    "@nestjs/typeorm": "^11.0.0",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.1",
+    "dotenv": "^16.4.7",
+    "ioredis": "^5.4.1",
+    "pg": "^8.13.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "typeorm": "^0.3.20",
+    "viem": "^2.55.10"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.0",
+    "@nestjs/schematics": "^11.0.0",
+    "@types/express": "^5.0.0",
+    "@types/node": "^20",
+    "ts-node": "^10.9.2",
+    "tsc-alias": "^1.8.10",
+    "tsconfig-paths": "^4.2.0",
+    "typescript": "^5"
+  },
+  "packageManager": "pnpm@11.13.0"
+}

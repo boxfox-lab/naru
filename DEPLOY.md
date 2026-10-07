@@ -173,6 +173,118 @@ curl -s -X PUT "$PORTMAN_API_URL/nginx/sites/naru.compounding.co.kr" \
 
 ---
 
+## 색인 서버 — `backend/` (2026-10-07)
+
+**바깥에 노출되지 않는다.** `127.0.0.1:3170` 만 듣고, 웹의 서버 코드가 부른다.
+그래서 nginx·DNS·SSL 작업이 없다 — portman 을 건드릴 일이 없다.
+
+| 항목 | 값 |
+|---|---|
+| 서버 | `SERVER_IP` (웹과 같은 서버) |
+| 포트 | **3170** (nginx 프록시 없음. `127.0.0.1` 바인드) |
+| Jenkins 잡 | `naru-backend` |
+| 워크스페이스 | `/var/lib/jenkins/workspace/naru-backend` |
+| PM2 앱 | `naru-backend` |
+| DB | `SERVER_IP` 의 `naru` (PostgreSQL 14.23 · 소유자 `naru`) |
+
+왜 필요한지와 API 목록은 `backend/README.md` 에 있다.
+
+### 빌드가 하는 일
+
+```bash
+cd $WORKSPACE/backend      # 앱은 저장소 루트가 아니라 backend/ 에 있다
+corepack enable
+corepack prepare --activate
+cat > .env                 # 아래 §환경변수
+pnpm install --frozen-lockfile
+pnpm run build             # nest build + tsc-alias (경로 alias 를 상대경로로 바꾼다)
+pnpm run migration:run     # ⚠️ 빌드마다 돈다. 이미 적용된 것은 건너뛴다
+npx pm2 delete naru-backend; npx pm2 start ecosystem.config.js; npx pm2 save
+```
+
+⚠️ **`NEXT_PUBLIC_*` 과 달리 여기 환경변수는 런타임에 읽는다.** 번들에 박히지
+않으므로 `.env` 만 고치고 `pm2 restart` 해도 반영된다.
+
+⚠️ **`pnpm run build` 에서 `tsc-alias` 를 빼면 안 된다.** `@config/*` 같은 경로
+alias 를 tsc 가 출력에 그대로 남기므로, 안 돌리면 `MODULE_NOT_FOUND` 로 죽는다.
+
+### 환경변수 — Jenkins 잡에 넣는다
+
+```bash
+# Postgres. ⚠️ Credentials(Secret text) `NARU_DB_URL` 로 두고 StringBinding 으로 받는다 —
+# 비밀번호가 들어 있으므로 잡 설정에 평문으로 두지 않는다 (어테스터 키와 같은 규칙).
+DATABASE_URL=$NARU_DB_URL
+
+# 체인. 웹의 잡 설정에 있는 값과 **같아야 한다** — 다르면 서로 다른 캠페인을 본다.
+ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251
+ESCROW_FROM_BLOCK=32151557
+LOG_MAX_SPAN=10000
+
+# 색인할 EAS 스키마. 비운 것은 건너뛴다.
+SOCIAL_SCHEMA_UID=...
+CREDENTIAL_SCHEMA_UID=...
+CAMPAIGN_SCHEMA_UID=...
+IDENTITY_SCHEMA_UID=...
+PROJECT_SCHEMA_UID=...
+PREAPPROVAL_SCHEMA_UID=...
+
+PORT=3170
+NODE_ENV=production
+
+# Redis. 비워도 돈다 — 잠금이 프로세스 안에만 살고 읽기 캐시가 꺼진다.
+# PM2 instances 가 1 인 한 그래도 맞게 동작한다.
+REDIS_URL=
+```
+
+그리고 **웹 잡(`naru-frontend`)에 한 줄을 더해야** 순위표가 색인 서버를 쓴다:
+
+```bash
+INDEXER_URL=http://127.0.0.1:3170
+```
+
+⚠️ **이걸 안 넣으면 웹이 전처럼 RPC 로 전 구간을 훑는다.** 580덩이라 GIWA 쿼터에
+걸려 끝나지 않고, 8초 뒤 "순위를 못 읽음" 으로 그린다. **지금 실배포가 그 상태다.**
+
+### 1회 작업 — 아직 안 했다
+
+1. **Credentials 등록** — `http://SERVER_IP:8088/credentials/`
+   Secret text · ID `NARU_DB_URL` · 값은
+   `postgresql://naru:<비밀번호>@SERVER_IP:5432/naru`
+   (비밀번호는 DB 를 만들 때 생성한 것. 이 문서에 적지 않는다)
+2. **잡 생성** — `naru-frontend` 를 복제해서 `naru-backend` 로 만들고,
+   위 §빌드가 하는 일 스크립트와 §환경변수로 바꾼다. 웹훅은 같은 저장소를
+   보므로 **`dev` 푸시 하나가 두 잡을 깨운다** (바뀐 경로로 거르고 싶으면
+   잡마다 `Polling ignores commits in certain paths` 를 쓴다)
+3. **`naru-frontend` 잡에 `INDEXER_URL` 추가**
+4. **포트 확인** — nginx 등록 목록에는 3170 이 없지만(2026-10-07 확인) 프록시
+   안 거치는 서비스가 쥐고 있을 수 있다. `ss -ltnp | grep 3170` 으로 본다
+
+### 확인
+
+```bash
+# 서버에서
+curl -s http://127.0.0.1:3170/health/ready
+curl -s http://127.0.0.1:3170/v1/status      # 색인이 어디까지 왔는지
+curl -s "http://127.0.0.1:3170/v1/leaderboard?limit=5"
+```
+
+### 알려진 것
+
+- **첫 기동은 백필이다.** 에스크로 시작 블록부터 580덩이를 읽으므로 몇 분 걸린다.
+  한 틱에 50만 블록씩 끊어서 전진하고 매 틱마다 커서를 저장하므로, 중간에 죽어도
+  그 자리에서 이어진다. 끝나면 `머리 블록(…)까지 따라붙었다` 가 로그에 찍힌다
+- **`instances` 를 1 에서 올리지 말 것.** 색인기가 프로세스마다 돌면 같은 구간을
+  여럿이 읽어 요청 수가 배수로 늘어나는데, GIWA 가 막는 것이 요청 수다
+  (24초 162건). Redis 잠금을 켜면 안전하지만 `REDIS_URL` 이 비면 잠금이
+  프로세스 안에만 산다
+- **색인 서버가 죽어도 웹은 뜬다.** 순위표만 "못 읽음" 이 된다 —
+  RPC 로 되돌아가지 않는다 (되돌아가면 쿼터에 걸려 어차피 안 되고, 그 사이
+  페이지가 붙잡힌다)
+- **`ESCROW_FROM_BLOCK` 을 바꾸면 커서가 리셋되고 통째로 다시 읽는다.** 앞으로
+  당긴 구간이 DB 에 없으므로 그게 맞다
+
+---
+
 ## 컨트랙트 실배포 (GIWA Sepolia, 2026-07-31)
 
 | | |
