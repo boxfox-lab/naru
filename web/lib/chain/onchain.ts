@@ -885,6 +885,33 @@ export async function readJoinedCounts(): Promise<Map<number, number> | null> {
  * 닫힌 캠페인은 화면에 못 뜨니 다시 읽을 이유가 없다 — 줄일 여지가 거기 있다.
  */
 /**
+ * 캠페인 본문을 몇 건씩 읽을지. 한 건이 `campaigns` + `eligibility` + 항목 수만큼
+ * 이므로 실제 요청 수는 이것의 네 배쯤이다.
+ */
+const CAMPAIGN_BATCH = 4;
+
+/**
+ * 캠페인 본문을 **끊어서** 읽는다.
+ *
+ * ⚠️ 전에는 전부 한꺼번에 `Promise.all` 이었다. 그래도 괜찮았던 이유는 같은
+ * 함수가 로그 조회(메타·참여)를 같이 기다렸고 그쪽에 쿼터 대기가 들어 있어서,
+ * 우연히 호출이 퍼졌기 때문이다. 로그 조회를 색인 서버로 옮기자 그 간격이
+ * 사라지고 **`eth_call` 60여 건이 한 묶음으로 나갔다** — GIWA 쿼터(24초에 162건)를
+ * 그것만으로 치고, 배포 직후 첫 호출이 `RPC Request failed` 로 떨어졌다
+ * (2026-10-07 `/api/campaigns`). 빨라진 대신 몰린 것이다.
+ *
+ * 쪼개도 전체 시간은 거의 그대로다 — 요청 수는 같고 왕복만 겹쳐 간다.
+ */
+async function readCampaignsBatched(count: number): Promise<(ChainCampaign | null)[]> {
+  const out: (ChainCampaign | null)[] = [];
+  for (let i = 0; i < count; i += CAMPAIGN_BATCH) {
+    const ids = Array.from({length: Math.min(CAMPAIGN_BATCH, count - i)}, (_, n) => i + n);
+    out.push(...(await Promise.all(ids.map((id) => readChainCampaign(id)))));
+  }
+  return out;
+}
+
+/**
  * 메타·참여 인원을 어디서 읽을지. **서버는 색인 서버에서 읽는다** — 이 둘이
  * 로그 전 구간을 훑는 부분이고, 첫 읽기 19.3초의 대부분이다 (2026-10-07 실측).
  *
@@ -903,7 +930,7 @@ export async function listChainCampaigns(src: CampaignSources = {}): Promise<Cha
   if (count <= 0) return [];
 
   const [chains, metas, joined] = await Promise.all([
-    Promise.all(Array.from({length: count}, (_, i) => readChainCampaign(i))),
+    readCampaignsBatched(count),
     (src.metas ?? readCampaignMetas)(),
     (src.joined ?? readJoinedCounts)(),
   ]);
