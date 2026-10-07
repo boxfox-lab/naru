@@ -236,28 +236,57 @@ NODE_ENV=production
 REDIS_URL=
 ```
 
-그리고 **웹 잡(`naru-frontend`)에 한 줄을 더해야** 순위표가 색인 서버를 쓴다:
+### 웹이 색인 서버를 쓰게 하는 값은 Jenkins 가 아니라 저장소에 있다
 
-```bash
-INDEXER_URL=http://127.0.0.1:3170
+```js
+// web/ecosystem.config.js — apps[0].env
+INDEXER_URL: "http://127.0.0.1:3170",
 ```
 
-⚠️ **이걸 안 넣으면 웹이 전처럼 RPC 로 전 구간을 훑는다.** 580덩이라 GIWA 쿼터에
-걸려 끝나지 않고, 8초 뒤 "순위를 못 읽음" 으로 그린다. **지금 실배포가 그 상태다.**
+⚠️ **이걸 비우면 웹이 전처럼 RPC 로 전 구간을 훑는다.** 580덩이라 GIWA 쿼터에
+걸려 끝나지 않고, 8초 뒤 "순위를 못 읽음" 으로 그린다.
 
-### 1회 작업 — 아직 안 했다
+**왜 잡 설정(`.env.local` 히어독)이 아니라 PM2 설정인가** — 잡 설정을 고치려면
+Jenkins 가 디스크에서 설정을 다시 읽어야 하고, 그 방법은 재시작이다. 같은
+Jenkins 에 다른 프로젝트 잡이 60여 개 있다. `INDEXER_URL` 은 서버 코드만 읽는
+런타임 값이라 PM2 `env` 로 충분하고, 저장소에 있으니 배포마다 따라간다.
 
-1. **Credentials 등록** — `http://SERVER_IP:8088/credentials/`
-   Secret text · ID `NARU_DB_URL` · 값은
-   `postgresql://naru:<비밀번호>@SERVER_IP:5432/naru`
-   (비밀번호는 DB 를 만들 때 생성한 것. 이 문서에 적지 않는다)
-2. **잡 생성** — `naru-frontend` 를 복제해서 `naru-backend` 로 만들고,
-   위 §빌드가 하는 일 스크립트와 §환경변수로 바꾼다. 웹훅은 같은 저장소를
-   보므로 **`dev` 푸시 하나가 두 잡을 깨운다** (바뀐 경로로 거르고 싶으면
-   잡마다 `Polling ignores commits in certain paths` 를 쓴다)
-3. **`naru-frontend` 잡에 `INDEXER_URL` 추가**
-4. **포트 확인** — nginx 등록 목록에는 3170 이 없지만(2026-10-07 확인) 프록시
-   안 거치는 서비스가 쥐고 있을 수 있다. `ss -ltnp | grep 3170` 으로 본다
+### 1회 작업
+
+| | 상태 |
+|---|---|
+| 포트 3170 비어 있는지 | ✅ 확인 (2026-10-07 · `ss -ltnp` 에 없음) |
+| DB·마이그레이션 | ✅ 적용 |
+| 백엔드 첫 배포 + PM2 등록·`pm2 save` | ✅ 수동으로 함 (아래 §수동 배포) |
+| 웹에 `INDEXER_URL` | ✅ `web/ecosystem.config.js` |
+| Jenkins 잡 `naru-backend` (앞으로 자동 배포) | ⬜ **Jenkins 재시작이 필요하다** |
+
+**Jenkins 잡이 아직 없는 이유.** 잡을 만드는 길은 UI, API, 디스크 셋인데
+API 는 토큰이 필요하고(익명 403) 디스크에 써 넣은 잡은 Jenkins 가 설정을 다시
+읽어야 보인다 — 그게 재시작이다. 재시작하면 그 1~2분 동안 **다른 프로젝트의
+웹훅 푸시가 유실될 수 있다.** 그래서 서버 접속으로 할 수 있는 일이었지만
+자동으로 하지 않았다. 잡 XML 은 `/var/lib/jenkins/jobs/naru-backend/config.xml`
+에 올려 뒀으므로, 조용한 시간에 `systemctl restart jenkins` 한 번이면 뜬다.
+
+**그때까지는 `backend/` 변경이 자동 배포되지 않는다** (웹은 자동으로 된다).
+아래 §수동 배포를 쓴다.
+
+### 수동 배포
+
+```bash
+ssh bake-tailscale    # 공인 22 는 fail2ban 으로 막혀 있다. Tailscale 로 붙는다
+sudo -u jenkins bash -lc '
+  cd /var/lib/jenkins/workspace/naru-backend
+  git fetch origin dev && git reset --hard origin/dev
+  source /opt/nvm/nvm.sh && nvm use v24
+  cd backend && corepack enable && corepack prepare --activate
+  pnpm install --frozen-lockfile && pnpm run build && pnpm run migration:run
+  /opt/nvm/versions/node/v21.7.3/bin/pm2 restart naru-backend --update-env
+'
+```
+
+⚠️ **`.env` 는 워크스페이스에 남겨 두고 git 이 지우지 않는다** (`backend/.gitignore`).
+비밀번호가 들어 있어 `chmod 600` 이고, 다시 만들어야 하면 §환경변수를 쓴다.
 
 ### 확인
 

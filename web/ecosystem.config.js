@@ -26,6 +26,14 @@ module.exports = {
       env: {
         NODE_ENV: "production",
         PORT: 3160,
+        // 색인 서버(backend/, 같은 서버의 127.0.0.1:3170). 서버 쪽에서만 부르는 값이라
+        // NEXT_PUBLIC_ 이 아니고 빌드에 박히지도 않는다 — 실행 때 읽는다.
+        //
+        // ⚠️ **비어 있으면 순위표가 RPC 로 되돌아간다.** 그 경로는 전 구간을 580덩이로
+        // 훑어 60초가 걸리고 8초 제한에 걸려 "못 읽음" 으로 굳는다 (2026-10-07 측정).
+        // Jenkins 잡의 .env.local 이 아니라 여기 두는 이유: 잡 설정을 고치려면 Jenkins
+        // 를 재시작해야 하는데 같은 Jenkins 에 다른 프로젝트 잡이 60여 개 있다.
+        INDEXER_URL: "http://127.0.0.1:3170",
       },
       error_file: "./logs/pm2-error.log",
       out_file: "./logs/pm2-out.log",
