@@ -192,15 +192,25 @@ curl -s -X PUT "$PORTMAN_API_URL/nginx/sites/naru.compounding.co.kr" \
 ### 빌드가 하는 일
 
 ```bash
+source /opt/nvm/nvm.sh && nvm use v24
 cd $WORKSPACE/backend      # 앱은 저장소 루트가 아니라 backend/ 에 있다
-corepack enable
-corepack prepare --activate
-cat > .env                 # 아래 §환경변수
+corepack enable && corepack prepare --activate
+install -m 600 /var/lib/jenkins/naru-backend.env .env   # 아래 §환경변수
 pnpm install --frozen-lockfile
 pnpm run build             # nest build + tsc-alias (경로 alias 를 상대경로로 바꾼다)
 pnpm run migration:run     # ⚠️ 빌드마다 돈다. 이미 적용된 것은 건너뛴다
-npx pm2 delete naru-backend; npx pm2 start ecosystem.config.js; npx pm2 save
+PM2=/opt/nvm/versions/node/v21.7.3/bin/pm2    # 데몬과 같은 판으로 고정한다
+$PM2 delete naru-backend; $PM2 start ecosystem.config.js; $PM2 save
+curl http://127.0.0.1:3170/health             # 60초까지 기다리고, 안 되면 빌드를 실패시킨다
 ```
+
+⚠️ **`PM2` 를 절대경로로 고정하는 이유.** PM2 데몬이 node v21.7.3 위에서
+6.0.8 로 떠 있다. 빌드용 노드(v24)의 pm2 를 쓰면 판이 어긋나
+`In-memory PM2 is out-of-date` 경고가 stdout 을 오염시킨다 (웹 잡과 같은 규칙).
+
+⚠️ **`reload` 가 아니라 `delete` + `start` 다.** `reload` 는 저장된 환경을
+물고 갈 수 있어서 `.env` 를 고쳐도 안 바뀔 수 있다. 색인기는 바깥에 노출되지
+않으므로 2초 공백이 보이지 않고, 커서가 있어 그 자리에서 이어진다.
 
 ⚠️ **`NEXT_PUBLIC_*` 과 달리 여기 환경변수는 런타임에 읽는다.** 번들에 박히지
 않으므로 `.env` 만 고치고 `pm2 restart` 해도 반영된다.
@@ -208,12 +218,21 @@ npx pm2 delete naru-backend; npx pm2 start ecosystem.config.js; npx pm2 save
 ⚠️ **`pnpm run build` 에서 `tsc-alias` 를 빼면 안 된다.** `@config/*` 같은 경로
 alias 를 tsc 가 출력에 그대로 남기므로, 안 돌리면 `MODULE_NOT_FOUND` 로 죽는다.
 
-### 환경변수 — Jenkins 잡에 넣는다
+### 환경변수 — 서버의 파일 하나에 있다
+
+**`/var/lib/jenkins/naru-backend.env`** (`chmod 600` · 소유자 `jenkins`). 잡이
+빌드할 때 이걸 `backend/.env` 로 복사한다. 값을 바꾸려면 이 파일만 고치고
+다시 빌드하거나 `pm2 restart naru-backend --update-env` 한다.
+
+⚠️ **웹과 달리 Jenkins Credentials 를 안 쓴다.** 자격증명 등록도 잡 생성과
+똑같이 Jenkins 가 설정을 디스크에서 다시 읽어야 하고(= 재시작), 그 재시작을 아직
+안 했다. 파일은 "잡 설정에 평문을 두지 않는다" 는 원래 목적을 그대로 만족한다.
+나중에 Credentials 로 옮기려면 잡 스크립트의 `install` 한 줄을 StringBinding 으로
+바꾸면 된다.
 
 ```bash
-# Postgres. ⚠️ Credentials(Secret text) `NARU_DB_URL` 로 두고 StringBinding 으로 받는다 —
-# 비밀번호가 들어 있으므로 잡 설정에 평문으로 두지 않는다 (어테스터 키와 같은 규칙).
-DATABASE_URL=$NARU_DB_URL
+# Postgres. 비밀번호가 들어 있다 — 이 문서에 적지 않는다.
+DATABASE_URL=postgresql://naru:<비밀번호>@SERVER_IP:5432/naru
 
 # 체인. 웹의 잡 설정에 있는 값과 **같아야 한다** — 다르면 서로 다른 캠페인을 본다.
 ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251
@@ -259,14 +278,21 @@ Jenkins 에 다른 프로젝트 잡이 60여 개 있다. `INDEXER_URL` 은 서�
 | DB·마이그레이션 | ✅ 적용 |
 | 백엔드 첫 배포 + PM2 등록·`pm2 save` | ✅ 수동으로 함 (아래 §수동 배포) |
 | 웹에 `INDEXER_URL` | ✅ `web/ecosystem.config.js` |
-| Jenkins 잡 `naru-backend` (앞으로 자동 배포) | ⬜ **Jenkins 재시작이 필요하다** |
+| 잡 XML·env 파일을 서버에 올려 둠 | ✅ `/var/lib/jenkins/jobs/naru-backend/config.xml` (사본: `ops/jenkins-naru-backend.xml`) |
+| Jenkins 가 그 잡을 인식 (앞으로 자동 배포) | ⬜ **`systemctl restart jenkins` 한 번이 남았다** |
 
-**Jenkins 잡이 아직 없는 이유.** 잡을 만드는 길은 UI, API, 디스크 셋인데
-API 는 토큰이 필요하고(익명 403) 디스크에 써 넣은 잡은 Jenkins 가 설정을 다시
-읽어야 보인다 — 그게 재시작이다. 재시작하면 그 1~2분 동안 **다른 프로젝트의
-웹훅 푸시가 유실될 수 있다.** 그래서 서버 접속으로 할 수 있는 일이었지만
-자동으로 하지 않았다. 잡 XML 은 `/var/lib/jenkins/jobs/naru-backend/config.xml`
-에 올려 뒀으므로, 조용한 시간에 `systemctl restart jenkins` 한 번이면 뜬다.
+**왜 재시작까지 하지 않았나.** 잡을 만드는 길은 UI, HTTP API, 디스크 셋이다.
+API 는 토큰이 필요한데 익명은 403 이고 서버에도 토큰이 없다(찾아봤다). 디스크에
+써 넣은 잡은 Jenkins 가 설정을 다시 읽어야 보이고, 그 방법이 재시작이다.
+**같은 Jenkins 에 다른 프로젝트 잡이 60여 개 있고**, 재시작하는 1~2분 사이에
+도착한 웹훅 푸시는 유실된다 — 남의 배포가 조용히 안 되는 것이라 내가 임의로
+고를 일이 아니다.
+
+그래서 잡 XML 을 올려만 뒀다. 조용한 시간에 아래 한 줄이면 뜬다.
+
+```bash
+ssh bake-tailscale 'systemctl restart jenkins'
+```
 
 **그때까지는 `backend/` 변경이 자동 배포되지 않는다** (웹은 자동으로 된다).
 아래 §수동 배포를 쓴다.
