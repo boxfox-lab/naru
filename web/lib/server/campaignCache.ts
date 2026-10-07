@@ -19,6 +19,14 @@ import type {Hex} from "viem";
 /** 얼마나 오래 들고 있을지. 브라우저 폴링(30초)보다 짧게 둔다 */
 const TTL = 20_000;
 
+/**
+ * 한 번도 못 읽었을 때 다시 묻기 전에 기다리는 시간.
+ * GIWA 쿼터는 실측 3초쯤 쉬면 풀린다 (`CLAUDE.md` §알려진 함정). 여유를 둔다.
+ */
+const RETRY_WAIT_MS = 4_000;
+
+const sleep = (ms: number) => new Promise((f) => setTimeout(f, ms));
+
 let cache: {at: number; data: ChainListed[]} | null = null;
 /** 마지막으로 **성공한** 읽기. RPC 가 흔들려도 화면이 비지 않게 하는 바닥이다 */
 let lastGood: ChainListed[] | null = null;
@@ -121,7 +129,7 @@ function startRefresh(): Promise<ChainListed[]> {
       lastGood = data;
       return data;
     })
-    .catch((err) => {
+    .catch(async (err) => {
       /*
        * 읽기가 깨졌다. 마지막 성공본을 TTL 만큼 물고 있는다 — 시각을 안 올리면
        * RPC 가 죽어 있는 동안 요청마다 10초짜리 조회를 새로 깨운다.
@@ -130,7 +138,22 @@ function startRefresh(): Promise<ChainListed[]> {
         cache = {at: Date.now(), data: lastGood};
         return lastGood;
       }
-      throw err;
+      /*
+       * 바닥이 없다 = **한 번도 못 읽었다** (빌드 중이거나 켠 직후). 여기서 던지면
+       * 랜딩이 "지금 모집 중인 광고가 없습니다" 로 생성돼 나간다 — 검색엔진과
+       * 링크 미리보기가 보는 것이 그것이다. 2026-10-07 배포에서 실제로 그랬다.
+       *
+       * 쿼터에 막힌 것은 **기다렸다 다시 물으면 풀린다** (실측 3초 · CLAUDE.md).
+       * 캠페인 본문 읽기는 `eth_call` 묶음이라 쿼터가 유일한 현실적 실패 원인이고,
+       * 그게 아니라도 한 번 더 묻는 값이 비어 나가는 것보다 싸다. 한 번만 한다 —
+       * 여기서 더 돌면 못 읽는 동안 요청마다 몇 배씩 때린다.
+       */
+      console.error("[campaignCache] 첫 읽기 실패. 쿼터 회복을 기다렸다 한 번 더 묻는다", err);
+      await sleep(RETRY_WAIT_MS);
+      const data = await listChainCampaigns(sources());
+      cache = {at: Date.now(), data};
+      lastGood = data;
+      return data;
     })
     .finally(() => {
       inFlight = null;

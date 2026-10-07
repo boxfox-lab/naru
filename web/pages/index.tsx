@@ -408,7 +408,13 @@ export async function getStaticProps() {
     const campaigns = toCampaigns(await loadChainCampaigns());
     /* `undefined` 는 props 로 못 넘어간다 (`joined` 가 그렇다) */
     return {props: {initial: JSON.parse(JSON.stringify(campaigns)) as Campaign[]}, revalidate: 30};
-  } catch {
+  } catch (err) {
+    /*
+     * ⚠️ **조용히 넘기지 않는다.** 전에는 `catch {}` 였다. 그러면 랜딩이 빈
+     * 목록으로 생성돼 나간 것을 빌드 로그에서 알 수 없다 — 2026-10-07 배포에서
+     * 실제로 그렇게 나갔고, 화면을 직접 긁어 보고서야 알았다.
+     */
+    console.error("[landing] 캠페인 목록을 못 읽었다. 빈 목록으로 내보낸다", err);
     return {props: {initial: [] as Campaign[]}, revalidate: 10};
   }
 }
