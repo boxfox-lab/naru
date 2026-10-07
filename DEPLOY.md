@@ -317,11 +317,38 @@ sudo -u jenkins bash -lc '
 ### 확인
 
 ```bash
-# 서버에서
+# 서버에서 (ssh bake-tailscale)
 curl -s http://127.0.0.1:3170/health/ready
-curl -s http://127.0.0.1:3170/v1/status      # 색인이 어디까지 왔는지
+curl -s http://127.0.0.1:3170/v1/status      # 색인이 어디까지 · 백필 끝났나
 curl -s "http://127.0.0.1:3170/v1/leaderboard?limit=5"
+for S in project identity campaignMeta social credential preapproval; do
+  echo -n "$S: "; curl -s "http://127.0.0.1:3170/v1/attestations?schema=$S&limit=2000" | grep -o '"uid"' | wc -l
+done
 ```
+
+`/v1/status` 는 이렇게 나와야 한다 — **`backfilled` 가 둘 다 `true` 여야** web 이
+결과를 믿는다:
+
+```json
+{"cursors":{"eas":"38014385","escrow":"38014385"},"backfilled":{"escrow":true,"eas":true}}
+```
+
+### 배포 뒤 끝단 확인 (여기까지 봐야 끝이다)
+
+색인 서버가 떠 있는 것과 화면이 그려지는 것은 다르다. 2026-10-07 에 색인 서버가
+정상인데도 스키마 UID 가 비어 있어 프로젝트 페이지가 "프로젝트 정보를 지금 읽지
+못했어요" 로, 랜딩이 "모집 중인 광고가 없습니다" 로 나갔다. **HTML 을 직접 긁어
+본다.**
+
+```bash
+# 배포 직후 첫 요청에 되는지가 핵심이다 (ISR 이 덮기 전)
+curl -s https://narupay.com/ko | grep -c '"onchainId":'          # 0 이면 빈 랜딩이다
+curl -s https://narupay.com/ko/naru | grep -o '"status":"[a-z_]*"' # "ok" 여야 한다
+curl -s https://narupay.com/ko/naru | grep -o '"rankUnreadable":[a-z]*'  # false 여야 한다
+curl -s https://narupay.com/api/campaigns | head -c 120           # error 가 없어야 한다
+```
+
+빌드 로그에도 흔적이 남는다 — `빈 목록으로 내보낸다` 가 있으면 랜딩이 비어 나갔다.
 
 ### 알려진 것
 
