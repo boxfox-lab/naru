@@ -20,10 +20,23 @@ import type {Hex} from "viem";
 const TTL = 20_000;
 
 /**
- * 한 번도 못 읽었을 때 다시 묻기 전에 기다리는 시간.
- * GIWA 쿼터는 실측 3초쯤 쉬면 풀린다 (`CLAUDE.md` §알려진 함정). 여유를 둔다.
+ * `next build` 가 돌고 있는가. Next 가 넣어 주는 값이다.
+ *
+ * 빌드와 요청은 **기다려도 되는 정도가 다르다.** 빌드는 1분 더 걸려도 되지만,
+ * 요청을 1분 붙잡으면 워커 하나가 그만큼 막힌다 (`instances: 1` 이다).
  */
-const RETRY_WAIT_MS = 4_000;
+const BUILDING = process.env.NEXT_PHASE === "phase-production-build";
+
+/**
+ * 한 번도 못 읽었을 때 다시 묻기 전에 기다리는 시간. 쿼터는 **묻기를 멈추면**
+ * 풀린다 (실측 3초 · `CLAUDE.md` §알려진 함정).
+ *
+ * 빌드에서는 네 번까지 늘려 가며 기다린다. 빌드는 70개 페이지를 한꺼번에
+ * 생성하면서 `eth_call` 이 160건 가까이 나가는데 한도가 24초에 162건이라,
+ * 4초 한 번으로는 안 풀렸다 (2026-10-07 빌드 로그: 재시도도 `over rate limit`).
+ * 한 번 성공하면 `lastGood` 에 앉아 두 번째 로케일은 공짜로 지나간다.
+ */
+const COLD_RETRY_WAITS_MS = BUILDING ? [4_000, 8_000, 16_000, 32_000] : [4_000];
 
 const sleep = (ms: number) => new Promise((f) => setTimeout(f, ms));
 
@@ -148,12 +161,22 @@ function startRefresh(): Promise<ChainListed[]> {
        * 그게 아니라도 한 번 더 묻는 값이 비어 나가는 것보다 싸다. 한 번만 한다 —
        * 여기서 더 돌면 못 읽는 동안 요청마다 몇 배씩 때린다.
        */
-      console.error("[campaignCache] 첫 읽기 실패. 쿼터 회복을 기다렸다 한 번 더 묻는다", err);
-      await sleep(RETRY_WAIT_MS);
-      const data = await listChainCampaigns(sources());
-      cache = {at: Date.now(), data};
-      lastGood = data;
-      return data;
+      let last = err;
+      for (const wait of COLD_RETRY_WAITS_MS) {
+        console.error(
+          `[campaignCache] 첫 읽기 실패. ${wait / 1000}초 쉬고 다시 묻는다: ${(last as Error)?.message?.split("\n")[0] ?? last}`,
+        );
+        await sleep(wait);
+        try {
+          const data = await listChainCampaigns(sources());
+          cache = {at: Date.now(), data};
+          lastGood = data;
+          return data;
+        } catch (again) {
+          last = again;
+        }
+      }
+      throw last;
     })
     .finally(() => {
       inFlight = null;
