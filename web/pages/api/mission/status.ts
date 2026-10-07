@@ -6,6 +6,7 @@ import {readCampaignMetasFor} from "@/lib/chain/onchain";
 import {readPerfAttestations, isUsed} from "@/lib/server/ledger";
 import {verifiedMission} from "@/lib/server/missions";
 import {readSession} from "@/lib/server/session";
+import {sources} from "@/lib/server/campaignCache";
 
 /**
  * 지금 보는 사람의 미션 진행 — `GET /api/mission/status?c=11&c=12` (PROJECT-PAGES.md §6.1).
@@ -60,7 +61,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     for (const id of ids) {
       const chain = await readChainCampaign(id);
       if (!chain) continue;
-      const metas = (await readCampaignMetasFor(chain)) ?? [];
+      const metas = (await readCampaignMetasFor(chain, sources())) ?? [];
       const membership = chain.access === 2 ? await readMembership(id, who) : null;
       const status: CampaignStatus = {
         joined: chain.access === 2 ? (membership ? membership.joined : null) : true,

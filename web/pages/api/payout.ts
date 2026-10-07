@@ -26,6 +26,7 @@ import {attestorReady, payOnchain, revertCode} from "@/lib/server/attestor";
 import {resolveQualification} from "@/lib/server/qualification";
 import {readSession, requireSession, type Session} from "@/lib/server/session";
 import {withLock} from "@/lib/server/locks";
+import {sources} from "@/lib/server/campaignCache";
 
 /**
  * 게시물이 확인되면 온체인으로 지급한다.
@@ -247,7 +248,7 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
    * 예치할 때 컨트랙트에 고정된 `rulesHash`와 같은지 본다. 다르면 판정하지 않는다 —
    * "나중에 규칙을 바꿔 지급을 거부할 수 없다"가 이 대조로 성립한다.
    */
-  const metas = await readCampaignMetasFor(chain);
+  const metas = await readCampaignMetasFor(chain, sources());
   if (!metas || metas.length === 0) {
     return res.status(200).json({
       status: "no_brief",

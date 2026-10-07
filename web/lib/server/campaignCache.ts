@@ -87,7 +87,7 @@ export async function loadChainCampaigns(): Promise<ChainListed[]> {
  * ⚠️ **색인 서버가 없으면 빈 객체다** — `listChainCampaigns` 가 전처럼 RPC 로
  * 읽는다. 로컬 개발에서 색인 서버 없이도 떠야 한다.
  */
-function sources(): CampaignSources {
+export function sources(): CampaignSources {
   if (!INDEXER_ENABLED) return {};
   return {
     metas: async () => {

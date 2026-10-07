@@ -748,7 +748,10 @@ export async function readCampaignMetaFor(
  * 광고주가 이 캠페인에 낸 메타 전부, 최근 것부터. 철회된 것 · 못 읽는 것은 뺀다.
  * 못 읽으면 null — 빈 배열(낸 적 없음)과 구분한다.
  */
-export async function readCampaignMetasFor(chain: ChainCampaign): Promise<CampaignMeta[] | null> {
+export async function readCampaignMetasFor(
+  chain: ChainCampaign,
+  src: CampaignSources = {},
+): Promise<CampaignMeta[] | null> {
   if (!CHAIN_ENABLED) return null;
   /*
    * 짧게 들고 있는다. 지급 · 참여 · 진행 조회가 같은 캠페인 메타를 몇 초 사이에 여러 번
@@ -760,7 +763,7 @@ export async function readCampaignMetasFor(chain: ChainCampaign): Promise<Campai
   if (hit && Date.now() - hit.at < META_TTL) return hit.metas;
   const pending = metaInFlight.get(key);
   if (pending) return pending;
-  const p = readCampaignMetasUncached(chain)
+  const p = (src.metas ? metasFromAll(chain, src.metas) : readCampaignMetasUncached(chain))
     .then((metas) => {
       if (metas) metaMemo.set(key, {at: Date.now(), metas});
       return metas ?? metaMemo.get(key)?.metas ?? null;
@@ -773,6 +776,34 @@ export async function readCampaignMetasFor(chain: ChainCampaign): Promise<Campai
 const META_TTL = 30_000;
 const metaMemo = new Map<string, {at: number; metas: CampaignMeta[]}>();
 const metaInFlight = new Map<string, Promise<CampaignMeta[] | null>>();
+
+/**
+ * 색인 서버가 준 **전체 메타 묶음**에서 이 캠페인 것만 골라낸다.
+ *
+ * ⚠️ RPC 판(`readCampaignMetasUncached`)은 호출마다 `CAMPAIGN_META_FROM_BLOCK`
+ * 부터 머리까지 훑는다 — 2026-10-07 기준 **69덩이**이고, 캠페인별 60초 메모만
+ * 있어서 지급·미션 조회가 쿼터를 크게 먹는다. 전체를 한 번 받아 메모리에서 고르면
+ * 요청 한 건이다. "전체를 훑지 않으려고 발급자로 좁힌다" 던 이유가 사라졌다.
+ *
+ * 순서·필터를 RPC 판과 똑같이 맞춘다 — **최근 것부터**, 이 캠페인에 돈을 넣은
+ * 주소가 낸 것만. 지급 판정이 "맞는 메타" 를 이 순서로 찾는다.
+ */
+async function metasFromAll(
+  chain: ChainCampaign,
+  metas: NonNullable<CampaignSources["metas"]>,
+): Promise<CampaignMeta[] | null> {
+  try {
+    const all = await metas();
+    const brand = chain.brand.toLowerCase();
+    return (all.get(chain.id) ?? [])
+      .filter((m) => m.attester.toLowerCase() === brand)
+      .map((m) => m.meta)
+      .reverse();
+  } catch {
+    /* 못 읽으면 null. 빈 배열(낸 적 없음)과 구분한다 — RPC 판과 같다 */
+    return null;
+  }
+}
 
 async function readCampaignMetasUncached(chain: ChainCampaign): Promise<CampaignMeta[] | null> {
   const pub = client();

@@ -7,6 +7,7 @@ import type {Mission} from "@/lib/core/types";
 import {payOnchain, type PayoutResult} from "./attestor";
 import {handleOwner} from "./identityIndex";
 import {alreadyAttested, findPaidPost} from "./ledger";
+import {sources} from "@/lib/server/campaignCache";
 
 /**
  * 게시물이 아닌 미션의 판정기 (PROJECT-PAGES.md §4.2).
@@ -67,7 +68,7 @@ export async function payMission(input: {
 export async function payJoinMissions(chain: ChainCampaign, recipient: Address): Promise<PayoutResult[]> {
   /* 확인된 사람(평판 모집)에게만. 예치 경로가 막지만 다른 경로로 만든 캠페인도 있을 수 있다 (M3 리뷰 M8) */
   if (chain.access !== 2) return [];
-  const metas = await readCampaignMetasFor(chain);
+  const metas = await readCampaignMetasFor(chain, sources());
   if (!metas) return [];
   const out: PayoutResult[] = [];
   for (const termId of chain.terms.keys()) {
@@ -106,7 +107,7 @@ export async function payReferral(input: {
 }): Promise<PayoutResult | null> {
   const {chain, sourceTermId, invitee} = input;
   if (chain.access !== 2) return null;
-  const metas = input.metas ?? (await readCampaignMetasFor(chain));
+  const metas = input.metas ?? (await readCampaignMetasFor(chain, sources()));
   if (!metas) return null;
 
   const termId = chain.terms.findIndex((_, i) => {
