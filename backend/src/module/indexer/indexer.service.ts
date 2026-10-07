@@ -37,21 +37,30 @@ export class IndexerService implements OnApplicationBootstrap {
   private moreWork = true;
 
   /**
-   * 스트림별로 **머리 블록까지 읽었는가** — **데이터 완전성용이다.**
+   * 스트림별로 **백필이 한 번이라도 끝났는가** — **데이터 완전성용이다.**
    *
    * ⚠️ 위 `moreWork` 와 반드시 따로 둔다. 전에는 한 변수였는데, 실패했을 때도
    * "더 안 돈다" 는 뜻으로 참이 됐다 — 즉 **못 읽은 것이 다 읽은 것으로 보였다.**
    * 읽는 쪽이 이 값으로 "비어 있음을 사실로 믿어도 되는가" 를 판단하므로 섞이면
    * 백필 중인 빈 결과가 "프로젝트가 없다"(404) 로 나간다.
+   *
+   * ⚠️ **한 번 참이 되면 내리지 않는다(래치).** 처음엔 틱마다 덮어썼는데,
+   * 그러면 쿼터로 틱 하나가 실패하는 것만으로 거짓이 되고 — **DB 에 데이터가
+   * 그대로 있는데** 페이지가 30초 넘게 "못 읽음" 이 됐다. GIWA 쿼터는 상시
+   * 흔들리므로 그건 사실상 상시 고장이다.
+   *
+   * 묻는 것은 "지금 머리에 붙어 있나" 가 아니라 **"비어 있음을 믿어도 되나"** 다.
+   * 백필이 끝났으면 뒤에 오는 실패는 데이터를 비우지 않는다 — 몇 블록 낡게 할
+   * 뿐이고, 얼마나 낡았는지는 `cursors` 가 그대로 보여 준다.
    */
-  private readonly atHead = new Map<string, boolean>();
+  private readonly backfillDone = new Map<string, boolean>();
 
   /**
-   * 스트림이 머리까지 따라붙었는가. 읽기 API 가 응답에 같이 실어 보낸다 —
+   * 스트림의 백필이 끝났는가. 읽기 API 가 응답에 같이 실어 보낸다 —
    * 받는 쪽이 빈 결과를 "없다" 로 읽어도 되는지 가리는 근거다.
    */
-  get caughtUp(): Record<string, boolean> {
-    return Object.fromEntries(this.atHead);
+  get backfilled(): Record<string, boolean> {
+    return Object.fromEntries(this.backfillDone);
   }
 
   constructor(
@@ -91,8 +100,8 @@ export class IndexerService implements OnApplicationBootstrap {
       this.logger.error(`색인 틱 실패. 다음 주기에 다시 한다: ${(err as Error).message}`);
       /*
        * 실패했으면 바로 이어 돌지 않는다 — 쿼터가 원인일 때 더 때리게 된다.
-       * ⚠️ `atHead` 는 손대지 않는다. 못 읽은 것을 다 읽은 것으로 만들면
-       * 읽는 쪽이 빈 결과를 사실로 받는다.
+       * ⚠️ `backfillDone` 은 손대지 않는다. 아직 백필 중이면 거짓으로 남아
+       * 읽는 쪽이 빈 결과를 사실로 받지 않고, 이미 끝났으면 참으로 남는다.
        */
       this.moreWork = false;
       return;
@@ -133,12 +142,13 @@ export class IndexerService implements OnApplicationBootstrap {
       this.logger.warn("색인할 EAS 스키마가 설정되지 않았다. eas 스트림을 건너뛴다");
     }
 
-    const wasAtHead = results.every((r) => this.atHead.get(r.stream));
-    for (const r of results) this.atHead.set(r.stream, r.atHead);
+    const wasDone = results.every((r) => this.backfillDone.get(r.stream));
+    /* 래치다 — 올리기만 한다. 내리면 뒤따르는 실패 한 번이 빈 결과로 보인다 */
+    for (const r of results) if (r.atHead) this.backfillDone.set(r.stream, true);
     this.moreWork = !results.every((r) => r.stop);
 
-    const nowAtHead = results.every((r) => r.atHead);
-    if (nowAtHead && !wasAtHead) this.logger.log(`머리 블록(${head})까지 따라붙었다`);
+    const nowDone = results.every((r) => r.atHead);
+    if (nowDone && !wasDone) this.logger.log(`머리 블록(${head})까지 따라붙었다`);
   }
 
   /**

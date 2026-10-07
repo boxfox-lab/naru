@@ -27,28 +27,34 @@ export const INDEXER_ENABLED = BASE.length > 0;
 export interface IndexedAt {
   cursors: Record<string, string>;
   /**
-   * 스트림 → 머리 블록까지 따라붙었는가.
+   * 스트림 → **백필이 끝났는가.**
    *
    * ⚠️ **빈 결과를 "없다" 로 읽어도 되는지 가리는 값이다.** 없거나 거짓이면
-   * 백필 중이거나 읽기가 실패한 것이다 — 그때의 빈 목록은 사실이 아니다.
+   * 아직 백필 중이고, 그때의 빈 목록은 사실이 아니다.
+   *
+   * "지금 머리에 붙어 있다" 는 뜻이 아니다 — 얼마나 낡았는지는 `cursors` 를 본다.
    */
-  caughtUp?: Record<string, boolean>;
+  backfilled?: Record<string, boolean>;
 }
 
 /**
- * 이 스트림이 머리까지 따라붙었는지 확인하고, 아니면 던진다.
+ * 이 스트림의 백필이 끝났는지 확인하고, 아니면 던진다.
  *
  * ⚠️ **이 검사가 없으면 백필 중의 빈 결과가 사실이 된다.** 프로젝트 레코드가
  * 0건이면 `readProjects` 가 빈 Map 을 주고, 프로젝트 페이지가 **404** 로 굳는다
  * (`revalidate: 60`). "못 읽었다" 와 "없다" 를 가르는 것이 색인기를 들인 이유의
  * 절반이다 — 그 원칙이 여기서 깨지면 더 조용한 고장이 된다.
  *
- * `caughtUp` 이 아예 없는 응답(옛 색인기)도 거짓으로 본다. 모르면 못 믿는다.
+ * ⚠️ **낡은 것은 막지 않는다.** 백필이 끝난 뒤 색인기가 몇 블록 뒤처지는 것은
+ * 정상이고(쿼터는 상시 흔들린다), 그걸 막으면 페이지가 상시 "못 읽음" 이 된다.
+ * 막는 것은 **비어 있는데 비어 있지 않은** 경우 하나다.
+ *
+ * `backfilled` 가 아예 없는 응답(옛 색인기)도 거짓으로 본다. 모르면 못 믿는다.
  */
-function requireCaughtUp(at: IndexedAt, stream: string, what: string): void {
-  if (at.caughtUp?.[stream]) return;
+function requireBackfilled(at: IndexedAt, stream: string, what: string): void {
+  if (at.backfilled?.[stream]) return;
   throw new Error(
-    `색인 서버의 ${stream} 스트림이 아직 머리 블록까지 못 왔다. ${what}를 "없음" 으로 읽지 않는다`,
+    `색인 서버의 ${stream} 스트림이 아직 백필 중이다. ${what}를 "없음" 으로 읽지 않는다`,
   );
 }
 
@@ -92,7 +98,7 @@ export async function fetchAllPaid(): Promise<PaidEvent[]> {
   for (let page = 0; page < 100; page++) {
     const q = `limit=1000${after ? `&afterId=${after}` : ""}`;
     const data: PayoutPage = await get<PayoutPage>(`/v1/payouts?${q}`);
-    requireCaughtUp(data, "escrow", "지급 내역");
+    requireBackfilled(data, "escrow", "지급 내역");
     for (const r of data.rows) {
       out.push({
         campaignId: r.campaignId,
@@ -179,7 +185,7 @@ export async function fetchAttestations(
   if (opts.recipient) q.set("recipient", opts.recipient);
   if (opts.liveOnly) q.set("liveOnly", "true");
   const data = await get<AttestationPage>(`/v1/attestations?${q.toString()}`);
-  requireCaughtUp(data, "eas", `${schema} 어테스테이션`);
+  requireBackfilled(data, "eas", `${schema} 어테스테이션`);
   if (data.rows.length >= ATTESTATION_LIMIT) {
     throw new Error(
       `${schema} 어테스테이션이 한 쪽 한도(${ATTESTATION_LIMIT})에 닿았다. 색인기에 페이지네이션을 붙여야 한다`,
@@ -203,6 +209,6 @@ interface JoinedCounts extends IndexedAt {
  */
 export async function fetchJoinedCounts(): Promise<Map<number, number>> {
   const data = await get<JoinedCounts>("/v1/joined/counts");
-  requireCaughtUp(data, "escrow", "참여 인원");
+  requireBackfilled(data, "escrow", "참여 인원");
   return new Map(Object.entries(data.counts).map(([id, n]) => [Number(id), n]));
 }

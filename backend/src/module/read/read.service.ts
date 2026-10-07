@@ -13,17 +13,22 @@ export interface IndexedAt {
   /** 스트림 이름 → 마지막으로 읽은 블록 */
   cursors: Record<string, string>;
   /**
-   * 스트림 이름 → 머리 블록까지 따라붙었는가.
+   * 스트림 이름 → **백필이 끝났는가.**
    *
-   * ⚠️ **빈 결과를 "없다" 로 읽어도 되는지 가리는 값이다.** 백필 중이거나
-   * 읽기가 실패한 스트림은 거짓이다. 이게 없으면 받는 쪽에서
-   * "아직 색인 안 됨" 과 "체인에 정말 없음" 이 같은 값이 된다 — 2026-10-07 에
-   * 스키마 UID 가 비어 있어 어테스테이션이 0건이었고, 그걸 그대로 믿으면
-   * 프로젝트 페이지가 404 가 된다.
+   * ⚠️ **빈 결과를 "없다" 로 읽어도 되는지 가리는 값이다.** 이게 없으면 받는
+   * 쪽에서 "아직 색인 안 됨" 과 "체인에 정말 없음" 이 같은 값이 된다 — 2026-10-07 에
+   * 스키마 UID 가 비어 있어 어테스테이션이 0건이었고, 그걸 그대로 믿으면 프로젝트
+   * 페이지가 404 가 된다.
    *
-   * 스트림 이름이 아예 없으면(= 한 번도 안 돌았으면) 거짓으로 취급한다.
+   * ⚠️ **"지금 머리에 붙어 있다" 는 뜻이 아니다.** 백필이 끝난 뒤의 일시적
+   * 실패는 데이터를 비우지 않고 낡게만 하므로 참으로 남는다 — 얼마나 낡았는지는
+   * 위 `cursors` 가 보여 준다. 틱 실패마다 거짓이 되게 했더니 GIWA 쿼터가 흔들릴
+   * 때마다 페이지가 "못 읽음" 이 됐다.
+   *
+   * 스트림 이름이 아예 없으면(= 백필 전) 거짓으로 취급한다. 커서 행이 사라졌으면
+   * (DB 를 비웠으면) 프로세스가 래치를 들고 있어도 거짓으로 준다.
    */
-  caughtUp: Record<string, boolean>;
+  backfilled: Record<string, boolean>;
 }
 
 export interface LeaderboardRow {
@@ -54,9 +59,17 @@ export class ReadService {
    */
   async indexedAt(): Promise<IndexedAt> {
     const rows = await this.cursors.all();
+    const known = new Set(rows.map((c) => c.stream));
+    /*
+     * 래치는 프로세스가 들고 있다. DB 를 비웠는데 프로세스가 살아 있으면 래치만
+     * 보고 "다 읽었다" 고 답하게 되므로, 커서 행이 있는 것만 참으로 준다.
+     */
+    const backfilled = Object.fromEntries(
+      Object.entries(this.indexer.backfilled).map(([s, done]) => [s, done && known.has(s)]),
+    );
     return {
       cursors: Object.fromEntries(rows.map((c) => [c.stream, c.lastBlock])),
-      caughtUp: this.indexer.caughtUp,
+      backfilled,
     };
   }
 
