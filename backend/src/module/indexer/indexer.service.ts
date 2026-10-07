@@ -7,6 +7,15 @@ import {CursorService} from "./cursor.service";
 import {EasIndexerService} from "./eas-indexer.service";
 import {EscrowIndexerService} from "./escrow-indexer.service";
 
+/** 한 스트림을 한 번 전진시킨 결과 */
+interface StepResult {
+  stream: string;
+  /** 이번 라운드에 더 전진하지 않는다 (머리까지 닿았거나 실패했다) */
+  stop: boolean;
+  /** 머리 블록까지 읽었다. **실패하면 거짓이다** */
+  atHead: boolean;
+}
+
 /**
  * 색인기의 입구. 주기적으로 깨어나 새로 쌓인 블록만 읽는다.
  *
@@ -21,8 +30,29 @@ export class IndexerService implements OnApplicationBootstrap {
   /** 백필이 끝날 때까지 잠금을 쥐어야 하므로 틱 주기보다 훨씬 길게 잡는다 */
   private static readonly LOCK_TTL_MS = 10 * 60 * 1000;
 
-  /** 백필이 남아 있는가. 남아 있으면 다음 틱을 기다리지 않고 바로 이어 돈다 */
-  private caughtUp = false;
+  /**
+   * 이번 라운드에 더 전진할 게 남았는가 — **루프 제어용이다.**
+   * 남아 있으면 다음 틱을 기다리지 않고 바로 이어 돈다.
+   */
+  private moreWork = true;
+
+  /**
+   * 스트림별로 **머리 블록까지 읽었는가** — **데이터 완전성용이다.**
+   *
+   * ⚠️ 위 `moreWork` 와 반드시 따로 둔다. 전에는 한 변수였는데, 실패했을 때도
+   * "더 안 돈다" 는 뜻으로 참이 됐다 — 즉 **못 읽은 것이 다 읽은 것으로 보였다.**
+   * 읽는 쪽이 이 값으로 "비어 있음을 사실로 믿어도 되는가" 를 판단하므로 섞이면
+   * 백필 중인 빈 결과가 "프로젝트가 없다"(404) 로 나간다.
+   */
+  private readonly atHead = new Map<string, boolean>();
+
+  /**
+   * 스트림이 머리까지 따라붙었는가. 읽기 API 가 응답에 같이 실어 보낸다 —
+   * 받는 쪽이 빈 결과를 "없다" 로 읽어도 되는지 가리는 근거다.
+   */
+  get caughtUp(): Record<string, boolean> {
+    return Object.fromEntries(this.atHead);
+  }
 
   constructor(
     private readonly rpc: RpcService,
@@ -59,8 +89,12 @@ export class IndexerService implements OnApplicationBootstrap {
       ran = await this.lock.run("indexer", IndexerService.LOCK_TTL_MS, () => this.run());
     } catch (err) {
       this.logger.error(`색인 틱 실패. 다음 주기에 다시 한다: ${(err as Error).message}`);
-      /* 실패했으면 바로 이어 돌지 않는다 — 쿼터가 원인일 때 더 때리게 된다 */
-      this.caughtUp = true;
+      /*
+       * 실패했으면 바로 이어 돌지 않는다 — 쿼터가 원인일 때 더 때리게 된다.
+       * ⚠️ `atHead` 는 손대지 않는다. 못 읽은 것을 다 읽은 것으로 만들면
+       * 읽는 쪽이 빈 결과를 사실로 받는다.
+       */
+      this.moreWork = false;
       return;
     }
     if (ran === null) {
@@ -68,15 +102,15 @@ export class IndexerService implements OnApplicationBootstrap {
       return;
     }
     /* 백필 중이면 다음 틱을 기다리지 않고 바로 이어 간다 */
-    if (!this.caughtUp) setImmediate(() => void this.tick());
+    if (this.moreWork) setImmediate(() => void this.tick());
   }
 
   private async run(): Promise<void> {
     const head = await this.rpc.head();
-    const reached: boolean[] = [];
+    const results: StepResult[] = [];
 
-    reached.push(
-      await this.step("escrow", head, async (from, to) => {
+    results.push(
+      await this.step("escrow", this.escrow.scope, head, async (from, to) => {
         const r = await this.escrow.index(from, to);
         if (r.paid || r.joined) {
           this.logger.log(`escrow ${from}~${to}: 지급 +${r.paid} · 참여 +${r.joined}`);
@@ -85,8 +119,8 @@ export class IndexerService implements OnApplicationBootstrap {
     );
 
     if (this.eas.enabled) {
-      reached.push(
-        await this.step("eas", head, async (from, to) => {
+      results.push(
+        await this.step("eas", this.eas.scope, head, async (from, to) => {
           const r = await this.eas.index(from, to);
           if (r.attested || r.revoked) {
             this.logger.log(
@@ -99,29 +133,47 @@ export class IndexerService implements OnApplicationBootstrap {
       this.logger.warn("색인할 EAS 스키마가 설정되지 않았다. eas 스트림을 건너뛴다");
     }
 
-    const wasCaughtUp = this.caughtUp;
-    this.caughtUp = reached.every(Boolean);
-    if (this.caughtUp && !wasCaughtUp) this.logger.log(`머리 블록(${head})까지 따라붙었다`);
+    const wasAtHead = results.every((r) => this.atHead.get(r.stream));
+    for (const r of results) this.atHead.set(r.stream, r.atHead);
+    this.moreWork = !results.every((r) => r.stop);
+
+    const nowAtHead = results.every((r) => r.atHead);
+    if (nowAtHead && !wasAtHead) this.logger.log(`머리 블록(${head})까지 따라붙었다`);
   }
 
   /**
    * 한 스트림을 한 구간만큼 전진시킨다.
    *
-   * `true` = **이번 라운드에는 더 안 전진한다** (머리까지 닿았거나 실패했다).
-   * 실패에도 `true` 를 주는 것은 의도다 — 쿼터가 원인일 때 바로 이어 돌면
+   * `stop` = **이번 라운드에는 더 안 전진한다** (머리까지 닿았거나 실패했다).
+   * 실패에도 `stop` 을 주는 것은 의도다 — 쿼터가 원인일 때 바로 이어 돌면
    * 더 때린다. 30초 뒤 크론이 같은 자리에서 다시 시도한다.
+   *
+   * `atHead` = **머리 블록까지 읽었다.** 실패하면 거짓이다. 이 둘을 한 값으로
+   * 두면 못 읽은 것이 다 읽은 것으로 보인다 (`atHead` 필드 머리말).
    *
    * ⚠️ **읽기가 던지면 커서를 옮기지 않는다.** 못 읽은 구간을 읽은 것으로
    * 만들면 그 구간은 영구히 빈다 — 다시 올 기회가 없다. 다음 틱이 같은 자리에서
    * 다시 시도한다.
+   *
+   * `scope` 는 이 스트림이 **무엇을 읽는지**다. 바뀌면 커서를 버리고 처음부터
+   * 다시 읽는다 (`Cursor.scope`) — 스키마를 새로 추가했을 때 그 과거가
+   * 조용히 빠지는 것을 막는다.
    */
   private async step(
     stream: string,
+    scope: string,
     head: bigint,
     work: (from: bigint, to: bigint) => Promise<void>,
-  ): Promise<boolean> {
-    const win = await this.cursors.window(stream, ESCROW_FROM_BLOCK, head, MAX_BLOCKS_PER_TICK);
-    if (!win) return true;
+  ): Promise<StepResult> {
+    const win = await this.cursors.window(
+      stream,
+      ESCROW_FROM_BLOCK,
+      scope,
+      head,
+      MAX_BLOCKS_PER_TICK,
+    );
+    /* 읽을 구간이 없다 = 이미 머리를 넘어섰다 */
+    if (!win) return {stream, stop: true, atHead: true};
     if (win.backfill) {
       this.logger.log(`${stream}: 백필 ${win.from}~${win.to} (머리 ${head})`);
     }
@@ -131,9 +183,10 @@ export class IndexerService implements OnApplicationBootstrap {
       this.logger.error(
         `${stream} ${win.from}~${win.to} 실패. 커서를 옮기지 않는다: ${(err as Error).message}`,
       );
-      return true;
+      return {stream, stop: true, atHead: false};
     }
-    await this.cursors.commit(stream, ESCROW_FROM_BLOCK, win.to);
-    return win.to >= head;
+    await this.cursors.commit(stream, ESCROW_FROM_BLOCK, scope, win.to);
+    const reachedHead = win.to >= head;
+    return {stream, stop: reachedHead, atHead: reachedHead};
   }
 }

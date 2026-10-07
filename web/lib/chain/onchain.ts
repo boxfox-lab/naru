@@ -884,14 +884,28 @@ export async function readJoinedCounts(): Promise<Map<number, number> | null> {
  * 된다 — GIWA 쿼터(24초에 162건)와 같은 자리수다. 캠페인이 늘면 여기가 먼저 막힌다.
  * 닫힌 캠페인은 화면에 못 뜨니 다시 읽을 이유가 없다 — 줄일 여지가 거기 있다.
  */
-export async function listChainCampaigns(): Promise<ChainListed[]> {
+/**
+ * 메타·참여 인원을 어디서 읽을지. **서버는 색인 서버에서 읽는다** — 이 둘이
+ * 로그 전 구간을 훑는 부분이고, 첫 읽기 19.3초의 대부분이다 (2026-10-07 실측).
+ *
+ * ⚠️ **주입으로 받는다. 여기서 `lib/server/*` 를 들여오지 않는다.** 이 모듈은
+ * 브라우저 번들에도 들어간다 — 서버 전용 모듈을 들여오면 그게 같이 실려 간다.
+ * 넣는 쪽은 `lib/server/campaignCache.ts` 다.
+ */
+export interface CampaignSources {
+  metas?: () => Promise<Map<number, {meta: CampaignMeta; attester: Hex}[]>>;
+  /** `null` = 못 읽었다. 0명과 섞지 않는다 */
+  joined?: () => Promise<Map<number, number> | null>;
+}
+
+export async function listChainCampaigns(src: CampaignSources = {}): Promise<ChainListed[]> {
   const count = await readCampaignCount();
   if (count <= 0) return [];
 
   const [chains, metas, joined] = await Promise.all([
     Promise.all(Array.from({length: count}, (_, i) => readChainCampaign(i))),
-    readCampaignMetas(),
-    readJoinedCounts(),
+    (src.metas ?? readCampaignMetas)(),
+    (src.joined ?? readJoinedCounts)(),
   ]);
 
   const out: ChainListed[] = [];

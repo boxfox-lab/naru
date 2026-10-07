@@ -14,6 +14,7 @@ import {getLogsCached} from "@/lib/chain/onchain";
 import {decodeProject, encodeProject, PROJECT_SCHEMA_UID} from "@/lib/chain/project";
 import {rpcTransport} from "@/lib/chain/rpc";
 import {resolveProjects, type Project, type ProjectEntry, type ProjectRecord} from "@/lib/core/project";
+import {fetchAttestations, INDEXER_ENABLED} from "./indexer";
 
 /**
  * 프로젝트 레코드 — 발급과 색인 (PROJECT-PAGES.md §2).
@@ -82,6 +83,44 @@ async function readAttestation(client: ReturnType<typeof pub>, uid: Hex, attempt
  * 철회된 것도 `revoked` 로 넘긴다 — 그 소유자의 앞선 레코드까지 놓게 하는 근거다 (`resolveProjects`).
  */
 async function readEntries(): Promise<ProjectEntry[]> {
+  if (INDEXER_ENABLED) return readEntriesIndexed();
+  return readEntriesFromRpc();
+}
+
+/**
+ * 색인 서버에서 읽는다 — **배포 직후 첫 요청이 되는 경로가 이것이다.**
+ *
+ * RPC 로 읽으면 로그 구간을 17덩이쯤 훑고 uid 마다 `getAttestation` 을 한 번 더
+ * 부른다. 프로세스가 새로 뜨면 캐시가 비어 있으므로 그 전부를 첫 방문자가
+ * 문다. 2026-10-07 실배포에서 그 읽기가 GIWA 쿼터에 걸려 25초 뒤 실패했고,
+ * 프로젝트 페이지가 "프로젝트 정보를 지금 읽지 못했어요" 로 떴다 — ISR 이
+ * 다시 만들어 20초쯤 뒤에 복구됐지만, 배포마다 그 창이 생겼다.
+ *
+ * ⚠️ **발급자를 그대로 거른다.** 같은 스키마로 아무나 레코드를 낼 수 있어서,
+ * 발급자를 안 거르면 남이 slug 를 만들어 끼운다. 색인기는 거르지 않고 모으므로
+ * (스키마만 본다) 그 판단은 여기 남아 있어야 한다.
+ */
+async function readEntriesIndexed(): Promise<ProjectEntry[]> {
+  const rows = await fetchAttestations("project", {attester: ATTESTOR_ADDRESS as Address});
+  const out: ProjectEntry[] = [];
+  for (const r of rows) {
+    /* 색인기가 걸러 줬지만 한 번 더 본다 — 거르는 책임이 여기 있다는 것을 코드로 남긴다 */
+    if (r.attester.toLowerCase() !== ATTESTOR_ADDRESS.toLowerCase()) continue;
+    const record = decodeProject(r.data);
+    if (!record) continue;
+    out.push({
+      uid: r.uid,
+      owner: r.recipient,
+      time: Number(r.attestedAt),
+      record,
+      /* 철회된 것도 넘긴다 — 그 소유자의 앞선 레코드까지 놓게 하는 근거다 */
+      revoked: r.revocationTime !== "0",
+    });
+  }
+  return out;
+}
+
+async function readEntriesFromRpc(): Promise<ProjectEntry[]> {
   const client = pub();
   const head = await client.getBlockNumber();
   const logs = await getLogsCached("eas:project", PROJECT_FROM_BLOCK, head, (fromBlock, toBlock) =>

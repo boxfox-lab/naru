@@ -31,6 +31,14 @@ export class EscrowIndexerService {
     @InjectRepository(Membership) private readonly memberships: Repository<Membership>,
   ) {}
 
+  /**
+   * 이 스트림이 읽는 대상 — 커서가 이걸로 "같은 것을 읽던 커서인지" 를 판단한다.
+   * 에스크로를 새로 배포하면(v2) 주소가 바뀌고, 그러면 처음부터 다시 읽는 게 맞다.
+   */
+  get scope(): string {
+    return ESCROW_ADDRESS.toLowerCase();
+  }
+
   async index(from: bigint, to: bigint): Promise<EscrowResult> {
     const raw = await this.rpc.getLogsChunked(from, to, (fromBlock, toBlock) =>
       this.rpc.client.getLogs({address: ESCROW_ADDRESS as Address, fromBlock, toBlock}),

@@ -5,12 +5,25 @@ import {SCHEMA_UIDS} from "@config/env";
 import {Attestation, Membership, Payout} from "@entity";
 import {CacheService} from "@shared/cache.service";
 import {CursorService} from "@module/indexer/cursor.service";
+import {IndexerService} from "@module/indexer/indexer.service";
 import type {AttestationQueryDto, LeaderboardQueryDto, PayoutQueryDto} from "./dto";
 
 /** 색인이 어디까지 왔는지. **모든 응답에 같이 넣는다** */
 export interface IndexedAt {
   /** 스트림 이름 → 마지막으로 읽은 블록 */
   cursors: Record<string, string>;
+  /**
+   * 스트림 이름 → 머리 블록까지 따라붙었는가.
+   *
+   * ⚠️ **빈 결과를 "없다" 로 읽어도 되는지 가리는 값이다.** 백필 중이거나
+   * 읽기가 실패한 스트림은 거짓이다. 이게 없으면 받는 쪽에서
+   * "아직 색인 안 됨" 과 "체인에 정말 없음" 이 같은 값이 된다 — 2026-10-07 에
+   * 스키마 UID 가 비어 있어 어테스테이션이 0건이었고, 그걸 그대로 믿으면
+   * 프로젝트 페이지가 404 가 된다.
+   *
+   * 스트림 이름이 아예 없으면(= 한 번도 안 돌았으면) 거짓으로 취급한다.
+   */
+  caughtUp: Record<string, boolean>;
 }
 
 export interface LeaderboardRow {
@@ -28,6 +41,7 @@ export class ReadService {
     @InjectRepository(Membership) private readonly memberships: Repository<Membership>,
     @InjectRepository(Attestation) private readonly attestations: Repository<Attestation>,
     private readonly cursors: CursorService,
+    private readonly indexer: IndexerService,
     private readonly cache: CacheService,
   ) {}
 
@@ -40,7 +54,10 @@ export class ReadService {
    */
   async indexedAt(): Promise<IndexedAt> {
     const rows = await this.cursors.all();
-    return {cursors: Object.fromEntries(rows.map((c) => [c.stream, c.lastBlock]))};
+    return {
+      cursors: Object.fromEntries(rows.map((c) => [c.stream, c.lastBlock])),
+      caughtUp: this.indexer.caughtUp,
+    };
   }
 
   /**

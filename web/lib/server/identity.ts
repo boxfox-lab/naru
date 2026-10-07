@@ -16,6 +16,7 @@ import {nonceManager} from "viem";
 import {EAS_ADDRESS, ESCROW_FROM_BLOCK, GIWA_SEPOLIA} from "@/lib/chain";
 import {getLogsCached} from "@/lib/chain/onchain";
 import {rpcTransport} from "@/lib/chain/rpc";
+import {fetchAttestations, INDEXER_ENABLED} from "./indexer";
 
 /**
  * 크리에이터 신원 — 온체인 기록.
@@ -200,7 +201,42 @@ export async function issueIdentity(input: {
  * ⚠️ 실패를 빈 배열로 바꾸지 않는다 — 던진다. "안 묶여 있음" 과 "못 읽음" 을 합치면
  * RPC 가 흔들릴 때 남의 핸들이 통과한다.
  */
+/** 해독 전의 어테스테이션. RPC 든 색인 서버든 여기까지 맞춰서 온다 */
+interface RawIdentity {
+  uid: Hex;
+  /** ABI 인코딩된 본문 */
+  data: Hex;
+  /** 철회됐는가 — 철회된 것은 없는 것으로 본다 (핸들 이전의 유일한 탈출구가 철회다) */
+  revoked: boolean;
+}
+
 async function readIdentities(recipient?: Address): Promise<Identity[]> {
+  const raw = INDEXER_ENABLED ? await rawFromIndexer() : await rawFromRpc();
+  return decodeIdentities(raw, recipient);
+}
+
+/**
+ * 색인 서버에서 읽는다 — **첫 읽기가 52.9초에서 밀리초가 되는 경로다** (2026-10-07 실측).
+ *
+ * RPC 로는 `ESCROW_FROM_BLOCK` 부터 580덩이를 훑고 uid 마다 `getAttestation` 을
+ * 한 번 더 부른다. GIWA 쿼터가 24초에 162건이라 첫 읽기가 쿼터를 넘긴다.
+ *
+ * ⚠️ **발급자를 그대로 거른다.** 색인기는 스키마만 보고 모으므로, 우리
+ * 어테스터가 낸 것만 세는 판단은 여기 남아 있어야 한다 — 안 거르면 남이 같은
+ * 스키마로 "이 핸들은 내 것" 을 선언해서 중복 검사를 통과한다.
+ *
+ * ⚠️ **못 읽으면 던진다.** 부르는 쪽(`identityIndex.ts`)이 fail-closed 로
+ * 가려면 목록 전체가 실패해야 한다. 빈 배열은 "아무에게도 안 묶임" 이 된다.
+ */
+async function rawFromIndexer(): Promise<RawIdentity[]> {
+  const {account} = clients();
+  const rows = await fetchAttestations("identity", {attester: account.address});
+  return rows
+    .filter((r) => r.attester.toLowerCase() === account.address.toLowerCase())
+    .map((r) => ({uid: r.uid, data: r.data, revoked: r.revocationTime !== "0"}));
+}
+
+async function rawFromRpc(): Promise<RawIdentity[]> {
   const {pub, account} = clients();
   const head = await pub.getBlockNumber();
   /*
@@ -226,11 +262,8 @@ async function readIdentities(recipient?: Address): Promise<Identity[]> {
         toBlock,
       }),
   );
-  const want = recipient?.toLowerCase();
-  const logs = want ? all.filter((l) => l.args.recipient?.toLowerCase() === want) : all;
-
-  const out: Identity[] = [];
-  for (const log of logs) {
+  const out: RawIdentity[] = [];
+  for (const log of all) {
     /*
      * ⚠️ **읽기 실패를 건너뛰지 않는다.**
      *
@@ -244,12 +277,27 @@ async function readIdentities(recipient?: Address): Promise<Identity[]> {
      * 부르는 쪽이 fail-closed 로 갈 수 있다.
      */
     const a = await readAttestation(pub, log.args.uid as Hex);
+    out.push({uid: log.args.uid as Hex, data: a.data, revoked: a.revocationTime > 0n});
+  }
+  return out;
+}
+
+/**
+ * 본문을 해독해 신원 목록으로. **해독이 안 되는 건만 건너뛴다** — 옛 판으로 적힌
+ * 어테스테이션이 섞여 있을 수 있고, 그건 읽기 실패가 아니다.
+ *
+ * `recipient` 는 메모리에서 거른다. 어테스테이션에 적힌 주소(`who`)로 거르는 것이
+ * 맞다 — 받는 사람(`recipient`)과 본문의 주소가 갈린 어테스테이션을 신뢰하지 않는다.
+ */
+function decodeIdentities(raw: RawIdentity[], recipient?: Address): Identity[] {
+  const out: Identity[] = [];
+  for (const r of raw) {
     /* 철회된 것은 없는 것으로 본다 — 핸들 이전의 유일한 탈출구가 철회다 */
-    if (a.revocationTime > 0n) continue;
+    if (r.revoked) continue;
     try {
       const [who, platform, stored, followers, verifiedAt, sourceHash] = decodeAbiParameters(
         FIELDS,
-        a.data,
+        r.data,
       );
       if (recipient && (who as string).toLowerCase() !== recipient.toLowerCase()) continue;
       const {handle, authorId} = parseIdentityHandle(stored as string);
@@ -261,7 +309,7 @@ async function readIdentities(recipient?: Address): Promise<Identity[]> {
         followers: Number(followers),
         verifiedAt: Number(verifiedAt),
         sourceHash: sourceHash as Hex,
-        uid: log.args.uid as Hex,
+        uid: r.uid,
       });
     } catch {
       continue;

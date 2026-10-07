@@ -41,6 +41,15 @@ export class EasIndexerService {
     return this.schemaUids.length > 0;
   }
 
+  /**
+   * 이 스트림이 읽는 대상 — 커서가 이걸로 "같은 것을 읽던 커서인지" 를 판단한다.
+   *
+   * 정렬해서 적는다. 설정 파일의 키 순서가 바뀌었다고 전체를 다시 읽으면 안 된다.
+   */
+  get scope(): string {
+    return [...this.schemaUids].map((u) => u.toLowerCase()).sort().join(",");
+  }
+
   private get schemaUids(): Hex[] {
     return Object.values(SCHEMA_UIDS) as Hex[];
   }

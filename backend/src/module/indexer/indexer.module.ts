@@ -13,7 +13,11 @@ import {IndexerService} from "./indexer.service";
     ChainModule,
   ],
   providers: [CursorService, EasIndexerService, EscrowIndexerService, IndexerService],
-  /* 읽기 쪽이 "어디까지 색인됐는지" 를 응답에 같이 넣는다 */
-  exports: [CursorService],
+  /*
+   * 읽기 쪽이 "어디까지 색인됐는지" 를 응답에 같이 넣는다.
+   * `IndexerService` 는 "머리까지 따라붙었는가" 를 들고 있다 — 커서는 블록 번호만
+   * 알고, 그게 머리인지는 모른다 (머리를 알려면 RPC 를 불러야 한다).
+   */
+  exports: [CursorService, IndexerService],
 })
 export class IndexerModule {}

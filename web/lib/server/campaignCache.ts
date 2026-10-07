@@ -1,4 +1,7 @@
-import {listChainCampaigns, type ChainListed} from "@/lib/chain/onchain";
+import {listChainCampaigns, type CampaignSources, type ChainListed} from "@/lib/chain/onchain";
+import {decodeCampaignMeta, type CampaignMeta} from "@/lib/chain/campaignMeta";
+import {fetchAttestations, fetchJoinedCounts, INDEXER_ENABLED} from "./indexer";
+import type {Hex} from "viem";
 
 /**
  * 체인 캠페인 목록을 서버에서 한 번만 읽는다.
@@ -53,10 +56,56 @@ export async function loadChainCampaigns(): Promise<ChainListed[]> {
   return refresh;
 }
 
+/**
+ * 로그를 훑는 두 읽기를 색인 서버로 돌린다.
+ *
+ * 캠페인 본문(`campaigns`·`terms`·`eligibility`)은 그대로 RPC `eth_call` 이다 —
+ * 색인기에 없고(이벤트가 아니라 상태다), 캠페인 수만큼이라 구간을 훑지 않는다.
+ * 느린 것은 **메타 어테스테이션 로그**와 **참여 로그**였다.
+ *
+ * ⚠️ **색인 서버가 없으면 빈 객체다** — `listChainCampaigns` 가 전처럼 RPC 로
+ * 읽는다. 로컬 개발에서 색인 서버 없이도 떠야 한다.
+ */
+function sources(): CampaignSources {
+  if (!INDEXER_ENABLED) return {};
+  return {
+    metas: async () => {
+      const rows = await fetchAttestations("campaignMeta");
+      const out = new Map<number, {meta: CampaignMeta; attester: Hex}[]>();
+      for (const r of rows) {
+        /* 철회된 선언은 없는 것으로 본다 — 광고주가 제목을 고치는 방법이 이것뿐이다 */
+        if (r.revocationTime !== "0") continue;
+        const decoded = decodeCampaignMeta(r.data);
+        if (!decoded) continue;
+        const list = out.get(decoded.campaignId) ?? [];
+        /*
+         * 오래된 것부터 들어온다 (색인기가 블록·로그 순서로 준다). 나중 것이 뒤에
+         * 오는 순서를 유지해야 부르는 쪽의 `at(-1)` 이 최신을 고른다.
+         *
+         * ⚠️ 발급자를 **거르지 않고 그대로 넘긴다.** 이 캠페인에 돈을 넣은
+         * 주소가 붙인 것만 인정하는 판단은 `listChainCampaigns` 에 있다 —
+         * 거기서 `chain.brand` 와 대조한다.
+         */
+        list.push({meta: decoded.meta, attester: r.attester as Hex});
+        out.set(decoded.campaignId, list);
+      }
+      return out;
+    },
+    joined: async () => {
+      try {
+        return await fetchJoinedCounts();
+      } catch {
+        /* 못 읽었다. 0명과 섞이지 않게 아예 모른다고 돌려준다 (RPC 경로와 같다) */
+        return null;
+      }
+    },
+  };
+}
+
 function startRefresh(): Promise<ChainListed[]> {
   if (inFlight) return inFlight;
 
-  inFlight = listChainCampaigns()
+  inFlight = listChainCampaigns(sources())
     .then((data) => {
       /*
        * 빈 목록도 실패로 본다. 컨트랙트에 캠페인이 하나도 없는 상태는 실제로

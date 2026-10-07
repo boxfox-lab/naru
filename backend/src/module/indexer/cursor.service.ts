@@ -33,6 +33,7 @@ export class CursorService {
   async window(
     stream: string,
     fromBlock: bigint,
+    scope: string,
     head: bigint,
     maxBlocks: bigint,
   ): Promise<Window | null> {
@@ -42,10 +43,22 @@ export class CursorService {
      * ⚠️ 시작 블록이 달라졌으면(설정 변경·재배포) 커서를 못 믿는다. 앞으로 당긴
      * 구간이 DB 에 없기 때문이다. web 의 `getLogsCached` 와 같은 판단이다.
      */
-    const stale = prev && BigInt(prev.fromBlock) !== fromBlock;
-    if (stale) {
+    const movedStart = prev && BigInt(prev.fromBlock) !== fromBlock;
+    /*
+     * ⚠️ 읽는 대상이 달라졌으면 같은 이유로 못 믿는다. 스키마를 새로 추가하면
+     * 커서는 이미 머리에 있어서 그 스키마의 과거를 영영 안 읽는다 (`Cursor.scope`).
+     */
+    const movedScope = prev && prev.scope !== scope;
+
+    const stale = movedStart || movedScope;
+    if (movedStart) {
       this.logger.warn(
         `${stream}: 시작 블록이 ${prev!.fromBlock} → ${fromBlock} 로 바뀌었다. 처음부터 다시 읽는다`,
+      );
+    }
+    if (movedScope) {
+      this.logger.warn(
+        `${stream}: 읽는 대상이 바뀌었다. 처음부터 다시 읽는다\n  전: ${prev!.scope || "(빈 값)"}\n  후: ${scope}`,
       );
     }
 
@@ -66,11 +79,12 @@ export class CursorService {
   }
 
   /** 읽기가 **끝까지 성공한 뒤에만** 부른다. 실패한 구간을 읽은 것으로 만들지 않는다 */
-  async commit(stream: string, fromBlock: bigint, lastBlock: bigint): Promise<void> {
+  async commit(stream: string, fromBlock: bigint, scope: string, lastBlock: bigint): Promise<void> {
     await this.cursors.upsert(
       {
         stream,
         fromBlock: fromBlock.toString(),
+        scope,
         lastBlock: lastBlock.toString(),
         updatedAt: new Date(),
       },
