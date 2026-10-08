@@ -17,5 +17,11 @@ export const databaseConfig: TypeOrmModuleOptions = {
   migrationsTableName: "migrations",
   synchronize: false,
   logging: IS_PRODUCTION ? ["error", "warn"] : ["error", "warn", "schema"],
-  extra: {max: 10, min: 2, idleTimeoutMillis: 30_000},
+  /*
+   * `min` 을 두지 않는다. 서버가 `idle_session_timeout = 5min` 이라 5분 넘게 논 연결을 끊는데,
+   * pg-pool 은 `min` 아래로는 `idleTimeoutMillis` 를 적용하지 않는다. 30초 폴링은 연결 하나만
+   * 쓰므로 `min: 2` 의 나머지 하나가 늘 5분을 넘겨 잘렸고, 한 시간에 한 번꼴로 풀 에러가 찍혔다.
+   * 30초 유휴 정리가 5분보다 먼저 닫는다.
+   */
+  extra: {max: 10, idleTimeoutMillis: 30_000},
 };
