@@ -224,9 +224,9 @@ alias 를 tsc 가 출력에 그대로 남기므로, 안 돌리면 `MODULE_NOT_FO
 빌드할 때 이걸 `backend/.env` 로 복사한다. 값을 바꾸려면 이 파일만 고치고
 다시 빌드하거나 `pm2 restart naru-backend --update-env` 한다.
 
-⚠️ **웹과 달리 Jenkins Credentials 를 안 쓴다.** 자격증명 등록도 잡 생성과
-똑같이 Jenkins 가 설정을 디스크에서 다시 읽어야 하고(= 재시작), 그 재시작을 아직
-안 했다. 파일은 "잡 설정에 평문을 두지 않는다" 는 원래 목적을 그대로 만족한다.
+⚠️ **웹과 달리 Jenkins Credentials 를 안 쓴다.** 처음 만들 때는 API 토큰이 없어
+자격증명 등록에 재시작이 필요하다고 봤다. 지금은 토큰이 있어 API 로 등록할 수 있다
+(웹의 텔레그램 자격증명이 그렇게 들어갔다). 옮길 이유가 생기기 전까지는 그대로 둔다. 파일은 "잡 설정에 평문을 두지 않는다" 는 원래 목적을 그대로 만족한다.
 나중에 Credentials 로 옮기려면 잡 스크립트의 `install` 한 줄을 StringBinding 으로
 바꾸면 된다.
 
@@ -279,28 +279,19 @@ Jenkins 에 다른 프로젝트 잡이 60여 개 있다. `INDEXER_URL` 은 서�
 | 백엔드 첫 배포 + PM2 등록·`pm2 save` | ✅ 수동으로 함 (아래 §수동 배포) |
 | 웹에 `INDEXER_URL` | ✅ `web/ecosystem.config.js` |
 | 잡 XML·env 파일을 서버에 올려 둠 | ✅ `/var/lib/jenkins/jobs/naru-backend/config.xml` (사본: `ops/jenkins-naru-backend.xml`) |
-| Jenkins 가 그 잡을 인식 (앞으로 자동 배포) | ⬜ **`systemctl restart jenkins` 한 번이 남았다** |
+| Jenkins 가 그 잡을 인식 (앞으로 자동 배포) | ✅ 2026-10-07 22:45 KST 에 잡이 생겼다 (#1 은 사용자 `boxfox` 가 수동 실행). 재시작은 하지 않았다 — Jenkins 기동 시각이 2026-09-23 그대로다. 서버 설정은 `ops/jenkins-naru-backend.xml` 과 같다 (2026-10-08 대조) |
 
-**왜 재시작까지 하지 않았나.** 잡을 만드는 길은 UI, HTTP API, 디스크 셋이다.
-API 는 토큰이 필요한데 익명은 403 이고 서버에도 토큰이 없다(찾아봤다). 디스크에
-써 넣은 잡은 Jenkins 가 설정을 다시 읽어야 보이고, 그 방법이 재시작이다.
-**같은 Jenkins 에 다른 프로젝트 잡이 60여 개 있고**, 재시작하는 1~2분 사이에
-도착한 웹훅 푸시는 유실된다 — 남의 배포가 조용히 안 되는 것이라 내가 임의로
-고를 일이 아니다.
-
-그래서 잡 XML 을 올려만 뒀다. 조용한 시간에 아래 한 줄이면 뜬다.
-
-```bash
-ssh bake-tailscale 'systemctl restart jenkins'
-```
-
-**그때까지는 `backend/` 변경이 자동 배포되지 않는다** (웹은 자동으로 된다).
-아래 §수동 배포를 쓴다.
+**`dev` 에 푸시하면 `backend/` 도 자동 배포된다** (2026-10-08 확인 — 푸시 → #3 성공, 14.5초).
+웹 잡과 같은 GitHub 웹훅으로 돈다. 잡을 다시 만들어야 하면 `ops/README.md` 의 세 길을 쓴다 —
+API 토큰이 `~/.cursor/jenkins.env` 에 있으므로 2번(재시작 없음)이 된다.
 
 ### 수동 배포
 
+잡이 있으니 평소엔 쓰지 않는다. 잡이 깨졌거나 Jenkins 가 내려가 있을 때만.
+
 ```bash
 ssh bake-tailscale    # 공인 22 는 fail2ban 으로 막혀 있다. Tailscale 로 붙는다
+                      # 맥북 Air 에는 이 별칭이 없다 — `ssh bake-server` (Secretive 키) 로 붙는다
 sudo -u jenkins bash -lc '
   cd /var/lib/jenkins/workspace/naru-backend
   git fetch origin dev && git reset --hard origin/dev
