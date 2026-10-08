@@ -36,7 +36,7 @@ export const project: Dict["project"] = {
   exhausted: "Budget used up — reopens when topped up",
   details: "Details",
   rankTitle: "Leaderboard",
-  rankNote: "Total paid out by this project, counted from on-chain payout records.",
+  rankNote: "Total earned from this project, counted from on-chain accrual and payout records.",
   rankEmpty: "No mission has paid out yet.",
   rankUnreadable: "Couldn't read the leaderboard right now. Try again shortly.",
   rankYou: "You",

@@ -40,7 +40,7 @@ export const project = {
   exhausted: "예산 소진 — 충전되면 다시 열려요",
   details: "자세히 보기",
   rankTitle: "순위",
-  rankNote: "이 프로젝트에서 받은 지급 합계예요. 체인의 지급 기록으로 셉니다.",
+  rankNote: "이 프로젝트에서 적립된 합계예요. 체인의 적립 · 지급 기록으로 셉니다.",
   rankEmpty: "아직 지급된 미션이 없어요.",
   rankUnreadable: "순위를 지금 읽지 못했어요. 잠시 뒤 다시 열어 주세요.",
   rankYou: "나",

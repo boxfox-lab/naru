@@ -395,17 +395,26 @@ export async function readV2Accruals(): Promise<AccruedEvent[]> {
 /** 이 사람이 이 토큰으로 받을 수 있는 잔고 (v2). 못 읽으면 null */
 export async function readClaimable(who: Address, token: Address): Promise<bigint | null> {
   if (!V2_ENABLED) return 0n;
-  try {
-    return await client().readContract({
-      address: ESCROW_V2_ADDRESS as Address,
-      abi: ESCROW_V2_ABI,
-      functionName: "claimable",
-      args: [who, token],
-    });
-  } catch {
-    return null;
+  /*
+   * 진행 조회(`/api/mission/status`)가 같은 순간에 RPC 를 여러 번 부른다. 한 번에 묻고 말면
+   * 쿼터에 걸린 순간마다 "못 읽음" 이 돼 받기 배너가 사라졌다 (2026-10-08 실측 · 두 번에 한 번).
+   * 쿼터만 기다렸다 다시 묻는다 — 다른 실패는 그대로 null 이다.
+   */
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await client().readContract({
+        address: ESCROW_V2_ADDRESS as Address,
+        abi: ESCROW_V2_ABI,
+        functionName: "claimable",
+        args: [who, token],
+      });
+    } catch (err) {
+      if (!isRateLimited(err) || attempt >= CLAIMABLE_RETRIES) return null;
+      await sleep(RATE_LIMIT_BACKOFF_MS * 2 ** attempt);
+    }
   }
 }
+const CLAIMABLE_RETRIES = 3;
 
 /** 같은 일이 이 캠페인에서 이미 적립됐는가 (v2 `workUsed`). 못 읽으면 던진다 */
 export async function readWorkUsed(campaignId: number, workId: Hex): Promise<boolean> {
