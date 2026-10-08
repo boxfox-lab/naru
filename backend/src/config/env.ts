@@ -47,6 +47,15 @@ export const GIWA_EXPLORER = str("GIWA_EXPLORER", "https://sepolia-explorer.giwa
 
 export const ESCROW_ADDRESS = str("ESCROW_ADDRESS").toLowerCase();
 
+/**
+ * 에스크로 v2 프록시. **비우면 v2 줄기를 건너뛴다.**
+ *
+ * ⚠️ `ESCROW_ADDRESS` 를 v2 로 바꾸지 말 것. v1 줄기의 커서는 주소로 범위가
+ * 정해져 있어서(`Cursor.scope`) 주소가 바뀌면 처음부터 다시 읽고, 그 사이 v1
+ * 이벤트를 잃는다. v1 과 v2 는 같이 산다 (ESCROW-V2.md §7) — 줄기도 둘이다.
+ */
+export const ESCROW_V2_ADDRESS = str("ESCROW_V2_ADDRESS").toLowerCase();
+
 /** OP Stack predeploy. GIWA 에 이미 배포돼 있다 (GIWA-INFRA.md) */
 export const EAS_ADDRESS = str(
   "EAS_ADDRESS",
@@ -70,6 +79,22 @@ export const SCHEMA_UIDS: Record<string, string> = Object.fromEntries(
   }).filter(([, uid]) => /^0x[0-9a-fA-F]{64}$/.test(uid)),
 );
 
+/**
+ * 에스크로 v2 와 같이 등록한 스키마 (DEPLOY.md §에스크로 v2 실배포).
+ *
+ * ⚠️ **위 `SCHEMA_UIDS` 와 따로 둔다 — 줄기(`eas-v2`)도 따로다.** 한 목록에 섞으면
+ * `eas` 커서의 `scope` 가 바뀌어 `eas` 를 처음부터(580덩이) 다시 읽고, 그동안
+ * `backfilled.eas` 가 거짓이라 프로젝트·신원 화면이 몇 분간 "못 읽음" 이 된다.
+ * 이 셋은 v2 배포 때 처음 등록됐으므로 v2 배포 블록부터 읽으면 빠짐이 없다.
+ */
+export const SCHEMA_UIDS_V2: Record<string, string> = Object.fromEntries(
+  Object.entries({
+    joinV2: str("JOIN_V2_SCHEMA_UID"),
+    perfV2: str("PERF_V2_SCHEMA_UID"),
+    preapprovalV2: str("PREAPPROVAL_V2_SCHEMA_UID"),
+  }).filter(([, uid]) => /^0x[0-9a-fA-F]{64}$/.test(uid)),
+);
+
 /* ─────────────────────── 로그 조회 기준점 ───────────────────────
  * 값의 근거는 web/lib/chain/index.ts 와 같다. 숫자를 양쪽에 두고 있는 것은
  * 색인기가 web 의 읽기를 대체하는 중이기 때문이다 — 전환이 끝나면 web 쪽이
@@ -78,6 +103,12 @@ export const SCHEMA_UIDS: Record<string, string> = Object.fromEntries(
 
 /** 에스크로 프록시가 배포된 블록. 이 앞에 우리 이벤트는 없다 */
 export const ESCROW_FROM_BLOCK = big("ESCROW_FROM_BLOCK", "32151557");
+
+/**
+ * 에스크로 v2 프록시가 배포된 블록. `eas-v2` 줄기도 여기서 시작한다 —
+ * v2 스키마가 이 배포에서 처음 등록됐기 때문이다.
+ */
+export const ESCROW_V2_FROM_BLOCK = big("ESCROW_V2_FROM_BLOCK", "38095508");
 
 /**
  * `eth_getLogs` 한 번에 볼 수 있는 블록 수.

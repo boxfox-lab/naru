@@ -27,8 +27,29 @@ GIWA 는 1초 블록이라 한 달에 260만 블록씩 벌어진다. `eth_getLog
 
 | | |
 |---|---|
-| 체인 색인 | 에스크로 이벤트(`Paid`·`Joined`) · EAS 어테스테이션 |
-| 읽기 API | 순위표 · 지급 내역 · 참여자 수 · 어테스테이션 원본 |
+| 체인 색인 | 에스크로 v1 (`Paid`·`Joined`) · 에스크로 v2 (`Accrued`·`Claimed`·`Joined`) · EAS 어테스테이션 |
+| 읽기 API | 순위표 · 지급·적립·받기 내역 · 참여자 수 · 어테스테이션 원본 |
+
+### 줄기 넷 — 커서가 각자 있다
+
+| 줄기 | 읽는 것 | 시작 블록 | 넣는 표 | 꺼지는 조건 |
+|---|---|---|---|---|
+| `escrow` | v1 에스크로 (`ESCROW_ADDRESS`) | `ESCROW_FROM_BLOCK` | `payout` · `membership` | — |
+| `escrow-v2` | v2 에스크로 (`ESCROW_V2_ADDRESS`) | `ESCROW_V2_FROM_BLOCK` | `accrual` · `claim` · `membership` | 주소가 비면 |
+| `eas` | `CAMPAIGN`·`SOCIAL`·`IDENTITY`·`PROJECT`·`PREAPPROVAL`·`CREDENTIAL` | `ESCROW_FROM_BLOCK` | `attestation` | 스키마가 다 비면 |
+| `eas-v2` | `JOIN_V2`·`PERF_V2`·`PREAPPROVAL_V2` | `ESCROW_V2_FROM_BLOCK` | `attestation` | 스키마가 다 비면 |
+
+**v1 과 v2 는 같이 산다** (`ESCROW-V2.md` §7). ⚠️ `ESCROW_ADDRESS` 를 v2 주소로
+바꾸지 말 것 — 커서의 `scope` 가 주소라 처음부터 다시 읽고, 그 사이 v1 이벤트를
+잃는다. 줄기를 하나 더 둔 이유다.
+
+v2 `Joined` 는 v1 과 같은 `membership` 에 넣는다. v2 캠페인 id 는 1,000,000 부터라
+안 겹치고, 그래서 `/v1/joined/counts` · `/v1/joined` 는 그대로 두 대역을 다 센다.
+
+v2 스키마를 `eas` 에 섞지 않고 `eas-v2` 로 뺀 이유: 섞으면 `eas` 의 `scope` 가 바뀌어
+`eas` 를 처음부터(580덩이) 다시 읽고, 그동안 `backfilled.eas` 가 거짓이라 프로젝트·
+신원 화면이 몇 분간 "못 읽음" 이 된다. v2 스키마는 v2 배포 때 처음 등록됐으므로
+v2 배포 블록부터 읽으면 빠짐이 없다.
 
 ## 여기 없는 것
 
@@ -83,6 +104,10 @@ API 로 넘어갈 자리다:
 {"cursors":{"eas":"38013000"},"backfilled":{"escrow":true,"eas":true}}
 ```
 
+줄기는 넷까지 있다 — `escrow-v2` · `eas-v2` 는 설정했을 때만 나온다 (§줄기 넷).
+**키가 없으면 거짓이다.** 순위표처럼 v1·v2 를 합친 결과는 `escrow` 와 `escrow-v2`
+둘 다 참이어야 믿을 수 있다.
+
 web 은 백필 전 스트림의 결과를 받으면 **던진다** (`requireBackfilled`).
 부르는 쪽이 "못 읽음" 을 띄우거나 마지막 성공본을 쓴다. 필드가 아예 없는
 응답(옛 색인기)도 거짓으로 본다 — 모르면 못 믿는다.
@@ -119,11 +144,38 @@ RPC 로 직접 읽을 수 있다 — 색인기는 **빠르게** 읽게 하는 �
 |---|---|
 | `/health` · `/health/ready` | 살아 있는가 · DB 가 붙었는가 |
 | `/v1/status` | 색인이 어디까지 왔는지 |
-| `/v1/leaderboard?campaignId=&limit=` | 지급 합계 순위 |
-| `/v1/payouts?influencer=&campaignId=` | 지급 내역 (오래된 것부터) |
+| `/v1/leaderboard?campaignId=&limit=` | v1 `Paid` + v2 `Accrued` 합계 순위 |
+| `/v1/payouts?influencer=&campaignId=&limit=&afterId=` | v1 지급 내역 (오래된 것부터) |
+| `/v1/accruals?influencer=&campaignId=&limit=&afterId=` | v2 적립 내역 — `/v1/payouts` 와 같은 모양 |
+| `/v1/claims?who=&token=&limit=&afterId=` | v2 받기 내역 |
 | `/v1/joined/counts` | 캠페인별 참여자 수 |
 | `/v1/joined?influencer=` | 이 주소가 참여한 캠페인 |
 | `/v1/attestations?schema=&attester=&recipient=&liveOnly=` | 어테스테이션 원본 |
+
+### 순위표는 v1 지급 + v2 적립이다
+
+지갑 하나에 한 줄이고 `totalRaw` 는 `payout.amount_raw` + `accrual.amount_raw` 합,
+`payouts` 는 두 표의 건수 합이다 (필드 이름은 v1 때 것을 그대로 둔다). 묶는 기준은
+v1 때와 같다 — 캠페인을 안 고르면 토큰을 가르지 않고 더한다.
+
+v2 는 받기(`Claimed`)가 아니라 **적립(`Accrued`)** 으로 센다. 받기는 받는 사람이
+원할 때 하므로, 받기로 세면 아직 안 받은 사람이 순위에서 빠진다.
+
+### 적립은 `/v1/payouts` 에 섞지 않는다
+
+`/v1/accruals` 로 따로 낸다. 두 표의 `id` 는 서로 다른 시퀀스라 한 목록에 섞으면
+`afterId` 로 이어 받을 수 없다 — 이어 받기가 깨지면 조용히 잘린 응답이 "전부" 로
+읽힌다. 그리고 v1 지급은 이미 지갑에 간 돈이고 v2 적립은 아직 받기 전이라 화면이
+둘을 다르게 그린다. 세 목록 모두 같은 모양이다:
+
+```json
+{"rows":[{"id":"1","campaignId":1000000,"termId":0,"influencer":"0x…","amountRaw":"30000000000000000000000","uid":"0x…","blockNumber":"38100000","logIndex":3,"txHash":"0x…","indexedAt":"…"}],
+ "hasMore":false,"nextAfterId":null,"cursors":{…},"backfilled":{…}}
+```
+
+`claims` 의 행은 `{id, who, token, to, amountRaw, blockNumber, logIndex, txHash, indexedAt}` 다.
+잔고는 (주인, 토큰) 으로 쌓이므로 캠페인 id 가 없다. `who` 는 잔고의 주인,
+`to` 는 실제로 받은 주소다.
 
 ### 모든 응답에 `cursors` 가 붙는다
 
@@ -157,6 +209,10 @@ RPC 로 직접 읽을 수 있다 — 색인기는 **빠르게** 읽게 하는 �
   (`src/module/chain/rpc.service.ts`)
 - **EAS 스키마를 한 번의 `getLogs` 에 토픽 OR 로 묶는다.** 스키마마다 따로 물으면
   덩이당 요청이 6배다
+- **`ESCROW_ADDRESS` 를 v2 로 바꾸지 말 것.** v2 는 `ESCROW_V2_ADDRESS` 다 (§줄기 넷).
+  둘을 같은 값으로 두면 뜨기 전에 막는다 (`env.validation.ts`)
+- **v2 데이터를 믿으려면 `backfilled["escrow-v2"]` 를 본다.** `escrow` 가 참이어도
+  v2 줄기는 따로 백필 중일 수 있다. v2 스키마 어테스테이션은 `eas-v2` 다
 - **`ESCROW_FROM_BLOCK` 을 바꾸면 커서가 리셋된다.** 앞으로 당긴 구간이 DB 에
   없으므로 그게 맞다. 뒤로 미루는 변경은 그 앞 데이터를 고아로 남긴다
 - **`instances: 1` 을 올리지 말 것** (`ecosystem.config.js` 참조)

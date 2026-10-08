@@ -341,6 +341,8 @@ export interface MissionStatusResponse {
       invites?: {handle: string | null; termId: number; at: number}[] | null;
     }
   >;
+  /** v2: 토큰별 받을 수 있는 잔고 (최소 단위 문자열). 못 읽었으면 raw 가 null */
+  claimable?: {token: string; raw: string | null}[];
   /** 이 프로젝트에서 내 순위 (토큰별). `slug` 를 줬을 때만 */
   ranks?: {tokenAddress: string; token: string; rank: number | null; amount: number; gap: number | null}[] | null;
 }
@@ -388,4 +390,29 @@ export function saveProject(body: {name: string; about: string; logo?: string; l
 /** 내가 관리하는, NARU 봇을 넣은 텔레그램 그룹 (위젯 값으로 확인) */
 export function readTelegramGroups(auth: unknown) {
   return post<{status: string; code?: string; groups?: {chat: string; title: string; type: string}[]}>("/api/telegram/groups", {auth});
+}
+
+/* ─────────────────────────── 받기 (v2) ─────────────────────────── */
+
+export interface ClaimPrepare {
+  status: "ready" | "nothing" | "unreadable" | "disabled";
+  code?: string;
+  amountRaw?: string;
+  deadline?: number;
+  typedData?: {domain: Record<string, unknown>; types: Record<string, unknown>; primaryType: string; message: Record<string, unknown>};
+}
+
+/** 받기 준비 — 서명할 내용 (`/api/claim`) */
+export async function prepareClaim(token: string, to?: string): Promise<ClaimPrepare | null> {
+  try {
+    const qs = `token=${encodeURIComponent(token)}${to ? `&to=${encodeURIComponent(to)}` : ""}`;
+    return await get<ClaimPrepare>(`/api/claim?${qs}`);
+  } catch {
+    return null;
+  }
+}
+
+/** 서명을 넘기면 우리가 대납한다 */
+export function submitClaim(body: {token: string; to?: string; deadline: number; signature: string}) {
+  return post<{status: string; code?: string; txHash?: string; amountRaw?: string}>("/api/claim", body);
 }

@@ -2,7 +2,7 @@ import {Injectable, Logger} from "@nestjs/common";
 import {InjectRepository} from "@nestjs/typeorm";
 import {In, Repository} from "typeorm";
 import type {Address, Hex} from "viem";
-import {EAS_ADDRESS, SCHEMA_UIDS} from "@config/env";
+import {EAS_ADDRESS} from "@config/env";
 import {Attestation} from "@entity";
 import {ATTESTED_EVENT, EAS_ABI, REVOKED_EVENT} from "@module/chain/abi";
 import {RpcService} from "@module/chain/rpc.service";
@@ -36,26 +36,25 @@ export class EasIndexerService {
     @InjectRepository(Attestation) private readonly attestations: Repository<Attestation>,
   ) {}
 
-  /** 색인할 스키마가 하나도 설정되지 않았으면 이 스트림은 건너뛴다 */
-  get enabled(): boolean {
-    return this.schemaUids.length > 0;
-  }
-
   /**
-   * 이 스트림이 읽는 대상 — 커서가 이걸로 "같은 것을 읽던 커서인지" 를 판단한다.
+   * 이 스키마 묶음을 읽는 줄기가 무엇을 읽는지 — 커서가 이걸로 "같은 것을 읽던
+   * 커서인지" 를 판단한다.
    *
    * 정렬해서 적는다. 설정 파일의 키 순서가 바뀌었다고 전체를 다시 읽으면 안 된다.
+   *
+   * 줄기가 둘이다 — `eas`(`SCHEMA_UIDS`) 와 `eas-v2`(`SCHEMA_UIDS_V2`). 한 묶음에
+   * 섞으면 `eas` 의 scope 가 바뀌어 처음부터 다시 읽는다 (`SCHEMA_UIDS_V2` 머리말).
    */
-  get scope(): string {
-    return [...this.schemaUids].map((u) => u.toLowerCase()).sort().join(",");
+  static scopeOf(schemaUids: Record<string, string>): string {
+    return Object.values(schemaUids)
+      .map((u) => u.toLowerCase())
+      .sort()
+      .join(",");
   }
 
-  private get schemaUids(): Hex[] {
-    return Object.values(SCHEMA_UIDS) as Hex[];
-  }
-
-  async index(from: bigint, to: bigint): Promise<EasResult> {
-    const schemaUID = this.schemaUids;
+  async index(schemaUids: Record<string, string>, from: bigint, to: bigint): Promise<EasResult> {
+    const schemaUID = Object.values(schemaUids) as Hex[];
+    if (schemaUID.length === 0) return {attested: 0, revoked: 0};
 
     const attested = await this.rpc.getLogsChunked(from, to, (fromBlock, toBlock) =>
       this.rpc.client.getLogs({

@@ -1,7 +1,7 @@
 import type {NextApiRequest, NextApiResponse} from "next";
 import type {Address} from "viem";
-import {isAddress} from "@/lib/chain";
-import {readChainCampaign, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
+import {isAddress, isV2} from "@/lib/chain";
+import {readChainCampaign, readClaimable, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
 import {readCampaignMetasFor} from "@/lib/chain/onchain";
 import {paidInvites, readPerfAttestations, isUsed} from "@/lib/server/ledger";
 import {identitiesForDisplay} from "@/lib/server/identityIndex";
@@ -67,12 +67,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
 
   const who = address as Address;
   const campaigns: Record<number, CampaignStatus> = {};
+  /* v2 캠페인의 정산 토큰 — 받을 수 있는 잔고는 토큰별이다 (ESCROW-V2.md §3.2) */
+  const v2Tokens = new Set<string>();
   try {
     let ledger: Awaited<ReturnType<typeof readPerfAttestations>> | null = null;
 
     for (const id of ids) {
       const chain = await readChainCampaign(id);
       if (!chain) continue;
+      if (isV2(id)) v2Tokens.add(chain.token.toLowerCase());
       const metas = (await readCampaignMetasFor(chain, sources())) ?? [];
       const membership = chain.access === 2 ? await readMembership(id, who) : null;
       const status: CampaignStatus = {
@@ -128,7 +131,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   let ranks: MyRank[] | null = null;
   if (slug) ranks = await myRanks(slug, address).catch(() => null);
 
-  const body = {session: {address, xHandle: session?.xHandle ?? null}, campaigns, ranks};
+  /* 받을 수 있는 잔고. 못 읽은 토큰은 null — 0 과 섞지 않는다 */
+  const claimable = await Promise.all(
+    [...v2Tokens].map(async (token) => {
+      const raw = await readClaimable(who, token as Address);
+      return {token, raw: raw === null ? null : raw.toString()};
+    }),
+  );
+
+  const body = {session: {address, xHandle: session?.xHandle ?? null}, campaigns, ranks, claimable};
   memo.set(key, {at: Date.now(), body});
   return res.status(200).json(body);
 }

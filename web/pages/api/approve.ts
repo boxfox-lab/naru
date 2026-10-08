@@ -1,9 +1,9 @@
 import type {NextApiRequest, NextApiResponse} from "next";
 import {keccak256, recoverMessageAddress, toHex, type Address, type Hex} from "viem";
-import {isAddress} from "@/lib/chain";
+import {isAddress, isV2} from "@/lib/chain";
 import {readChainCampaign} from "@/lib/chain/onchain";
 import {approveMessage} from "@/lib/identity/signedMessages";
-import {findPreApproval, issuePreApproval, preApprovalReady, revertCode} from "@/lib/server/attestor";
+import {attestorReady, findPreApproval, issuePreApproval, preApprovalReady, revertCode} from "@/lib/server/attestor";
 
 /**
  * 초안 승인을 체인에 적는다.
@@ -31,14 +31,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     res.setHeader("Allow", "POST");
     return res.status(405).json({error: "POST only"});
   }
-  if (!preApprovalReady()) {
-    /* 설정이 없으면 화면 승인만 한다. 거짓 어테스테이션을 만들지 않는다 */
-    return res.status(200).json({status: "disabled", code: "preapproval_disabled"});
-  }
-
   const {campaignId, recipient, draft, signature} = (req.body ?? {}) as Body;
   if (typeof campaignId !== "number") {
     return res.status(400).json({error: "campaignId is required"});
+  }
+  /* v2 승인 스키마는 코드에 박혀 있다 — 어테스터만 있으면 된다 */
+  if (!(isV2(campaignId) ? attestorReady() : preApprovalReady())) {
+    /* 설정이 없으면 화면 승인만 한다. 거짓 어테스테이션을 만들지 않는다 */
+    return res.status(200).json({status: "disabled", code: "preapproval_disabled"});
   }
   if (typeof recipient !== "string" || !isAddress(recipient)) {
     return res.status(400).json({error: "creator payout address (0x…) is required"});
@@ -66,16 +66,22 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(403).json({error: "not this campaign\u0027s advertiser wallet"});
   }
 
-  /* 이 캠페인 항목들의 briefHash 는 모두 같다 (`fund.ts` 가 캠페인 브리프 하나를 넣는다) */
-  const briefHash = (chain.terms[0]?.briefHash ?? chain.rulesHash) as Hex;
+  /*
+   * 승인이 걸리는 항목 — 사전승인이 켜진 첫 항목. v2 는 승인이 캠페인 · 항목에 묶인다 (보안 리뷰 M1).
+   * v1 은 항목들의 briefHash 가 모두 같아(`fund.ts` 가 캠페인 브리프 하나를 넣는다) 0번을 썼다.
+   */
+  const termId = Math.max(0, chain.terms.findIndex((t) => t.requirePreApproval));
+  const briefHash = (chain.terms[termId]?.briefHash ?? chain.rulesHash) as Hex;
+  const scope = {campaignId, termId};
 
   try {
     /* 이미 있으면 다시 발급하지 않는다 — 승인 버튼을 두 번 눌러도 가스를 두 번 쓰지 않는다 */
-    const already = await findPreApproval(recipient as Address, briefHash);
+    const already = await findPreApproval(recipient as Address, briefHash, scope);
     if (already) return res.status(200).json({status: "already", uid: already});
 
     const uid = await issuePreApproval({
       influencer: recipient as Address,
+      ...scope,
       briefHash,
       draftHash,
     });

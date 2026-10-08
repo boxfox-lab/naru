@@ -64,6 +64,8 @@ export async function payMission(input: {
     conditionHash: missionHash(input.mission),
     noAutoJoin: true,
     refUID: input.refUID,
+    /* v2 는 체인이 이 열쇠로 캠페인 안에서 한 번만 적립한다 — 미션마다 접두사가 이미 붙어 있다 */
+    workKey: input.evidence,
   });
 }
 
@@ -127,7 +129,12 @@ export async function payReferral(input: {
   const verified = chain.terms.map((_, i) => ({mission: verifiedMission(chain, metas, i) ?? undefined}));
   const group = referralGroup(verified, sourceTermId);
   if (group.length === 0) return NONE;
-  const evidence = `ref:${input.postId}`;
+  /*
+   * 트윗 초대와 친구 유지 보너스는 같은 글이다. v2 는 같은 일을 **캠페인 안에서** 한 번만 받으므로
+   * 열쇠를 갈라 둔다 — 같으면 유지 보너스가 "이미 적립됨" 으로 막힌다.
+   */
+  const sourceIsKeep = verifiedMission(chain, metas, sourceTermId)?.template === "keep_post";
+  const evidence = `${sourceIsKeep ? "refkeep" : "ref"}:${input.postId}`;
   const key = `${chain.id}:${group.join(",")}:${evidence}`;
 
   /*
@@ -143,7 +150,7 @@ export async function payReferral(input: {
     const source = verifiedMission(chain, metas, sourceTermId);
     const inviter =
       source?.template === "keep_post"
-        ? await originalInviter(chain, verified, source.params.source as number, evidence)
+        ? await originalInviter(chain, verified, source.params.source as number, `ref:${input.postId}`)
         : await taggedInviter(chain, metas, source, input);
     if (typeof inviter === "object" && inviter !== null) return RETRY;
     if (!inviter) return NONE;
@@ -167,6 +174,13 @@ export async function payReferral(input: {
         } catch (err) {
           const uid = (err as {attestationUid?: Hex}).attestationUid;
           const message = (err as Error).message ?? "";
+          /* v2: 체인이 이미 이 일을 받았다 — 다른 판정이 먼저 적립했다. 끝이다 */
+          if (message.includes("WorkAlreadyAccrued")) return NONE;
+          /* v2: 상한 · 예산에 막히면 발급 자체가 되돌려진다 (uid 없음) — 죽은 증명 없이 바로 다음 항목으로 */
+          if (!uid && FALL_THROUGH.some((name) => message.includes(name))) {
+            issued.delete(key);
+            continue;
+          }
           /* 발급 전에 실패했다 — 아무것도 안 나갔다. 다시 판정한다 */
           if (!uid) {
             issued.delete(key);
@@ -294,7 +308,7 @@ export async function checkKeepPost(input: {
 }): Promise<KeepCheck> {
   const sourceTermId = input.mission.params.source as number;
   const days = input.mission.params.days as number;
-  const paid = await findPaidPost(input.recipient, input.campaignId, sourceTermId, input.postId);
+  const paid = await findPaidPost(input.recipient, input.campaignId, sourceTermId, input.postId, "tweet");
   if (!paid) return {ok: false, status: "keep_not_paid"};
   const availableAt = paid.time + days * 86_400;
   if (Date.now() / 1000 < availableAt) return {ok: false, status: "keep_too_early", availableAt};

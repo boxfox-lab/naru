@@ -1,5 +1,5 @@
 import type {TypeOrmModuleOptions} from "@nestjs/typeorm";
-import {Attestation, Cursor, Membership, Payout} from "@entity";
+import {Accrual, Attestation, Claim, Cursor, Membership, Payout} from "@entity";
 import {DATABASE_URL, IS_PRODUCTION} from "./env";
 
 /**
@@ -12,7 +12,7 @@ import {DATABASE_URL, IS_PRODUCTION} from "./env";
 export const databaseConfig: TypeOrmModuleOptions = {
   type: "postgres",
   url: DATABASE_URL,
-  entities: [Attestation, Cursor, Membership, Payout],
+  entities: [Accrual, Attestation, Claim, Cursor, Membership, Payout],
   migrations: [__dirname + "/../database/migrations/*.{ts,js}"],
   migrationsTableName: "migrations",
   synchronize: false,

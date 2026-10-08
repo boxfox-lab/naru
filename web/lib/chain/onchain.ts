@@ -16,6 +16,12 @@ import {
   EAS_ADDRESS,
   ESCROW_ADDRESS,
   ESCROW_FROM_BLOCK,
+  ESCROW_V2_ADDRESS,
+  ESCROW_V2_FROM_BLOCK,
+  PERF_V2_SCHEMA_UID,
+  V2_FIRST_CAMPAIGN_ID,
+  escrowFor,
+  isV2,
   GIWA_SEPOLIA,
   LOG_MAX_SPAN,
   type EthereumProvider,
@@ -70,6 +76,69 @@ export const ESCROW_ABI = parseAbi([
 ]);
 
 /**
+ * 에스크로 v2 (ESCROW-V2.md). 게터가 구조체를 돌려주고 칸이 다르다 — 항목에 스키마 · 검증자가 없고,
+ * `released` 대신 `accrued` · `refunded`, 모집 방식 번호가 다르다(Allowlist 0 · Reputation 1).
+ * 읽는 쪽은 `campaignTuple` · `termTuple` 로 **v1 모양으로 맞춰** 받는다 — 화면 · 서버의
+ * `access === 2`(평판) 같은 비교를 그대로 둘 수 있게.
+ */
+export const ESCROW_V2_ABI = parseAbi([
+  "struct Campaign { address brand; uint64 deadline; uint8 access; bool cancelled; uint8 termCount; address token; uint32 claimGrace; uint32 disputeWindow; address attestor; bytes32 rulesHash; uint128 funded; uint128 accrued; uint128 refunded; }",
+  "struct Term { bytes32 briefHash; uint128 unitPrice; uint120 maxUnitsPerInfluencer; bool requirePreApproval; uint128 budget; uint128 spent; uint64 retentionPeriod; }",
+  "struct Eligibility { uint32 minScore; uint32 minCategoryCount; uint64 minFollowers; bytes32 category; bytes32 platform; }",
+  "function campaigns(uint256) view returns (Campaign)",
+  "function terms(uint256, uint256) view returns (Term)",
+  "function eligibility(uint256) view returns (Eligibility)",
+  "function nextCampaignId() view returns (uint256)",
+  "function joined(uint256, address) view returns (bool)",
+  "function allowlisted(uint256, address) view returns (bool)",
+  "function frozen(uint256, address) view returns (bool)",
+  "function unitsAccrued(uint256, uint256, address) view returns (uint128)",
+  "function workUsed(uint256, bytes32) view returns (bool)",
+  "function claimable(address, address) view returns (uint256)",
+  "function nonces(address) view returns (uint256)",
+  "function claim(address token, address to) returns (uint256)",
+  "function claimBySig(address who, address token, address to, uint256 deadline, bytes sig) returns (uint256)",
+  "event Joined(uint256 indexed campaignId, address indexed influencer)",
+  "event Accrued(uint256 indexed campaignId, uint256 indexed termId, address indexed influencer, uint256 amount, bytes32 uid)",
+  "event Claimed(address indexed who, address indexed token, address to, uint256 amount)",
+]);
+
+/** v1 `campaigns()` 와 같은 칸 순서. 마지막 칸은 v1 `released` · v2 `accrued` (나간 것 = 적립된 것) */
+type CampaignTuple = readonly [Address, bigint, number, boolean, number, Address, number, number, Address, Hex, bigint, bigint];
+type TermTuple = readonly [Hex, Hex, bigint, bigint, boolean, bigint, bigint, Address, bigint];
+type EligTuple = readonly [number, number, bigint, bigint, Hex, Hex];
+
+const ZERO_ADDR = "0x0000000000000000000000000000000000000000" as Address;
+
+/** v2 모집 번호 → v1 번호 (Allowlist 1 · Reputation 2). 화면 · 서버는 v1 번호로 비교한다 */
+const V2_ACCESS_TO_V1 = [1, 2];
+
+async function campaignTuple(pub: ReturnType<typeof client>, id: number): Promise<CampaignTuple> {
+  if (!isV2(id)) {
+    return pub.readContract({address: escrowFor(id) as Address, abi: ESCROW_ABI, functionName: "campaigns", args: [BigInt(id)]});
+  }
+  const c = await pub.readContract({address: ESCROW_V2_ADDRESS as Address, abi: ESCROW_V2_ABI, functionName: "campaigns", args: [BigInt(id)]});
+  return [c.brand, c.deadline, V2_ACCESS_TO_V1[c.access] ?? 0, c.cancelled, c.termCount, c.token, c.claimGrace, c.disputeWindow, c.attestor, c.rulesHash, c.funded, c.accrued] as const;
+}
+
+async function termTuple(pub: ReturnType<typeof client>, id: number, termId: number): Promise<TermTuple> {
+  if (!isV2(id)) {
+    return pub.readContract({address: escrowFor(id) as Address, abi: ESCROW_ABI, functionName: "terms", args: [BigInt(id), BigInt(termId)]});
+  }
+  const t = await pub.readContract({address: ESCROW_V2_ADDRESS as Address, abi: ESCROW_V2_ABI, functionName: "terms", args: [BigInt(id), BigInt(termId)]});
+  /* v2 항목에는 스키마 칸이 없다 — 적립 스키마 하나다 */
+  return [PERF_V2_SCHEMA_UID as Hex, t.briefHash, t.unitPrice, t.maxUnitsPerInfluencer, t.requirePreApproval, t.budget, t.spent, ZERO_ADDR, t.retentionPeriod] as const;
+}
+
+async function eligibilityTuple(pub: ReturnType<typeof client>, id: number): Promise<EligTuple> {
+  if (!isV2(id)) {
+    return pub.readContract({address: escrowFor(id) as Address, abi: ESCROW_ABI, functionName: "eligibility", args: [BigInt(id)]});
+  }
+  const e = await pub.readContract({address: ESCROW_V2_ADDRESS as Address, abi: ESCROW_V2_ABI, functionName: "eligibility", args: [BigInt(id)]});
+  return [e.minScore, e.minCategoryCount, e.minFollowers, 0n, e.category, e.platform] as const;
+}
+
+/**
  * 토큰 최소 단위 → 토큰 수량.
  *
  * ⚠️ 이 값은 **원화가 아니다.** 예전 이름이 `toWon` 이라 화면에서 ₩ 를 붙여 쓰고
@@ -86,6 +155,9 @@ function client() {
 function escrow(): Address {
   return ESCROW_ADDRESS as Address;
 }
+
+/** v2 가 켜져 있는가 — 주소가 있으면 */
+const V2_ENABLED = /^0x[0-9a-fA-F]{40}$/.test(ESCROW_V2_ADDRESS);
 
 /* ─────────────────────────────── 읽기 ─────────────────────────────── */
 
@@ -116,12 +188,7 @@ export interface OnchainTerm {
 export async function readCampaign(id: number, decimals = 18): Promise<OnchainCampaign | null> {
   if (!CHAIN_ENABLED) return null;
   try {
-    const c = await client().readContract({
-      address: escrow(),
-      abi: ESCROW_ABI,
-      functionName: "campaigns",
-      args: [BigInt(id)],
-    });
+    const c = await campaignTuple(client(), id);
     /* 존재하지 않는 id는 0으로 채워져 돌아온다 */
     if (c[0] === "0x0000000000000000000000000000000000000000") return null;
     return {
@@ -143,14 +210,7 @@ export async function readTerms(id: number, count: number, decimals = 18): Promi
   if (!CHAIN_ENABLED || count <= 0) return [];
   try {
     const rows = await Promise.all(
-      Array.from({length: count}, (_, i) =>
-        client().readContract({
-          address: escrow(),
-          abi: ESCROW_ABI,
-          functionName: "terms",
-          args: [BigInt(id), BigInt(i)],
-        }),
-      ),
+      Array.from({length: count}, (_, i) => termTuple(client(), id, i)),
     );
     return rows.map((t, index) => ({
       index,
@@ -171,8 +231,8 @@ export async function readMembership(id: number, who: Address) {
   if (!CHAIN_ENABLED) return null;
   try {
     const [isJoined, isFrozen] = await Promise.all([
-      client().readContract({address: escrow(), abi: ESCROW_ABI, functionName: "joined", args: [BigInt(id), who]}),
-      client().readContract({address: escrow(), abi: ESCROW_ABI, functionName: "frozen", args: [BigInt(id), who]}),
+      client().readContract({address: escrowFor(id) as Address, abi: ESCROW_ABI, functionName: "joined", args: [BigInt(id), who]}),
+      client().readContract({address: escrowFor(id) as Address, abi: ESCROW_ABI, functionName: "frozen", args: [BigInt(id), who]}),
     ]);
     return {joined: isJoined, frozen: isFrozen};
   } catch {
@@ -197,12 +257,20 @@ export async function readUnitsClaimed(
 ): Promise<number | null> {
   if (!CHAIN_ENABLED) return null;
   try {
-    const raw = await client().readContract({
-      address: escrow(),
-      abi: ESCROW_ABI,
-      functionName: "unitsClaimed",
-      args: [BigInt(id), BigInt(termId), who],
-    });
+    /* v2 는 같은 값을 `unitsAccrued` 로 센다 (적립된 건수) */
+    const raw = isV2(id)
+      ? await client().readContract({
+          address: ESCROW_V2_ADDRESS as Address,
+          abi: ESCROW_V2_ABI,
+          functionName: "unitsAccrued",
+          args: [BigInt(id), BigInt(termId), who],
+        })
+      : await client().readContract({
+          address: escrow(),
+          abi: ESCROW_ABI,
+          functionName: "unitsClaimed",
+          args: [BigInt(id), BigInt(termId), who],
+        });
     return Number(raw);
   } catch {
     return null;
@@ -223,6 +291,15 @@ export interface OnchainPayout {
  */
 export async function readPayouts(id: number, who: Address, decimals = 18): Promise<OnchainPayout[]> {
   if (!CHAIN_ENABLED) return [];
+  if (isV2(id)) {
+    try {
+      return (await readV2Accruals())
+        .filter((a) => a.campaignId === id && a.influencer.toLowerCase() === who.toLowerCase())
+        .map((a) => ({termId: a.termId, amount: rawToTokenUnits(a.amountRaw, decimals), txHash: a.txHash, blockNumber: a.blockNumber}));
+    } catch {
+      return [];
+    }
+  }
   try {
     const pub = client();
     const head = await pub.getBlockNumber();
@@ -277,13 +354,63 @@ export async function readAllPaid(): Promise<PaidEvent[]> {
   const raw = await getLogsCached("escrow:all", ESCROW_FROM_BLOCK, head, (fromBlock, toBlock) =>
     pub.getLogs({address: escrow(), fromBlock, toBlock}),
   );
-  return parseEventLogs({abi: ESCROW_ABI, eventName: "Paid", logs: raw}).map((l) => ({
+  const v1 = parseEventLogs({abi: ESCROW_ABI, eventName: "Paid", logs: raw}).map((l) => ({
     campaignId: Number(l.args.campaignId),
     termId: Number(l.args.termId),
     influencer: l.args.influencer,
     amountRaw: l.args.amount,
     blockNumber: l.blockNumber,
   }));
+  /* v2 는 지급 대신 적립이다. 순위는 "번 만큼" 이라 적립을 같이 센다 (받았는지와 무관) */
+  const v2 = (await readV2Accruals()).map(({txHash: _tx, ...rest}) => rest);
+  return [...v1, ...v2];
+}
+
+export interface AccruedEvent extends PaidEvent {
+  txHash: Hex;
+}
+
+/** v2 적립 전부 (`Accrued`). 못 읽으면 던진다. v2 가 꺼져 있으면 빈 배열 */
+export async function readV2Accruals(): Promise<AccruedEvent[]> {
+  if (!V2_ENABLED) return [];
+  const pub = client();
+  const head = await pub.getBlockNumber();
+  const raw = await getLogsCached("escrow-v2:all", ESCROW_V2_FROM_BLOCK, head, (fromBlock, toBlock) =>
+    pub.getLogs({address: ESCROW_V2_ADDRESS as Address, fromBlock, toBlock}),
+  );
+  return parseEventLogs({abi: ESCROW_V2_ABI, eventName: "Accrued", logs: raw}).map((l) => ({
+    campaignId: Number(l.args.campaignId),
+    termId: Number(l.args.termId),
+    influencer: l.args.influencer,
+    amountRaw: l.args.amount,
+    blockNumber: l.blockNumber,
+    txHash: l.transactionHash,
+  }));
+}
+
+/** 이 사람이 이 토큰으로 받을 수 있는 잔고 (v2). 못 읽으면 null */
+export async function readClaimable(who: Address, token: Address): Promise<bigint | null> {
+  if (!V2_ENABLED) return 0n;
+  try {
+    return await client().readContract({
+      address: ESCROW_V2_ADDRESS as Address,
+      abi: ESCROW_V2_ABI,
+      functionName: "claimable",
+      args: [who, token],
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** 같은 일이 이 캠페인에서 이미 적립됐는가 (v2 `workUsed`). 못 읽으면 던진다 */
+export async function readWorkUsed(campaignId: number, workId: Hex): Promise<boolean> {
+  return client().readContract({
+    address: ESCROW_V2_ADDRESS as Address,
+    abi: ESCROW_V2_ABI,
+    functionName: "workUsed",
+    args: [BigInt(campaignId), workId],
+  });
 }
 
 /* ──────────────────── 캠페인 목록 (체인이 원본) ────────────────────
@@ -569,6 +696,23 @@ export async function readCampaignCount(): Promise<number> {
   return Number(n);
 }
 
+/** 존재하는 캠페인 id 전부 — v1 0…n-1 · v2 1,000,000…m-1 */
+export async function readCampaignIds(): Promise<number[]> {
+  if (!CHAIN_ENABLED) return [];
+  const [v1, v2] = await Promise.all([
+    readCampaignCount(),
+    V2_ENABLED
+      ? client()
+          .readContract({address: ESCROW_V2_ADDRESS as Address, abi: ESCROW_V2_ABI, functionName: "nextCampaignId"})
+          .then(Number)
+      : Promise.resolve(V2_FIRST_CAMPAIGN_ID),
+  ]);
+  return [
+    ...Array.from({length: v1}, (_, i) => i),
+    ...Array.from({length: Math.max(0, v2 - V2_FIRST_CAMPAIGN_ID)}, (_, i) => V2_FIRST_CAMPAIGN_ID + i),
+  ];
+}
+
 /**
  * 캠페인 한 건을 항목·자격까지 통째로. **없으면 `null`, 못 읽으면 던진다.**
  *
@@ -583,30 +727,13 @@ export async function readCampaignCount(): Promise<number> {
 export async function readChainCampaign(id: number): Promise<ChainCampaign | null> {
   if (!CHAIN_ENABLED) return null;
   const pub = client();
-  const c = await pub.readContract({
-    address: escrow(),
-    abi: ESCROW_ABI,
-    functionName: "campaigns",
-    args: [BigInt(id)],
-  });
+  const c = await campaignTuple(pub, id);
   if (c[0] === "0x0000000000000000000000000000000000000000") return null;
 
   const termCount = Number(c[4]);
   const [elig, ...rows] = await Promise.all([
-    pub.readContract({
-      address: escrow(),
-      abi: ESCROW_ABI,
-      functionName: "eligibility",
-      args: [BigInt(id)],
-    }),
-    ...Array.from({length: termCount}, (_, i) =>
-      pub.readContract({
-        address: escrow(),
-        abi: ESCROW_ABI,
-        functionName: "terms",
-        args: [BigInt(id), BigInt(i)],
-      }),
-    ),
+    eligibilityTuple(pub, id),
+    ...Array.from({length: termCount}, (_, i) => termTuple(pub, id, i)),
   ]);
 
   return {
@@ -892,8 +1019,14 @@ export async function readJoinedCounts(): Promise<Map<number, number> | null> {
           toBlock,
         }),
     );
+    /* v2 참여도 같은 이벤트다. id 대역이 안 겹쳐서 한 Map 에 같이 센다 */
+    const v2logs = V2_ENABLED
+      ? await getLogsCached("escrow-v2:joined", ESCROW_V2_FROM_BLOCK, head, (fromBlock, toBlock) =>
+          pub.getLogs({address: ESCROW_V2_ADDRESS as Address, event: JOINED_EVENT, fromBlock, toBlock}),
+        )
+      : [];
     /* 같은 사람이 두 번 들어올 수는 없다 (컨트랙트가 막는다). 로그 수가 곧 인원이다 */
-    for (const l of logs) {
+    for (const l of [...logs, ...v2logs]) {
       const id = Number(l.args.campaignId);
       out.set(id, (out.get(id) ?? 0) + 1);
     }
@@ -933,10 +1066,10 @@ const CAMPAIGN_BATCH = 4;
  *
  * 쪼개도 전체 시간은 거의 그대로다 — 요청 수는 같고 왕복만 겹쳐 간다.
  */
-async function readCampaignsBatched(count: number): Promise<(ChainCampaign | null)[]> {
+async function readCampaignsBatched(all: number[]): Promise<(ChainCampaign | null)[]> {
   const out: (ChainCampaign | null)[] = [];
-  for (let i = 0; i < count; i += CAMPAIGN_BATCH) {
-    const ids = Array.from({length: Math.min(CAMPAIGN_BATCH, count - i)}, (_, n) => i + n);
+  for (let i = 0; i < all.length; i += CAMPAIGN_BATCH) {
+    const ids = all.slice(i, i + CAMPAIGN_BATCH);
     out.push(...(await Promise.all(ids.map((id) => readChainCampaign(id)))));
   }
   return out;
@@ -957,11 +1090,11 @@ export interface CampaignSources {
 }
 
 export async function listChainCampaigns(src: CampaignSources = {}): Promise<ChainListed[]> {
-  const count = await readCampaignCount();
-  if (count <= 0) return [];
+  const ids = await readCampaignIds();
+  if (ids.length === 0) return [];
 
   const [chains, metas, joined] = await Promise.all([
-    readCampaignsBatched(count),
+    readCampaignsBatched(ids),
     (src.metas ?? readCampaignMetas)(),
     (src.joined ?? readJoinedCounts)(),
   ]);

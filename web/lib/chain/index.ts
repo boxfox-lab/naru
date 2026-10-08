@@ -44,6 +44,27 @@ export const ESCROW_ADDRESS = (process.env.NEXT_PUBLIC_ESCROW_ADDRESS ?? "").tri
  */
 export const ATTESTOR_ADDRESS = (process.env.NEXT_PUBLIC_ATTESTOR_ADDRESS ?? "").trim();
 
+/* ────────────────────── 에스크로 v2 (ESCROW-V2.md) ──────────────────────
+ * 증명이 들어오면 적립되고 받는 사람이 원할 때 받는다. v1 과 **같이 산다** —
+ * v2 캠페인 id 는 1,000,000 부터라 id 만 보고 어느 에스크로인지 안다 (`escrowFor`).
+ * 주소 · 스키마는 공개값이라 기본값을 코드에 둔다. 빌드 때 박히는 `NEXT_PUBLIC_*` 를
+ * Jenkins 잡에 새로 넣지 않아도 된다 (잡 설정을 바꾸려면 Jenkins 재시작이 필요하다).
+ * ──────────────────────────────────────────────────────────────────── */
+export const ESCROW_V2_ADDRESS = (
+  (process.env.NEXT_PUBLIC_ESCROW_V2_ADDRESS ?? "").trim() || "0x431333FF1FacB1224b30d13155FAc87Adf468Aa0"
+);
+/** v2 프록시 배포 블록 (DEPLOY.md §에스크로 v2) */
+export const ESCROW_V2_FROM_BLOCK = BigInt((process.env.NEXT_PUBLIC_ESCROW_V2_FROM_BLOCK ?? "").trim() || "38095508");
+export const V2_FIRST_CAMPAIGN_ID = 1_000_000;
+export const JOIN_V2_SCHEMA_UID = "0x9f4686d5549b7ce7901dbd6a8b16a801964d29413b75403abbcd18f4e812f683";
+export const PERF_V2_SCHEMA_UID = "0xcb164eaf1e4c9cdc5f0b6595a5e6a6abbef0a38845eee0796d5e25ab8310fedb";
+export const PREAPPROVAL_V2_SCHEMA_UID = "0x6129028349364d805d7a858b82e65e293351ba60ee1e40efcf1e8de7409d9d4d";
+
+/** 이 캠페인은 v2(적립 · 받기)인가 — id 대역으로 가른다 */
+export const isV2 = (campaignId: number | bigint) => Number(campaignId) >= V2_FIRST_CAMPAIGN_ID;
+/** 이 캠페인의 에스크로 주소 */
+export const escrowFor = (campaignId: number | bigint) => (isV2(campaignId) ? ESCROW_V2_ADDRESS : ESCROW_ADDRESS);
+
 /** 예치 트랜잭션을 실제로 보낼 수 있는가 (UX.md §8.2) */
 export const CHAIN_ENABLED = /^0x[0-9a-fA-F]{40}$/.test(ESCROW_ADDRESS);
 

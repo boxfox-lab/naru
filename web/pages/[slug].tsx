@@ -1,7 +1,7 @@
 import Head from "next/head";
 import {useRouter} from "next/router";
 import {useEffect, useState} from "react";
-import {MissionActions, SeasonGate, type Viewer} from "@/components/project/MissionActions";
+import {ClaimBanner, MissionActions, SeasonGate, type Viewer} from "@/components/project/MissionActions";
 import {readMissionStatus, readSession, type MissionStatusResponse} from "@/remotes";
 import Link from "next/link";
 import type {GetStaticPaths, GetStaticProps} from "next";
@@ -220,6 +220,7 @@ function ProjectBody({
   return (
     <>
       <Block>
+        <ClaimBanner viewer={viewer} campaigns={open} />
         <h2 className="mt-10 text-[18px] font-bold text-fg">{P.openTitle}</h2>
         {open.length === 0 ? (
           <p className="mt-4 text-[14px] text-muted">{P.openEmpty}</p>

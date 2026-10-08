@@ -1,18 +1,25 @@
 import {Module} from "@nestjs/common";
 import {TypeOrmModule} from "@nestjs/typeorm";
-import {Attestation, Cursor, Membership, Payout} from "@entity";
+import {Accrual, Attestation, Claim, Cursor, Membership, Payout} from "@entity";
 import {ChainModule} from "@module/chain/chain.module";
 import {CursorService} from "./cursor.service";
 import {EasIndexerService} from "./eas-indexer.service";
 import {EscrowIndexerService} from "./escrow-indexer.service";
+import {EscrowV2IndexerService} from "./escrow-v2-indexer.service";
 import {IndexerService} from "./indexer.service";
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Attestation, Cursor, Membership, Payout]),
+    TypeOrmModule.forFeature([Accrual, Attestation, Claim, Cursor, Membership, Payout]),
     ChainModule,
   ],
-  providers: [CursorService, EasIndexerService, EscrowIndexerService, IndexerService],
+  providers: [
+    CursorService,
+    EasIndexerService,
+    EscrowIndexerService,
+    EscrowV2IndexerService,
+    IndexerService,
+  ],
   /*
    * 읽기 쪽이 "어디까지 색인됐는지" 를 응답에 같이 넣는다.
    * `IndexerService` 는 "머리까지 따라붙었는가" 를 들고 있다 — 커서는 블록 번호만

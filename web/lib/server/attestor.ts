@@ -14,8 +14,19 @@ import {
 } from "viem";
 import {privateKeyToAccount} from "viem/accounts";
 import {nonceManager} from "viem";
-import {EAS_ADDRESS, ESCROW_ADDRESS, ESCROW_FROM_BLOCK, GIWA_SEPOLIA} from "@/lib/chain";
-import {getLogsChunked} from "@/lib/chain/onchain";
+import {
+  EAS_ADDRESS,
+  ESCROW_ADDRESS,
+  ESCROW_FROM_BLOCK,
+  ESCROW_V2_ADDRESS,
+  ESCROW_V2_FROM_BLOCK,
+  GIWA_SEPOLIA,
+  JOIN_V2_SCHEMA_UID,
+  PERF_V2_SCHEMA_UID,
+  PREAPPROVAL_V2_SCHEMA_UID,
+  isV2,
+} from "@/lib/chain";
+import {ESCROW_V2_ABI, getLogsChunked} from "@/lib/chain/onchain";
 import {rpcTransport} from "@/lib/chain/rpc";
 
 /** 사전승인을 찾을 때 쓴다. struct 줄이 섞이면 parseAbi 색인이 밀려서 따로 둔다 */
@@ -82,6 +93,34 @@ const EAS_ABI = parseAbi([
   "struct AttestationRequest { bytes32 schema; AttestationRequestData data; }",
   "function attest(AttestationRequest request) payable returns (bytes32)",
   "event Attested(address indexed recipient, address indexed attester, bytes32 uid, bytes32 indexed schemaUID)",
+  /*
+   * v2 는 리졸버(에스크로)가 발급 tx 안에서 되돌린다 — 되돌림 이유가 EAS 호출에서 올라온다.
+   * 이름을 넣어 둬야 viem 이 이름으로 풀어 준다 (`revertCode` · 초대의 다음 항목 넘어가기)
+   */
+  "error WorkAlreadyAccrued()",
+  "error UnitCapReached()",
+  "error TermBudgetExhausted()",
+  "error ClaimWindowClosed()",
+  "error CampaignCancelled()",
+  "error UntrustedAttester()",
+  "error NotEligible()",
+  "error NotAllowlisted()",
+  "error AlreadyJoined()",
+  "error FollowersTooLow()",
+  "error ScoreTooLow()",
+  "error CategoryMismatch()",
+  "error PlatformMismatch()",
+  "error DeadlinePassed()",
+  "error Frozen()",
+  "error PreApprovalRequired()",
+  "error PreApprovalInvalid()",
+  "error BriefMismatch()",
+  "error ScopeMismatch()",
+  "error AttestationReused()",
+  "error AttestationExpired()",
+  "error UnknownSchema()",
+  "error UnknownTerm()",
+  "error Paused()",
 ]);
 
 const ESCROW_ABI = parseAbi([
@@ -117,6 +156,9 @@ const ESCROW_ABI = parseAbi([
  * (`t.errors.revert` · `apiErrorText`). 여기 없는 이름은 원문 그대로 흘린다.
  */
 export const REVERT_CODES = [
+  "WorkAlreadyAccrued",
+  "CampaignCancelled",
+  "Frozen",
   "UnitCapReached",
   "AttestationReused",
   "TermBudgetExhausted",
@@ -146,6 +188,8 @@ async function attest(args: {
   data: Hex;
   /** 사전승인 어테스테이션을 가리킨다. 컨트랙트가 이 고리를 따라가서 검증한다 */
   refUID?: Hex;
+  /** v2 참여 · 적립 스키마는 철회 불가로 등록돼 있다 — true 로 보내면 EAS 가 되돌린다 */
+  revocable?: boolean;
 }): Promise<Hex> {
   const {wallet, pub} = clients();
   const hash = await wallet.writeContract({
@@ -158,7 +202,7 @@ async function attest(args: {
         data: {
           recipient: args.recipient,
           expirationTime: 0n,
-          revocable: true,
+          revocable: args.revocable ?? true,
           refUID: args.refUID ?? ZERO_UID,
           data: args.data,
           value: 0n,
@@ -201,12 +245,26 @@ export function preApprovalReady(): boolean {
  */
 export async function issuePreApproval(input: {
   influencer: Address;
+  /** v2 캠페인이면 승인이 이 캠페인 · 항목에 묶인다 (ESCROW-V2.md · 보안 리뷰 M1) */
+  campaignId?: number;
+  termId?: number;
   briefHash: Hex;
   /** 승인한 초안 본문의 해시. 무엇을 승인했는지 나중에 대조할 수 있게 남긴다 */
   draftHash: Hex;
   /** 결정적 규칙 통과 비트맵 */
   checksPassed?: number;
 }): Promise<Hex> {
+  if (input.campaignId !== undefined && isV2(input.campaignId)) {
+    if (!attestorReady()) throw new Error("attestor is not configured (ATTESTOR_PRIVATE_KEY)");
+    return attest({
+      schema: PREAPPROVAL_V2_SCHEMA_UID as Hex,
+      recipient: input.influencer,
+      data: encodeAbiParameters(
+        [{type: "uint256"}, {type: "uint256"}, {type: "bytes32"}, {type: "bytes32"}],
+        [BigInt(input.campaignId), BigInt(input.termId ?? 0), input.briefHash, input.draftHash],
+      ),
+    });
+  }
   if (!preApprovalReady()) throw new Error("PREAPPROVAL_SCHEMA_UID is not set");
   return attest({
     schema: PREAPPROVAL_SCHEMA as Hex,
@@ -242,7 +300,9 @@ export async function issuePreApproval(input: {
 export async function findPreApproval(
   influencer: Address,
   briefHash: Hex,
+  scope?: {campaignId: number; termId: number},
 ): Promise<Hex | null> {
+  if (scope && isV2(scope.campaignId)) return findPreApprovalV2(influencer, briefHash, scope);
   if (!preApprovalReady()) return null;
   const {pub, account} = clients();
   try {
@@ -279,6 +339,54 @@ export async function findPreApproval(
   }
   return null;
 }
+
+/**
+ * v2 승인 찾기 — 이 캠페인 · 항목 · 규칙 해시에 맞고, **아직 안 쓴** 것. 승인 한 장은 적립 한 번이다
+ * (`preApprovalUsed`). 쓴 것을 다시 걸면 발급이 되돌려진다 — 가스만 쓴다.
+ */
+async function findPreApprovalV2(
+  influencer: Address,
+  briefHash: Hex,
+  scope: {campaignId: number; termId: number},
+): Promise<Hex | null> {
+  const {pub, account} = clients();
+  try {
+    const head = await pub.getBlockNumber();
+    const logs = await getLogsChunked(ESCROW_V2_FROM_BLOCK, head, (fromBlock, toBlock) =>
+      pub.getLogs({
+        address: EAS_ADDRESS as Address,
+        event: ATTESTED_EVENT,
+        args: {schemaUID: PREAPPROVAL_V2_SCHEMA_UID as Hex, attester: account.address, recipient: influencer},
+        fromBlock,
+        toBlock,
+      }),
+    );
+    const want = encodeAbiParameters(
+      [{type: "uint256"}, {type: "uint256"}, {type: "bytes32"}],
+      [BigInt(scope.campaignId), BigInt(scope.termId), briefHash],
+    ).toLowerCase();
+    for (const log of logs.reverse()) {
+      const uid = log.args.uid as Hex;
+      const a = await pub
+        .readContract({address: EAS_ADDRESS as Address, abi: EAS_READ_ABI, functionName: "getAttestation", args: [uid]})
+        .catch(() => null);
+      if (!a || a.revocationTime > 0n) continue;
+      if (!a.data.toLowerCase().startsWith(want)) continue;
+      const used = await pub.readContract({
+        address: ESCROW_V2_ADDRESS as Address,
+        abi: PREAPPROVAL_USED_ABI,
+        functionName: "preApprovalUsed",
+        args: [uid],
+      });
+      if (!used) return uid;
+    }
+  } catch {
+    /* 못 찾으면 null. 지어내지 않는다 */
+  }
+  return null;
+}
+
+const PREAPPROVAL_USED_ABI = parseAbi(["function preApprovalUsed(bytes32) view returns (bool)"]);
 
 export interface PayoutInput {
   campaignId: number;
@@ -317,6 +425,11 @@ export interface PayoutInput {
    * 컨트랙트는 사전승인 항목에서만 refUID 를 읽으므로 그 외 항목에는 무해하다. 사전승인이 이긴다.
    */
   refUID?: Hex;
+  /**
+   * v2: "같은 일" 의 열쇠 문자열. 체인이 `keccak256(toHex(workKey))` 를 캠페인 안에서 한 번만 적립한다.
+   * 없으면 `post:<글 id>`. 미션마다 접두사가 다르다 — `MissionWork` (`lib/server/missions.ts`)
+   */
+  workKey?: string;
 }
 
 export interface PayoutResult {
@@ -325,8 +438,11 @@ export interface PayoutResult {
   preApprovalUid?: Hex;
   joinTx?: Hex;
   attestTx: Hex;
-  payTx: Hex;
+  /** v1 만. v2 는 지급 tx 가 없다 — 증명이 곧 적립이고, 받기는 받는 사람이 한다 */
+  payTx?: Hex;
   attestationUid: Hex;
+  /** v2: 적립됐다 (지급이 아니라). 화면이 "받기" 를 안내한다 */
+  accrued?: boolean;
 }
 
 export interface JoinInput {
@@ -361,6 +477,7 @@ export interface JoinResult {
  */
 export async function joinOnchain(input: JoinInput): Promise<JoinResult> {
   if (!attestorReady()) throw new Error("attestor is not configured (ATTESTOR_PRIVATE_KEY)");
+  if (isV2(input.campaignId)) return joinOnchainV2(input);
   const {wallet, pub} = clients();
   const escrow = ESCROW_ADDRESS as Address;
   const id = BigInt(input.campaignId);
@@ -426,6 +543,116 @@ export async function joinOnchain(input: JoinInput): Promise<JoinResult> {
 }
 
 /**
+ * v2 참여 — 참여 증명 하나. 에스크로(리졸버)가 문턱과 비교하고 통과하면 그 자리에서 `joined` 가 된다.
+ * 지정 모집(Allowlist)은 광고주가 명단에 넣는 것이 참여라 여기서 할 일이 없다.
+ */
+async function joinOnchainV2(input: JoinInput): Promise<JoinResult> {
+  const {pub} = clients();
+  const id = BigInt(input.campaignId);
+  const c = await pub.readContract({address: ESCROW_V2_ADDRESS as Address, abi: ESCROW_V2_ABI, functionName: "campaigns", args: [id]});
+  if (c.access !== 1) return {already: false, skipped: "not_reputation"};
+  const already = await pub.readContract({
+    address: ESCROW_V2_ADDRESS as Address,
+    abi: ESCROW_V2_ABI,
+    functionName: "joined",
+    args: [id, input.influencer],
+  });
+  if (already) return {already: true};
+  const uid = await attest({
+    schema: JOIN_V2_SCHEMA_UID as Hex,
+    recipient: input.influencer,
+    revocable: false,
+    /* 순서가 리졸버의 abi.decode 와 한 칸도 어긋나면 안 된다 (`CampaignEscrowV2._onJoin`) */
+    data: encodeAbiParameters(
+      [{type: "uint256"}, {type: "uint32"}, {type: "bytes32"}, {type: "uint32"}, {type: "uint64"}, {type: "bytes32"}],
+      [
+        id,
+        Math.round(input.credential.score * 10),
+        b32(input.credential.category),
+        1,
+        BigInt(input.credential.followers),
+        b32(input.credential.platform),
+      ],
+    ),
+  });
+  return {already: false, credentialUid: uid, joinTx: uid};
+}
+
+/**
+ * v2 적립 — 증명 하나. 리졸버가 확인 · 중복(workId) · 상한 · 예산을 보고 통과하면 그 사람 잔고에 적립한다.
+ * 막히면 발급 tx 가 되돌려진다 — "증명만 있고 적립은 안 된" 상태가 없다. 지급 tx 는 없다.
+ */
+async function payOnchainV2(input: PayoutInput): Promise<PayoutResult> {
+  const {pub, account} = clients();
+  const id = BigInt(input.campaignId);
+  const c = await pub.readContract({address: ESCROW_V2_ADDRESS as Address, abi: ESCROW_V2_ABI, functionName: "campaigns", args: [id]});
+  if (c.attestor.toLowerCase() !== account.address.toLowerCase()) {
+    throw new Error(`this campaign\u0027s attestor is not us (${c.attestor})`);
+  }
+  const out: Partial<PayoutResult> = {};
+  if (c.access === 1) {
+    if (input.noAutoJoin) {
+      const joined = await pub.readContract({address: ESCROW_V2_ADDRESS as Address, abi: ESCROW_V2_ABI, functionName: "joined", args: [id, input.recipient]});
+      if (!joined) throw new Error("NotEligible: recipient has not joined");
+    } else {
+      const j = await joinOnchainV2({
+        campaignId: input.campaignId,
+        influencer: input.recipient,
+        credential: input.credential,
+        sourceHash: input.sourceHash,
+      });
+      out.credentialTx = j.credentialUid;
+      out.joinTx = j.joinTx;
+    }
+  }
+  const term = await pub.readContract({
+    address: ESCROW_V2_ADDRESS as Address,
+    abi: ESCROW_V2_ABI,
+    functionName: "terms",
+    args: [id, BigInt(input.termId)],
+  });
+  let refUID: Hex | undefined = input.refUID;
+  if (term.requirePreApproval) {
+    const found = await findPreApproval(input.recipient, term.briefHash, {campaignId: input.campaignId, termId: input.termId});
+    if (!found) throw new Error("PreApprovalMissing");
+    refUID = found;
+    out.preApprovalUid = found;
+  }
+  const workKey = input.workKey ?? `post:${input.postId}`;
+  const uid = await attest({
+    schema: PERF_V2_SCHEMA_UID as Hex,
+    recipient: input.recipient,
+    refUID,
+    revocable: false,
+    data: encodeAbiParameters(
+      [
+        {type: "uint256"}, // campaignId
+        {type: "uint256"}, // termId
+        {type: "uint256"}, // units
+        {type: "bytes32"}, // workId — 같은 일은 캠페인 안에서 한 번
+        {type: "bytes32"}, // snapshotHash
+        {type: "bytes32"}, // conditionHash
+        {type: "uint256"}, // observedValue
+        {type: "uint8"}, //   sourceKind
+        {type: "uint64"}, //  observedAt
+      ],
+      [
+        id,
+        BigInt(input.termId),
+        BigInt(input.units),
+        keccak256(toHex(workKey)),
+        input.snapshotHash,
+        input.conditionHash ?? keccak256(toHex("post.published")),
+        BigInt(input.units),
+        input.sourceKind ?? 1,
+        BigInt(input.observedAt),
+      ],
+    ),
+  });
+  return {...(out as PayoutResult), attestTx: uid, attestationUid: uid, accrued: true};
+}
+
+/**
  * 참여 자격 증명 → 참여 → 성과 증명 → 지급.
  *
  * 크리에이터는 트랜잭션을 하나도 보내지 않는다. `pay()`가 permissionless라
@@ -433,6 +660,7 @@ export async function joinOnchain(input: JoinInput): Promise<JoinResult> {
  */
 export async function payOnchain(input: PayoutInput): Promise<PayoutResult> {
   if (!attestorReady()) throw new Error("attestor is not configured (ATTESTOR_PRIVATE_KEY)");
+  if (isV2(input.campaignId)) return payOnchainV2(input);
   const {wallet, pub, account} = clients();
   const escrow = ESCROW_ADDRESS as Address;
   const id = BigInt(input.campaignId);
@@ -564,3 +792,64 @@ export async function payExisting(campaignId: number, termId: number, uid: Hex):
   if (receipt.status !== "success") throw new Error("the payout transaction failed");
   return payTx;
 }
+
+/* ─────────────────────── 받기 대납 (v2 · ESCROW-V2.md §3.6) ───────────────────────
+ * 받는 사람은 EIP-712 서명만 하고, 우리 어테스터 키가 `claimBySig` 를 낸다 — 가스는 우리.
+ * 받을 주소는 서명 안에 있어 우리가 바꿀 수 없다. 돈은 에스크로에서 그 주소로 바로 간다.
+ * ─────────────────────────────────────────────────────────────────────────── */
+
+const CLAIM_TYPES = {
+  Claim: [
+    {name: "who", type: "address"},
+    {name: "token", type: "address"},
+    {name: "to", type: "address"},
+    {name: "nonce", type: "uint256"},
+    {name: "deadline", type: "uint256"},
+  ],
+} as const;
+
+/** 서명할 내용 — 화면이 지갑의 `eth_signTypedData_v4` 에 그대로 넘긴다 */
+export async function claimTypedData(who: Address, token: Address, to: Address, deadline: number) {
+  const {pub} = clients();
+  const nonce = await pub.readContract({
+    address: ESCROW_V2_ADDRESS as Address,
+    abi: ESCROW_V2_ABI,
+    functionName: "nonces",
+    args: [who],
+  });
+  return {
+    domain: {name: "NARU Escrow", version: "2", chainId: GIWA_SEPOLIA.id, verifyingContract: ESCROW_V2_ADDRESS as Address},
+    types: CLAIM_TYPES,
+    primaryType: "Claim" as const,
+    message: {who, token, to, nonce: nonce.toString(), deadline: String(deadline)},
+  };
+}
+
+/** 받을 수 있는 잔고 (최소 단위) */
+export async function claimableOf(who: Address, token: Address): Promise<bigint> {
+  const {pub} = clients();
+  return pub.readContract({address: ESCROW_V2_ADDRESS as Address, abi: ESCROW_V2_ABI, functionName: "claimable", args: [who, token]});
+}
+
+export async function relayClaim(input: {who: Address; token: Address; to: Address; deadline: number; signature: Hex}): Promise<Hex> {
+  if (!attestorReady()) throw new Error("attestor is not configured (ATTESTOR_PRIVATE_KEY)");
+  const {wallet, pub} = clients();
+  const hash = await wallet.writeContract({
+    address: ESCROW_V2_ADDRESS as Address,
+    abi: CLAIM_ABI,
+    functionName: "claimBySig",
+    args: [input.who, input.token, input.to, BigInt(input.deadline), input.signature],
+  });
+  const receipt = await pub.waitForTransactionReceipt({hash});
+  if (receipt.status !== "success") throw new Error("the claim transaction failed");
+  return hash;
+}
+
+const CLAIM_ABI = parseAbi([
+  "function claimBySig(address who, address token, address to, uint256 deadline, bytes sig) returns (uint256)",
+  "error NothingToClaim()",
+  "error BadSignature()",
+  "error SignatureExpired()",
+  "error BadRecipient()",
+  "error Paused()",
+]);

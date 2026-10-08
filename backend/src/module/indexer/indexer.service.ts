@@ -1,11 +1,29 @@
 import {Injectable, Logger, OnApplicationBootstrap} from "@nestjs/common";
 import {Cron} from "@nestjs/schedule";
-import {ESCROW_FROM_BLOCK, INDEX_INTERVAL_S, MAX_BLOCKS_PER_TICK} from "@config/env";
+import {
+  ESCROW_FROM_BLOCK,
+  ESCROW_V2_FROM_BLOCK,
+  INDEX_INTERVAL_S,
+  MAX_BLOCKS_PER_TICK,
+  SCHEMA_UIDS,
+  SCHEMA_UIDS_V2,
+} from "@config/env";
 import {LockService} from "@shared/lock.service";
 import {RpcService} from "@module/chain/rpc.service";
 import {CursorService} from "./cursor.service";
 import {EasIndexerService} from "./eas-indexer.service";
 import {EscrowIndexerService} from "./escrow-indexer.service";
+import {EscrowV2IndexerService} from "./escrow-v2-indexer.service";
+
+/** 줄기 하나. 이름이 커서의 키이고 `/v1/status` 의 `cursors` · `backfilled` 키다 */
+interface Stream {
+  name: string;
+  /** 이 줄기의 이벤트가 처음 나올 수 있는 블록. 바뀌면 커서를 버린다 */
+  fromBlock: bigint;
+  /** 무엇을 읽는지. 바뀌면 커서를 버린다 (`Cursor.scope`) */
+  scope: string;
+  work: (from: bigint, to: bigint) => Promise<void>;
+}
 
 /** 한 스트림을 한 번 전진시킨 결과 */
 interface StepResult {
@@ -67,6 +85,7 @@ export class IndexerService implements OnApplicationBootstrap {
     private readonly rpc: RpcService,
     private readonly cursors: CursorService,
     private readonly escrow: EscrowIndexerService,
+    private readonly escrowV2: EscrowV2IndexerService,
     private readonly eas: EasIndexerService,
     private readonly lock: LockService,
   ) {}
@@ -117,30 +136,8 @@ export class IndexerService implements OnApplicationBootstrap {
   private async run(): Promise<void> {
     const head = await this.rpc.head();
     const results: StepResult[] = [];
-
-    results.push(
-      await this.step("escrow", this.escrow.scope, head, async (from, to) => {
-        const r = await this.escrow.index(from, to);
-        if (r.paid || r.joined) {
-          this.logger.log(`escrow ${from}~${to}: 지급 +${r.paid} · 참여 +${r.joined}`);
-        }
-      }),
-    );
-
-    if (this.eas.enabled) {
-      results.push(
-        await this.step("eas", this.eas.scope, head, async (from, to) => {
-          const r = await this.eas.index(from, to);
-          if (r.attested || r.revoked) {
-            this.logger.log(
-              `eas ${from}~${to}: 어테스테이션 +${r.attested} · 철회 ${r.revoked}`,
-            );
-          }
-        }),
-      );
-    } else {
-      this.logger.warn("색인할 EAS 스키마가 설정되지 않았다. eas 스트림을 건너뛴다");
-    }
+    /* 순서대로 돈다 — 동시에 돌리면 쿼터를 그만큼 빨리 친다 */
+    for (const stream of this.streams()) results.push(await this.step(stream, head));
 
     const wasDone = results.every((r) => this.backfillDone.get(r.stream));
     /* 래치다 — 올리기만 한다. 내리면 뒤따르는 실패 한 번이 빈 결과로 보인다 */
@@ -149,6 +146,75 @@ export class IndexerService implements OnApplicationBootstrap {
 
     const nowDone = results.every((r) => r.atHead);
     if (nowDone && !wasDone) this.logger.log(`머리 블록(${head})까지 따라붙었다`);
+  }
+
+  /**
+   * 이번 틱에 돌 줄기들.
+   *
+   * - `escrow` — v1 에스크로. **주소·시작 블록을 그대로 둔다** (바꾸면 v1 을 잃는다)
+   * - `escrow-v2` — v2 에스크로. `ESCROW_V2_ADDRESS` 가 비면 없다
+   * - `eas` — v1 때부터 쓰던 스키마
+   * - `eas-v2` — v2 와 같이 등록한 스키마. v2 배포 블록부터 읽는다. 따로 두는
+   *   이유는 `SCHEMA_UIDS_V2` 머리말 (`eas` 를 처음부터 다시 읽지 않게)
+   *
+   * 꺼진 줄기는 결과에도 안 넣는다 — `backfilled` 에 키가 없으면 읽는 쪽이
+   * 거짓으로 본다(모르면 못 믿는다).
+   */
+  private streams(): Stream[] {
+    const out: Stream[] = [
+      {
+        name: "escrow",
+        fromBlock: ESCROW_FROM_BLOCK,
+        scope: this.escrow.scope,
+        work: async (from, to) => {
+          const r = await this.escrow.index(from, to);
+          if (r.paid || r.joined) {
+            this.logger.log(`escrow ${from}~${to}: 지급 +${r.paid} · 참여 +${r.joined}`);
+          }
+        },
+      },
+    ];
+
+    if (this.escrowV2.enabled) {
+      out.push({
+        name: "escrow-v2",
+        fromBlock: ESCROW_V2_FROM_BLOCK,
+        scope: this.escrowV2.scope,
+        work: async (from, to) => {
+          const r = await this.escrowV2.index(from, to);
+          if (r.accrued || r.claimed || r.joined) {
+            this.logger.log(
+              `escrow-v2 ${from}~${to}: 적립 +${r.accrued} · 받기 +${r.claimed} · 참여 +${r.joined}`,
+            );
+          }
+        },
+      });
+    }
+
+    const eas = (name: string, fromBlock: bigint, uids: Record<string, string>): void => {
+      if (Object.keys(uids).length === 0) {
+        /* `eas-v2` 는 v2 줄기처럼 선택이다 — 비어 있는 게 이상하지 않으므로 경고하지 않는다 */
+        if (name === "eas") {
+          this.logger.warn("색인할 EAS 스키마가 설정되지 않았다. eas 줄기를 건너뛴다");
+        }
+        return;
+      }
+      out.push({
+        name,
+        fromBlock,
+        scope: EasIndexerService.scopeOf(uids),
+        work: async (from, to) => {
+          const r = await this.eas.index(uids, from, to);
+          if (r.attested || r.revoked) {
+            this.logger.log(`${name} ${from}~${to}: 어테스테이션 +${r.attested} · 철회 ${r.revoked}`);
+          }
+        },
+      });
+    };
+    eas("eas", ESCROW_FROM_BLOCK, SCHEMA_UIDS);
+    eas("eas-v2", ESCROW_V2_FROM_BLOCK, SCHEMA_UIDS_V2);
+
+    return out;
   }
 
   /**
@@ -165,23 +231,17 @@ export class IndexerService implements OnApplicationBootstrap {
    * 만들면 그 구간은 영구히 빈다 — 다시 올 기회가 없다. 다음 틱이 같은 자리에서
    * 다시 시도한다.
    *
+   * `fromBlock` 은 줄기마다 다르다 — v2 줄기는 v2 배포 블록부터 읽는다.
+   *
    * `scope` 는 이 스트림이 **무엇을 읽는지**다. 바뀌면 커서를 버리고 처음부터
    * 다시 읽는다 (`Cursor.scope`) — 스키마를 새로 추가했을 때 그 과거가
    * 조용히 빠지는 것을 막는다.
    */
   private async step(
-    stream: string,
-    scope: string,
+    {name: stream, fromBlock, scope, work}: Stream,
     head: bigint,
-    work: (from: bigint, to: bigint) => Promise<void>,
   ): Promise<StepResult> {
-    const win = await this.cursors.window(
-      stream,
-      ESCROW_FROM_BLOCK,
-      scope,
-      head,
-      MAX_BLOCKS_PER_TICK,
-    );
+    const win = await this.cursors.window(stream, fromBlock, scope, head, MAX_BLOCKS_PER_TICK);
     /* 읽을 구간이 없다 = 이미 머리를 넘어섰다 */
     if (!win) return {stream, stop: true, atHead: true};
     if (win.backfill) {
@@ -195,7 +255,7 @@ export class IndexerService implements OnApplicationBootstrap {
       );
       return {stream, stop: true, atHead: false};
     }
-    await this.cursors.commit(stream, ESCROW_FROM_BLOCK, scope, win.to);
+    await this.cursors.commit(stream, fromBlock, scope, win.to);
     const reachedHead = win.to >= head;
     return {stream, stop: reachedHead, atHead: reachedHead};
   }

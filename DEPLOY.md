@@ -239,6 +239,11 @@ ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251
 ESCROW_FROM_BLOCK=32151557
 LOG_MAX_SPAN=10000
 
+# 에스크로 v2 (2026-10-08 추가). 비우면 escrow-v2 줄기를 건너뛴다.
+# ⚠️ ESCROW_ADDRESS 를 이 값으로 바꾸지 않는다 — v1 을 처음부터 다시 읽고 v1 을 잃는다.
+ESCROW_V2_ADDRESS=0x431333FF1FacB1224b30d13155FAc87Adf468Aa0
+ESCROW_V2_FROM_BLOCK=38095508
+
 # 색인할 EAS 스키마. 비운 것은 건너뛴다.
 SOCIAL_SCHEMA_UID=...
 CREDENTIAL_SCHEMA_UID=...
@@ -246,6 +251,12 @@ CAMPAIGN_SCHEMA_UID=...
 IDENTITY_SCHEMA_UID=...
 PROJECT_SCHEMA_UID=...
 PREAPPROVAL_SCHEMA_UID=...
+
+# v2 스키마 (2026-10-08 추가). 위와 따로 eas-v2 줄기가 v2 배포 블록부터 읽는다 —
+# 위 목록에 섞으면 eas 를 처음부터 다시 읽는다 (backend/README.md §줄기 넷).
+JOIN_V2_SCHEMA_UID=0x9f4686d5549b7ce7901dbd6a8b16a801964d29413b75403abbcd18f4e812f683
+PERF_V2_SCHEMA_UID=0xcb164eaf1e4c9cdc5f0b6595a5e6a6abbef0a38845eee0796d5e25ab8310fedb
+PREAPPROVAL_V2_SCHEMA_UID=0x6129028349364d805d7a858b82e65e293351ba60ee1e40efcf1e8de7409d9d4d
 
 PORT=3170
 NODE_ENV=production
@@ -312,7 +323,7 @@ sudo -u jenkins bash -lc '
 curl -s http://127.0.0.1:3170/health/ready
 curl -s http://127.0.0.1:3170/v1/status      # 색인이 어디까지 · 백필 끝났나
 curl -s "http://127.0.0.1:3170/v1/leaderboard?limit=5"
-for S in project identity campaignMeta social credential preapproval; do
+for S in project identity campaignMeta social credential preapproval joinV2 perfV2 preapprovalV2; do
   echo -n "$S: "; curl -s "http://127.0.0.1:3170/v1/attestations?schema=$S&limit=2000" | grep -o '"uid"' | wc -l
 done
 ```
@@ -323,6 +334,10 @@ done
 ```json
 {"cursors":{"eas":"38014385","escrow":"38014385"},"backfilled":{"escrow":true,"eas":true}}
 ```
+
+v2 키를 넣었으면 `escrow-v2` · `eas-v2` 도 나와야 한다. **안 나오면 서버의 env 파일에
+v2 키가 없다** — 위 §환경변수 블록의 v2 줄을 `/var/lib/jenkins/naru-backend.env` 에
+넣고 다시 빌드한다. 새 표(`accrual` · `claim`)는 빌드의 `migration:run` 이 만든다.
 
 ### 배포 뒤 끝단 확인 (여기까지 봐야 끝이다)
 

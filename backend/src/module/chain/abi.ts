@@ -10,6 +10,19 @@ export const ESCROW_EVENTS_ABI = parseAbi([
   "event Paid(uint256 indexed campaignId, uint256 indexed termId, address indexed influencer, uint256 amount)",
 ]);
 
+/**
+ * 에스크로 v2 (`contracts/CampaignEscrowV2.sol`). 색인하는 셋만 든다 — `parseEventLogs`
+ * 는 ABI 에 없는 이벤트를 조용히 건너뛰므로 나머지(`CampaignCreated` · `Allowlisted` ·
+ * 동결 · 환불 …)가 같은 응답에 섞여 와도 된다.
+ *
+ * ⚠️ v1 `Joined` 와 시그니처가 같다. 그래서 같은 `membership` 표에 넣을 수 있다.
+ */
+export const ESCROW_V2_EVENTS_ABI = parseAbi([
+  "event Joined(uint256 indexed campaignId, address indexed influencer)",
+  "event Accrued(uint256 indexed campaignId, uint256 indexed termId, address indexed influencer, uint256 amount, bytes32 uid)",
+  "event Claimed(address indexed who, address indexed token, address to, uint256 amount)",
+]);
+
 export const EAS_ABI = parseAbi([
   "struct Attestation { bytes32 uid; bytes32 schema; uint64 time; uint64 expirationTime; uint64 revocationTime; bytes32 refUID; address recipient; address attester; bool revocable; bytes data; }",
   "function getAttestation(bytes32 uid) view returns (Attestation)",

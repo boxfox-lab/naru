@@ -1,12 +1,12 @@
 import {Injectable, Logger} from "@nestjs/common";
 import {InjectRepository} from "@nestjs/typeorm";
 import {parseEventLogs, type Address, type Log} from "viem";
-import {ObjectLiteral, Repository} from "typeorm";
-import type {QueryDeepPartialEntity} from "typeorm/query-builder/QueryPartialEntity";
+import {Repository} from "typeorm";
 import {ESCROW_ADDRESS} from "@config/env";
 import {Membership, Payout} from "@entity";
 import {ESCROW_EVENTS_ABI} from "@module/chain/abi";
 import {RpcService} from "@module/chain/rpc.service";
+import {insertIgnoring} from "./insert-ignoring";
 
 /** 이번 구간에서 새로 들어온 행 수 */
 export interface EscrowResult {
@@ -33,7 +33,9 @@ export class EscrowIndexerService {
 
   /**
    * 이 스트림이 읽는 대상 — 커서가 이걸로 "같은 것을 읽던 커서인지" 를 판단한다.
-   * 에스크로를 새로 배포하면(v2) 주소가 바뀌고, 그러면 처음부터 다시 읽는 게 맞다.
+   *
+   * ⚠️ v2 는 이 줄기의 주소를 바꾸는 게 아니라 **줄기를 하나 더 둔다**
+   * (`EscrowV2IndexerService`). 주소를 바꾸면 v1 을 처음부터 다시 읽고 v1 을 잃는다.
    */
   get scope(): string {
     return ESCROW_ADDRESS.toLowerCase();
@@ -74,34 +76,8 @@ export class EscrowIndexerService {
      * 꼬리를 겹쳐 읽으므로 같은 로그가 다시 온다. `orIgnore` 로 조용히 버린다 —
      * 유니크 키가 `(tx_hash, log_index)` 라 같으면 같은 로그다.
      */
-    const paid = await this.insertIgnoring(this.payouts, paidRows);
-    const joined = await this.insertIgnoring(this.memberships, joinedRows);
+    const paid = await insertIgnoring(this.payouts, paidRows);
+    const joined = await insertIgnoring(this.memberships, joinedRows);
     return {paid, joined};
-  }
-
-  /** 한 번에 넣는 행 수. 파라미터 상한(65535)에 걸리지 않게 끊는다 */
-  private static readonly BATCH = 500;
-
-  private async insertIgnoring<T extends ObjectLiteral>(
-    repo: Repository<T>,
-    rows: QueryDeepPartialEntity<T>[],
-  ): Promise<number> {
-    let inserted = 0;
-    for (let i = 0; i < rows.length; i += EscrowIndexerService.BATCH) {
-      const slice = rows.slice(i, i + EscrowIndexerService.BATCH);
-      const result = await repo
-        .createQueryBuilder()
-        .insert()
-        .values(slice)
-        .orIgnore()
-        .execute();
-      /*
-       * `ON CONFLICT DO NOTHING` 은 버린 행을 RETURNING 에 안 넣는다. 그래서
-       * `raw` 의 길이가 실제로 새로 들어간 수다. `identifiers` 를 세면 안 된다 —
-       * 생성 컬럼이 없는 테이블(uid 가 기본키인 attestation)에서 빈 객체가 온다.
-       */
-      inserted += Array.isArray(result.raw) ? result.raw.length : 0;
-    }
-    return inserted;
   }
 }

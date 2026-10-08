@@ -1,5 +1,5 @@
 import {rawToTokenUnits, readAllPaid, type PaidEvent} from "@/lib/chain/onchain";
-import {fetchAllPaid, INDEXER_ENABLED} from "./indexer";
+import {fetchAllEarned, INDEXER_ENABLED} from "./indexer";
 import type {Project} from "@/lib/core/project";
 import type {Campaign} from "@/lib/core/types";
 import {loadChainCampaigns, toCampaigns} from "./campaignCache";
@@ -148,7 +148,7 @@ async function fullBoards(slug: string): Promise<Leaderboard[] | null> {
   if (hit && Date.now() - hit.at < BOARD_TTL) return hit.boards;
   const read = await readProjects({allowStale: true});
   const project = read.status === "ok" ? read.projects.get(slug) : undefined;
-  const boards = project ? buildLeaderboards(await projectCampaigns(project), await fetchAllPaid(), new Map(), Infinity) : null;
+  const boards = project ? buildLeaderboards(await projectCampaigns(project), await fetchAllEarned(), new Map(), Infinity) : null;
   /* 못 읽은 것은 들고 있지 않는다 — 한 번 실패가 30초 동안 "순위 없음" 으로 굳는다 (실배포에서 봤다) */
   if (!boards) return null;
   if (boardMemo.size > 50) boardMemo.clear();
@@ -162,7 +162,7 @@ async function rank(campaigns: Campaign[]): Promise<Leaderboard[]> {
    * 되돌아가면 쿼터에 걸려 어차피 안 되고, 그 사이 페이지가 붙잡힌다. 던져서
    * "순위를 못 읽음" 으로 그리는 쪽이 맞다 (`INDEXER_URL` 을 비우면 RPC 로 간다).
    */
-  const paid = INDEXER_ENABLED ? await fetchAllPaid() : await readAllPaid();
+  const paid = INDEXER_ENABLED ? await fetchAllEarned() : await readAllPaid();
   const handles = new Map<string, string>();
   for (const id of await identitiesForDisplay()) {
     if (id.platform.toLowerCase() === "x") handles.set(id.address.toLowerCase(), id.handle);

@@ -114,6 +114,40 @@ export async function fetchAllPaid(): Promise<PaidEvent[]> {
   throw new Error("지급 목록이 100쪽을 넘었다. 페이지 상한을 올려야 한다");
 }
 
+/**
+ * v2 적립 전부 (`/v1/accruals`). 순위표는 "번 만큼" 이라 v1 지급과 같이 센다 (ESCROW-V2.md §5).
+ * `PaidEvent` 모양으로 돌려준다 — 받는 쪽(`buildLeaderboards`)은 지급인지 적립인지 몰라도 된다.
+ * v2 줄기가 꺼진 색인기(`backfilled` 에 `escrow-v2` 가 없음)면 빈 배열이다 — 아직 v2 를 모르는 서버다.
+ */
+export async function fetchAllAccrued(): Promise<PaidEvent[]> {
+  const out: PaidEvent[] = [];
+  let after: string | null = null;
+  for (let page = 0; page < 100; page++) {
+    const q = `limit=1000${after ? `&afterId=${after}` : ""}`;
+    const data: PayoutPage = await get<PayoutPage>(`/v1/accruals?${q}`);
+    if (!data.backfilled || !("escrow-v2" in data.backfilled)) return [];
+    requireBackfilled(data, "escrow-v2", "적립 내역");
+    for (const r of data.rows) {
+      out.push({
+        campaignId: r.campaignId,
+        termId: r.termId,
+        influencer: r.influencer as Address,
+        amountRaw: BigInt(r.amountRaw),
+        blockNumber: BigInt(r.blockNumber),
+      });
+    }
+    if (!data.hasMore) return out;
+    after = data.nextAfterId;
+  }
+  throw new Error("적립 목록이 100쪽을 넘었다. 페이지 상한을 올려야 한다");
+}
+
+/** 지급(v1) + 적립(v2) — 순위표가 쓴다 */
+export async function fetchAllEarned(): Promise<PaidEvent[]> {
+  const [paid, accrued] = await Promise.all([fetchAllPaid(), fetchAllAccrued()]);
+  return [...paid, ...accrued];
+}
+
 /** 색인 진척. 화면이 "읽는 중" 과 "지급 없음" 을 가를 때 쓴다 */
 export function fetchStatus(): Promise<IndexedAt> {
   return get<IndexedAt>("/v1/status");
@@ -210,5 +244,7 @@ interface JoinedCounts extends IndexedAt {
 export async function fetchJoinedCounts(): Promise<Map<number, number>> {
   const data = await get<JoinedCounts>("/v1/joined/counts");
   requireBackfilled(data, "escrow", "참여 인원");
+  /* v2 참여도 같은 표에 쌓인다. v2 줄기가 켜진 색인기면 그쪽 백필도 끝나야 믿는다 */
+  if (data.backfilled && "escrow-v2" in data.backfilled) requireBackfilled(data, "escrow-v2", "참여 인원");
   return new Map(Object.entries(data.counts).map(([id, n]) => [Number(id), n]));
 }

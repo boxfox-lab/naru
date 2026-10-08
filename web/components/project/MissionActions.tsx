@@ -5,7 +5,9 @@ import {roomLeft, tweetDraft} from "@/lib/core/mission";
 import type {Campaign, Mission, Term} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
 import {apiErrorText} from "@/lib/i18n/format";
-import {claimTelegram, joinCampaign, requestPayout, type MissionStatusResponse} from "@/remotes";
+import {claimTelegram, joinCampaign, prepareClaim, requestPayout, submitClaim, type MissionStatusResponse} from "@/remotes";
+import {getInjectedProvider, isV2, switchToGiwa, txUrl} from "@/lib/chain";
+import {rawToTokenUnits} from "@/lib/chain/onchain";
 import {safeHttpUrl} from "@/lib/utils/url";
 import {TelegramLogin, telegramLoginReady} from "./TelegramLogin";
 
@@ -81,7 +83,10 @@ export function MissionActions({
   if (done && mission.template !== "referral") {
     return (
       <>
-        <p className="mt-3 text-[13px] font-bold text-tide">✓ {A.received}{progress}</p>
+        <p className="mt-3 text-[13px] font-bold text-tide">
+          ✓ {isV2(id) ? A.accrued : A.received}
+          {progress}
+        </p>
         {/* 받은 순간이 공유할 마음이 가장 큰 때다 — 기준 트윗을 받았으면 초대를 권한다 */}
         {mission.template === "tweet" && viewer.xHandle ? (
           <div className="mt-2 text-[12px] text-dim">
@@ -185,7 +190,7 @@ function PostSubmit({id, termId, initial, label, viewer}: {id: number; termId: n
             setBusy(false);
             if (r.status === "paid") {
               store.set(postKey(id, termId), url.trim());
-              setNote({ok: true, text: A.paid});
+              setNote({ok: true, text: isV2(id) ? A.accruedNote : A.paid});
               viewer.refresh();
             } else {
               setNote({ok: false, text: apiErrorText(t, r as {code?: string}, r.status)});
@@ -354,6 +359,100 @@ function TelegramAction({id, termId, mission, viewer}: {id: number; termId: numb
         <p className="text-[12px] text-dim">{A.tgNotReady}</p>
       )}
       {note ? <p className={`text-[12px] ${note.ok ? "text-tide" : "text-alert"}`}>{note.text}</p> : null}
+    </div>
+  );
+}
+
+/**
+ * 받을 수 있는 잔고와 받기 버튼 (v2 · ESCROW-V2.md §3.6).
+ *
+ * 받는 사람은 EIP-712 서명만 한다. 받을 주소가 서명 안에 있고, 우리 서버가 `claimBySig` 를 대신 내며 가스를 낸다.
+ * 토큰 이름 · 자릿수는 이 페이지의 캠페인에서 꺼낸다 — 잔고는 토큰별이다.
+ */
+export function ClaimBanner({viewer, campaigns}: {viewer: Viewer; campaigns: Campaign[]}) {
+  const A = useT().project.act;
+  const rows = (viewer.status?.claimable ?? [])
+    .filter((c) => c.raw && c.raw !== "0")
+    .map((c) => {
+      const owner = campaigns.find((x) => (x.chainToken ?? x.tokenAddress ?? "").toLowerCase() === c.token);
+      return {token: c.token, raw: BigInt(c.raw!), symbol: owner?.token ?? "", decimals: owner?.tokenDecimals ?? 18};
+    });
+  if (!viewer.status?.session || rows.length === 0) return null;
+  return (
+    <div className="mt-4 space-y-2">
+      {rows.map((r) => (
+        <ClaimRow key={r.token} viewer={viewer} {...r} />
+      ))}
+    </div>
+  );
+}
+
+function ClaimRow({viewer, token, raw, symbol, decimals}: {viewer: Viewer; token: string; raw: bigint; symbol: string; decimals: number}) {
+  const A = useT().project.act;
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ok: boolean; text: string; tx?: string} | null>(null);
+  const amount = `${rawToTokenUnits(raw, decimals).toLocaleString("en-US", {maximumFractionDigits: 4})} ${symbol}`;
+  const fail = (code?: string) => setNote({ok: false, text: A.claimFailed[code ?? ""] ?? A.claimFailed.default});
+
+  const claim = async () => {
+    const provider = getInjectedProvider();
+    if (!provider) return fail("no_wallet");
+    setBusy(true);
+    setNote(null);
+    try {
+      await switchToGiwa(provider);
+      const [address] = (await provider.request({method: "eth_requestAccounts"})) as string[];
+      const prep = await prepareClaim(token, address);
+      if (!prep || prep.status !== "ready" || !prep.typedData || !prep.deadline) return fail(prep?.code);
+      /* 지갑이 도메인 타입을 같이 받아야 한다 (eth_signTypedData_v4) */
+      const typed = {
+        ...prep.typedData,
+        types: {
+          EIP712Domain: [
+            {name: "name", type: "string"},
+            {name: "version", type: "string"},
+            {name: "chainId", type: "uint256"},
+            {name: "verifyingContract", type: "address"},
+          ],
+          ...prep.typedData.types,
+        },
+      };
+      const signature = (await provider.request({method: "eth_signTypedData_v4", params: [address, JSON.stringify(typed)]})) as string;
+      const r = await submitClaim({token, to: address, deadline: prep.deadline, signature});
+      if (r.status !== "claimed") return fail(r.code);
+      setNote({ok: true, text: A.claimed, tx: r.txHash});
+      viewer.refresh();
+    } catch (err) {
+      fail((err as {code?: number})?.code === 4001 ? "rejected" : undefined);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-tide/30 bg-tide/6 px-4 py-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="tnum text-[14px] font-bold text-fg">{A.claimTitle(amount)}</p>
+          <p className="text-[12px] text-dim">{A.claimHow}</p>
+        </div>
+        <Button size="sm" disabled={busy} onClick={claim}>
+          {busy ? A.claiming : A.claim}
+        </Button>
+      </div>
+      {note ? (
+        <p className={`mt-2 text-[12px] ${note.ok ? "text-tide" : "text-alert"}`}>
+          {note.text}
+          {note.tx ? (
+            <>
+              {" "}
+              <a href={txUrl(note.tx)} target="_blank" rel="noreferrer" className="font-bold underline">
+                tx ↗
+              </a>
+            </>
+          ) : null}
+        </p>
+      ) : null}
     </div>
   );
 }

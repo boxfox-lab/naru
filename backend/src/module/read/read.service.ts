@@ -1,12 +1,12 @@
 import {Injectable} from "@nestjs/common";
 import {InjectRepository} from "@nestjs/typeorm";
-import {Repository} from "typeorm";
-import {SCHEMA_UIDS} from "@config/env";
-import {Attestation, Membership, Payout} from "@entity";
+import {Repository, type ObjectLiteral, type SelectQueryBuilder} from "typeorm";
+import {SCHEMA_UIDS, SCHEMA_UIDS_V2} from "@config/env";
+import {Accrual, Attestation, Claim, Membership, Payout} from "@entity";
 import {CacheService} from "@shared/cache.service";
 import {CursorService} from "@module/indexer/cursor.service";
 import {IndexerService} from "@module/indexer/indexer.service";
-import type {AttestationQueryDto, LeaderboardQueryDto, PayoutQueryDto} from "./dto";
+import type {AttestationQueryDto, ClaimQueryDto, LeaderboardQueryDto, PayoutQueryDto} from "./dto";
 
 /** 색인이 어디까지 왔는지. **모든 응답에 같이 넣는다** */
 export interface IndexedAt {
@@ -34,15 +34,25 @@ export interface IndexedAt {
 export interface LeaderboardRow {
   rank: number;
   influencer: string;
-  /** 토큰 최소 단위. **문자열이다** — 18 소수는 2^53 을 넘는다 */
+  /** 토큰 최소 단위. **문자열이다** — 18 소수는 2^53 을 넘는다. v1 `Paid` + v2 `Accrued` */
   totalRaw: string;
+  /** 건수. v1 `Paid` + v2 `Accrued` (이름은 v1 때 것을 그대로 둔다 — 받는 쪽이 이미 읽는다) */
   payouts: number;
+}
+
+/** 이어 받기가 되는 목록 응답. `hasMore` 가 참이면 **아직 남았다** */
+export interface Page<T> {
+  rows: T[];
+  hasMore: boolean;
+  nextAfterId: string | null;
 }
 
 @Injectable()
 export class ReadService {
   constructor(
     @InjectRepository(Payout) private readonly payouts: Repository<Payout>,
+    @InjectRepository(Accrual) private readonly accruals: Repository<Accrual>,
+    @InjectRepository(Claim) private readonly claims: Repository<Claim>,
     @InjectRepository(Membership) private readonly memberships: Repository<Membership>,
     @InjectRepository(Attestation) private readonly attestations: Repository<Attestation>,
     private readonly cursors: CursorService,
@@ -74,10 +84,17 @@ export class ReadService {
   }
 
   /**
-   * 순위표. **`Paid` 합계로만 센다.**
+   * 순위표. **v1 `Paid` + v2 `Accrued` 합계로만 센다.**
    *
    * NPT 는 누구나 발행할 수 있어서(`MockToken.mint`) 잔고로 세면 직접 찍어서
    * 1등을 한다 (USECASES.md F8). 그래서 토큰 잔고를 쓰지 않는다.
+   *
+   * v2 는 `Claimed`(받기)가 아니라 `Accrued`(적립)로 센다 — 받기는 받는 사람이
+   * 원할 때 하므로, 받기로 세면 아직 안 받은 사람이 순위에서 빠진다.
+   *
+   * 묶는 기준은 v1 때와 같다 — 지갑 하나에 한 줄, 캠페인을 지정하면 그 캠페인만.
+   * 토큰을 가르지 않는 것도 같다(캠페인을 안 고르면 서로 다른 토큰 금액이 더해진다).
+   * v1 · v2 캠페인 id 대역이 안 겹치므로 `campaignId` 하나로 어느 쪽이든 거른다.
    *
    * 합계는 Postgres 가 `numeric` 으로 더한다 — 자바스크립트로 더하면 큰 금액에서
    * 정밀도가 깨진다.
@@ -85,19 +102,25 @@ export class ReadService {
   async leaderboard(q: LeaderboardQueryDto): Promise<{rows: LeaderboardRow[]} & IndexedAt> {
     const key = `leaderboard:${q.campaignId ?? "all"}:${q.limit}`;
     const rows = await this.cache.wrap(key, async () => {
-      const qb = this.payouts
-        .createQueryBuilder("p")
-        .select("p.influencer", "influencer")
-        .addSelect("SUM(p.amount_raw)", "total_raw")
-        .addSelect("COUNT(*)", "payouts")
-        .groupBy("p.influencer")
-        .orderBy("SUM(p.amount_raw)", "DESC")
-        .addOrderBy("p.influencer", "ASC")
-        .limit(q.limit);
-      if (q.campaignId !== undefined) {
-        qb.where("p.campaign_id = :campaignId", {campaignId: q.campaignId});
-      }
-      const raw = await qb.getRawMany<{influencer: string; total_raw: string; payouts: string}>();
+      /* 캠페인 조건은 각 표 안에서 건다 — 묶은 뒤에 걸면 인덱스를 못 탄다 */
+      const byCampaign = q.campaignId !== undefined ? "WHERE campaign_id = $2" : "";
+      const params: unknown[] = [q.limit];
+      if (q.campaignId !== undefined) params.push(q.campaignId);
+      const raw: Array<{influencer: string; total_raw: string; payouts: string}> =
+        await this.payouts.query(
+          `SELECT influencer,
+                  SUM(amount_raw)::text AS total_raw,
+                  COUNT(*)              AS payouts
+             FROM (
+               SELECT influencer, amount_raw FROM "payout"  ${byCampaign}
+               UNION ALL
+               SELECT influencer, amount_raw FROM "accrual" ${byCampaign}
+             ) t
+            GROUP BY influencer
+            ORDER BY SUM(amount_raw) DESC, influencer ASC
+            LIMIT $1`,
+          params,
+        );
       return raw.map((r, i) => ({
         rank: i + 1,
         influencer: r.influencer,
@@ -109,30 +132,62 @@ export class ReadService {
   }
 
   /**
-   * 지급 내역. 오래된 것부터 — 나중 것이 이긴다는 전제를 읽는 쪽이 그대로 쓸 수 있게.
-   *
-   * `id` 순으로 준다. 색인은 블록 순으로 넣으므로 `id` 순 = 블록 순이고,
-   * `afterId` 로 이어 받을 수 있다. `hasMore` 가 참이면 **아직 남았다** —
-   * 조용히 잘린 응답을 "전부" 로 읽지 않게 한다.
+   * v1 지급 내역 (`Paid`). 오래된 것부터, `afterId` 로 이어 받는다 (`page`).
+   * v2 적립은 여기 없고 `accrualList` 에 있다 — 섞지 않는 이유가 거기 있다.
    */
-  async payoutList(q: PayoutQueryDto) {
-    const qb = this.payouts.createQueryBuilder("p").orderBy("p.id", "ASC").limit(q.limit + 1);
-    if (q.afterId !== undefined) qb.andWhere("p.id > :afterId", {afterId: q.afterId});
-    if (q.influencer) {
-      qb.andWhere("p.influencer = :who", {who: q.influencer.toLowerCase()});
-    }
+  async payoutList(q: PayoutQueryDto): Promise<Page<Payout> & IndexedAt> {
+    const qb = this.payouts.createQueryBuilder("p");
+    if (q.influencer) qb.andWhere("p.influencer = :who", {who: q.influencer.toLowerCase()});
     if (q.campaignId !== undefined) {
       qb.andWhere("p.campaign_id = :campaignId", {campaignId: q.campaignId});
     }
-    const page = await qb.getMany();
-    const hasMore = page.length > q.limit;
-    const rows = hasMore ? page.slice(0, q.limit) : page;
-    return {
-      rows,
-      hasMore,
-      nextAfterId: hasMore ? rows[rows.length - 1].id : null,
-      ...(await this.indexedAt()),
-    };
+    return {...(await this.page(qb, "p", q.limit, q.afterId)), ...(await this.indexedAt())};
+  }
+
+  /**
+   * v2 적립 내역 (`Accrued`). `payoutList` 와 같은 모양 · 같은 이어 받기다.
+   *
+   * **`/v1/payouts` 에 섞지 않고 따로 낸다.** 두 표의 `id` 는 서로 다른 시퀀스라
+   * 한 목록에 섞으면 `afterId` 로 이어 받을 수 없다 — 이어 받기가 깨지면 조용히
+   * 잘린 응답이 "전부" 로 읽힌다 (`PayoutQueryDto.afterId`). 그리고 v1 지급은 이미
+   * 지갑에 간 돈이고 v2 적립은 아직 받기 전이라, 화면이 둘을 다르게 그린다.
+   */
+  async accrualList(q: PayoutQueryDto): Promise<Page<Accrual> & IndexedAt> {
+    const qb = this.accruals.createQueryBuilder("a");
+    if (q.influencer) qb.andWhere("a.influencer = :who", {who: q.influencer.toLowerCase()});
+    if (q.campaignId !== undefined) {
+      qb.andWhere("a.campaign_id = :campaignId", {campaignId: q.campaignId});
+    }
+    return {...(await this.page(qb, "a", q.limit, q.afterId)), ...(await this.indexedAt())};
+  }
+
+  /** v2 받기 내역 (`Claimed`). 잔고는 (주인, 토큰) 으로 쌓이므로 캠페인 조건이 없다 */
+  async claimList(q: ClaimQueryDto): Promise<Page<Claim> & IndexedAt> {
+    const qb = this.claims.createQueryBuilder("c");
+    if (q.who) qb.andWhere("c.who = :who", {who: q.who.toLowerCase()});
+    if (q.token) qb.andWhere("c.token = :token", {token: q.token.toLowerCase()});
+    return {...(await this.page(qb, "c", q.limit, q.afterId)), ...(await this.indexedAt())};
+  }
+
+  /**
+   * 오래된 것부터 한 쪽. 나중 것이 이긴다는 전제를 읽는 쪽이 그대로 쓸 수 있게.
+   *
+   * `id` 순으로 준다. 색인은 블록 순으로 넣으므로 `id` 순 = 블록 순이고,
+   * `afterId` 로 이어 받을 수 있다. 하나 더 읽어서 `hasMore` 를 정한다 —
+   * 조용히 잘린 응답을 "전부" 로 읽지 않게 한다.
+   */
+  private async page<T extends ObjectLiteral & {id: string}>(
+    qb: SelectQueryBuilder<T>,
+    alias: string,
+    limit: number,
+    afterId: number | undefined,
+  ): Promise<Page<T>> {
+    qb.orderBy(`${alias}.id`, "ASC").limit(limit + 1);
+    if (afterId !== undefined) qb.andWhere(`${alias}.id > :afterId`, {afterId});
+    const found = await qb.getMany();
+    const hasMore = found.length > limit;
+    const rows = hasMore ? found.slice(0, limit) : found;
+    return {rows, hasMore, nextAfterId: hasMore ? rows[rows.length - 1].id : null};
   }
 
   /**
@@ -172,7 +227,8 @@ export class ReadService {
    * 않고도 검증된다는 주장이 색인기를 들인 뒤에도 성립해야 한다.
    */
   async attestationList(q: AttestationQueryDto) {
-    const schemaUid = SCHEMA_UIDS[q.schema];
+    /* v1 때 스키마와 v2 스키마는 줄기가 다르다 (`eas` · `eas-v2`). 이름은 겹치지 않는다 */
+    const schemaUid = SCHEMA_UIDS[q.schema] ?? SCHEMA_UIDS_V2[q.schema];
     if (!schemaUid) return {rows: [], ...(await this.indexedAt())};
 
     const qb = this.attestations

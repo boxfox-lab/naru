@@ -4,7 +4,7 @@ import {b32ToString, campaignFromChain, metaVerified, termVerified} from "@/lib/
 import {isAddress} from "@/lib/chain";
 import {checkBrief} from "@/lib/core/brief";
 import {missionHash, POST_TEMPLATES} from "@/lib/core/mission";
-import {findPaidPost, payOrphans} from "@/lib/server/ledger";
+import {findPaidPost, payOrphans, postWorkKey} from "@/lib/server/ledger";
 import {checkKeepPost, payReferralReliably, termUnpayable} from "@/lib/server/missions";
 import {
   isVerified,
@@ -351,7 +351,8 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   const triggerReferral = (sourceUid?: `0x${string}`) =>
     void (async () => {
       const uid =
-        sourceUid ?? (await findPaidPost(recipient as Address, campaignId, termId, seen.observation.postId).catch(() => null))?.uid;
+        sourceUid ??
+        (await findPaidPost(recipient as Address, campaignId, termId, seen.observation.postId, mission?.template).catch(() => null))?.uid;
       /* 읽기가 막혀 멈추면 시간을 두고 다시 판정한다 — 피초대자가 같은 글을 다시 낼 이유는 없다 */
       payReferralReliably({
         chain,
@@ -488,6 +489,8 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
       },
       sourceHash: q.sourceHash,
       conditionHash: mission ? missionHash(mission) : undefined,
+      /* v2: 같은 글은 캠페인 안에서 한 번 — 트윗과 게시 유지는 접두사로 갈린다 */
+      workKey: postWorkKey(campaignId, mission?.template, seen.observation.postId),
     });
     /*
      * 트윗 미션이 지급되면 그 글로 초대를 센다. 응답을 기다리게 하지 않는다 — 초대자 지급이

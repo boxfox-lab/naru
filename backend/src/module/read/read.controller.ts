@@ -1,5 +1,5 @@
 import {Controller, Get, Query} from "@nestjs/common";
-import {AttestationQueryDto, LeaderboardQueryDto, PayoutQueryDto} from "./dto";
+import {AttestationQueryDto, ClaimQueryDto, LeaderboardQueryDto, PayoutQueryDto} from "./dto";
 import {ReadService} from "./read.service";
 
 /**
@@ -24,9 +24,22 @@ export class ReadController {
     return this.read.leaderboard(q);
   }
 
+  /** v1 지급 (`Paid`) 만. v2 적립은 `/v1/accruals` */
   @Get("payouts")
   payouts(@Query() q: PayoutQueryDto) {
     return this.read.payoutList(q);
+  }
+
+  /** v2 적립 (`Accrued`). `/v1/payouts` 와 같은 질의 · 같은 모양이다 */
+  @Get("accruals")
+  accruals(@Query() q: PayoutQueryDto) {
+    return this.read.accrualList(q);
+  }
+
+  /** v2 받기 (`Claimed`) */
+  @Get("claims")
+  claims(@Query() q: ClaimQueryDto) {
+    return this.read.claimList(q);
   }
 
   @Get("joined/counts")

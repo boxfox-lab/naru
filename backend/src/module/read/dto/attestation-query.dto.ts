@@ -9,6 +9,10 @@ export const SCHEMA_NAMES = [
   "project",
   "preapproval",
   "credential",
+  /* 에스크로 v2 와 같이 등록한 것 (`SCHEMA_UIDS_V2` · `eas-v2` 줄기) */
+  "joinV2",
+  "perfV2",
+  "preapprovalV2",
 ] as const;
 
 export class AttestationQueryDto {

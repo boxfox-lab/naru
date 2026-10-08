@@ -1,6 +1,15 @@
 import {createPublicClient, decodeAbiParameters, keccak256, parseAbi, parseAbiItem, toHex, type Address, type Hex} from "viem";
-import {ATTESTOR_ADDRESS, EAS_ADDRESS, ESCROW_ADDRESS, GIWA_SEPOLIA, isAddress} from "@/lib/chain";
-import {getLogsCached, readChainCampaign, readUnitsClaimed} from "@/lib/chain/onchain";
+import {
+  ATTESTOR_ADDRESS,
+  EAS_ADDRESS,
+  ESCROW_ADDRESS,
+  ESCROW_V2_FROM_BLOCK,
+  GIWA_SEPOLIA,
+  PERF_V2_SCHEMA_UID,
+  isAddress,
+  isV2,
+} from "@/lib/chain";
+import {getLogsCached, readChainCampaign, readUnitsClaimed, readWorkUsed} from "@/lib/chain/onchain";
 import {rpcTransport} from "@/lib/chain/rpc";
 import {payExisting} from "./attestor";
 
@@ -60,6 +69,17 @@ export interface PerfAttestation {
   /** 발급 시각 (초) */
   time: number;
   revoked: boolean;
+  /** v2 적립 증명 — 발급이 곧 적립이라 "지급 대기" 가 없다. `postIdHash` 자리에 workId 가 들어 있다 */
+  v2?: boolean;
+}
+
+/**
+ * 같은 일의 열쇠 문자열 — 어테스테이션의 `postIdHash`(v1) · `workId`(v2) 는 둘 다 `keccak256(toHex(이 문자열))` 이다.
+ * v1 은 글 id 그대로였고, v2 는 **캠페인 안에서 한 번**이라 미션마다 접두사를 붙인다 (트윗과 게시 유지가 같은 글이다).
+ */
+export function postWorkKey(campaignId: number, template: string | undefined, postId: string): string {
+  if (!isV2(campaignId)) return postId;
+  return `${template === "keep_post" ? "keep" : "post"}:${postId}`;
 }
 
 /**
@@ -83,11 +103,44 @@ const pub = () => createPublicClient({chain, transport: rpcTransport(RPC)});
 /** 게시물 id → 어테스테이션의 `postIdHash`. 발급 쪽(`attestor.ts`)과 같은 계산이어야 한다 */
 export const postIdHash = (postId: string): Hex => keccak256(toHex(postId));
 
-/** 우리가 낸 성과 어테스테이션 전부. 못 읽으면 던진다 */
+/** v2 적립 증명의 칸 (`CampaignEscrowV2` 데이터 규약) — 4번째가 workId */
+const PERF_V2_FIELDS = [
+  {type: "uint256"},
+  {type: "uint256"},
+  {type: "uint256"},
+  {type: "bytes32"}, // workId
+  {type: "bytes32"},
+  {type: "bytes32"},
+  {type: "uint256"},
+  {type: "uint8"},
+  {type: "uint64"},
+] as const;
+
+/** v2 증명은 발급 = 적립이다. 지급 여부를 에스크로에 물을 필요가 없다 */
+const v2Uids = new Set<string>();
+
+/** 우리가 낸 성과 어테스테이션 전부 (v1 성과 + v2 적립). 못 읽으면 던진다 */
 export async function readPerfAttestations(): Promise<PerfAttestation[]> {
   if (!ledgerReady()) return [];
   const client = pub();
   const head = await client.getBlockNumber();
+  const v2logs = await getLogsCached("eas:perf-v2", ESCROW_V2_FROM_BLOCK, head, (fromBlock, toBlock) =>
+    client.getLogs({
+      address: EAS_ADDRESS as Address,
+      event: ATTESTED_EVENT,
+      args: {schemaUID: PERF_V2_SCHEMA_UID as Hex, attester: ATTESTOR_ADDRESS as Address},
+      fromBlock,
+      toBlock,
+    }),
+  );
+  const v2: PerfAttestation[] = [];
+  for (const log of v2logs) {
+    const uid = log.args.uid as Hex;
+    v2Uids.add(uid);
+    if (!memo.has(uid)) memo.set(uid, await readOne(client, uid, true));
+    const a = memo.get(uid);
+    if (a) v2.push(a);
+  }
   const logs = await getLogsCached("eas:social", LEDGER_FROM_BLOCK, head, (fromBlock, toBlock) =>
     client.getLogs({
       address: EAS_ADDRESS as Address,
@@ -104,11 +157,30 @@ export async function readPerfAttestations(): Promise<PerfAttestation[]> {
     const a = memo.get(uid);
     if (a) out.push(a);
   }
-  return out;
+  return [...out, ...v2];
 }
 
-async function readOne(client: ReturnType<typeof pub>, uid: Hex): Promise<PerfAttestation | null> {
+async function readOne(client: ReturnType<typeof pub>, uid: Hex, isV2Perf = false): Promise<PerfAttestation | null> {
   const a = await client.readContract({address: EAS_ADDRESS as Address, abi: EAS_READ_ABI, functionName: "getAttestation", args: [uid]});
+  if (isV2Perf) {
+    try {
+      const [campaignId, termId, units, workId] = decodeAbiParameters(PERF_V2_FIELDS, a.data);
+      return {
+        uid,
+        recipient: a.recipient,
+        campaignId: Number(campaignId),
+        termId: Number(termId),
+        units: Number(units),
+        postIdHash: workId as Hex,
+        refUID: a.refUID,
+        time: Number(a.time),
+        revoked: false,
+        v2: true,
+      };
+    } catch {
+      return null;
+    }
+  }
   try {
     const [campaignId, termId, units, , , , , postId] = decodeAbiParameters(PERF_FIELDS, a.data);
     return {
@@ -131,7 +203,7 @@ async function readOne(client: ReturnType<typeof pub>, uid: Hex): Promise<PerfAt
 const usedMemo = new Set<string>();
 
 export async function isUsed(uid: Hex): Promise<boolean> {
-  if (usedMemo.has(uid)) return true;
+  if (usedMemo.has(uid) || v2Uids.has(uid)) return true;
   const used = await pub().readContract({address: ESCROW_ADDRESS as Address, abi: ESCROW_READ_ABI, functionName: "usedAttestation", args: [uid]});
   if (used) usedMemo.add(uid);
   return used;
@@ -237,8 +309,10 @@ export async function findPaidPost(
   campaignId: number,
   termId: number,
   postId: string,
+  /** 그 항목의 미션 템플릿 — v2 는 열쇠 접두사가 미션마다 다르다 (`postWorkKey`) */
+  template?: string,
 ): Promise<PerfAttestation | null> {
-  const want = postIdHash(postId).toLowerCase();
+  const want = postIdHash(postWorkKey(campaignId, template, postId)).toLowerCase();
   for (const a of await readPerfAttestations()) {
     if (a.revoked || a.campaignId !== campaignId || a.termId !== termId) continue;
     if (a.recipient.toLowerCase() !== recipient.toLowerCase() || a.postIdHash.toLowerCase() !== want) continue;
@@ -252,6 +326,8 @@ export async function findPaidPost(
  * 항목을 **여럿** 받는다: 같은 기준의 초대 항목이 둘 이상이면(상한 10 → 무제한) 한쪽만 보면 같은 글로 두 번 나간다.
  */
 export async function alreadyAttested(campaignId: number, termIds: number | number[], evidence: string): Promise<boolean> {
+  /* v2 는 체인이 캠페인 안에서 한 번만 받는다 — 장부를 볼 필요 없이 그 값을 그대로 묻는다 */
+  if (isV2(campaignId)) return readWorkUsed(campaignId, postIdHash(evidence));
   const want = postIdHash(evidence).toLowerCase();
   const ids = new Set(Array.isArray(termIds) ? termIds : [termIds]);
   /*
