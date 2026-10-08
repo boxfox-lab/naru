@@ -56,7 +56,7 @@ export const parts: typeof Ko = {
         },
       },
       {
-        onchain: "Conditional payout",
+        onchain: "Conditional credit",
         brand: {
           title: "Settle term by term, as each is confirmed",
           body: "Each term pays confirmed units times the unit price. Whatever isn't earned comes back to you when the campaign closes.",

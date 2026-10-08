@@ -20,7 +20,7 @@ export const brandPage: typeof Ko = {
     ctaSecondary: "Watch the intro",
     stats: [
       {k: "Fee", v: "1.5–2.5%", s: "Charged only on what's settled"},
-      {k: "Time to settle", v: "Right away", s: "Paid as soon as the term is confirmed"},
+      {k: "Time to settle", v: "Right away", s: "Credited as soon as the term is confirmed. Creators claim it whenever they like"},
       {k: "Unearned budget", v: "All of it", s: "Yours to withdraw once the campaign closes"},
     ],
   },

@@ -184,7 +184,7 @@ export const creatorPage = {
   ],
 
   final: {
-    title1: "성과에 따라 바로 지급되는 광고를",
+    title1: "성과에 따라 바로 적립되는 광고를",
     title2: "지금 경험해보세요.",
     lead: "모집 중인 광고부터 먼저 보셔도 됩니다. 가입은 그다음에 하셔도 늦지 않습니다.",
     points: [

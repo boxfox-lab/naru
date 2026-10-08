@@ -32,7 +32,7 @@ export const groups: DocGroup[] = [
             rows: [
               {k: "Escrow", v: "The full budget moves into the contract the moment a campaign opens"},
               {k: "Fixed rules", v: "Payout criteria are hashed at creation time"},
-              {k: "Automatic payout", v: "Once the condition is met, funds leave without human approval"},
+              {k: "Automatic credit", v: "Once the condition is met, the reward is credited without human approval. The recipient claims it whenever they like"},
               {k: "Gas", v: "Creators never send a transaction"},
               {k: "Refund", v: "The advertiser can only reclaim after the deadline plus the claim grace period"},
             ],
