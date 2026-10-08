@@ -1,5 +1,6 @@
 import type {NextApiRequest, NextApiResponse} from "next";
 import type {Address} from "viem";
+import {RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
 import {b32ToString} from "@/lib/chain/campaignMeta";
 import {adapterForOnchain} from "@/lib/observe";
 import {readChainCampaign} from "@/lib/chain/onchain";
@@ -59,6 +60,8 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
 
   const chain = await readChainCampaign(campaignId);
   if (!chain) return res.status(400).json({error: "no such campaign on chain"});
+  /* 내린 캠페인에 참여를 올리면 가스만 쓰고 지급은 막혀 있다 */
+  if (RETIRED_CAMPAIGN_IDS.has(campaignId)) return res.status(200).json({status: "campaign_closed", code: "campaign_closed"});
   void payOrphans(session.address as Address).catch(() => {});
 
   const el = {

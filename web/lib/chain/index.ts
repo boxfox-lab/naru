@@ -63,9 +63,10 @@ export const PREAPPROVAL_V2_SCHEMA_UID = "0x6129028349364d805d7a858b82e65e293351
 /**
  * 화면 · 지급에서 내린 v1 캠페인 (ESCROW-V2.md §8 D4).
  * 시즌 1 을 v2 로 새로 예치하면서 v1 #15 를 내렸다 — 같은 미션이 두 시즌으로 보이고 양쪽에서 받으면 안 된다.
+ * 매체별 캠페인(#11~#14)도 v2 #1000001~#1000004 로 새로 예치하고 내렸다 (2026-10-08 · 지급 0건이었다).
  * 예치금은 그대로 묶여 있다가 유예가 지나면 환불한다 (`refundUnreleased`). 이미 받은 돈은 그대로다.
  */
-export const RETIRED_CAMPAIGN_IDS: ReadonlySet<number> = new Set([15]);
+export const RETIRED_CAMPAIGN_IDS: ReadonlySet<number> = new Set([11, 12, 13, 14, 15]);
 
 /** 이 캠페인은 v2(적립 · 받기)인가 — id 대역으로 가른다 */
 export const isV2 = (campaignId: number | bigint) => Number(campaignId) >= V2_FIRST_CAMPAIGN_ID;

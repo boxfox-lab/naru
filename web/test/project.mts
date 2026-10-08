@@ -93,6 +93,14 @@ const b2 = boards.find((b: any) => b.tokenAddress === "0x2222");
 ok("순위는 큰 금액부터", b2?.rows[0].address === B.toLowerCase() && b2?.rows[0].amount === 7);
 ok("핸들을 붙인다", boards.find((b: any) => b.tokenAddress === "0x1111")?.rows[0].handle === "alice");
 
+/* v1 지급(Paid)과 v2 적립(Accrued)이 같은 토큰이면 한 순위표로 합친다 — 옛 캠페인을 v2 로 옮겨도 순위가 이어진다 */
+const merged = buildLeaderboards(
+  [camp(13, "KRWx", "0xkrw"), camp(1000003, "KRWx", "0xKRW")],
+  [{campaignId: 13, influencer: A, amountRaw: 3n * 10n ** 18n}, {campaignId: 1000003, influencer: A, amountRaw: 2n * 10n ** 18n}],
+  new Map(),
+);
+ok("v1 지급 + v2 적립이 같은 토큰이면 합친다", merged.length === 1 && merged[0].rows[0].amount === 5);
+
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);
   process.exit(1);

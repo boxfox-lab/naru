@@ -2,6 +2,8 @@
  * 매체별 캠페인을 한 번에 예치하고 제목·규칙을 EAS 에 공개한다.
  *
  * `newCampaign.mts` 와 같은 경로(`fundCampaign` · `publishCampaignMeta`)를 쓴다.
+ * **에스크로 v2** 로 예치된다 (`fundCampaign` · ESCROW-V2.md) — 증명이 들어오면 적립, 크리에이터가 받기.
+ * v1 으로 만든 첫 판(#11~#14)은 `RETIRED_CAMPAIGN_IDS` 로 내렸다 (2026-10-08).
  * 여기서 트랜잭션을 따로 조립하면 화면이 만드는 캠페인과 판정이 갈라진다.
  *
  * 실행 (루트 `.env` 의 `PRIVATE_KEY` 가 광고주다):
@@ -79,6 +81,7 @@ const provider: EthereumProvider = {
  * ──────────────────────────────────────────────────────────────── */
 
 const DEADLINE_DAYS = 60;
+const META_TRIES = 3;
 
 /** 매체가 달라도 규칙은 같다. `check` 로 판정하므로 매체를 안 탄다 */
 function rulesFor(link: string): BriefRule[] {
@@ -136,7 +139,8 @@ const SPECS: Spec[] = [
   },
 ];
 
-const LINK = "naru.compounding.co.kr";
+/* 본문에 넣을 주소. 옛 도메인(naru.compounding.co.kr)은 첫 판(#11~#14)에만 걸려 있다 */
+const LINK = "narupay.com";
 
 function build(spec: Spec): Campaign {
   const rules = rulesFor(LINK);
@@ -226,13 +230,16 @@ for (const spec of picked) {
   }
   console.log(`  예치 완료 · #${funded.onchainId} · ${funded.txHash}`);
 
-  const meta = await publishCampaignMeta(
-    provider,
-    account.address,
-    campaign,
-    funded.onchainId,
-    funded.decimals,
-  );
+  /*
+   * 예치는 됐는데 정보 공개가 실패하면 그 캠페인은 목록에서 걸러져 돈만 묶인다. 몇 번 다시 낸다 —
+   * 같은 내용을 두 번 발급해도 무해하다 (나중에 낸 것이 이긴다).
+   */
+  let meta = await publishCampaignMeta(provider, account.address, campaign, funded.onchainId, funded.decimals);
+  for (let attempt = 1; meta.error && attempt < META_TRIES; attempt++) {
+    console.error(`  정보 공개 재시도 ${attempt}: ${meta.error.slice(0, 80)}`);
+    await new Promise((r) => setTimeout(r, 5_000));
+    meta = await publishCampaignMeta(provider, account.address, campaign, funded.onchainId, funded.decimals);
+  }
   if (meta.error) {
     console.error(`  ✗ 정보 공개 실패: ${meta.error}`);
     console.error("  → 제목이 체인에 없으면 목록에서 걸러진다. 다시 돌릴 것");

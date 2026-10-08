@@ -564,20 +564,29 @@ const CAMPAIGNS_ABI = parseAbi([
 
 /** 에스크로가 끌어갈 만큼 승인돼 있게 한다. 모자라면 승인 서명이 한 번 뜬다 */
 async function ensureAllowance(provider: EthereumProvider, account: string, token: string, amount: bigint, spender: string = ESCROW_ADDRESS) {
-  const raw = (await provider.request({
-    method: "eth_call",
-    params: [
-      {to: hex(token), data: encodeFunctionData({abi: ERC20, functionName: "allowance", args: [hex(account), hex(spender)]})},
-      "latest",
-    ],
-  })) as string;
-  if (BigInt(raw || "0x0") >= amount) return;
+  const allowance = async () =>
+    BigInt(
+      ((await provider.request({
+        method: "eth_call",
+        params: [
+          {to: hex(token), data: encodeFunctionData({abi: ERC20, functionName: "allowance", args: [hex(account), hex(spender)]})},
+          "latest",
+        ],
+      })) as string) || "0x0",
+    );
+  if ((await allowance()) >= amount) return;
   const tx = (await provider.request({
     method: "eth_sendTransaction",
     params: [{from: account, to: hex(token), data: encodeFunctionData({abi: ERC20, functionName: "approve", args: [hex(spender), amount]})}],
   })) as string;
   await waitMined(provider, tx);
+  /*
+   * 영수증이 와도 다음 호출이 닿는 노드가 아직 승인을 못 봤을 수 있다 — 그러면 예치 견적이
+   * 이유 없이 되돌려진다 (2026-10-08 실배포 · 넷 중 하나). 승인이 읽힐 때까지 기다린다.
+   */
+  for (let i = 0; i < ALLOWANCE_POLLS && (await allowance()) < amount; i++) await new Promise((f) => setTimeout(f, 1500));
 }
+const ALLOWANCE_POLLS = 20;
 
 async function sendEscrow(provider: EthereumProvider, account: string, data: Hex, to: string = ESCROW_ADDRESS): Promise<string> {
   const tx = (await provider.request({method: "eth_sendTransaction", params: [{from: account, to: hex(to), data}]})) as string;

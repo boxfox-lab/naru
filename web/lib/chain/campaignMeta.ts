@@ -1,6 +1,7 @@
 import {decodeAbiParameters, encodeAbiParameters, hexToString, type Hex} from "viem";
 import type {Access, BriefRule, Campaign, Eligibility, Mission, Term, TermKind, Trust} from "@/lib/core/types";
 import {computeBriefHash} from "@/lib/core/brief";
+import {RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
 import {missionHash, missionProblem} from "@/lib/core/mission";
 
 /**
@@ -285,7 +286,8 @@ export function campaignFromChain(chain: ChainCampaign, meta: CampaignMeta): Cam
     platform: b32ToString(chain.eligibility.platform) || meta.eligibility.platform,
   };
 
-  const open = !chain.cancelled && chain.deadline * 1000 > Date.now();
+  /* v2 로 옮겨 내린 v1 캠페인은 마감으로 본다 — 랜딩 · 프로젝트 · 상세 화면이 한 곳에서 같이 닫힌다 */
+  const open = !chain.cancelled && chain.deadline * 1000 > Date.now() && !RETIRED_CAMPAIGN_IDS.has(chain.id);
 
   return {
     /* 체인 캠페인의 앱 id. 표본 시드(`cmp_…`)와 절대 겹치지 않게 접두사를 다르게 둔다 */
