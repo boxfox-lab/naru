@@ -190,6 +190,8 @@ async function attest(args: {
   refUID?: Hex;
   /** v2 참여 · 적립 스키마는 철회 불가로 등록돼 있다 — true 로 보내면 EAS 가 되돌린다 */
   revocable?: boolean;
+  /** 발급 tx 해시를 받아 갈 자리 — v2 는 이 tx 가 곧 적립이다 */
+  out?: {hash?: Hex};
 }): Promise<Hex> {
   const {wallet, pub} = clients();
   const hash = await wallet.writeContract({
@@ -210,6 +212,7 @@ async function attest(args: {
       },
     ],
   });
+  if (args.out) args.out.hash = hash;
   /* UID는 블록 타임스탬프에 의존한다. 시뮬레이션이 아니라 영수증에서 읽는다 */
   const receipt = await pub.waitForTransactionReceipt({hash});
   if (receipt.status !== "success") throw new Error("issuing the attestation failed");
@@ -619,7 +622,9 @@ async function payOnchainV2(input: PayoutInput): Promise<PayoutResult> {
     out.preApprovalUid = found;
   }
   const workKey = input.workKey ?? `post:${input.postId}`;
+  const sent: {hash?: Hex} = {};
   const uid = await attest({
+    out: sent,
     schema: PERF_V2_SCHEMA_UID as Hex,
     recipient: input.recipient,
     refUID,
@@ -649,7 +654,11 @@ async function payOnchainV2(input: PayoutInput): Promise<PayoutResult> {
       ],
     ),
   });
-  return {...(out as PayoutResult), attestTx: uid, attestationUid: uid, accrued: true};
+  /*
+   * `payTx` 자리에 적립 tx 를 둔다 — 돈이 잔고에 들어온 바로 그 tx 다. 화면 · 리듀서는 `payTx` 로
+   * "체인에 올랐다" 를 판단하고 링크를 건다 (`reducer.ts` · `ParticipantCard`). 받기는 따로다.
+   */
+  return {...(out as PayoutResult), attestTx: uid, attestationUid: uid, payTx: sent.hash, accrued: true};
 }
 
 /**

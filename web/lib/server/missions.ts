@@ -1,4 +1,5 @@
 import type {Address, Hex} from "viem";
+import {RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
 import {termVerified, type CampaignMeta, type ChainCampaign} from "@/lib/chain/campaignMeta";
 import {readCampaignMetasFor, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
 import {taggedHandles} from "@/lib/core/brief";
@@ -324,6 +325,8 @@ export async function checkKeepPost(input: {
  */
 export function termUnpayable(chain: ChainCampaign, termId: number): "campaign_closed" | "budget_exhausted" | null {
   if (chain.cancelled || Date.now() / 1000 > chain.deadline + chain.claimGrace) return "campaign_closed";
+  /* v2 로 옮겨 내린 v1 캠페인 — 새 지급을 내지 않는다 (ESCROW-V2.md D4) */
+  if (RETIRED_CAMPAIGN_IDS.has(chain.id)) return "campaign_closed";
   const t = chain.terms[termId];
   if (!t || t.budgetRaw - t.spentRaw < t.unitPriceRaw) return "budget_exhausted";
   return null;

@@ -1,5 +1,6 @@
 import {rawToTokenUnits, readAllPaid, type PaidEvent} from "@/lib/chain/onchain";
 import {fetchAllEarned, INDEXER_ENABLED} from "./indexer";
+import {RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
 import type {Project} from "@/lib/core/project";
 import type {Campaign} from "@/lib/core/types";
 import {loadChainCampaigns, toCampaigns} from "./campaignCache";
@@ -53,10 +54,12 @@ export async function loadProjectPage(slug: string): Promise<ProjectPageResult> 
   const mine = await projectCampaigns(project);
   const isMission = (c: Campaign) => c.terms.some((t) => t.mission);
   const byNewest = (a: Campaign, b: Campaign) => (b.onchainId ?? 0) - (a.onchainId ?? 0);
+  /* 내린 캠페인(v2 로 옮긴 시즌)은 "지금 할 수 있는 미션" 에서 뺀다. 순위표에는 받은 만큼 그대로 남는다 */
+  const retired = (c: Campaign) => c.onchainId !== undefined && RETIRED_CAMPAIGN_IDS.has(c.onchainId);
   const open = mine
-    .filter((c) => c.status === "active")
+    .filter((c) => c.status === "active" && !retired(c))
     .sort((a, b) => Number(isMission(b)) - Number(isMission(a)) || byNewest(a, b));
-  const past = mine.filter((c) => c.status !== "active").sort(byNewest);
+  const past = mine.filter((c) => c.status !== "active" || retired(c)).sort(byNewest);
 
   let leaderboards: Leaderboard[] = [];
   let rankUnreadable = false;

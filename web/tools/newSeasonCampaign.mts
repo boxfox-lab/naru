@@ -1,8 +1,11 @@
 /**
  * NARU 시즌 캠페인을 예치한다 — 미션 캠페인 (MISSIONS.md · PROJECT-PAGES.md M3).
  *
- * 미션 넷으로 시작한다. 판정기가 있는 것만 넣는다 (`MISSION_TEMPLATES`):
- *   0 참여 보상 · 1 소개 트윗 · 2 친구 초대(1 기준) · 3 게시 유지 7일(1 기준)
+ * **에스크로 v2** 에 예치한다 (`fundCampaign` · ESCROW-V2.md) — 증명이 들어오면 적립, 받는 사람이 받기.
+ *
+ * 미션 다섯으로 시작한다. 판정기가 있는 것만 넣는다 (`MISSION_TEMPLATES`):
+ *   0 참여 보상 · 1 소개 트윗 · 2 친구 초대(1 기준, 1인 상한 없음) · 3 게시 유지 7일(1 기준)
+ *   4 친구 유지 보너스(3 기준 — 초대한 친구가 유지 보너스를 받으면) — 초대 정책 MISSIONS.md M5
  * 텔레그램 가입(M4)은 `TG_CHAT` 을 주면 붙는다. 주간 트윗은 `addTerm` 으로 붙인다.
  *
  * 정산 토큰은 NPT 다. 누구나 발행할 수 있는 토큰이라(`MockToken.mint`) 모자라면 여기서 발행한다 —
@@ -13,7 +16,6 @@
  *   cd web && set -a && . ../.env && set +a
  *   NEXT_PUBLIC_ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 \
  *   NEXT_PUBLIC_ATTESTOR_ADDRESS=0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA \
- *   NEXT_PUBLIC_SOCIAL_SCHEMA_UID=0xf0ca456e54eaa1c6ed15c2b6967fa5a60c1c47d1718532bfc20f46fc489591df \
  *   SEASON_DAYS=28 DRY=1 npx tsx tools/newSeasonCampaign.mts
  *
  * `DRY=1` 이면 검사와 요약만 찍는다. ⚠️ 마감 · 참여 조건 · 항목은 예치 뒤 못 바꾼다 (`addTerm` 으로 더할 수만 있다).
@@ -105,8 +107,10 @@ function term(id: string, kind: TermKind, mission: Mission, unitPrice: number, u
 const terms: Term[] = [
   term("join", "post", {template: "join", params: {}, rules: []}, 100, 300),
   term("intro", "post", INTRO, 500, 300),
-  term("referral", "referral", {template: "referral", params: {source: 1}, rules: []}, 500, 200, 10),
+  /* 1인 상한 없음(0) · 단가 고정 — 초대할 수 있는 친구 수를 막지 않는다 (MISSIONS.md M5) */
+  term("referral", "referral", {template: "referral", params: {source: 1}, rules: []}, 500, 400, 0),
   term("keep", "post", {template: "keep_post", params: {source: 1, days: 7}, rules: []}, 300, 300),
+  term("referral_keep", "referral", {template: "referral", params: {source: 3}, rules: []}, 100, 300, 0),
 ];
 
 /*
@@ -157,7 +161,7 @@ if (problem) throw new Error(`미션 검사 실패: ${problem}`);
 console.log(`광고주   ${account.address}`);
 console.log(`캠페인   ${campaign.title} · ${SEASON_DAYS}일 · 팔로워 ${campaign.eligibility.minFollowers}+ X`);
 for (const [i, t] of terms.entries()) {
-  console.log(`  ${i} ${t.mission!.template.padEnd(9)} ${t.unitPrice} NPT × ${t.maxUnits} (1인 ${t.perPerson}) · ${missionHash(t.mission!)}`);
+  console.log(`  ${i} ${t.mission!.template.padEnd(13)} ${t.unitPrice} NPT × ${t.maxUnits} (1인 ${t.perPerson || "무제한"}) · ${missionHash(t.mission!)}`);
 }
 console.log(`예치     ${campaign.funded.toLocaleString()} NPT · rulesHash ${campaignRulesHash(campaign)}`);
 if (DRY) process.exit(0);

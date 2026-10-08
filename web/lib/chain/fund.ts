@@ -1,9 +1,13 @@
 import {decodeFunctionResult, encodeFunctionData, parseAbi, stringToHex, toHex, type Hex} from "viem";
 import abi from "./escrowAbi.json";
+import abiV2 from "./escrowV2Abi.json";
 import {
   CHAIN_ENABLED,
   EAS_ADDRESS,
   ESCROW_ADDRESS,
+  ESCROW_V2_ADDRESS,
+  escrowFor,
+  isV2,
   isAddress,
   tokenTarget,
   type EthereumProvider,
@@ -79,8 +83,14 @@ const SOCIAL_SCHEMA_UID = (process.env.NEXT_PUBLIC_SOCIAL_SCHEMA_UID ?? "").trim
 /** 서버 어테스터 주소. 비어 있으면 광고주가 자기 캠페인의 어테스터가 된다 */
 const ATTESTOR_ADDRESS = (process.env.NEXT_PUBLIC_ATTESTOR_ADDRESS ?? "").trim();
 
-/** 화면의 모집 방식 → 컨트랙트 Access */
+/** 화면의 모집 방식 → 컨트랙트 Access (v1) */
 const ACCESS_ONCHAIN: Record<Campaign["access"], number> = {open: 0, allowlist: 1, reputation: 2};
+/**
+ * v2 는 `Open` 이 없다 — 어테스테이션 없는 참여 경로가 남으면 리졸버를 우회한다 (ESCROW-V2.md §3.3).
+ * 화면의 "누구나" 는 **문턱이 화면에 적힌 값뿐인 평판 모집**으로 예치한다 — 누구나 들어오되, 우리 어테스터가
+ * 참여 증명을 낸 사람(지갑 + X 확인)만. 번호도 다르다 (Allowlist 0 · Reputation 1).
+ */
+const ACCESS_V2: Record<Campaign["access"], number> = {open: 1, allowlist: 0, reputation: 1};
 
 /**
  * 토큰의 소수 자리를 컨트랙트에서 읽는다.
@@ -150,7 +160,7 @@ export function toChainTerms(
      * 어테스테이션이 아무리 맞아도 WrongSchema로 막힌다 — 예치는 되는데
      * 지급만 영영 안 되는 캠페인이 된다.
      */
-    schema: hex(SOCIAL_SCHEMA_UID),
+    schema: SOCIAL_SCHEMA_UID ? hex(SOCIAL_SCHEMA_UID) : (`0x${"00".repeat(32)}` as Hex),
     /*
      * 이미 keccak256 결과다. 문자열로 다시 인코딩하면 안 된다.
      * 미션 항목은 항목마다 자기 해시를 받는다 — 규칙이 항목에 있기 때문이다
@@ -175,6 +185,12 @@ export function toChainTerms(
     verifier: ZERO,
     retentionPeriod: BigInt(t.retentionDays * 86400),
   }));
+}
+
+/** v2 항목 — 스키마 · 검증자 칸이 없다 (적립 스키마는 에스크로가 하나로 안다) */
+export type ChainTermV2 = Omit<ChainTerm, "schema" | "verifier">;
+export function toChainTermsV2(campaign: Campaign, budgets: bigint[], rate: number, decimals: number): ChainTermV2[] {
+  return toChainTerms(campaign, budgets, rate, decimals).map(({schema: _s, verifier: _v, ...t}) => t);
 }
 
 /**
@@ -230,6 +246,8 @@ export async function fundCampaign(
   if (!isAddress(ATTESTOR_ADDRESS)) return {onChain: false, error: "attestor address is not configured"};
   const problem = missionTermsProblem(campaign.terms) ?? missionAccessProblem(campaign.access, campaign.terms);
   if (problem) return {onChain: false, error: problem};
+  /* 새 캠페인은 전부 v2 다 (ESCROW-V2.md §7) */
+  const accessV2 = ACCESS_V2[campaign.access];
   /* 판정기가 없는 항목에 예산을 넣지 않는다 — 나가지 못하고 묶이기만 한다 (R-A7). 목표 프리셋이 채워 넣었어도 */
   if (campaign.terms.some((t) => !t.mission && !t.live)) return {onChain: false, error: UNJUDGED_TERM};
 
@@ -254,7 +272,7 @@ export async function fundCampaign(
           data: encodeFunctionData({
             abi: ERC20,
             functionName: "allowance",
-            args: [hex(account!), hex(ESCROW_ADDRESS)],
+            args: [hex(account!), hex(ESCROW_V2_ADDRESS)],
           }),
         },
         "latest",
@@ -271,7 +289,7 @@ export async function fundCampaign(
             data: encodeFunctionData({
               abi: ERC20,
               functionName: "approve",
-              args: [hex(ESCROW_ADDRESS), amount],
+              args: [hex(ESCROW_V2_ADDRESS), amount],
             }),
           },
         ],
@@ -286,15 +304,14 @@ export async function fundCampaign(
       minScore: Math.round(el.minTemp * 10),
       minCategoryCount: 0,
       minFollowers: BigInt(el.minFollowers),
-      maxAge: 0n,
       category: b32(el.category),
       platform: b32(el.platform),
     };
 
-    const terms = toChainTerms(campaign, budgets, rate, decimals);
+    const terms = toChainTermsV2(campaign, budgets, rate, decimals);
 
     const data = encodeFunctionData({
-      abi,
+      abi: abiV2,
       functionName: "createCampaign",
       args: [
         hex(target!.address),
@@ -309,8 +326,8 @@ export async function fundCampaign(
         BigInt(Math.floor(Date.now() / 1000) + campaign.deadlineDays * 86400),
         campaign.claimGraceDays * 86400,
         campaign.disputeWindowDays * 86400,
-        /* 화면에서 고른 모집 방식을 그대로 올린다. 전부 Reputation으로 박고 있었다 */
-        ACCESS_ONCHAIN[campaign.access],
+        /* 화면에서 고른 모집 방식을 그대로 올린다 (v2 번호) */
+        accessV2,
         eligibility,
         terms,
         /*
@@ -324,7 +341,7 @@ export async function fundCampaign(
 
     const txHash = (await provider!.request({
       method: "eth_sendTransaction",
-      params: [{from: account, to: hex(ESCROW_ADDRESS), data}],
+      params: [{from: account, to: hex(ESCROW_V2_ADDRESS), data}],
     })) as string;
 
     /* 영수증에서 campaignId를 뽑는다. 실패해도 예치 자체는 끝난 것이라 막지 않는다 */
@@ -530,6 +547,12 @@ function manageToken(campaign: Campaign): string | null {
 
 /** 체인에 지금 몇 개의 항목이 있나 — 미션을 붙이기 전에 화면과 맞는지 본다 */
 async function readTermCount(provider: EthereumProvider, campaignId: number): Promise<number> {
+  if (isV2(campaignId)) {
+    const data = encodeFunctionData({abi: abiV2, functionName: "campaigns", args: [BigInt(campaignId)]});
+    const raw = (await provider.request({method: "eth_call", params: [{to: hex(ESCROW_V2_ADDRESS), data}, "latest"]})) as Hex;
+    const out = decodeFunctionResult({abi: abiV2, functionName: "campaigns", data: raw}) as {termCount: number};
+    return Number(out.termCount);
+  }
   const data = encodeFunctionData({abi: CAMPAIGNS_ABI, functionName: "campaigns", args: [BigInt(campaignId)]});
   const raw = (await provider.request({method: "eth_call", params: [{to: hex(ESCROW_ADDRESS), data}, "latest"]})) as Hex;
   const out = decodeFunctionResult({abi: CAMPAIGNS_ABI, functionName: "campaigns", data: raw});
@@ -540,24 +563,24 @@ const CAMPAIGNS_ABI = parseAbi([
 ]);
 
 /** 에스크로가 끌어갈 만큼 승인돼 있게 한다. 모자라면 승인 서명이 한 번 뜬다 */
-async function ensureAllowance(provider: EthereumProvider, account: string, token: string, amount: bigint) {
+async function ensureAllowance(provider: EthereumProvider, account: string, token: string, amount: bigint, spender: string = ESCROW_ADDRESS) {
   const raw = (await provider.request({
     method: "eth_call",
     params: [
-      {to: hex(token), data: encodeFunctionData({abi: ERC20, functionName: "allowance", args: [hex(account), hex(ESCROW_ADDRESS)]})},
+      {to: hex(token), data: encodeFunctionData({abi: ERC20, functionName: "allowance", args: [hex(account), hex(spender)]})},
       "latest",
     ],
   })) as string;
   if (BigInt(raw || "0x0") >= amount) return;
   const tx = (await provider.request({
     method: "eth_sendTransaction",
-    params: [{from: account, to: hex(token), data: encodeFunctionData({abi: ERC20, functionName: "approve", args: [hex(ESCROW_ADDRESS), amount]})}],
+    params: [{from: account, to: hex(token), data: encodeFunctionData({abi: ERC20, functionName: "approve", args: [hex(spender), amount]})}],
   })) as string;
   await waitMined(provider, tx);
 }
 
-async function sendEscrow(provider: EthereumProvider, account: string, data: Hex): Promise<string> {
-  const tx = (await provider.request({method: "eth_sendTransaction", params: [{from: account, to: hex(ESCROW_ADDRESS), data}]})) as string;
+async function sendEscrow(provider: EthereumProvider, account: string, data: Hex, to: string = ESCROW_ADDRESS): Promise<string> {
+  const tx = (await provider.request({method: "eth_sendTransaction", params: [{from: account, to: hex(to), data}]})) as string;
   await waitMined(provider, tx);
   return tx;
 }
@@ -591,10 +614,21 @@ export async function addMissionTerm(
     if ((await readTermCount(provider, campaign.onchainId)) !== campaign.terms.length) return {ok: false, error: STALE_TERMS};
     const decimals = await readDecimals(provider, token);
     const budget = toRaw(term.budget, campaign.tokenRate, decimals);
-    await ensureAllowance(provider, account, token, budget);
-    const [chainTerm] = toChainTerms({...campaign, terms: [term]}, [budget], campaign.tokenRate, decimals);
-    const data = encodeFunctionData({abi: MANAGE_ABI, functionName: "addTerm", args: [BigInt(campaign.onchainId), chainTerm]});
-    return {ok: true, txHash: await sendEscrow(provider, account, data)};
+    const escrow = escrowFor(campaign.onchainId);
+    await ensureAllowance(provider, account, token, budget, escrow);
+    const one = {...campaign, terms: [term]};
+    const data = isV2(campaign.onchainId)
+      ? encodeFunctionData({
+          abi: abiV2,
+          functionName: "addTerm",
+          args: [BigInt(campaign.onchainId), toChainTermsV2(one, [budget], campaign.tokenRate, decimals)[0]],
+        })
+      : encodeFunctionData({
+          abi: MANAGE_ABI,
+          functionName: "addTerm",
+          args: [BigInt(campaign.onchainId), toChainTerms(one, [budget], campaign.tokenRate, decimals)[0]],
+        });
+    return {ok: true, txHash: await sendEscrow(provider, account, data, escrow)};
   } catch (err) {
     return fail(err);
   }
@@ -615,9 +649,11 @@ export async function topUpTerm(
   try {
     const decimals = await readDecimals(provider, token);
     const raw = toRaw(amount, campaign.tokenRate, decimals);
-    await ensureAllowance(provider, account, token, raw);
+    const escrow = escrowFor(campaign.onchainId);
+    await ensureAllowance(provider, account, token, raw, escrow);
+    /* topUp · refundUnreleased 는 v1 · v2 시그니처가 같다 */
     const data = encodeFunctionData({abi: MANAGE_ABI, functionName: "topUp", args: [BigInt(campaign.onchainId), BigInt(termId), raw]});
-    return {ok: true, txHash: await sendEscrow(provider, account, data)};
+    return {ok: true, txHash: await sendEscrow(provider, account, data, escrow)};
   } catch (err) {
     return fail(err);
   }
@@ -628,7 +664,7 @@ export async function refundSeason(provider: EthereumProvider | null, account: s
   if (!provider || !account || campaign.onchainId === undefined) return {ok: false, error: "NO_WALLET"};
   try {
     const data = encodeFunctionData({abi: MANAGE_ABI, functionName: "refundUnreleased", args: [BigInt(campaign.onchainId)]});
-    return {ok: true, txHash: await sendEscrow(provider, account, data)};
+    return {ok: true, txHash: await sendEscrow(provider, account, data, escrowFor(campaign.onchainId))};
   } catch (err) {
     return fail(err);
   }

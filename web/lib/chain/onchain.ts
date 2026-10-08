@@ -103,6 +103,10 @@ export const ESCROW_V2_ABI = parseAbi([
   "event Claimed(address indexed who, address indexed token, address to, uint256 amount)",
 ]);
 
+const ESCROW_V2_CREATED = parseAbi([
+  "event CampaignCreated(uint256 indexed campaignId, address indexed brand, address indexed attestor, address token, uint256 funded, bytes32 rulesHash, uint64 deadline, uint32 claimGrace, uint32 disputeWindow, uint8 access)",
+]);
+
 /** v1 `campaigns()` 와 같은 칸 순서. 마지막 칸은 v1 `released` · v2 `accrued` (나간 것 = 적립된 것) */
 type CampaignTuple = readonly [Address, bigint, number, boolean, number, Address, number, number, Address, Hex, bigint, bigint];
 type TermTuple = readonly [Hex, Hex, bigint, bigint, boolean, bigint, bigint, Address, bigint];
@@ -1174,7 +1178,10 @@ export async function readCampaignId(txHash: string): Promise<number | null> {
     const receipt = await client().waitForTransactionReceipt({hash: txHash as Hex});
     const logs = parseEventLogs({abi: ESCROW_ABI, eventName: "CampaignCreated", logs: receipt.logs});
     const first = logs[0];
-    return first ? Number(first.args.campaignId) : null;
+    if (first) return Number(first.args.campaignId);
+    /* v2 이벤트는 칸이 더 많아 서명이 다르다 */
+    const v2 = parseEventLogs({abi: ESCROW_V2_CREATED, eventName: "CampaignCreated", logs: receipt.logs})[0];
+    return v2 ? Number(v2.args.campaignId) : null;
   } catch {
     return null;
   }
