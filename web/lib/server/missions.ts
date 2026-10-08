@@ -114,11 +114,11 @@ export async function payReferral(input: {
   metas?: CampaignMeta[];
   /** 피초대자가 받은 기준 어테스테이션. 초대 어테스테이션의 refUID 로 걸어 "누구를 데려왔나" 를 남긴다 */
   sourceUid?: Hex;
-}): Promise<PayoutResult | null> {
-  const {chain, sourceTermId, invitee} = input;
-  if (chain.access !== 2) return null;
+}): Promise<ReferralOutcome> {
+  const {chain, sourceTermId} = input;
+  if (chain.access !== 2) return NONE;
   const metas = input.metas ?? (await readCampaignMetasFor(chain, sources()));
-  if (!metas) return null;
+  if (!metas) return RETRY;
 
   /*
    * 같은 기준의 초대 항목이 여럿일 수 있다 — 상한이 체인에 고정돼 있어 상한을 풀려면 무제한 항목을
@@ -126,7 +126,7 @@ export async function payReferral(input: {
    */
   const verified = chain.terms.map((_, i) => ({mission: verifiedMission(chain, metas, i) ?? undefined}));
   const group = referralGroup(verified, sourceTermId);
-  if (group.length === 0) return null;
+  if (group.length === 0) return NONE;
   const evidence = `ref:${input.postId}`;
   const key = `${chain.id}:${group.join(",")}:${evidence}`;
 
@@ -137,15 +137,16 @@ export async function payReferral(input: {
    * 장부(로그 캐시)가 방금 발급한 것을 못 볼 수 있어서, 이 프로세스가 낸 것은 따로 기억한다.
    */
   return withLock(`referral:${key}`, async () => {
-    if (issued.has(key)) return null;
-    if (await alreadyAttested(chain.id, group, evidence)) return null;
+    if (issued.has(key)) return NONE;
+    if (await alreadyAttested(chain.id, group, evidence)) return NONE;
 
     const source = verifiedMission(chain, metas, sourceTermId);
     const inviter =
       source?.template === "keep_post"
         ? await originalInviter(chain, verified, source.params.source as number, evidence)
         : await taggedInviter(chain, metas, source, input);
-    if (!inviter) return null;
+    if (typeof inviter === "object" && inviter !== null) return RETRY;
+    if (!inviter) return NONE;
 
     /*
      * 그 사람에게 **자리가 있는 첫 항목**에서 준다 — 상한 10 이 찼으면 무제한 항목으로 넘어간다.
@@ -157,19 +158,20 @@ export async function payReferral(input: {
         if (termUnpayable(chain, termId)) continue;
         const room = await roomOf(chain.id, termId, inviter, Number(chain.terms[termId].maxUnits));
         /* 못 읽으면 멈춘다. 넘어가면 앞 항목에 자리가 있는데 뒤 예산을 쓴다 */
-        if (room === "unreadable") return null;
+        if (room === "unreadable") return RETRY;
         if (room === "full") continue;
         const mission = verifiedMission(chain, metas, termId)!;
         issued.add(key);
         try {
-          return await payMission({chain, termId, recipient: inviter, mission, evidence, refUID: input.sourceUid});
+          return {status: "paid", result: await payMission({chain, termId, recipient: inviter, mission, evidence, refUID: input.sourceUid})};
         } catch (err) {
           const uid = (err as {attestationUid?: Hex}).attestationUid;
           const message = (err as Error).message ?? "";
-          /* 발급 전에 실패했다 — 아무것도 안 나갔다. 다음 제출에서 다시 센다 */
+          /* 발급 전에 실패했다 — 아무것도 안 나갔다. 다시 판정한다 */
           if (!uid) {
             issued.delete(key);
-            throw err;
+            console.error("[referral] attest failed, will retry:", (err as Error).message);
+            return RETRY;
           }
           /* 상한 · 예산에 막혔다 — 이 발급은 죽은 것으로 두고 다음 항목으로 */
           if (FALL_THROUGH.some((name) => message.includes(name))) {
@@ -177,14 +179,47 @@ export async function payReferral(input: {
             issued.delete(key);
             continue;
           }
-          /* 그 밖의 지급 실패는 장부가 나중에 줍는다 (`payOrphans`). 새로 발급하지 않는다 */
-          throw err;
+          /* 그 밖의 지급 실패는 발급이 체인에 남아 있다 — 장부 청소가 줍는다 (`sweepOrphans`). 새로 발급하지 않는다 */
+          console.error("[referral] pay failed after attest, orphan sweep will retry:", message);
+          return {status: "orphaned"};
         }
       }
-      return null;
+      return NONE;
     });
   });
 }
+
+export type ReferralOutcome = {status: "paid"; result: PayoutResult} | {status: "orphaned"} | {status: "none"} | {status: "retry"};
+const NONE = {status: "none"} as const;
+const RETRY = {status: "retry"} as const;
+
+/**
+ * 초대 판정을 **끝까지** 해낸다 — 읽기가 막혀 멈췄으면 시간을 두고 다시 한다.
+ *
+ * 지급 경로는 초대를 기다리지 않고 던진다. 전에는 신원 · 참여 · 상한을 한 번 못 읽으면 그 초대가
+ * 그냥 멈췄고, 피초대자가 같은 글을 다시 내야만 다시 셌다 — 피초대자는 그럴 이유가 없다.
+ * 발급까지 갔는데 지급만 실패한 것은 여기서 다루지 않는다: 체인에 남아 장부 청소가 줍는다.
+ *
+ * ⚠️ 재시도 목록은 프로세스 메모리에 있다. 재시작하면 대기 중이던 재시도가 사라진다 (배포 때).
+ */
+export function payReferralReliably(input: Parameters<typeof payReferral>[0], attempt = 0): void {
+  void payReferral(input)
+    .catch((err: Error) => {
+      console.error("[referral] judge failed:", err.message);
+      return RETRY;
+    })
+    .then((outcome) => {
+      if (outcome.status !== "retry") return;
+      const delay = RETRY_DELAYS_MS[attempt];
+      if (delay === undefined) {
+        console.error(`[referral] gave up after ${attempt} retries: campaign ${input.chain.id} post ${input.postId}`);
+        return;
+      }
+      setTimeout(() => payReferralReliably(input, attempt + 1), delay).unref?.();
+    });
+}
+/* 1분 · 5분 · 30분 · 2시간 · 6시간. 쿼터(24초) · 색인 서버 재시작(수십 초) · RPC 장애(수십 분)를 넘긴다 */
+const RETRY_DELAYS_MS = [60_000, 5 * 60_000, 30 * 60_000, 2 * 3_600_000, 6 * 3_600_000];
 
 /** 상한 · 예산 때문에 이 항목으론 안 되지만 다음 항목으론 될 수 있는 실패 */
 const FALL_THROUGH = ["UnitCapReached", "TermBudgetExhausted"];
@@ -197,7 +232,7 @@ async function taggedInviter(
   metas: CampaignMeta[],
   source: Mission | null,
   input: {invitee: Address; inviteeHandle: string; postText: string},
-): Promise<Address | null> {
+): Promise<Address | null | typeof RETRY> {
   const required = new Set(
     (source?.rules ?? []).flatMap((r) => r.params?.handles ?? []).map((h) => `@${h.replace(/^@/, "").toLowerCase()}`),
   );
@@ -209,12 +244,12 @@ async function taggedInviter(
      * 엉뚱한 사람이 받는다 (M3 리뷰 M2). 멈춘 초대는 같은 글을 다시 내면 다시 센다.
      */
     const owned = await handleOwner("X", handle.slice(1));
-    if (owned.status !== "ok") return null;
+    if (owned.status !== "ok") return RETRY;
     if (!owned.owner) continue;
     if (owned.owner.toLowerCase() === input.invitee.toLowerCase()) continue;
     /* 초대자는 이 캠페인 참여자여야 한다. 아니면 다음 태그를 본다 */
     const membership = await readMembership(chain.id, owned.owner);
-    if (!membership) return null;
+    if (!membership) return RETRY;
     if (!membership.joined) continue;
     return owned.owner;
   }
@@ -231,8 +266,12 @@ async function originalInviter(
   tweetTermId: number,
   evidence: string,
 ): Promise<Address | null> {
-  const paid = await findPaidEvidence(chain.id, referralGroup(verified, tweetTermId), evidence);
-  return paid?.recipient ?? null;
+  /*
+   * 지급 대기 중인 트윗 초대도 받는 사람은 이미 정해져 있다 (발급 때 고정된다). 지급된 것만 보면
+   * 트윗 초대가 장부 청소를 기다리는 사이 유지 보너스가 청구될 때 초대분이 조용히 빠졌다.
+   */
+  const found = await findPaidEvidence(chain.id, referralGroup(verified, tweetTermId), evidence, {includePending: true});
+  return found?.recipient ?? null;
 }
 
 /* ─────────────────────────── keep_post ─────────────────────────── */

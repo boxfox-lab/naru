@@ -5,7 +5,7 @@ import {isAddress} from "@/lib/chain";
 import {checkBrief} from "@/lib/core/brief";
 import {missionHash, POST_TEMPLATES} from "@/lib/core/mission";
 import {findPaidPost, payOrphans} from "@/lib/server/ledger";
-import {checkKeepPost, payReferral, termUnpayable} from "@/lib/server/missions";
+import {checkKeepPost, payReferralReliably, termUnpayable} from "@/lib/server/missions";
 import {
   isVerified,
   mismatchedGates,
@@ -352,7 +352,8 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
     void (async () => {
       const uid =
         sourceUid ?? (await findPaidPost(recipient as Address, campaignId, termId, seen.observation.postId).catch(() => null))?.uid;
-      await payReferral({
+      /* 읽기가 막혀 멈추면 시간을 두고 다시 판정한다 — 피초대자가 같은 글을 다시 낼 이유는 없다 */
+      payReferralReliably({
         chain,
         sourceTermId: termId,
         invitee: recipient as Address,
@@ -376,7 +377,7 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   /*
    * 0 을 무제한으로 읽지 **않는다** (리뷰 M5). `perPerson` 은 광고주 메타의 값이라 해시에 안 들어가고,
    * 옛 캠페인(#3~#6)은 체인 상한이 캠페인 전체 상한이라 서버가 지키는 이 값이 유일한 1인 상한이다.
-   * 무제한 항목은 초대뿐이고, 초대는 이 입구로 청구하지 않는다 (`payReferral`).
+   * 무제한 항목은 초대뿐이고, 초대는 이 입구로 청구하지 않는다 (`payReferralReliably`).
    */
   const room = Math.max(0, term.perPerson - claimed);
   if (room === 0) {

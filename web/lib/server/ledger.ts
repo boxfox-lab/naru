@@ -127,8 +127,34 @@ async function readOne(client: ReturnType<typeof pub>, uid: Hex): Promise<PerfAt
   }
 }
 
+/** 지급된 것은 되돌아가지 않는다 — 한 번 true 면 다시 묻지 않는다 (청소가 5분마다 전부 훑는다) */
+const usedMemo = new Set<string>();
+
 export async function isUsed(uid: Hex): Promise<boolean> {
-  return pub().readContract({address: ESCROW_ADDRESS as Address, abi: ESCROW_READ_ABI, functionName: "usedAttestation", args: [uid]});
+  if (usedMemo.has(uid)) return true;
+  const used = await pub().readContract({address: ESCROW_ADDRESS as Address, abi: ESCROW_READ_ABI, functionName: "usedAttestation", args: [uid]});
+  if (used) usedMemo.add(uid);
+  return used;
+}
+
+/**
+ * 모든 사람의 지급 실패분을 다시 지급한다 — 서버가 주기적으로 부른다 (`instrumentation.ts`).
+ *
+ * 전에는 `payOrphans` 를 **그 사람이 다시 청구할 때만** 불렀다. 초대 보상처럼 받는 사람이 청구하지
+ * 않는 지급은, 발급 뒤 `pay()` 만 실패하면 그 사람이 다른 미션을 하러 올 때까지 안 나갔다.
+ * 중복은 걱정하지 않아도 된다: 같은 어테스테이션은 컨트랙트가 한 번만 받는다(`AttestationReused`).
+ */
+export async function sweepOrphans(): Promise<number> {
+  if (!ledgerReady()) return 0;
+  const recipients = new Set<Address>();
+  for (const a of await readPerfAttestations()) {
+    if (a.revoked || dead.has(a.uid)) continue;
+    if (await isUsed(a.uid)) continue;
+    recipients.add(a.recipient);
+  }
+  let paid = 0;
+  for (const r of recipients) paid += (await payOrphans(r)).length;
+  return paid;
 }
 
 /** 다시 불러도 안 되는 실패 — 같은 어테스테이션으로 다시 부르지 않는다 (M3 코드 리뷰 M6) */
@@ -243,14 +269,22 @@ export function markDead(uid: Hex) {
 }
 
 /** 이 근거로 이 항목들 중 하나에 **지급된** 어테스테이션 — 유지 연동 초대가 원래 초대자를 찾는다 */
-export async function findPaidEvidence(campaignId: number, termIds: number[], evidence: string): Promise<PerfAttestation | null> {
+export async function findPaidEvidence(
+  campaignId: number,
+  termIds: number[],
+  evidence: string,
+  opts: {includePending?: boolean} = {},
+): Promise<PerfAttestation | null> {
   const want = postIdHash(evidence).toLowerCase();
   const ids = new Set(termIds);
+  let pending: PerfAttestation | null = null;
   for (const a of await readPerfAttestations()) {
     if (a.revoked || a.campaignId !== campaignId || !ids.has(a.termId) || a.postIdHash.toLowerCase() !== want) continue;
     if (await isUsed(a.uid)) return a;
+    /* 지급 대기 중 — 죽은 것(상한 · 예산에 막힘)은 빼고. 지급된 것이 있으면 그쪽이 이긴다 */
+    if (opts.includePending && !dead.has(a.uid)) pending ??= a;
   }
-  return null;
+  return pending;
 }
 
 async function duplicateOfPaid(
