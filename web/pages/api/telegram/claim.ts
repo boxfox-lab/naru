@@ -1,7 +1,8 @@
 import type {NextApiRequest, NextApiResponse} from "next";
 import {keccak256, toHex, type Address} from "viem";
 import {isAddress} from "@/lib/chain";
-import {readCampaignMetasFor, readChainCampaign, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
+import {readCampaignMetasFor, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
+import {readChainCampaign} from "@/lib/server/chainCampaign";
 import {attestorReady, revertCode} from "@/lib/server/attestor";
 import {identityReady, issueIdentity} from "@/lib/server/identity";
 import {dropIdentityIndex, handleOwner} from "@/lib/server/identityIndex";

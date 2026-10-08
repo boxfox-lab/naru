@@ -167,6 +167,7 @@ RPC 로 직접 읽을 수 있다 — 색인기는 **빠르게** 읽게 하는 �
 | `/v1/joined/counts` | 캠페인별 참여자 수 |
 | `/v1/joined?influencer=` | 이 주소가 참여한 캠페인 |
 | `/v1/attestations?schema=&attester=&recipient=&liveOnly=` | 어테스테이션 원본 |
+| `/v1/campaigns` · `/v1/campaigns/:id` | 캠페인 상태(예산 · 지출 · 자격 · 항목). 틱마다 Multicall 로 통째로 찍는다 — 커서가 없고 `cursors.campaigns` 가 찍은 블록이다 |
 
 ### 순위표는 v1 지급 + v2 적립이다
 

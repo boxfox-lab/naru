@@ -9,7 +9,8 @@ import {
   isAddress,
   isV2,
 } from "@/lib/chain";
-import {getLogsCached, readChainCampaign, readUnitsClaimed, readWorkUsed} from "@/lib/chain/onchain";
+import {getLogsCached, readUnitsClaimed, readWorkUsed} from "@/lib/chain/onchain";
+import {readChainCampaign} from "./chainCampaign";
 import {rpcTransport} from "@/lib/chain/rpc";
 import {payExisting} from "./attestor";
 

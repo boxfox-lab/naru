@@ -41,3 +41,24 @@ export const ATTESTED_EVENT = parseAbiItem(
 export const REVOKED_EVENT = parseAbiItem(
   "event Revoked(address indexed recipient, address indexed attester, bytes32 uid, bytes32 indexed schemaUID)",
 );
+
+/*
+ * 캠페인 **상태** 읽기 (`CampaignStateService`). 이벤트가 아니라 컨트랙트 상태라 로그로는 못 만든다 —
+ * 틱마다 Multicall3 로 통째로 찍는다. 함수 모양은 `web/lib/chain/onchain.ts` 의 ABI 와 같다.
+ */
+export const ESCROW_STATE_ABI = parseAbi([
+  "function nextCampaignId() view returns (uint256)",
+  "function campaigns(uint256) view returns (address brand, uint64 deadline, uint8 access, bool cancelled, uint8 termCount, address token, uint32 claimGrace, uint32 disputeWindow, address attestor, bytes32 rulesHash, uint128 funded, uint128 released)",
+  "function terms(uint256, uint256) view returns (bytes32 schema, bytes32 briefHash, uint128 unitPrice, uint120 maxUnitsPerInfluencer, bool requirePreApproval, uint128 budget, uint128 spent, address verifier, uint64 retentionPeriod)",
+  "function eligibility(uint256) view returns (uint32 minScore, uint32 minCategoryCount, uint64 minFollowers, uint64 maxAge, bytes32 category, bytes32 platform)",
+]);
+
+export const ESCROW_V2_STATE_ABI = parseAbi([
+  "struct Campaign { address brand; uint64 deadline; uint8 access; bool cancelled; uint8 termCount; address token; uint32 claimGrace; uint32 disputeWindow; address attestor; bytes32 rulesHash; uint128 funded; uint128 accrued; uint128 refunded; }",
+  "struct Term { bytes32 briefHash; uint128 unitPrice; uint120 maxUnitsPerInfluencer; bool requirePreApproval; uint128 budget; uint128 spent; uint64 retentionPeriod; }",
+  "struct Eligibility { uint32 minScore; uint32 minCategoryCount; uint64 minFollowers; bytes32 category; bytes32 platform; }",
+  "function nextCampaignId() view returns (uint256)",
+  "function campaigns(uint256) view returns (Campaign)",
+  "function terms(uint256, uint256) view returns (Term)",
+  "function eligibility(uint256) view returns (Eligibility)",
+]);

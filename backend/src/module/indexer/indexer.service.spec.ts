@@ -2,7 +2,7 @@ import {IndexerService} from "./indexer.service";
 
 const HEAD = 6000n;
 
-function setup(opts: {failing?: Set<string>; head?: () => Promise<bigint>} = {}) {
+function setup(opts: {failing?: Set<string>; head?: () => Promise<bigint>; snapshot?: jest.Mock} = {}) {
   const failing = opts.failing ?? new Set<string>();
   const committed: string[] = [];
   const work = (name: string) => jest.fn(async () => {
@@ -22,8 +22,9 @@ function setup(opts: {failing?: Set<string>; head?: () => Promise<bigint>} = {})
   };
   const rpc = {head: opts.head ?? (async () => HEAD)};
   const lock = {run: async (_n: string, _ttl: number, fn: () => Promise<void>) => fn()};
-  const svc = new IndexerService(rpc as any, cursors as any, escrow as any, escrowV2 as any, {index: easIndex} as any, lock as any);
-  return {svc, committed, failing, cursors, easIndex};
+  const snapshot = opts.snapshot ?? jest.fn(async () => 3);
+  const svc = new IndexerService(rpc as any, cursors as any, escrow as any, escrowV2 as any, {index: easIndex} as any, lock as any, {snapshot} as any);
+  return {svc, committed, failing, cursors, easIndex, snapshot};
 }
 
 describe("IndexerService", () => {
@@ -31,7 +32,7 @@ describe("IndexerService", () => {
     const {svc, committed} = setup();
     await svc.tick();
     expect(committed).toEqual(["escrow", "escrow-v2", "eas", "eas-v2"]);
-    expect(svc.backfilled).toEqual({escrow: true, "escrow-v2": true, eas: true, "eas-v2": true});
+    expect(svc.backfilled).toEqual({escrow: true, "escrow-v2": true, eas: true, "eas-v2": true, campaigns: true});
   });
 
   it("should start the v2 streams at the v2 deploy block", async () => {
@@ -69,5 +70,26 @@ describe("IndexerService", () => {
     await expect(svc.tick()).resolves.toBeUndefined();
     expect(committed).toEqual([]);
     expect(svc.backfilled).toEqual({});
+  });
+
+  it("should snapshot campaign state at the head block after the log streams", async () => {
+    const {svc, snapshot} = setup();
+    await svc.tick();
+    expect(snapshot).toHaveBeenCalledWith(HEAD);
+  });
+
+  it("should keep the log cursors and leave the campaigns latch down when the snapshot fails", async () => {
+    const {svc, committed} = setup({snapshot: jest.fn(async () => Promise.reject(new Error("multicall failed")))});
+    await expect(svc.tick()).resolves.toBeUndefined();
+    expect(committed).toEqual(["escrow", "escrow-v2", "eas", "eas-v2"]);
+    expect(svc.backfilled.campaigns).toBeUndefined();
+  });
+
+  it("should keep the campaigns latch up after a later snapshot failure", async () => {
+    const snapshot = jest.fn().mockResolvedValueOnce(3).mockRejectedValue(new Error("multicall failed"));
+    const {svc} = setup({snapshot});
+    await svc.tick();
+    await svc.tick();
+    expect(svc.backfilled.campaigns).toBe(true);
   });
 });

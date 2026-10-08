@@ -16,12 +16,8 @@ import {routePostUrl} from "@/lib/observe";
 import type {ObserveAdapter} from "@/lib/observe/types";
 import {findIdentities, type Identity} from "@/lib/server/identity";
 import {handleOwner} from "@/lib/server/identityIndex";
-import {
-  readCampaignMetasFor,
-  readChainCampaign,
-  readMembership,
-  readUnitsClaimed,
-} from "@/lib/chain/onchain";
+import {readCampaignMetasFor, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
+import {readChainCampaign} from "@/lib/server/chainCampaign";
 import {attestorReady, payOnchain, revertCode} from "@/lib/server/attestor";
 import {resolveQualification} from "@/lib/server/qualification";
 import {readSession, requireSession, type Session} from "@/lib/server/session";

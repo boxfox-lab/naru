@@ -1,4 +1,5 @@
 import type {PaidEvent} from "@/lib/chain/onchain";
+import type {ChainCampaign} from "@/lib/chain/campaignMeta";
 import type {Address, Hex} from "viem";
 
 /**
@@ -247,4 +248,88 @@ export async function fetchJoinedCounts(): Promise<Map<number, number>> {
   /* v2 참여도 같은 표에 쌓인다. v2 줄기가 켜진 색인기면 그쪽 백필도 끝나야 믿는다 */
   if (data.backfilled && "escrow-v2" in data.backfilled) requireBackfilled(data, "escrow-v2", "참여 인원");
   return new Map(Object.entries(data.counts).map(([id, n]) => [Number(id), n]));
+}
+
+/* ─────────── 캠페인 상태 (`campaign_state`) ─────────── */
+
+interface CampaignStateRow {
+  campaignId: number;
+  brand: string;
+  deadline: string;
+  access: number;
+  cancelled: boolean;
+  token: string;
+  claimGrace: number;
+  disputeWindow: number;
+  attestor: string;
+  rulesHash: string;
+  fundedRaw: string;
+  releasedRaw: string;
+  minScore: number;
+  minFollowers: string;
+  category: string;
+  platform: string;
+  terms: Array<{
+    briefHash: string;
+    unitPriceRaw: string;
+    maxUnits: number;
+    requirePreApproval: boolean;
+    budgetRaw: string;
+    spentRaw: string;
+    retentionPeriod: number;
+  }>;
+}
+
+/** 색인기의 행 → `readChainCampaign` 과 같은 모양. v2 도 이미 v1 번호로 맞춰져 온다 */
+export function toChainCampaign(r: CampaignStateRow): ChainCampaign {
+  return {
+    id: r.campaignId,
+    brand: r.brand as Hex,
+    deadline: Number(r.deadline),
+    access: r.access,
+    cancelled: r.cancelled,
+    token: r.token as Hex,
+    claimGrace: r.claimGrace,
+    disputeWindow: r.disputeWindow,
+    attestor: r.attestor as Hex,
+    rulesHash: r.rulesHash as Hex,
+    fundedRaw: BigInt(r.fundedRaw),
+    releasedRaw: BigInt(r.releasedRaw),
+    eligibility: {
+      minScore: r.minScore,
+      minFollowers: Number(r.minFollowers),
+      category: r.category as Hex,
+      platform: r.platform as Hex,
+    },
+    terms: r.terms.map((t) => ({
+      briefHash: t.briefHash as Hex,
+      unitPriceRaw: BigInt(t.unitPriceRaw),
+      maxUnits: t.maxUnits,
+      requirePreApproval: t.requirePreApproval,
+      budgetRaw: BigInt(t.budgetRaw),
+      spentRaw: BigInt(t.spentRaw),
+      retentionDays: Math.round(t.retentionPeriod / 86400),
+    })),
+  };
+}
+
+/**
+ * 캠페인 상태 전부. 색인기가 틱(30초)마다 Multicall 로 통째로 찍은 장면이다 — 그만큼 낡을 수 있다.
+ * 돈에는 무해하다: 예산 · 마감은 컨트랙트가 다시 판정한다 (넘치면 적립이 되돌려진다).
+ *
+ * ⚠️ 장면이 한 번도 안 찍혔으면 던진다 — 빈 목록을 "캠페인 없음" 으로 읽지 않는다.
+ */
+export async function fetchCampaignStates(): Promise<Map<number, ChainCampaign>> {
+  const data = await get<{rows: CampaignStateRow[]} & IndexedAt>("/v1/campaigns");
+  requireBackfilled(data, "campaigns", "캠페인 상태");
+  return new Map(data.rows.map((r) => [r.campaignId, toChainCampaign(r)]));
+}
+
+/**
+ * 캠페인 한 건. `undefined` = 색인기에 아직 없다 (방금 예치됐거나 장면 전) — 부르는 쪽이 RPC 로 읽는다.
+ */
+export async function fetchCampaignState(id: number): Promise<ChainCampaign | undefined> {
+  const data = await get<{row: CampaignStateRow | null} & IndexedAt>(`/v1/campaigns/${id}`);
+  if (!data.row) return undefined;
+  return toChainCampaign(data.row);
 }

@@ -10,6 +10,7 @@ import {
 } from "@config/env";
 import {LockService} from "@shared/lock.service";
 import {RpcService} from "@module/chain/rpc.service";
+import {CampaignStateService} from "./campaign-state.service";
 import {CursorService} from "./cursor.service";
 import {EasIndexerService} from "./eas-indexer.service";
 import {EscrowIndexerService} from "./escrow-indexer.service";
@@ -88,6 +89,7 @@ export class IndexerService implements OnApplicationBootstrap {
     private readonly escrowV2: EscrowV2IndexerService,
     private readonly eas: EasIndexerService,
     private readonly lock: LockService,
+    private readonly campaigns: CampaignStateService,
   ) {}
 
   /**
@@ -146,6 +148,25 @@ export class IndexerService implements OnApplicationBootstrap {
 
     const nowDone = results.every((r) => r.atHead);
     if (nowDone && !wasDone) this.logger.log(`머리 블록(${head})까지 따라붙었다`);
+
+    await this.snapshotCampaigns(head);
+  }
+
+  /**
+   * 캠페인 상태를 머리 블록 기준으로 통째로 찍는다 (`CampaignStateService`). 로그 줄기와 달리 커서가 없다 —
+   * 매번 전부 읽으니 이어 읽을 자리가 없다.
+   *
+   * ⚠️ 실패해도 던지지 않는다. 지난 장면이 표에 그대로 있고, 로그 줄기는 이미 커서를 옮겼다 — 여기서
+   * 던지면 틱 전체가 실패로 기록돼 다음 틱을 늦춘다. `campaigns` 래치는 한 번이라도 찍혀야 올라간다.
+   */
+  private async snapshotCampaigns(head: bigint): Promise<void> {
+    try {
+      const n = await this.campaigns.snapshot(head);
+      if (!this.backfillDone.get("campaigns")) this.logger.log(`캠페인 상태 ${n}건을 찍었다 (블록 ${head})`);
+      this.backfillDone.set("campaigns", true);
+    } catch (err) {
+      this.logger.error(`캠페인 상태를 못 읽었다. 지난 장면을 둔다: ${(err as Error).message.split("\n")[0]}`);
+    }
   }
 
   /**

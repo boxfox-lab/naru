@@ -1,6 +1,6 @@
-import {listChainCampaigns, type CampaignSources, type ChainListed} from "@/lib/chain/onchain";
+import {listChainCampaigns, readCampaignsBatched, readChainCampaign, type CampaignSources, type ChainListed} from "@/lib/chain/onchain";
 import {decodeCampaignMeta, type CampaignMeta} from "@/lib/chain/campaignMeta";
-import {fetchAttestations, fetchJoinedCounts, INDEXER_ENABLED} from "./indexer";
+import {fetchAttestations, fetchCampaignStates, fetchJoinedCounts, INDEXER_ENABLED} from "./indexer";
 import type {Hex} from "viem";
 
 /**
@@ -80,9 +80,9 @@ export async function loadChainCampaigns(): Promise<ChainListed[]> {
 /**
  * 로그를 훑는 두 읽기를 색인 서버로 돌린다.
  *
- * 캠페인 본문(`campaigns`·`terms`·`eligibility`)은 그대로 RPC `eth_call` 이다 —
- * 색인기에 없고(이벤트가 아니라 상태다), 캠페인 수만큼이라 구간을 훑지 않는다.
- * 느린 것은 **메타 어테스테이션 로그**와 **참여 로그**였다.
+ * 캠페인 본문(`campaigns`·`terms`·`eligibility`)도 색인기에서 온다 (2026-10-08 · `campaign_state`).
+ * 상태라 로그로는 못 만들어서 색인기가 틱마다 Multicall 로 통째로 찍는다. 색인기에 아직 없는 번호
+ * (방금 예치)만 RPC 로 읽는다. 캠페인 번호 목록(`nextCampaignId` 둘)은 여전히 RPC 다.
  *
  * ⚠️ **색인 서버가 없으면 빈 객체다** — `listChainCampaigns` 가 전처럼 RPC 로
  * 읽는다. 로컬 개발에서 색인 서버 없이도 떠야 한다.
@@ -111,6 +111,20 @@ export function sources(): CampaignSources {
         out.set(decoded.campaignId, list);
       }
       return out;
+    },
+    chains: async (ids) => {
+      let indexed: Map<number, Awaited<ReturnType<typeof readChainCampaign>>>;
+      try {
+        indexed = await fetchCampaignStates();
+      } catch (err) {
+        /* 색인기가 없거나 장면 전이다. 전처럼 RPC 로 끊어 읽는다 — 목록을 색인기 하나에 묶지 않는다 */
+        console.error(`[campaignCache] 색인기의 캠페인 상태를 못 읽었다. RPC 로 읽는다: ${(err as Error).message}`);
+        return readCampaignsBatched(ids);
+      }
+      /* 색인기 다음 틱 전에 예치된 캠페인만 RPC 로 — 예치 직후 `?fresh=1` 로 보러 오는 길이다 */
+      const missing = ids.filter((id) => !indexed.has(id));
+      const fromRpc = new Map(await Promise.all(missing.map(async (id) => [id, await readChainCampaign(id)] as const)));
+      return ids.map((id) => indexed.get(id) ?? fromRpc.get(id) ?? null);
     },
     joined: async () => {
       try {

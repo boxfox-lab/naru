@@ -2,7 +2,7 @@ import {Injectable} from "@nestjs/common";
 import {InjectRepository} from "@nestjs/typeorm";
 import {Repository, type ObjectLiteral, type SelectQueryBuilder} from "typeorm";
 import {SCHEMA_UIDS, SCHEMA_UIDS_V2} from "@config/env";
-import {Accrual, Attestation, Claim, Membership, Payout} from "@entity";
+import {Accrual, Attestation, CampaignState, Claim, Membership, Payout} from "@entity";
 import {CacheService} from "@shared/cache.service";
 import {CursorService} from "@module/indexer/cursor.service";
 import {IndexerService} from "@module/indexer/indexer.service";
@@ -55,6 +55,7 @@ export class ReadService {
     @InjectRepository(Claim) private readonly claims: Repository<Claim>,
     @InjectRepository(Membership) private readonly memberships: Repository<Membership>,
     @InjectRepository(Attestation) private readonly attestations: Repository<Attestation>,
+    @InjectRepository(CampaignState) private readonly campaignStates: Repository<CampaignState>,
     private readonly cursors: CursorService,
     private readonly indexer: IndexerService,
     private readonly cache: CacheService,
@@ -71,6 +72,16 @@ export class ReadService {
     const rows = await this.cursors.all();
     const known = new Set(rows.map((c) => c.stream));
     /*
+     * 캠페인 상태는 커서가 없다 (매번 통째로 찍는다). 표에 찍힌 장면이 있으면 "있다" 로 보고,
+     * 그 장면의 블록을 커서 자리에 싣는다 — 얼마나 낡았는지를 같은 칸에서 보게.
+     */
+    const snap = await this.campaignStates
+      .createQueryBuilder("s")
+      .select("MAX(s.block_number)", "block")
+      .getRawOne<{block: string | null}>();
+    const snapshotAt = snap?.block ?? null;
+    if (snapshotAt) known.add("campaigns");
+    /*
      * 래치는 프로세스가 들고 있다. DB 를 비웠는데 프로세스가 살아 있으면 래치만
      * 보고 "다 읽었다" 고 답하게 되므로, 커서 행이 있는 것만 참으로 준다.
      */
@@ -78,7 +89,10 @@ export class ReadService {
       Object.entries(this.indexer.backfilled).map(([s, done]) => [s, done && known.has(s)]),
     );
     return {
-      cursors: Object.fromEntries(rows.map((c) => [c.stream, c.lastBlock])),
+      cursors: {
+        ...Object.fromEntries(rows.map((c) => [c.stream, c.lastBlock])),
+        ...(snapshotAt ? {campaigns: snapshotAt} : {}),
+      },
       backfilled,
     };
   }
@@ -129,6 +143,21 @@ export class ReadService {
       }));
     });
     return {rows, ...(await this.indexedAt())};
+  }
+
+  /**
+   * 캠페인 상태 전부 (`campaign_state`) — v1 · v2, id 순. 캠페인은 수십 건이라 쪽을 나누지 않는다.
+   * 모양은 web 의 `ChainCampaign` 과 같고 금액은 10진 문자열이다. 받는 쪽은 `backfilled.campaigns` 를 본다.
+   */
+  async campaignStateList(): Promise<{rows: CampaignState[]} & IndexedAt> {
+    const rows = await this.campaignStates.find({order: {campaignId: "ASC"}});
+    return {rows, ...(await this.indexedAt())};
+  }
+
+  /** 캠페인 한 건. 없으면 `row: null` — 아직 안 찍혔는지는 `backfilled.campaigns` 로 가린다 */
+  async campaignState(id: number): Promise<{row: CampaignState | null} & IndexedAt> {
+    const row = Number.isSafeInteger(id) && id >= 0 ? await this.campaignStates.findOne({where: {campaignId: id}}) : null;
+    return {row, ...(await this.indexedAt())};
   }
 
   /**

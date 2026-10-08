@@ -3,7 +3,7 @@ import type {Address} from "viem";
 import {RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
 import {b32ToString} from "@/lib/chain/campaignMeta";
 import {adapterForOnchain} from "@/lib/observe";
-import {readChainCampaign} from "@/lib/chain/onchain";
+import {readChainCampaign} from "@/lib/server/chainCampaign";
 import {isVerified, mismatchedGates, unverifiedGates} from "@/lib/core/qualification";
 import {attestorReady, joinOnchain, revertCode} from "@/lib/server/attestor";
 import {resolveQualification} from "@/lib/server/qualification";

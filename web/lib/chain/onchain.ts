@@ -1079,7 +1079,7 @@ const CAMPAIGN_BATCH = 4;
  *
  * 쪼개도 전체 시간은 거의 그대로다 — 요청 수는 같고 왕복만 겹쳐 간다.
  */
-async function readCampaignsBatched(all: number[]): Promise<(ChainCampaign | null)[]> {
+export async function readCampaignsBatched(all: number[]): Promise<(ChainCampaign | null)[]> {
   const out: (ChainCampaign | null)[] = [];
   for (let i = 0; i < all.length; i += CAMPAIGN_BATCH) {
     const ids = all.slice(i, i + CAMPAIGN_BATCH);
@@ -1100,6 +1100,11 @@ export interface CampaignSources {
   metas?: () => Promise<Map<number, {meta: CampaignMeta; attester: Hex}[]>>;
   /** `null` = 못 읽었다. 0명과 섞지 않는다 */
   joined?: () => Promise<Map<number, number> | null>;
+  /**
+   * 캠페인 본문(`campaigns` · `terms` · `eligibility`). 서버는 색인기의 장면을 쓴다 — 없으면 RPC 로 한 건씩.
+   * 받은 id 순서대로 돌려준다. 없는 번호는 `null`.
+   */
+  chains?: (ids: number[]) => Promise<(ChainCampaign | null)[]>;
 }
 
 export async function listChainCampaigns(src: CampaignSources = {}): Promise<ChainListed[]> {
@@ -1107,7 +1112,7 @@ export async function listChainCampaigns(src: CampaignSources = {}): Promise<Cha
   if (ids.length === 0) return [];
 
   const [chains, metas, joined] = await Promise.all([
-    readCampaignsBatched(ids),
+    (src.chains ?? readCampaignsBatched)(ids),
     (src.metas ?? readCampaignMetas)(),
     (src.joined ?? readJoinedCounts)(),
   ]);

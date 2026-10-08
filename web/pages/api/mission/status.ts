@@ -1,7 +1,8 @@
 import type {NextApiRequest, NextApiResponse} from "next";
 import type {Address} from "viem";
 import {isAddress, isV2} from "@/lib/chain";
-import {readChainCampaign, readClaimable, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
+import {readClaimable, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
+import {readChainCampaign} from "@/lib/server/chainCampaign";
 import {readCampaignMetasFor} from "@/lib/chain/onchain";
 import {paidInvites, readPerfAttestations, isUsed} from "@/lib/server/ledger";
 import {identitiesForDisplay} from "@/lib/server/identityIndex";

@@ -1,4 +1,4 @@
-import {Controller, Get, Query} from "@nestjs/common";
+import {Controller, Get, Param, ParseIntPipe, Query} from "@nestjs/common";
 import {AttestationQueryDto, ClaimQueryDto, LeaderboardQueryDto, PayoutQueryDto} from "./dto";
 import {ReadService} from "./read.service";
 
@@ -50,6 +50,17 @@ export class ReadController {
   @Get("joined")
   joined(@Query("influencer") influencer: string) {
     return this.read.joinedBy(influencer ?? "");
+  }
+
+  /** 캠페인 상태 전부 — 예산 · 지출 · 자격 · 항목 (`campaign_state`). 색인기 틱마다 통째로 갱신된다 */
+  @Get("campaigns")
+  campaigns() {
+    return this.read.campaignStateList();
+  }
+
+  @Get("campaigns/:id")
+  campaign(@Param("id", ParseIntPipe) id: number) {
+    return this.read.campaignState(id);
   }
 
   @Get("attestations")

@@ -125,6 +125,12 @@ export const LOG_MAX_SPAN = big("LOG_MAX_SPAN", "10000");
  */
 export const LOG_CONCURRENCY = num("LOG_CONCURRENCY", 8);
 
+/**
+ * Multicall3. OP Stack 체인에 같은 주소로 있다 (GIWA 에서 2026-10-08 코드 확인).
+ * 캠페인 상태를 한 번에 읽는 데 쓴다 (`CampaignStateService`).
+ */
+export const MULTICALL3_ADDRESS = str("MULTICALL3_ADDRESS", "0xcA11bde05977b3631167028862bE2a173976CA11");
+
 /** 재조직으로 뒤집힐 수 있는 꼬리는 겹쳐 다시 읽는다 */
 export const REORG_OVERLAP = big("REORG_OVERLAP", "128");
 

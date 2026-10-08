@@ -1,7 +1,8 @@
 import {Module} from "@nestjs/common";
 import {TypeOrmModule} from "@nestjs/typeorm";
-import {Accrual, Attestation, Claim, Cursor, Membership, Payout} from "@entity";
+import {Accrual, Attestation, CampaignState, Claim, Cursor, Membership, Payout} from "@entity";
 import {ChainModule} from "@module/chain/chain.module";
+import {CampaignStateService} from "./campaign-state.service";
 import {CursorService} from "./cursor.service";
 import {EasIndexerService} from "./eas-indexer.service";
 import {EscrowIndexerService} from "./escrow-indexer.service";
@@ -10,10 +11,11 @@ import {IndexerService} from "./indexer.service";
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Accrual, Attestation, Claim, Cursor, Membership, Payout]),
+    TypeOrmModule.forFeature([Accrual, Attestation, CampaignState, Claim, Cursor, Membership, Payout]),
     ChainModule,
   ],
   providers: [
+    CampaignStateService,
     CursorService,
     EasIndexerService,
     EscrowIndexerService,
