@@ -1,7 +1,7 @@
 import Link from "next/link";
 import {useState} from "react";
 import {Button, Input} from "@/components/ui";
-import {tweetDraft} from "@/lib/core/mission";
+import {roomLeft, tweetDraft} from "@/lib/core/mission";
 import type {Campaign, Mission, Term} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
 import {apiErrorText} from "@/lib/i18n/format";
@@ -47,7 +47,23 @@ const store = {
   },
 };
 
-export function MissionActions({campaign, term, termId, viewer}: {campaign: Campaign; term: Term; termId: number; viewer: Viewer}) {
+/** 초대 링크. 핸들이 곧 초대 기록의 근거라(피초대자 글의 @태그) 링크에도 핸들을 쓴다 */
+const inviteLink = (viewer: Viewer) => `${typeof window === "undefined" ? "" : window.location.origin}/${viewer.slug}?ref=${viewer.xHandle}`;
+
+export function MissionActions({
+  campaign,
+  term,
+  termId,
+  viewer,
+  group = [termId],
+}: {
+  campaign: Campaign;
+  term: Term;
+  termId: number;
+  viewer: Viewer;
+  /** 하나로 묶어 보여 주는 초대 항목들 (상한 10 + 무제한). 받은 건수는 합친다 */
+  group?: number[];
+}) {
   const t = useT();
   const A = t.project.act;
   const mission = term.mission!;
@@ -58,17 +74,39 @@ export function MissionActions({campaign, term, termId, viewer}: {campaign: Camp
   if (!st?.session) return null;
   const mine = st.campaigns?.[id];
   const claimed = mine?.claimed[termId] ?? 0;
-  const done = claimed !== null && claimed >= term.perPerson;
+  /* 상한 0 은 무제한이다 — `>=` 로 재면 0 이 언제나 "다 받음" 이 된다 */
+  const done = claimed !== null && roomLeft(term.perPerson, claimed) === 0;
   const progress = term.perPerson > 1 ? ` ${A.progress(claimed ?? 0, term.perPerson)}` : "";
 
   if (done && mission.template !== "referral") {
-    return <p className="mt-3 text-[13px] font-bold text-tide">✓ {A.received}{progress}</p>;
+    return (
+      <>
+        <p className="mt-3 text-[13px] font-bold text-tide">✓ {A.received}{progress}</p>
+        {/* 받은 순간이 공유할 마음이 가장 큰 때다 — 기준 트윗을 받았으면 초대를 권한다 */}
+        {mission.template === "tweet" && viewer.xHandle ? (
+          <div className="mt-2 text-[12px] text-dim">
+            {A.shareAfterPaid} <ShareX title={campaign.title} viewer={viewer} />
+          </div>
+        ) : null}
+      </>
+    );
   }
   if (mission.template === "join") return <JoinAction id={id} viewer={viewer} />;
   if (mine?.joined === false) return <p className="mt-3 text-[13px] text-dim">{A.joinFirst}</p>;
   if (mission.template === "tweet") return <TweetAction id={id} termId={termId} mission={mission} viewer={viewer} />;
   if (mission.template === "referral") {
-    return <ReferralAction viewer={viewer} progress={A.progress(claimed ?? 0, term.perPerson)} />;
+    const count = group.reduce((sum, i) => sum + (mine?.claimed[i] ?? 0), 0);
+    const unlimited = group.some((i) => campaign.terms[i]?.perPerson === 0);
+    const sourceTpl = campaign.terms[mission.params.source as number]?.mission?.template;
+    return (
+      <ReferralAction
+        viewer={viewer}
+        title={campaign.title}
+        progress={unlimited ? A.invitedCount(count) : A.progress(count, term.perPerson)}
+        how={sourceTpl === "keep_post" ? A.inviteKeepHow : A.inviteHow}
+        invites={sourceTpl === "keep_post" ? undefined : (mine?.invites ?? null)?.filter((r) => group.includes(r.termId))}
+      />
+    );
   }
   if (mission.template === "telegram_join") return <TelegramAction id={id} termId={termId} mission={mission} viewer={viewer} />;
   if (mission.template === "keep_post") {
@@ -162,7 +200,37 @@ function PostSubmit({id, termId, initial, label, viewer}: {id: number; termId: n
   );
 }
 
-function ReferralAction({viewer, progress}: {viewer: Viewer; progress: string}) {
+function ShareX({title, viewer}: {title: string; viewer: Viewer}) {
+  const A = useT().project.act;
+  const text = A.shareText(title, inviteLink(viewer));
+  return (
+    <a
+      href={`https://x.com/intent/post?text=${encodeURIComponent(text)}`}
+      target="_blank"
+      rel="noreferrer"
+      className="font-bold text-tide"
+    >
+      {A.shareX} ↗
+    </a>
+  );
+}
+
+type InviteRows = NonNullable<NonNullable<MissionStatusResponse["campaigns"]>[number]["invites"]>;
+
+function ReferralAction({
+  viewer,
+  title,
+  progress,
+  how,
+  invites,
+}: {
+  viewer: Viewer;
+  title: string;
+  progress: string;
+  how: string;
+  /** 이 카드의 초대 목록. undefined 면 목록을 안 그린다, null 이면 못 읽었다 */
+  invites?: InviteRows | null;
+}) {
   const A = useT().project.act;
   const [copied, setCopied] = useState(false);
   if (!viewer.xHandle) {
@@ -175,7 +243,7 @@ function ReferralAction({viewer, progress}: {viewer: Viewer; progress: string}) 
       </p>
     );
   }
-  const link = `${typeof window === "undefined" ? "" : window.location.origin}/${viewer.slug}?ref=${viewer.xHandle}`;
+  const link = inviteLink(viewer);
   return (
     <div className="mt-3">
       <p className="text-[12px] font-bold text-muted">
@@ -193,7 +261,34 @@ function ReferralAction({viewer, progress}: {viewer: Viewer; progress: string}) 
           {copied ? A.copied : A.copy}
         </Button>
       </div>
-      <p className="mt-1.5 text-[12px] text-dim">{A.inviteHow}</p>
+      <p className="mt-2 text-[13px]">
+        <ShareX title={title} viewer={viewer} />
+      </p>
+      <p className="mt-1.5 text-[12px] text-dim">{how}</p>
+      {invites !== undefined ? <InviteList rows={invites} /> : null}
+    </div>
+  );
+}
+
+/** 내가 데려온 친구 — 지급된 초대만 (체인의 초대 어테스테이션 → 피초대자). 진행 중인 초대는 기록이 없다 */
+function InviteList({rows}: {rows: InviteRows | null}) {
+  const A = useT().project.act;
+  if (rows === null) return null;
+  return (
+    <div className="mt-3 rounded-lg bg-tide/6 px-3 py-2.5">
+      <p className="text-[12px] font-bold text-muted">{A.invitesTitle(rows.length)}</p>
+      {rows.length === 0 ? (
+        <p className="mt-1 text-[12px] text-dim">{A.invitesEmpty}</p>
+      ) : (
+        <ul className="mt-1.5 space-y-1 text-[13px]">
+          {rows.map((r, i) => (
+            <li key={`${r.at}-${i}`} className="flex justify-between gap-3">
+              <span className="truncate text-fg">{r.handle ? `@${r.handle}` : A.inviteUnknown}</span>
+              <span className="tnum shrink-0 text-dim">{new Date(r.at * 1000).toLocaleDateString()}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

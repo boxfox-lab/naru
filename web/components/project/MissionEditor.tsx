@@ -21,7 +21,7 @@ export function emptyDraft(template: MissionTemplateId, source = 0): MissionDraf
     case "join":
       return {template, reward: 100, slots: 100};
     case "referral":
-      return {template, reward: 500, slots: 100, perPerson: 10, source};
+      return {template, reward: 500, slots: 100, source};
     case "keep_post":
       return {template, reward: 300, slots: 100, days: 7, source};
     case "telegram_join":
@@ -111,15 +111,12 @@ export function MissionEditor({
               </Select>
             )}
           </Field>
-          {draft.template === "referral" ? (
-            <Field label={F.perPerson}>
-              <Input type="number" min={1} value={draft.perPerson} onChange={(e) => set({perPerson: Math.floor(num(e.target.value))})} />
-            </Field>
-          ) : (
+          {/* 초대는 1인 상한을 받지 않는다 — 초대할 수 있는 친구 수를 막지 않는다 (MISSIONS.md M5) */}
+          {draft.template === "keep_post" ? (
             <Field label={F.keepDays}>
               <Input type="number" min={1} max={30} value={draft.days} onChange={(e) => set({days: Math.floor(num(e.target.value))})} />
             </Field>
-          )}
+          ) : null}
         </div>
       ) : null}
 

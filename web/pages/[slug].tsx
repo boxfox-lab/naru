@@ -10,6 +10,7 @@ import {Footer} from "@/components/landing/Page";
 import {Tag, cx} from "@/components/ui";
 import {daysLeft} from "@/lib/landing/campaigns";
 import {slugProblem} from "@/lib/core/project";
+import {referralGroup} from "@/lib/core/mission";
 import {amountText, resolveToken} from "@/lib/core/tokens";
 import type {Campaign, Term} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
@@ -130,14 +131,7 @@ export default function ProjectPage(props: Props) {
           </div>
         </Block>
 
-        <Block>
-          <h2 className="mt-10 text-[18px] font-bold text-fg">{P.openTitle}</h2>
-          <OpenCampaigns open={open} slug={project.slug} />
-        </Block>
-
-        <Block>
-          <Ranking leaderboards={leaderboards} unreadable={rankUnreadable} />
-        </Block>
+        <ProjectBody open={open} slug={project.slug} leaderboards={leaderboards} rankUnreadable={rankUnreadable} />
 
         {past.length > 0 ? (
           <Block>
@@ -175,7 +169,17 @@ const HANDLE = /^[A-Za-z0-9_]{1,15}$/;
  * 훅은 여기서만 쓴다 — 페이지 본체는 "못 읽음" 일 때 일찍 돌아가서 훅을 둘 수 없다.
  * 초대 링크(`?ref=핸들`)는 세션 저장소에 넣어 둔다. 로그인하러 나갔다 와도 남는다.
  */
-function OpenCampaigns({open, slug}: {open: Campaign[]; slug: string}) {
+function ProjectBody({
+  open,
+  slug,
+  leaderboards,
+  rankUnreadable,
+}: {
+  open: Campaign[];
+  slug: string;
+  leaderboards: Leaderboard[];
+  rankUnreadable: boolean;
+}) {
   const P = useT().project;
   const router = useRouter();
   const [status, setStatus] = useState<MissionStatusResponse | null>(null);
@@ -201,7 +205,7 @@ function OpenCampaigns({open, slug}: {open: Campaign[]; slug: string}) {
   useEffect(() => {
     if (!idsKey) return;
     let live = true;
-    void Promise.all([readMissionStatus(idsKey.split(",").map(Number), tick > 0), readSession()]).then(([st, session]) => {
+    void Promise.all([readMissionStatus(idsKey.split(",").map(Number), tick > 0, slug), readSession()]).then(([st, session]) => {
       if (!live) return;
       setStatus(st);
       const x = session?.links?.find((l) => l.platform === "x")?.handle ?? session?.xHandle ?? null;
@@ -210,16 +214,27 @@ function OpenCampaigns({open, slug}: {open: Campaign[]; slug: string}) {
     return () => {
       live = false;
     };
-  }, [idsKey, tick]);
+  }, [idsKey, tick, slug]);
 
   const viewer: Viewer = {status, xHandle, inviter, slug, refresh: () => setTick((n) => n + 1)};
-  if (open.length === 0) return <p className="mt-4 text-[14px] text-muted">{P.openEmpty}</p>;
   return (
-    <div className="mt-4 space-y-6">
-      {open.map((c) => (
-        <CampaignBlock key={c.id} c={c} viewer={viewer} />
-      ))}
-    </div>
+    <>
+      <Block>
+        <h2 className="mt-10 text-[18px] font-bold text-fg">{P.openTitle}</h2>
+        {open.length === 0 ? (
+          <p className="mt-4 text-[14px] text-muted">{P.openEmpty}</p>
+        ) : (
+          <div className="mt-4 space-y-6">
+            {open.map((c) => (
+              <CampaignBlock key={c.id} c={c} viewer={viewer} />
+            ))}
+          </div>
+        )}
+      </Block>
+      <Block>
+        <Ranking leaderboards={leaderboards} unreadable={rankUnreadable} status={status} />
+      </Block>
+    </>
   );
 }
 
@@ -230,7 +245,15 @@ function CampaignBlock({c, viewer}: {c: Campaign; viewer: Viewer}) {
   const token = resolveToken(c.token, c.tokenRate);
   const left = c.terms.reduce((sum, term) => sum + Math.max(0, term.budget - term.spent), 0);
   const href = `/me/login?next=/me/c/${c.id}`;
-  const missions = c.terms.filter((term) => term.mission);
+  /*
+   * 같은 기준의 초대 항목은 카드 하나로 묶는다. 상한이 체인에 고정돼 있어 상한을 풀려고 무제한 항목을
+   * 더 붙였다 (#15) — 따로 그리면 같은 "친구 초대" 가 두 장 뜨고 한 장은 "1인 최대 10회" 라고 말한다.
+   */
+  const missions = c.terms.filter((term, i) => {
+    if (!term.mission) return false;
+    if (term.mission.template !== "referral") return true;
+    return referralGroup(c.terms, term.mission.params.source as number)[0] === i;
+  });
 
   return (
     <article className="plate p-5">
@@ -263,19 +286,24 @@ function MissionCard({term, termId, campaign, viewer}: {term: Term; termId: numb
   const P = useT().project;
   const mission = term.mission!;
   const token = resolveToken(campaign.token, campaign.tokenRate);
-  const exhausted = term.budget - term.spent < term.unitPrice;
+  const group = mission.template === "referral" ? referralGroup(campaign.terms, mission.params.source as number) : [termId];
+  const members = group.map((i) => campaign.terms[i]);
+  /* 묶인 항목 중 하나라도 남았으면 열려 있다. 무제한 항목이 있으면 1인 제한 없음 */
+  const exhausted = members.every((t) => t.budget - t.spent < t.unitPrice);
+  const perPerson = members.some((t) => t.perPerson === 0) ? 0 : term.perPerson;
+  const keepReferral = mission.template === "referral" && campaign.terms[mission.params.source as number]?.mission?.template === "keep_post";
   const conditions = mission.rules.filter((r) => r.kind === "must" || r.kind === "forbid");
 
   return (
     <li className={cx("rounded-xl border border-line-soft p-4", exhausted && "opacity-60")}>
       <div className="flex items-baseline justify-between gap-3">
-        <p className="text-[14px] font-bold text-fg">{P.template[mission.template]}</p>
+        <p className="text-[14px] font-bold text-fg">{keepReferral ? P.referralKeep.title : P.template[mission.template]}</p>
         <p className="tnum text-[16px] font-bold text-fg">{amountText(term.unitPrice, token)}</p>
       </div>
       <div className="mt-1.5 flex flex-wrap gap-2 text-[12px] text-dim">
-        <span>{P.perPerson(term.perPerson)}</span>
+        <span>{P.perPerson(perPerson)}</span>
         <span>·</span>
-        <span>{P.grade[mission.template]}</span>
+        <span>{keepReferral ? P.referralKeep.grade : P.grade[mission.template]}</span>
       </div>
       {conditions.length > 0 ? (
         <div className="mt-3">
@@ -291,14 +319,24 @@ function MissionCard({term, termId, campaign, viewer}: {term: Term; termId: numb
       {exhausted ? (
         <p className="mt-3 text-[13px] font-bold text-dim">{P.exhausted}</p>
       ) : (
-        <MissionActions campaign={campaign} term={term} termId={termId} viewer={viewer} />
+        <MissionActions campaign={campaign} term={term} termId={termId} viewer={viewer} group={group} />
       )}
     </li>
   );
 }
 
-function Ranking({leaderboards, unreadable}: {leaderboards: Leaderboard[]; unreadable: boolean}) {
+function Ranking({
+  leaderboards,
+  unreadable,
+  status,
+}: {
+  leaderboards: Leaderboard[];
+  unreadable: boolean;
+  /** 로그인한 사람의 상태 — 내 줄을 표시하고, 상위 20명 밖이면 내 자리를 따로 보여 준다 */
+  status: MissionStatusResponse | null;
+}) {
   const P = useT().project;
+  const me = status?.session?.address?.toLowerCase() ?? null;
   return (
     <div className="mt-12">
       <h2 className="text-[18px] font-bold text-fg">{P.rankTitle}</h2>
@@ -308,22 +346,49 @@ function Ranking({leaderboards, unreadable}: {leaderboards: Leaderboard[]; unrea
       ) : leaderboards.length === 0 ? (
         <p className="mt-4 text-[14px] text-muted">{P.rankEmpty}</p>
       ) : (
-        leaderboards.map((board) => (
-          <ol key={board.tokenAddress} className="mt-4 divide-y divide-line-soft rounded-xl border border-line-soft">
-            {board.rows.map((row, i) => (
-              <li key={row.address} className="flex items-center justify-between gap-3 px-4 py-2.5 text-[13px]">
-                <span className="tnum w-6 text-dim">{i + 1}</span>
-                <span className="min-w-0 flex-1 truncate text-fg">
-                  {row.handle ? `@${row.handle}` : `${row.address.slice(0, 6)}…${row.address.slice(-4)}`}
-                </span>
-                <span className="tnum font-bold text-fg">
-                  {row.amount.toLocaleString("en-US", {maximumFractionDigits: 2})} {board.token}
-                </span>
-              </li>
-            ))}
-          </ol>
-        ))
+        leaderboards.map((board) => {
+          const mine = status?.ranks?.find((r) => r.tokenAddress === board.tokenAddress) ?? null;
+          const amount = (n: number) => `${n.toLocaleString("en-US", {maximumFractionDigits: 2})} ${board.token}`;
+          return (
+            <div key={board.tokenAddress}>
+              {me && mine ? (
+                <p className="mt-4 text-[13px] font-bold text-fg">
+                  {mine.rank ? P.rankMine(mine.rank, amount(mine.amount)) : P.rankMineNone}
+                  {mine.gap !== null ? <span className="ml-2 font-normal text-dim">{P.rankGap(amount(mine.gap))}</span> : null}
+                </p>
+              ) : null}
+              <ol className="mt-3 divide-y divide-line-soft rounded-xl border border-line-soft">
+                {board.rows.map((row, i) => (
+                  <RankLine key={row.address} rank={i + 1} row={row} amount={amount(row.amount)} isMe={row.address === me} you={P.rankYou} />
+                ))}
+                {/* 상위 20명 밖이면 맨 아래에 내 줄 — 정적 페이지라 내 줄은 로그인 요청이 따로 가져온다 */}
+                {me && mine?.rank && !board.rows.some((r) => r.address === me) ? (
+                  <RankLine
+                    rank={mine.rank}
+                    row={{address: me, handle: status?.session?.xHandle?.replace(/^@/, "") ?? null, amount: mine.amount}}
+                    amount={amount(mine.amount)}
+                    isMe
+                    you={P.rankYou}
+                  />
+                ) : null}
+              </ol>
+            </div>
+          );
+        })
       )}
     </div>
+  );
+}
+
+function RankLine({rank, row, amount, isMe, you}: {rank: number; row: Leaderboard["rows"][number]; amount: string; isMe: boolean; you: string}) {
+  return (
+    <li className={cx("flex items-center justify-between gap-3 px-4 py-2.5 text-[13px]", isMe && "bg-tide/8")}>
+      <span className="tnum w-8 text-dim">{rank}</span>
+      <span className="min-w-0 flex-1 truncate text-fg">
+        {row.handle ? `@${row.handle}` : `${row.address.slice(0, 6)}…${row.address.slice(-4)}`}
+        {isMe ? <span className="ml-2 text-[11px] font-bold text-tide">{you}</span> : null}
+      </span>
+      <span className="tnum font-bold text-fg">{amount}</span>
+    </li>
   );
 }

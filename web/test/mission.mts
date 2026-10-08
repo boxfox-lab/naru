@@ -187,7 +187,7 @@ const COPY = {tags: (h: string[], m: number) => `${h.join(",")}:${m}`, code: (c:
 const drafts: any[] = [
   {template: "join", reward: 100, slots: 50},
   {template: "tweet", reward: 500, slots: 50, tags: ["narupay_com", "@kachidotxyz"], minTags: 5, code: "S1", disclosure: true, noPromise: true},
-  {template: "referral", reward: 500, slots: 50, perPerson: 10, source: 1},
+  {template: "referral", reward: 500, slots: 50, source: 1},
   {template: "keep_post", reward: 300, slots: 50, days: 7, source: 1},
 ];
 const s1 = seasonCampaign({brand: "Kachi", title: "Kachi S1", token: {symbol: "KCH", address: "0x" + "ab".repeat(20), decimals: 18}, days: 28, minFollowers: 10, drafts, copy: COPY});
@@ -219,6 +219,20 @@ ok("소수 보상은 막는다", seasonProblem(seasonCampaign({...base, drafts: 
 const j1 = [{template: "join", reward: 100, slots: 10}];
 ok("등록 심볼(USDT)은 막는다", seasonProblem(seasonCampaign({...base, token: {...base.token, symbol: "usdt"}, drafts: j1}), j1) === "token_symbol");
 ok("토큰 주소가 없으면 막는다", seasonProblem(seasonCampaign({...base, token: {...base.token, address: ""}, drafts: j1}), j1) === "token_address");
+
+console.log("13) 초대 — 상한 없음 · 유지 연동 (MISSIONS.md M5)");
+const {roomLeft, referralGroup} = await import("../lib/core/mission.js");
+const s15 = [T(JOIN), T(INTRO), T(REF(1), 10), T(KEEP(1)), T(JOIN), T(REF(1), 0), T(REF(3), 0)];
+s15[4] = T({template: "telegram_join", params: {chat: "-5240350189"}, rules: []});
+ok("#15 + 무제한 초대 + 유지 연동 초대 통과", missionTermsProblem(s15 as any) === null, String(missionTermsProblem(s15 as any)));
+ok("초대 기준이 게시 유지여도 된다", missionTermsProblem([T(INTRO), T(KEEP(0)), T(REF(1), 0)] as any) === null);
+ok("유지 보너스의 기준은 여전히 트윗만", missionTermsProblem([T(INTRO), T(KEEP(0)), T(KEEP(1))] as any) !== null);
+ok("초대 기준 유지 항목이 깨져 있으면 거부", missionTermsProblem([T(INTRO, 2), T(KEEP(0)), T(REF(1), 0)] as any) !== null);
+ok("상한 0 은 무제한", roomLeft(0, 1_000) === Infinity && roomLeft(10, 10) === 0 && roomLeft(10, 3) === 7);
+ok("같은 기준의 초대 항목을 순서대로 묶는다", referralGroup(s15 as any, 1).join() === "2,5" && referralGroup(s15 as any, 3).join() === "6");
+const refOnly = [{template: "join", reward: 100, slots: 10}, {template: "tweet", reward: 500, slots: 10, tags: [], minTags: 1, code: "C", disclosure: true, noPromise: true}, {template: "referral", reward: 500, slots: 10, source: 1}];
+const sRef = seasonCampaign({...base, drafts: refOnly});
+ok("카탈로그 초대 항목은 1인 상한이 없다", sRef.terms[2].perPerson === 0 && seasonProblem(sRef, refOnly) === null);
 
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);

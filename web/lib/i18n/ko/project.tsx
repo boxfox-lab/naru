@@ -14,7 +14,7 @@ export const project = {
   pastTitle: "지난 캠페인",
   deadline: (days: number) => (days <= 0 ? "오늘 마감" : `D-${days}`),
   budgetLeft: (amount: string) => `남은 예산 ${amount}`,
-  perPerson: (n: number) => (n === 1 ? "1인 1회" : `1인 최대 ${n}회`),
+  perPerson: (n: number) => (n === 0 ? "1인 제한 없음" : n === 1 ? "1인 1회" : `1인 최대 ${n}회`),
   template: {
     tweet: "트윗 미션",
     join: "시즌 참여",
@@ -30,6 +30,11 @@ export const project = {
     keep_post: "기간이 지난 뒤 글을 다시 확인",
     telegram_join: "NARU 봇이 그룹 명단을 확인 (공개 기록 아님)",
   },
+  /** 기준이 게시 유지인 초대 항목 — "친구가 7일 남기면 한 번 더" */
+  referralKeep: {
+    title: "친구 유지 보너스",
+    grade: "친구의 게시 유지 지급으로 판정",
+  },
   conditions: "통과 조건",
   join: "참여하기",
   exhausted: "예산 소진 — 충전되면 다시 열려요",
@@ -38,6 +43,10 @@ export const project = {
   rankNote: "이 프로젝트에서 받은 지급 합계예요. 체인의 지급 기록으로 셉니다.",
   rankEmpty: "아직 지급된 미션이 없어요.",
   rankUnreadable: "순위를 지금 읽지 못했어요. 잠시 뒤 다시 열어 주세요.",
+  rankYou: "나",
+  rankMine: (rank: number, amount: string) => `내 순위 ${rank}위 · ${amount}`,
+  rankMineNone: "아직 받은 지급이 없어요. 첫 미션부터 순위에 올라가요.",
+  rankGap: (amount: string) => `한 계단 위까지 ${amount}`,
   unreadable: "프로젝트 정보를 지금 읽지 못했어요. 잠시 뒤 다시 열어 주세요.",
   /** 프로젝트 만들기 · 관리 (`/app/projects/new` · `/app/p/[slug]`) — 프로젝트 담당자용 */
   admin: {
@@ -101,7 +110,6 @@ export const project = {
       code: "본문 코드 (선택)",
       disclosure: "광고 표기 요구",
       noPromise: "수익 약속 금지",
-      perPerson: "1인 최대 초대 수",
       source: "기준 트윗 미션",
       keepDays: "유지 기간 (일)",
       tgGroup: "텔레그램 그룹",
@@ -155,5 +163,13 @@ export const project = {
     tgVerify: "텔레그램으로 가입 확인",
     tgNotReady: "텔레그램 확인은 아직 준비 중이에요.",
     invitedBy: (handle: string) => `@${handle} 님의 초대로 왔어요. 트윗에 자동으로 태그돼요.`,
+    shareX: "X에 공유",
+    shareText: (title: string, link: string) => `${title} 미션 같이 해요. 보상은 에스크로에 예치돼 있고 지급은 체인에 남아요.\n${link}`,
+    shareAfterPaid: "받은 김에 친구도 불러 보세요. 친구가 소개 트윗을 받으면 초대 보상이 나가요.",
+    invitedCount: (n: number) => `${n}명 초대함`,
+    inviteKeepHow: "링크로 온 친구가 소개 트윗을 7일 남겨 유지 보너스를 받으면, 당신에게도 한 번 더 나가요.",
+    invitesTitle: (n: number) => `내가 데려온 친구 ${n}명`,
+    invitesEmpty: "아직 없어요. 친구의 소개 트윗이 지급되면 여기에 떠요.",
+    inviteUnknown: "확인 중인 친구",
   },
 };

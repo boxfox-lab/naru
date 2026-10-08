@@ -3,7 +3,9 @@ import type {Address} from "viem";
 import {isAddress} from "@/lib/chain";
 import {readChainCampaign, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
 import {readCampaignMetasFor} from "@/lib/chain/onchain";
-import {readPerfAttestations, isUsed} from "@/lib/server/ledger";
+import {paidInvites, readPerfAttestations, isUsed} from "@/lib/server/ledger";
+import {identitiesForDisplay} from "@/lib/server/identityIndex";
+import {myRanks, type MyRank} from "@/lib/server/projectPage";
 import {verifiedMission} from "@/lib/server/missions";
 import {readSession} from "@/lib/server/session";
 import {sources} from "@/lib/server/campaignCache";
@@ -24,6 +26,16 @@ export interface CampaignStatus {
   claimed: Record<number, number | null>;
   /** 게시 유지 항목 번호 → 청구할 수 있는 시각(초). 기준 트윗을 아직 안 받았으면 null */
   keepAvailableAt: Record<number, number | null>;
+  /** 내가 받은 초대 보상 — 누구를 데려왔나 (초대 어테스테이션의 refUID). 못 읽었으면 null */
+  invites: InviteRow[] | null;
+}
+
+export interface InviteRow {
+  /** 피초대자의 X 핸들. 옛 초대(refUID 없음)거나 신원을 못 찾으면 null */
+  handle: string | null;
+  termId: number;
+  /** 지급 어테스테이션 발급 시각 (초) */
+  at: number;
 }
 
 const MAX_CAMPAIGNS = 4;
@@ -48,7 +60,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     .filter((n) => Number.isSafeInteger(n) && n >= 0)
     .slice(0, MAX_CAMPAIGNS);
 
-  const key = `${address.toLowerCase()}|${ids.join(",")}`;
+  const key = `${address.toLowerCase()}|${ids.join(",")}|${typeof req.query.p === "string" ? req.query.p : ""}`;
   const hit = memo.get(key);
   if (hit && req.query.fresh !== "1" && Date.now() - hit.at < TTL) return res.status(200).json(hit.body);
   if (memo.size > 500) memo.clear();
@@ -67,10 +79,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         joined: chain.access === 2 ? (membership ? membership.joined : null) : true,
         claimed: {},
         keepAvailableAt: {},
+        invites: [],
       };
+      const referralTerms: number[] = [];
       for (const termId of chain.terms.keys()) {
         status.claimed[termId] = await readUnitsClaimed(id, termId, who);
         const mission = verifiedMission(chain, metas, termId);
+        if (mission?.template === "referral") {
+          /* 못 읽었으면 "아직 없음" 이 아니라 "못 읽음" 이다 (리뷰 L7) */
+          if (status.claimed[termId] === null) status.invites = null;
+          else if (status.claimed[termId]) referralTerms.push(termId);
+        }
         if (mission?.template !== "keep_post") continue;
         try {
           ledger ??= await readPerfAttestations();
@@ -87,6 +106,16 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           status.keepAvailableAt[termId] = null;
         }
       }
+      /* 받은 초대가 있을 때만 장부를 연다 — 대부분의 사람은 0 이다 */
+      if (referralTerms.length > 0 && status.invites !== null) {
+        try {
+          const rows = await paidInvites(who, id, referralTerms);
+          const handles = await handleMap();
+          status.invites = rows.map((r) => ({handle: r.invitee ? (handles.get(r.invitee.toLowerCase()) ?? null) : null, termId: r.termId, at: r.time}));
+        } catch {
+          status.invites = null;
+        }
+      }
       campaigns[id] = status;
     }
   } catch {
@@ -94,7 +123,20 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     return res.status(200).json({session: {address, xHandle: session?.xHandle ?? null}, campaigns: {}, unreadable: true});
   }
 
-  const body = {session: {address, xHandle: session?.xHandle ?? null}, campaigns};
+  /* 내 순위 — 프로젝트 페이지가 `p=<slug>` 를 준다. 못 읽으면 빼고 보낸다 (순위는 곁가지다) */
+  const slug = typeof req.query.p === "string" ? req.query.p : "";
+  let ranks: MyRank[] | null = null;
+  if (slug) ranks = await myRanks(slug, address).catch(() => null);
+
+  const body = {session: {address, xHandle: session?.xHandle ?? null}, campaigns, ranks};
   memo.set(key, {at: Date.now(), body});
   return res.status(200).json(body);
+}
+
+async function handleMap(): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const id of await identitiesForDisplay()) {
+    if (id.platform.toLowerCase() === "x") out.set(id.address.toLowerCase(), id.handle.replace(/^@/, ""));
+  }
+  return out;
 }

@@ -50,11 +50,7 @@ export async function loadProjectPage(slug: string): Promise<ProjectPageResult> 
   const project = read.projects.get(slug);
   if (!project) return {status: "not_found"};
 
-  const owner = project.owner.toLowerCase();
-  /* 캠페인은 "소유 지갑이 연 것" 이다 (§2.3). 우리가 판정할 수 없는 캠페인은 권하지 않는다 */
-  const mine = toCampaigns(await loadChainCampaigns()).filter(
-    (c) => c.brandAddress?.toLowerCase() === owner && !c.foreignAttestor && !c.metaMissing,
-  );
+  const mine = await projectCampaigns(project);
   const isMission = (c: Campaign) => c.terms.some((t) => t.mission);
   const byNewest = (a: Campaign, b: Campaign) => (b.onchainId ?? 0) - (a.onchainId ?? 0);
   const open = mine
@@ -97,6 +93,67 @@ export async function loadProjectPage(slug: string): Promise<ProjectPageResult> 
   return {status: "ok", data: {project, open, past, leaderboards, rankUnreadable}};
 }
 
+/* 캠페인은 "소유 지갑이 연 것" 이다 (§2.3). 우리가 판정할 수 없는 캠페인은 권하지 않는다 */
+async function projectCampaigns(project: Project): Promise<Campaign[]> {
+  const owner = project.owner.toLowerCase();
+  return toCampaigns(await loadChainCampaigns()).filter(
+    (c) => c.brandAddress?.toLowerCase() === owner && !c.foreignAttestor && !c.metaMissing,
+  );
+}
+
+export interface MyRank {
+  tokenAddress: string;
+  token: string;
+  /** 1부터. 아직 받은 게 없으면 null */
+  rank: number | null;
+  amount: number;
+  /** 바로 위 순위까지 남은 양. 1위거나 순위가 없으면 null */
+  gap: number | null;
+}
+
+/**
+ * 이 사람의 순위 — 순위표 밖에 있어도 자기 자리를 보게 한다 (MISSIONS.md M5 · 초대 화면).
+ * 공개 페이지는 정적이라 상위 20명만 싣고, 내 자리는 로그인한 요청(`/api/mission/status`)이 따로 묻는다.
+ *
+ * 색인 서버가 없으면 null — RPC 전 구간 읽기를 요청마다 할 수 없다 (쿼터).
+ */
+export async function myRanks(slug: string, address: string): Promise<MyRank[] | null> {
+  if (!INDEXER_ENABLED) return null;
+  const boards = await fullBoards(slug);
+  if (!boards) return null;
+  const me = address.toLowerCase();
+  return boards.map((b) => {
+    const i = b.rows.findIndex((r) => r.address === me);
+    const amount = i < 0 ? 0 : b.rows[i].amount;
+    /* 동점은 계단이 아니다 — 나보다 **많이** 받은 가장 가까운 사람까지 (리뷰 L7) */
+    const above = i > 0 ? b.rows.slice(0, i).findLast((r) => r.amount > amount) : undefined;
+    return {
+      tokenAddress: b.tokenAddress,
+      token: b.token,
+      rank: i < 0 ? null : b.rows.findIndex((r) => r.amount === amount) + 1,
+      amount,
+      gap: above ? above.amount - amount : null,
+    };
+  });
+}
+
+/**
+ * 프로젝트의 전체 순위 — 잠깐 들고 있는다. 진행 조회는 행동마다(`fresh=1`) 불리는데 그때마다 지급 전체와
+ * 캠페인 목록을 다시 읽을 이유가 없다 (리뷰 L7). 슬러그는 아무 문자열이나 올 수 있어 개수를 묶는다.
+ */
+const boardMemo = new Map<string, {at: number; boards: Leaderboard[] | null}>();
+const BOARD_TTL = 30_000;
+async function fullBoards(slug: string): Promise<Leaderboard[] | null> {
+  const hit = boardMemo.get(slug);
+  if (hit && Date.now() - hit.at < BOARD_TTL) return hit.boards;
+  const read = await readProjects({allowStale: true});
+  const project = read.status === "ok" ? read.projects.get(slug) : undefined;
+  const boards = project ? buildLeaderboards(await projectCampaigns(project), await fetchAllPaid(), new Map(), Infinity) : null;
+  if (boardMemo.size > 50) boardMemo.clear();
+  boardMemo.set(slug, {at: Date.now(), boards});
+  return boards;
+}
+
 async function rank(campaigns: Campaign[]): Promise<Leaderboard[]> {
   /*
    * 색인 서버가 설정돼 있으면 거기서 읽는다. **실패하면 RPC 로 되돌아가지 않는다** —
@@ -121,6 +178,7 @@ export function buildLeaderboards(
   campaigns: Campaign[],
   paid: Pick<PaidEvent, "campaignId" | "influencer" | "amountRaw">[],
   handles: Map<string, string>,
+  top = TOP,
 ): Leaderboard[] {
   const byId = new Map(campaigns.map((c) => [c.onchainId, c]));
   const totals = new Map<string, {symbol: string; perAddress: Map<string, number>}>();
@@ -138,7 +196,7 @@ export function buildLeaderboards(
     token: symbol,
     rows: [...perAddress.entries()]
       .sort((a, b) => b[1] - a[1])
-      .slice(0, TOP)
+      .slice(0, top)
       .map(([address, amount]) => ({address, handle: handles.get(address) ?? null, amount})),
   }));
 }

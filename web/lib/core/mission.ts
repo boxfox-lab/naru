@@ -101,8 +101,11 @@ export function missionTermsProblem(
  * 항목끼리 맞물리는 조건. 예치 뒤에는 못 고치므로 여기서 막는다.
  *
  * - `join` 은 1인 1회
- * - `referral` · `keep_post` 의 `source` 는 이 캠페인의 **트윗 미션**이고 1인 1회여야 한다.
- *   여러 번이면 피초대자 한 명이 초대자를 여러 번 세고, 유지 보너스가 어느 글 것인지 갈린다
+ * - `keep_post` 의 `source` 는 이 캠페인의 **트윗 미션**이고 1인 1회여야 한다.
+ *   여러 번이면 유지 보너스가 어느 글 것인지 갈린다
+ * - `referral` 의 `source` 는 트윗 미션이거나, 트윗을 기준으로 한 `keep_post` 다 ("친구가 7일 남기면").
+ *   어느 쪽이든 1인 1회라 피초대자 한 명이 초대자를 두 번 세지 않는다
+ * - `referral` 의 1인 상한은 **0(무제한)도 된다** — 초대할 수 있는 친구 수를 막지 않는다 (MISSIONS.md M5)
  */
 function crossTermProblem(terms: Pick<Term, "mission" | "perPerson">[], i: number): string | null {
   const m = terms[i].mission!;
@@ -111,11 +114,26 @@ function crossTermProblem(terms: Pick<Term, "mission" | "perPerson">[], i: numbe
     const src = m.params.source;
     if (typeof src !== "number" || src === i) return "source must point at another term";
     const source = terms[src];
-    if (source?.mission?.template !== "tweet") return "source must be a tweet mission";
-    if (source.perPerson !== 1) return "source tweet must be once per person";
+    const tpl = source?.mission?.template;
+    const ok = tpl === "tweet" || (m.template === "referral" && tpl === "keep_post" && !crossTermProblem(terms, src));
+    if (!ok) return m.template === "referral" ? "source must be a tweet or keep_post mission" : "source must be a tweet mission";
+    if (source.perPerson !== 1) return "source must be once per person";
     if (m.template === "keep_post" && terms[i].perPerson !== 1) return "keep_post is once per person";
   }
   return null;
+}
+
+/** 1인 상한 0 은 무제한이다 (컨트랙트 `maxUnitsPerInfluencer`). 남은 건수 — 무제한이면 Infinity */
+export function roomLeft(perPerson: number, claimed: number): number {
+  return perPerson === 0 ? Infinity : Math.max(0, perPerson - claimed);
+}
+
+/**
+ * 같은 기준을 보는 초대 항목들. 상한이 체인에 고정돼 있어 상한을 풀려면 같은 단가의 무제한 항목을
+ * **더 붙인다** (#15: 상한 10 → 무제한). 지급은 앞 항목부터 채우고, 화면은 하나로 묶어 보여 준다.
+ */
+export function referralGroup(terms: {mission?: Mission}[], source: number): number[] {
+  return terms.flatMap((t, i) => (t.mission?.template === "referral" && t.mission.params.source === source ? [i] : []));
 }
 
 /**

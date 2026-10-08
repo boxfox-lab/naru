@@ -333,14 +333,23 @@ export interface MissionStatusResponse {
   session: {address: string; xHandle: string | null} | null;
   campaigns?: Record<
     number,
-    {joined: boolean | null; claimed: Record<number, number | null>; keepAvailableAt: Record<number, number | null>}
+    {
+      joined: boolean | null;
+      claimed: Record<number, number | null>;
+      keepAvailableAt: Record<number, number | null>;
+      /** 내가 받은 초대 — 피초대자 핸들. 못 읽었으면 null */
+      invites?: {handle: string | null; termId: number; at: number}[] | null;
+    }
   >;
+  /** 이 프로젝트에서 내 순위 (토큰별). `slug` 를 줬을 때만 */
+  ranks?: {tokenAddress: string; token: string; rank: number | null; amount: number; gap: number | null}[] | null;
 }
 
 /** 프로젝트 페이지의 내 진행 — 참여 · 항목별 받은 건수 · 유지 보너스 시각 (`/api/mission/status`) */
-export async function readMissionStatus(campaignIds: number[], fresh = false): Promise<MissionStatusResponse | null> {
+export async function readMissionStatus(campaignIds: number[], fresh = false, slug?: string): Promise<MissionStatusResponse | null> {
   try {
-    const qs = campaignIds.map((id) => `c=${id}`).join("&") + (fresh ? "&fresh=1" : "");
+    const qs =
+      campaignIds.map((id) => `c=${id}`).join("&") + (slug ? `&p=${encodeURIComponent(slug)}` : "") + (fresh ? "&fresh=1" : "");
     return await get<MissionStatusResponse>(`/api/mission/status?${qs}`);
   } catch {
     return null;

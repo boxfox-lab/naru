@@ -312,6 +312,11 @@ export interface PayoutInput {
    * 확인 안 한 값으로 자격 증명을 쓰게 된다. 그런 지급은 이미 참여한 사람에게만 한다.
    */
   noAutoJoin?: boolean;
+  /**
+   * 이 지급이 가리키는 다른 어테스테이션 — 초대 보상이 피초대자의 기준 어테스테이션을 건다.
+   * 컨트랙트는 사전승인 항목에서만 refUID 를 읽으므로 그 외 항목에는 무해하다. 사전승인이 이긴다.
+   */
+  refUID?: Hex;
 }
 
 export interface PayoutResult {
@@ -480,7 +485,7 @@ export async function payOnchain(input: PayoutInput): Promise<PayoutResult> {
     functionName: "terms",
     args: [id, BigInt(input.termId)],
   });
-  let refUID: Hex | undefined;
+  let refUID: Hex | undefined = input.refUID;
   if (term[4]) {
     const found = await findPreApproval(input.recipient, term[1] as Hex);
     if (!found) throw new Error("PreApprovalMissing");
@@ -521,16 +526,23 @@ export async function payOnchain(input: PayoutInput): Promise<PayoutResult> {
   out.attestationUid = uid;
   out.attestTx = uid;
 
-  const payTx = await wallet.writeContract({
-    address: escrow,
-    abi: ESCROW_ABI,
-    functionName: "pay",
-    args: [id, BigInt(input.termId), uid],
-  });
-  const receipt = await pub.waitForTransactionReceipt({hash: payTx});
-  if (receipt.status !== "success") throw new Error("the payout transaction failed");
-
-  return {...(out as PayoutResult), payTx};
+  /*
+   * 지급이 실패하면 발급한 uid 를 오류에 실어 던진다. 부르는 쪽이 "다시 불러도 안 되는" 실패
+   * (상한 · 예산)를 장부에 죽은 것으로 표시해야 다음 항목으로 넘어갈 수 있다 (`payReferral`).
+   */
+  try {
+    const payTx = await wallet.writeContract({
+      address: escrow,
+      abi: ESCROW_ABI,
+      functionName: "pay",
+      args: [id, BigInt(input.termId), uid],
+    });
+    const receipt = await pub.waitForTransactionReceipt({hash: payTx});
+    if (receipt.status !== "success") throw new Error("the payout transaction failed");
+    return {...(out as PayoutResult), payTx};
+  } catch (err) {
+    throw Object.assign(err instanceof Error ? err : new Error(String(err)), {attestationUid: uid});
+  }
 }
 
 /**

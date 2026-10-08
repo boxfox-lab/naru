@@ -4,7 +4,7 @@ import {b32ToString, campaignFromChain, metaVerified, termVerified} from "@/lib/
 import {isAddress} from "@/lib/chain";
 import {checkBrief} from "@/lib/core/brief";
 import {missionHash, POST_TEMPLATES} from "@/lib/core/mission";
-import {payOrphans} from "@/lib/server/ledger";
+import {findPaidPost, payOrphans} from "@/lib/server/ledger";
 import {checkKeepPost, payReferral, termUnpayable} from "@/lib/server/missions";
 import {
   isVerified,
@@ -342,16 +342,27 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
    * 트윗 미션이 지급되면 그 글로 초대를 센다. 응답을 기다리게 하지 않는다 — 초대자 지급이
    * 실패해도 이 사람의 지급은 끝났다. 발급 뒤 지급만 실패한 몫은 장부가 나중에 줍는다.
    */
-  const triggerReferral = () =>
-    void payReferral({
-      chain,
-      sourceTermId: termId,
-      invitee: recipient as Address,
-      inviteeHandle: seen.observation.authorHandle,
-      postText: seen.observation.restored,
-      postId: seen.observation.postId,
-      metas,
-    }).catch((err: Error) => console.error("[api/payout] referral failed:", err.message));
+  /*
+   * 게시 유지 보너스도 초대를 센다 — "친구가 7일 남기면 초대자에게 한 번 더" (MISSIONS.md M5).
+   * 같은 글이고, 그 글에 이미 초대자 태그가 있다. 기준이 유지 항목인 초대 항목이 없으면 아무 일도 없다.
+   */
+  const countsReferral = mission?.template === "tweet" || mission?.template === "keep_post";
+  /* 기준 어테스테이션을 모르면(이미 받은 글을 다시 낸 경우) 장부에서 찾는다. 못 찾아도 초대는 준다 */
+  const triggerReferral = (sourceUid?: `0x${string}`) =>
+    void (async () => {
+      const uid =
+        sourceUid ?? (await findPaidPost(recipient as Address, campaignId, termId, seen.observation.postId).catch(() => null))?.uid;
+      await payReferral({
+        chain,
+        sourceTermId: termId,
+        invitee: recipient as Address,
+        inviteeHandle: seen.observation.authorHandle,
+        postText: seen.observation.restored,
+        postId: seen.observation.postId,
+        metas,
+        sourceUid: uid,
+      });
+    })().catch((err: Error) => console.error("[api/payout] referral failed:", err.message));
 
   const claimed = await readUnitsClaimed(campaignId, termId, recipient as Address);
   if (claimed === null) {
@@ -362,6 +373,11 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
     return res.status(200).json({status: "unavailable", code: "cap_unreadable"});
   }
 
+  /*
+   * 0 을 무제한으로 읽지 **않는다** (리뷰 M5). `perPerson` 은 광고주 메타의 값이라 해시에 안 들어가고,
+   * 옛 캠페인(#3~#6)은 체인 상한이 캠페인 전체 상한이라 서버가 지키는 이 값이 유일한 1인 상한이다.
+   * 무제한 항목은 초대뿐이고, 초대는 이 입구로 청구하지 않는다 (`payReferral`).
+   */
   const room = Math.max(0, term.perPerson - claimed);
   if (room === 0) {
     /*
@@ -369,7 +385,7 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
      * 읽음 등) 그 초대는 다시 셀 길이 없었다 — 같은 글을 다시 내면 여기서 센다. `ref:<글 id>`
      * 로 발급하므로 두 번 나가지 않는다 (M3 리뷰 M1).
      */
-    if (mission?.template === "tweet") triggerReferral();
+    if (countsReferral) triggerReferral();
     return res.status(200).json({status: "cap_reached", code: "unit_cap_reached"});
   }
 
@@ -476,7 +492,7 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
      * 트윗 미션이 지급되면 그 글로 초대를 센다. 응답을 기다리게 하지 않는다 — 초대자 지급이
      * 실패해도 이 사람의 지급은 끝났다. 발급 뒤 지급만 실패한 몫은 장부가 나중에 줍는다.
      */
-    if (mission?.template === "tweet") triggerReferral();
+    if (countsReferral) triggerReferral(result.attestationUid);
     return res.status(200).json({status: "paid", ...result});
   } catch (err) {
     const message = (err as Error).message ?? "payout failed";

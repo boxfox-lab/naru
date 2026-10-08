@@ -55,6 +55,8 @@ export interface PerfAttestation {
   termId: number;
   units: number;
   postIdHash: Hex;
+  /** 초대 보상이면 피초대자가 받은 기준 어테스테이션 (`payReferral`). 그 외엔 0 */
+  refUID: Hex;
   /** 발급 시각 (초) */
   time: number;
   revoked: boolean;
@@ -116,6 +118,7 @@ async function readOne(client: ReturnType<typeof pub>, uid: Hex): Promise<PerfAt
       termId: Number(termId),
       units: Number(units),
       postIdHash: postId as Hex,
+      refUID: a.refUID,
       time: Number(a.time),
       revoked: a.revocationTime > 0n,
     };
@@ -174,9 +177,19 @@ export async function payOrphans(recipient: Address): Promise<Hex[]> {
         dead.add(a.uid);
         continue;
       }
+      /*
+       * 같은 미션(항목 해시가 같다)에 같은 근거로 이미 **지급된** 것이 있으면 이건 중복 발급이다 — 버린다.
+       * 초대 항목 묶음(상한 10 → 무제한, 2번 · 5번)은 미션이 같아 해시가 같다. 무제한 항목에는 체인 상한이
+       * 없어서, 이걸 안 보면 경합으로 두 번 발급된 초대의 나머지 하나를 여기서 지급한다 (리뷰 M2).
+       */
+      if (await duplicateOfPaid(a, chain, all)) {
+        dead.add(a.uid);
+        continue;
+      }
       const claimed = await readUnitsClaimed(a.campaignId, a.termId, recipient);
       if (claimed === null) continue;
-      if (claimed + a.units > term.maxUnits) {
+      /* 상한 0 은 무제한이다 (컨트랙트 `maxUnitsPerInfluencer`) — 0 과 비교하면 전부 버린다 */
+      if (term.maxUnits !== 0 && claimed + a.units > term.maxUnits) {
         dead.add(a.uid);
         continue;
       }
@@ -208,10 +221,68 @@ export async function findPaidPost(
   return null;
 }
 
-/** 이 근거(`postIdHash`)로 이 항목에 이미 발급했는가 — 초대처럼 서버가 알아서 주는 지급의 중복 방지 */
-export async function alreadyAttested(campaignId: number, termId: number, evidence: string): Promise<boolean> {
+/**
+ * 이 근거(`postIdHash`)로 이 항목들 중 하나에 이미 발급했는가 — 초대처럼 서버가 알아서 주는 지급의 중복 방지.
+ * 항목을 **여럿** 받는다: 같은 기준의 초대 항목이 둘 이상이면(상한 10 → 무제한) 한쪽만 보면 같은 글로 두 번 나간다.
+ */
+export async function alreadyAttested(campaignId: number, termIds: number | number[], evidence: string): Promise<boolean> {
   const want = postIdHash(evidence).toLowerCase();
+  const ids = new Set(Array.isArray(termIds) ? termIds : [termIds]);
+  /*
+   * 죽은 발급(다시 불러도 안 되는 실패 — 상한 · 예산)은 세지 않는다. 세면 상한 10 경합에서 진 초대가
+   * 무제한 항목으로 넘어가지 못하고 영영 사라진다 (리뷰 M3). 지급 대기 중인 것은 센다 — 장부가 줍는다.
+   */
   return (await readPerfAttestations()).some(
-    (a) => !a.revoked && a.campaignId === campaignId && a.termId === termId && a.postIdHash.toLowerCase() === want,
+    (a) => !a.revoked && !dead.has(a.uid) && a.campaignId === campaignId && ids.has(a.termId) && a.postIdHash.toLowerCase() === want,
   );
+}
+
+/** 다시 불러도 안 되는 발급으로 표시한다 — 지급 경로가 `UnitCapReached` 등을 받았을 때 */
+export function markDead(uid: Hex) {
+  dead.add(uid);
+}
+
+/** 이 근거로 이 항목들 중 하나에 **지급된** 어테스테이션 — 유지 연동 초대가 원래 초대자를 찾는다 */
+export async function findPaidEvidence(campaignId: number, termIds: number[], evidence: string): Promise<PerfAttestation | null> {
+  const want = postIdHash(evidence).toLowerCase();
+  const ids = new Set(termIds);
+  for (const a of await readPerfAttestations()) {
+    if (a.revoked || a.campaignId !== campaignId || !ids.has(a.termId) || a.postIdHash.toLowerCase() !== want) continue;
+    if (await isUsed(a.uid)) return a;
+  }
+  return null;
+}
+
+async function duplicateOfPaid(
+  a: PerfAttestation,
+  chain: NonNullable<Awaited<ReturnType<typeof readChainCampaign>>>,
+  all: PerfAttestation[],
+): Promise<boolean> {
+  const brief = chain.terms[a.termId]?.briefHash.toLowerCase();
+  for (const b of all) {
+    if (b.uid === a.uid || b.revoked || b.campaignId !== a.campaignId) continue;
+    if (b.postIdHash.toLowerCase() !== a.postIdHash.toLowerCase()) continue;
+    if (chain.terms[b.termId]?.briefHash.toLowerCase() !== brief) continue;
+    if (await isUsed(b.uid)) return true;
+  }
+  return false;
+}
+
+/** 이 사람이 받은 초대 보상과 그 피초대자 (기준 어테스테이션의 수신자). 지급된 것만 */
+export async function paidInvites(
+  inviter: Address,
+  campaignId: number,
+  termIds: number[],
+): Promise<{invitee: Address | null; time: number; termId: number}[]> {
+  const all = await readPerfAttestations();
+  const byUid = new Map(all.map((a) => [a.uid.toLowerCase(), a]));
+  const ids = new Set(termIds);
+  const out: {invitee: Address | null; time: number; termId: number}[] = [];
+  for (const a of all) {
+    if (a.revoked || a.campaignId !== campaignId || !ids.has(a.termId)) continue;
+    if (a.recipient.toLowerCase() !== inviter.toLowerCase()) continue;
+    if (!(await isUsed(a.uid))) continue;
+    out.push({invitee: byUid.get(a.refUID.toLowerCase())?.recipient ?? null, time: a.time, termId: a.termId});
+  }
+  return out.sort((x, y) => y.time - x.time);
 }

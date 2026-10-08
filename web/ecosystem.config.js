@@ -17,6 +17,9 @@ module.exports = {
       // script: "npm" 이면 npm → next 로 한 단계 더 들어가서 cluster 가 프로세스를 관리하지 못한다.
       script: "./node_modules/next/dist/bin/next",
       args: "start -p 3160",
+      // ⚠️ 1 을 올리지 말 것. 지급 경로의 잠금(`lib/server/locks.ts`)과 초대 중복 방지
+      // (`missions.ts` 의 `issued`)는 프로세스 안에만 산다. 둘로 띄우면 같은 글의 초대가 두 워커에서
+      // 동시에 나갈 수 있고, 무제한 초대 항목에는 체인 상한이라는 마지막 방어선도 없다.
       instances: 1,
       exec_mode: "cluster",
       // 새 워커가 listen 을 시작하면 준비된 것으로 본다(next 는 ready 신호를 보내지 않는다).

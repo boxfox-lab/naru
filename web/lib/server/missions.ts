@@ -2,11 +2,12 @@ import type {Address, Hex} from "viem";
 import {termVerified, type CampaignMeta, type ChainCampaign} from "@/lib/chain/campaignMeta";
 import {readCampaignMetasFor, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
 import {taggedHandles} from "@/lib/core/brief";
-import {missionHash} from "@/lib/core/mission";
+import {missionHash, referralGroup, roomLeft} from "@/lib/core/mission";
 import type {Mission} from "@/lib/core/types";
 import {payOnchain, type PayoutResult} from "./attestor";
 import {handleOwner} from "./identityIndex";
-import {alreadyAttested, findPaidPost} from "./ledger";
+import {alreadyAttested, findPaidEvidence, findPaidPost, markDead} from "./ledger";
+import {withLock} from "./locks";
 import {sources} from "@/lib/server/campaignCache";
 
 /**
@@ -30,10 +31,15 @@ const ZERO = `0x${"00".repeat(32)}` as Hex;
 /* 본인이 청구하지 않는 지급이라 자격을 새로 확인할 자리가 없다. 참여한 사람에게만 준다 (`noAutoJoin`) */
 const NO_CREDENTIAL = {score: 0, followers: 0, category: "", platform: ""};
 
-/** 1인 상한을 서버가 먼저 잰다 (`payout.ts` 와 같은 이유). 못 읽으면 주지 않는다 */
+/** 1인 상한을 서버가 먼저 잰다 (`payout.ts` 와 같은 이유). 못 읽으면 주지 않는다. 상한 0 은 무제한 */
 async function hasRoom(campaignId: number, termId: number, who: Address, perPerson: number): Promise<boolean> {
+  return (await roomOf(campaignId, termId, who, perPerson)) === "room";
+}
+
+async function roomOf(campaignId: number, termId: number, who: Address, perPerson: number): Promise<"room" | "full" | "unreadable"> {
   const claimed = await readUnitsClaimed(campaignId, termId, who);
-  return claimed !== null && claimed < perPerson;
+  if (claimed === null) return "unreadable";
+  return roomLeft(perPerson, claimed) > 0 ? "room" : "full";
 }
 
 export async function payMission(input: {
@@ -43,6 +49,7 @@ export async function payMission(input: {
   mission: Mission;
   /** 어테스테이션의 `postIdHash` 자리에 들어갈 근거. 같은 근거로 두 번 주지 않는 열쇠다 */
   evidence: string;
+  refUID?: Hex;
 }): Promise<PayoutResult> {
   return payOnchain({
     campaignId: input.chain.id,
@@ -56,6 +63,7 @@ export async function payMission(input: {
     credential: NO_CREDENTIAL,
     conditionHash: missionHash(input.mission),
     noAutoJoin: true,
+    refUID: input.refUID,
   });
 }
 
@@ -104,27 +112,96 @@ export async function payReferral(input: {
   postId: string;
   /** 지급 경로가 이미 읽은 메타. 넘기면 다시 훑지 않는다 */
   metas?: CampaignMeta[];
+  /** 피초대자가 받은 기준 어테스테이션. 초대 어테스테이션의 refUID 로 걸어 "누구를 데려왔나" 를 남긴다 */
+  sourceUid?: Hex;
 }): Promise<PayoutResult | null> {
   const {chain, sourceTermId, invitee} = input;
   if (chain.access !== 2) return null;
   const metas = input.metas ?? (await readCampaignMetasFor(chain, sources()));
   if (!metas) return null;
 
-  const termId = chain.terms.findIndex((_, i) => {
-    const m = verifiedMission(chain, metas, i);
-    return m?.template === "referral" && m.params.source === sourceTermId;
-  });
-  if (termId < 0) return null;
-  const mission = verifiedMission(chain, metas, termId)!;
+  /*
+   * 같은 기준의 초대 항목이 여럿일 수 있다 — 상한이 체인에 고정돼 있어 상한을 풀려면 무제한 항목을
+   * 더 붙인다 (#15 의 2번 상한 10 → 무제한 항목). 체인 해시와 맞는 메타로 판정한 것만 센다.
+   */
+  const verified = chain.terms.map((_, i) => ({mission: verifiedMission(chain, metas, i) ?? undefined}));
+  const group = referralGroup(verified, sourceTermId);
+  if (group.length === 0) return null;
   const evidence = `ref:${input.postId}`;
-  if (await alreadyAttested(chain.id, termId, evidence)) return null;
+  const key = `${chain.id}:${group.join(",")}:${evidence}`;
 
-  const source = verifiedMission(chain, metas, sourceTermId);
+  /*
+   * 같은 글의 초대는 한 번에 하나만 판정한다 (리뷰 H1). 지급 경로는 초대를 기다리지 않고 던지고,
+   * 이미 받은 글을 다시 내면(`cap_reached`) 또 던진다 — 두 판정이 장부에 아직 안 보이는 사이에 둘 다
+   * `alreadyAttested` 를 통과하면 초대자가 두 번 받는다. 무제한 항목엔 체인 상한이라는 마지막 방어선도 없다.
+   * 장부(로그 캐시)가 방금 발급한 것을 못 볼 수 있어서, 이 프로세스가 낸 것은 따로 기억한다.
+   */
+  return withLock(`referral:${key}`, async () => {
+    if (issued.has(key)) return null;
+    if (await alreadyAttested(chain.id, group, evidence)) return null;
+
+    const source = verifiedMission(chain, metas, sourceTermId);
+    const inviter =
+      source?.template === "keep_post"
+        ? await originalInviter(chain, verified, source.params.source as number, evidence)
+        : await taggedInviter(chain, metas, source, input);
+    if (!inviter) return null;
+
+    /*
+     * 그 사람에게 **자리가 있는 첫 항목**에서 준다 — 상한 10 이 찼으면 무제한 항목으로 넘어간다.
+     * 같은 초대자의 판정은 줄을 세운다: 서로 다른 피초대자 둘이 동시에 9/10 을 보고 둘 다 상한 항목에
+     * 발급하면 하나는 `UnitCapReached` 로 죽는다 (리뷰 M3). 그래도 죽으면 다음 항목으로 넘어간다.
+     */
+    return withLock(`referral-inviter:${chain.id}:${inviter.toLowerCase()}`, async () => {
+      for (const termId of group) {
+        if (termUnpayable(chain, termId)) continue;
+        const room = await roomOf(chain.id, termId, inviter, Number(chain.terms[termId].maxUnits));
+        /* 못 읽으면 멈춘다. 넘어가면 앞 항목에 자리가 있는데 뒤 예산을 쓴다 */
+        if (room === "unreadable") return null;
+        if (room === "full") continue;
+        const mission = verifiedMission(chain, metas, termId)!;
+        issued.add(key);
+        try {
+          return await payMission({chain, termId, recipient: inviter, mission, evidence, refUID: input.sourceUid});
+        } catch (err) {
+          const uid = (err as {attestationUid?: Hex}).attestationUid;
+          const message = (err as Error).message ?? "";
+          /* 발급 전에 실패했다 — 아무것도 안 나갔다. 다음 제출에서 다시 센다 */
+          if (!uid) {
+            issued.delete(key);
+            throw err;
+          }
+          /* 상한 · 예산에 막혔다 — 이 발급은 죽은 것으로 두고 다음 항목으로 */
+          if (FALL_THROUGH.some((name) => message.includes(name))) {
+            markDead(uid);
+            issued.delete(key);
+            continue;
+          }
+          /* 그 밖의 지급 실패는 장부가 나중에 줍는다 (`payOrphans`). 새로 발급하지 않는다 */
+          throw err;
+        }
+      }
+      return null;
+    });
+  });
+}
+
+/** 상한 · 예산 때문에 이 항목으론 안 되지만 다음 항목으론 될 수 있는 실패 */
+const FALL_THROUGH = ["UnitCapReached", "TermBudgetExhausted"];
+/** 이 프로세스가 발급한 초대 — 장부가 따라잡기 전의 중복을 막는다. 프로세스마다 따로 산다 (`locks.ts` 와 같은 한계) */
+const issued = new Set<string>();
+
+/** 피초대자의 기준 트윗에 태그된 첫 시즌 참여자 (MISSIONS.md M5). 본인 · 필수 태그는 건너뛴다 */
+async function taggedInviter(
+  chain: ChainCampaign,
+  metas: CampaignMeta[],
+  source: Mission | null,
+  input: {invitee: Address; inviteeHandle: string; postText: string},
+): Promise<Address | null> {
   const required = new Set(
     (source?.rules ?? []).flatMap((r) => r.params?.handles ?? []).map((h) => `@${h.replace(/^@/, "").toLowerCase()}`),
   );
   const self = `@${input.inviteeHandle.replace(/^@/, "").toLowerCase()}`;
-
   for (const handle of taggedHandles(input.postText)) {
     if (handle === self || required.has(handle)) continue;
     /*
@@ -134,18 +211,28 @@ export async function payReferral(input: {
     const owned = await handleOwner("X", handle.slice(1));
     if (owned.status !== "ok") return null;
     if (!owned.owner) continue;
-    const inviter = owned.owner;
-    if (inviter.toLowerCase() === invitee.toLowerCase()) continue;
+    if (owned.owner.toLowerCase() === input.invitee.toLowerCase()) continue;
     /* 초대자는 이 캠페인 참여자여야 한다. 아니면 다음 태그를 본다 */
-    const membership = await readMembership(chain.id, inviter);
+    const membership = await readMembership(chain.id, owned.owner);
     if (!membership) return null;
     if (!membership.joined) continue;
-    /* 첫 참여자가 초대자다. 그 사람이 상한에 찼으면 거기서 끝난다 — 다음 사람에게 넘기지 않는다 */
-    const perPerson = Number(chain.terms[termId].maxUnits);
-    if (!(await hasRoom(chain.id, termId, inviter, perPerson))) return null;
-    return payMission({chain, termId, recipient: inviter, mission, evidence});
+    return owned.owner;
   }
   return null;
+}
+
+/**
+ * 유지 연동 초대의 받는 사람 — **트윗 때 초대 보상을 받은 그 사람**이다 (리뷰 M4). 지금 글을 다시 읽어
+ * 태그를 고르면, 그 사이 늦게 참여한 사람이나 핸들을 넘겨받은 사람이 받는다. 트윗 초대가 없었으면 없다.
+ */
+async function originalInviter(
+  chain: ChainCampaign,
+  verified: {mission?: Mission}[],
+  tweetTermId: number,
+  evidence: string,
+): Promise<Address | null> {
+  const paid = await findPaidEvidence(chain.id, referralGroup(verified, tweetTermId), evidence);
+  return paid?.recipient ?? null;
 }
 
 /* ─────────────────────────── keep_post ─────────────────────────── */

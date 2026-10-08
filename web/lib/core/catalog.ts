@@ -30,7 +30,8 @@ export type MissionDraft =
       noPromise: boolean;
     }
   | {template: "join"; reward: number; slots: number}
-  | {template: "referral"; reward: number; slots: number; perPerson: number; source: number}
+  /** 1인 상한이 없다 — 초대할 수 있는 친구 수를 막지 않는다 (MISSIONS.md M5). 총량은 `slots` 가 막는다 */
+  | {template: "referral"; reward: number; slots: number; source: number}
   | {template: "keep_post"; reward: number; slots: number; days: number; source: number}
   | {template: "telegram_join"; reward: number; slots: number; chat: string; url?: string};
 
@@ -76,7 +77,8 @@ export function draftMission(d: MissionDraft, copy: RuleCopy): Mission {
 }
 
 export function draftToTerm(d: MissionDraft, index: number, copy: RuleCopy): Term {
-  const perPerson = d.template === "referral" ? d.perPerson : 1;
+  /* 초대는 0 = 무제한 (컨트랙트 `maxUnitsPerInfluencer`). 나머지는 1인 1회 */
+  const perPerson = d.template === "referral" ? 0 : 1;
   return {
     id: `m${index}_${d.template}`,
     kind: KIND[d.template],
