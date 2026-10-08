@@ -170,6 +170,7 @@ export const project = {
     claim: "받기",
     claiming: "서명 · 받는 중…",
     claimed: "받았어요. 지갑을 확인해 주세요.",
+    claimedAmount: (amount: string) => `${amount} 를 받았어요. 지갑을 확인해 주세요.`,
     claimFailed: {
       nothing_to_claim: "받을 게 없어요. 방금 받았을 수 있어요.",
       BadSignature: "서명이 맞지 않아요. 다시 시도해 주세요.",

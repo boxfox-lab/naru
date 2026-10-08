@@ -377,17 +377,44 @@ export function ClaimBanner({viewer, campaigns}: {viewer: Viewer; campaigns: Cam
       const owner = campaigns.find((x) => (x.chainToken ?? x.tokenAddress ?? "").toLowerCase() === c.token);
       return {token: c.token, raw: BigInt(c.raw!), symbol: owner?.token ?? "", decimals: owner?.tokenDecimals ?? 18};
     });
-  if (!viewer.status?.session || rows.length === 0) return null;
+  /*
+   * 받은 결과는 배너가 들고 있는다. 줄(ClaimRow)이 들고 있으면 받은 뒤 잔고가 0 이 되면서 줄이 사라지고,
+   * "받았어요 · tx" 도 같이 사라져 받혔는지 알 수 없었다 (2026-10-08 화면 QA).
+   */
+  const [done, setDone] = useState<{amount: string; tx: string} | null>(null);
+  if (!viewer.status?.session || (rows.length === 0 && !done)) return null;
   return (
     <div className="mt-4 space-y-2">
       {rows.map((r) => (
-        <ClaimRow key={r.token} viewer={viewer} {...r} />
+        <ClaimRow key={r.token} viewer={viewer} onClaimed={(amount, tx) => setDone({amount, tx})} {...r} />
       ))}
+      {done ? (
+        <p className="rounded-xl border border-tide/30 bg-tide/6 px-4 py-3 text-[12px] text-tide">
+          {A.claimedAmount(done.amount)}{" "}
+          <a href={txUrl(done.tx)} target="_blank" rel="noreferrer" className="font-bold underline">
+            tx ↗
+          </a>
+        </p>
+      ) : null}
     </div>
   );
 }
 
-function ClaimRow({viewer, token, raw, symbol, decimals}: {viewer: Viewer; token: string; raw: bigint; symbol: string; decimals: number}) {
+function ClaimRow({
+  viewer,
+  token,
+  raw,
+  symbol,
+  decimals,
+  onClaimed,
+}: {
+  viewer: Viewer;
+  token: string;
+  raw: bigint;
+  symbol: string;
+  decimals: number;
+  onClaimed: (amount: string, tx: string) => void;
+}) {
   const A = useT().project.act;
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ok: boolean; text: string; tx?: string} | null>(null);
@@ -421,6 +448,7 @@ function ClaimRow({viewer, token, raw, symbol, decimals}: {viewer: Viewer; token
       const r = await submitClaim({token, to: address, deadline: prep.deadline, signature});
       if (r.status !== "claimed") return fail(r.code);
       setNote({ok: true, text: A.claimed, tx: r.txHash});
+      if (r.txHash) onClaimed(amount, r.txHash);
       viewer.refresh();
     } catch (err) {
       fail((err as {code?: number})?.code === 4001 ? "rejected" : undefined);

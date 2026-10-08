@@ -163,6 +163,7 @@ export const project: Dict["project"] = {
     claim: "Claim",
     claiming: "Signing · claiming…",
     claimed: "Claimed. Check your wallet.",
+    claimedAmount: (amount: string) => `Claimed ${amount}. Check your wallet.`,
     claimFailed: {
       nothing_to_claim: "Nothing to claim. You may have just claimed it.",
       BadSignature: "The signature didn't match. Please try again.",
