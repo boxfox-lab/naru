@@ -1,4 +1,4 @@
-import {http} from "viem";
+import {http, TransactionReceiptNotFoundError, type TransactionReceipt} from "viem";
 import {GIWA_SEPOLIA} from "./index";
 
 /**
@@ -29,4 +29,36 @@ const RETRY_DELAY_MS = Number((process.env.NEXT_PUBLIC_RPC_RETRY_DELAY_MS ?? "")
 
 export function rpcTransport(url: string = GIWA_SEPOLIA.rpc) {
   return http(url, {retryCount: RETRY_COUNT, retryDelay: RETRY_DELAY_MS});
+}
+
+/**
+ * 영수증이 나올 때까지 **영수증만** 묻는다 — 블록 시간(1초)마다.
+ *
+ * viem 의 `waitForTransactionReceipt` 는 블록 번호를 지켜보면서 tx · 블록 · 영수증을 여러 번 물어,
+ * 증명 tx 하나를 기다리는 데 요청 7번쯤을 썼다 (2026-10-08 포크 실측 · 참여 한 건 25번 중 14번).
+ * 쿼터가 요청 수에 걸리므로(24초 162건) 기다리는 데 쓰는 요청이 그대로 동시 처리량을 깎는다.
+ * GIWA 는 블록이 1초라 대개 1~2번이면 나온다.
+ *
+ * ⚠️ 시간 안에 안 나오면 던진다 — tx 가 나갔는지 모르는 채 성공으로 넘기지 않는다.
+ */
+const RECEIPT_POLL_MS = 1_000;
+const RECEIPT_TIMEOUT_MS = 120_000;
+
+export async function waitReceipt(
+  client: {getTransactionReceipt: (args: {hash: `0x${string}`}) => Promise<TransactionReceipt>},
+  hash: `0x${string}`,
+): Promise<TransactionReceipt> {
+  const until = Date.now() + RECEIPT_TIMEOUT_MS;
+  /* 보낸 직후에 물으면 아직 블록이 안 닫혀 늘 "없음" 이다 — 블록 하나를 먼저 기다린다 */
+  await new Promise((r) => setTimeout(r, RECEIPT_POLL_MS));
+  for (;;) {
+    try {
+      return await client.getTransactionReceipt({hash});
+    } catch (err) {
+      /* 아직 블록에 없다 — viem 이 "찾을 수 없음" 으로 던진다. 그 밖의 실패는 그대로 올린다 */
+      if (!(err instanceof TransactionReceiptNotFoundError)) throw err;
+    }
+    if (Date.now() > until) throw new Error(`transaction ${hash} was not mined within ${RECEIPT_TIMEOUT_MS / 1000}s`);
+    await new Promise((r) => setTimeout(r, RECEIPT_POLL_MS));
+  }
 }

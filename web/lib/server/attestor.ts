@@ -27,7 +27,11 @@ import {
   isV2,
 } from "@/lib/chain";
 import {ESCROW_V2_ABI, getLogsChunked} from "@/lib/chain/onchain";
-import {rpcTransport} from "@/lib/chain/rpc";
+import {rpcTransport, waitReceipt} from "@/lib/chain/rpc";
+import {readChainCampaign} from "./chainCampaign";
+
+/** `ChainCampaign.access` 는 v1 번호다 — Open 0 · Allowlist 1 · Reputation 2 (v2 원래 번호는 1) */
+const ACCESS_REPUTATION = 2;
 
 /** 사전승인을 찾을 때 쓴다. struct 줄이 섞이면 parseAbi 색인이 밀려서 따로 둔다 */
 const ATTESTED_EVENT = parseAbiItem(
@@ -214,7 +218,7 @@ async function attest(args: {
   });
   if (args.out) args.out.hash = hash;
   /* UID는 블록 타임스탬프에 의존한다. 시뮬레이션이 아니라 영수증에서 읽는다 */
-  const receipt = await pub.waitForTransactionReceipt({hash});
+  const receipt = await waitReceipt(pub, hash);
   if (receipt.status !== "success") throw new Error("issuing the attestation failed");
   const logs = parseEventLogs({abi: EAS_ABI, eventName: "Attested", logs: receipt.logs});
   const uid = logs[0]?.args.uid;
@@ -539,7 +543,7 @@ export async function joinOnchain(input: JoinInput): Promise<JoinResult> {
     functionName: "joinCampaign",
     args: [id, credentialUid],
   });
-  const receipt = await pub.waitForTransactionReceipt({hash: joinTx});
+  const receipt = await waitReceipt(pub, joinTx);
   if (receipt.status !== "success") throw new Error("the join transaction failed");
 
   return {already: false, credentialUid, joinTx};
@@ -552,8 +556,13 @@ export async function joinOnchain(input: JoinInput): Promise<JoinResult> {
 async function joinOnchainV2(input: JoinInput): Promise<JoinResult> {
   const {pub} = clients();
   const id = BigInt(input.campaignId);
-  const c = await pub.readContract({address: ESCROW_V2_ADDRESS as Address, abi: ESCROW_V2_ABI, functionName: "campaigns", args: [id]});
-  if (c.access !== 1) return {already: false, skipped: "not_reputation"};
+  /*
+   * 캠페인 본문은 색인기 장면에서 (`chainCampaign`) — 요청마다 RPC 로 읽지 않는다. 모집 방식은 바뀌지 않는 값이라
+   * 장면이 낡아도 같다. ⚠️ 장면은 **v1 번호**다 (Reputation = 2). 아래 `joined` 는 방금 바뀔 수 있어 RPC 로 묻는다
+   */
+  const chain = await readChainCampaign(input.campaignId);
+  if (!chain) throw new Error(`no such campaign on chain (#${input.campaignId})`);
+  if (chain.access !== ACCESS_REPUTATION) return {already: false, skipped: "not_reputation"};
   const already = await pub.readContract({
     address: ESCROW_V2_ADDRESS as Address,
     abi: ESCROW_V2_ABI,
@@ -588,12 +597,14 @@ async function joinOnchainV2(input: JoinInput): Promise<JoinResult> {
 async function payOnchainV2(input: PayoutInput): Promise<PayoutResult> {
   const {pub, account} = clients();
   const id = BigInt(input.campaignId);
-  const c = await pub.readContract({address: ESCROW_V2_ADDRESS as Address, abi: ESCROW_V2_ABI, functionName: "campaigns", args: [id]});
-  if (c.attestor.toLowerCase() !== account.address.toLowerCase()) {
-    throw new Error(`this campaign\u0027s attestor is not us (${c.attestor})`);
+  /* 캠페인 · 항목은 색인기 장면에서 — 어테스터 · 모집 방식 · 사전승인 여부는 예치 뒤 안 바뀐다. 예산은 리졸버가 다시 본다 */
+  const chain = await readChainCampaign(input.campaignId);
+  if (!chain) throw new Error(`no such campaign on chain (#${input.campaignId})`);
+  if (chain.attestor.toLowerCase() !== account.address.toLowerCase()) {
+    throw new Error(`this campaign\u0027s attestor is not us (${chain.attestor})`);
   }
   const out: Partial<PayoutResult> = {};
-  if (c.access === 1) {
+  if (chain.access === ACCESS_REPUTATION) {
     if (input.noAutoJoin) {
       const joined = await pub.readContract({address: ESCROW_V2_ADDRESS as Address, abi: ESCROW_V2_ABI, functionName: "joined", args: [id, input.recipient]});
       if (!joined) throw new Error("NotEligible: recipient has not joined");
@@ -608,12 +619,8 @@ async function payOnchainV2(input: PayoutInput): Promise<PayoutResult> {
       out.joinTx = j.joinTx;
     }
   }
-  const term = await pub.readContract({
-    address: ESCROW_V2_ADDRESS as Address,
-    abi: ESCROW_V2_ABI,
-    functionName: "terms",
-    args: [id, BigInt(input.termId)],
-  });
+  const term = chain.terms[input.termId];
+  if (!term) throw new Error(`UnknownTerm: #${input.campaignId} has no term ${input.termId}`);
   let refUID: Hex | undefined = input.refUID;
   if (term.requirePreApproval) {
     const found = await findPreApproval(input.recipient, term.briefHash, {campaignId: input.campaignId, termId: input.termId});
@@ -774,7 +781,7 @@ export async function payOnchain(input: PayoutInput): Promise<PayoutResult> {
       functionName: "pay",
       args: [id, BigInt(input.termId), uid],
     });
-    const receipt = await pub.waitForTransactionReceipt({hash: payTx});
+    const receipt = await waitReceipt(pub, payTx);
     if (receipt.status !== "success") throw new Error("the payout transaction failed");
     return {...(out as PayoutResult), payTx};
   } catch (err) {
@@ -797,7 +804,7 @@ export async function payExisting(campaignId: number, termId: number, uid: Hex):
     functionName: "pay",
     args: [BigInt(campaignId), BigInt(termId), uid],
   });
-  const receipt = await pub.waitForTransactionReceipt({hash: payTx});
+  const receipt = await waitReceipt(pub, payTx);
   if (receipt.status !== "success") throw new Error("the payout transaction failed");
   return payTx;
 }
@@ -849,7 +856,7 @@ export async function relayClaim(input: {who: Address; token: Address; to: Addre
     functionName: "claimBySig",
     args: [input.who, input.token, input.to, BigInt(input.deadline), input.signature],
   });
-  const receipt = await pub.waitForTransactionReceipt({hash});
+  const receipt = await waitReceipt(pub, hash);
   if (receipt.status !== "success") throw new Error("the claim transaction failed");
   return hash;
 }

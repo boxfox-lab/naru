@@ -12,7 +12,7 @@ import {nonceManager} from "viem";
 import {ATTESTOR_ADDRESS, EAS_ADDRESS, GIWA_SEPOLIA, isAddress} from "@/lib/chain";
 import {getLogsCached} from "@/lib/chain/onchain";
 import {decodeProject, encodeProject, PROJECT_SCHEMA_UID} from "@/lib/chain/project";
-import {rpcTransport} from "@/lib/chain/rpc";
+import {rpcTransport, waitReceipt} from "@/lib/chain/rpc";
 import {resolveProjects, type Project, type ProjectEntry, type ProjectRecord} from "@/lib/core/project";
 import {fetchAttestations, INDEXER_ENABLED} from "./indexer";
 
@@ -236,7 +236,7 @@ export async function issueProject(owner: Address, record: ProjectRecord): Promi
       },
     ],
   });
-  const receipt = await pub().waitForTransactionReceipt({hash});
+  const receipt = await waitReceipt(pub(), hash);
   if (receipt.status !== "success") throw new Error("the project record transaction failed");
   const uid = parseEventLogs({abi: EAS_ABI, eventName: "Attested", logs: receipt.logs})[0]?.args.uid;
   if (!uid) throw new Error("no UID found in the Attested event");

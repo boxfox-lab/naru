@@ -15,7 +15,7 @@ import {privateKeyToAccount} from "viem/accounts";
 import {nonceManager} from "viem";
 import {EAS_ADDRESS, ESCROW_FROM_BLOCK, GIWA_SEPOLIA} from "@/lib/chain";
 import {getLogsCached} from "@/lib/chain/onchain";
-import {rpcTransport} from "@/lib/chain/rpc";
+import {rpcTransport, waitReceipt} from "@/lib/chain/rpc";
 import {fetchAttestations, INDEXER_ENABLED} from "./indexer";
 
 /**
@@ -184,7 +184,7 @@ export async function issueIdentity(input: {
     ],
   });
 
-  const receipt = await pub.waitForTransactionReceipt({hash});
+  const receipt = await waitReceipt(pub, hash);
   if (receipt.status !== "success") throw new Error("the identity record transaction failed");
   const logs = parseEventLogs({abi: EAS_ABI, eventName: "Attested", logs: receipt.logs});
   const uid = logs[0]?.args.uid;
