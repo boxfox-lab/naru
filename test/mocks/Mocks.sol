@@ -23,13 +23,13 @@ contract MockERC20 {
         return true;
     }
 
-    function transfer(address to, uint256 amount) external returns (bool) {
+    function transfer(address to, uint256 amount) public virtual returns (bool) {
         balanceOf[msg.sender] -= amount;
         balanceOf[to] += amount;
         return true;
     }
 
-    function transferFrom(address from, address to, uint256 amount) external returns (bool) {
+    function transferFrom(address from, address to, uint256 amount) public virtual returns (bool) {
         uint256 a = allowance[from][msg.sender];
         if (a != type(uint256).max) allowance[from][msg.sender] = a - amount;
         balanceOf[from] -= amount;
@@ -85,5 +85,30 @@ contract MockDojang {
 
     function isVerified(address addr, bytes32 attesterId) external view returns (bool) {
         return verified[addr][attesterId];
+    }
+}
+
+/// @notice 보낼 때마다 1% 를 떼는 토큰 — 예치 거절 확인용
+contract FeeToken is MockERC20 {
+    function transferFrom(address from, address to, uint256 amount) public override returns (bool) {
+        uint256 fee = amount / 100;
+        super.transferFrom(from, to, amount);
+        balanceOf[to] -= fee;
+        totalSupply -= fee;
+        return true;
+    }
+}
+
+/// @notice ERC-1271 지갑 — 주인 키의 서명을 자기 서명으로 인정한다
+contract Wallet1271 {
+    address public immutable signer;
+
+    constructor(address s) {
+        signer = s;
+    }
+
+    function isValidSignature(bytes32 hash, bytes calldata sig) external view returns (bytes4) {
+        (bytes32 r, bytes32 s, uint8 v) = (bytes32(sig[0:32]), bytes32(sig[32:64]), uint8(sig[64]));
+        return ecrecover(hash, v, r, s) == signer ? bytes4(0x1626ba7e) : bytes4(0xffffffff);
     }
 }

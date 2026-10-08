@@ -8,7 +8,7 @@ import {CampaignEscrow} from "../../contracts/CampaignEscrow.sol";
  * @dev 상속으로 변수를 덧붙이면 부모 슬롯 뒤에만 배치되므로 append-only 규칙을 그대로 만족한다.
  *      실제 업그레이드에서도 이 형태(기존 레이아웃 보존 + 맨 뒤 추가)를 지켜야 한다.
  */
-contract CampaignEscrowV2 is CampaignEscrow {
+contract CampaignEscrowUpgradeMock is CampaignEscrow {
     uint256 public extraCounter;
 
     function bumpCounter() external {

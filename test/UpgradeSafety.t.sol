@@ -7,7 +7,7 @@ import {ERC1967Utils} from "@openzeppelin/contracts/proxy/ERC1967/ERC1967Utils.s
 import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
 import {OwnableUpgradeable} from "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
 import {CampaignEscrow} from "../contracts/CampaignEscrow.sol";
-import {CampaignEscrowV2} from "./mocks/CampaignEscrowV2.sol";
+import {CampaignEscrowUpgradeMock} from "./mocks/CampaignEscrowUpgradeMock.sol";
 import {MockERC20, MockEAS, MockDojang} from "./mocks/Mocks.sol";
 
 /**
@@ -114,7 +114,7 @@ contract UpgradeSafetyTest is Test {
     //////////////////////////////////////////////////////////////*/
 
     function test_Revert_UpgradeByNonOwner() public {
-        CampaignEscrowV2 v2 = new CampaignEscrowV2();
+        CampaignEscrowUpgradeMock v2 = new CampaignEscrowUpgradeMock();
         vm.prank(mallory);
         vm.expectRevert(abi.encodeWithSelector(OwnableUpgradeable.OwnableUnauthorizedAccount.selector, mallory));
         escrow.upgradeToAndCall(address(v2), "");
@@ -132,13 +132,13 @@ contract UpgradeSafetyTest is Test {
 
         (address brandBefore,,,,,,,, bytes32 rulesBefore, uint128 fundedBefore, uint128 releasedBefore) = _campaign(id);
 
-        CampaignEscrowV2 v2 = new CampaignEscrowV2();
+        CampaignEscrowUpgradeMock v2 = new CampaignEscrowUpgradeMock();
         vm.prank(owner);
         escrow.upgradeToAndCall(address(v2), "");
 
         // 구현체 주소가 실제로 교체됐다
         assertEq(_implementationOf(address(escrow)), address(v2));
-        assertEq(CampaignEscrowV2(address(escrow)).versionTag(), "v2");
+        assertEq(CampaignEscrowUpgradeMock(address(escrow)).versionTag(), "v2");
 
         // 캠페인 상태 보존
         (address brandAfter,,,,,,,, bytes32 rulesAfter, uint128 fundedAfter, uint128 releasedAfter) = _campaign(id);
@@ -152,9 +152,9 @@ contract UpgradeSafetyTest is Test {
         assertEq(token.balanceOf(address(escrow)), 4_000 ether, "escrow balance untouched");
 
         // 새 스토리지 변수는 0에서 시작하며 기존 슬롯을 침범하지 않는다
-        assertEq(CampaignEscrowV2(address(escrow)).extraCounter(), 0);
-        CampaignEscrowV2(address(escrow)).bumpCounter();
-        assertEq(CampaignEscrowV2(address(escrow)).extraCounter(), 1);
+        assertEq(CampaignEscrowUpgradeMock(address(escrow)).extraCounter(), 0);
+        CampaignEscrowUpgradeMock(address(escrow)).bumpCounter();
+        assertEq(CampaignEscrowUpgradeMock(address(escrow)).extraCounter(), 1);
         (,,,,,,,,, uint128 fundedFinal,) = _campaign(id);
         assertEq(fundedFinal, fundedBefore, "new var did not overwrite existing slot");
     }
@@ -163,7 +163,7 @@ contract UpgradeSafetyTest is Test {
     function test_PayoutContinuesAcrossUpgrade() public {
         uint256 id = _createCampaign();
 
-        CampaignEscrowV2 v2 = new CampaignEscrowV2();
+        CampaignEscrowUpgradeMock v2 = new CampaignEscrowUpgradeMock();
         vm.prank(owner);
         escrow.upgradeToAndCall(address(v2), "");
 
