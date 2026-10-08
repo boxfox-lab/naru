@@ -69,18 +69,18 @@ console.log("로그인  ok");
 if (STEP === "status") {
   console.log("X 링크 코드 (이 글자를 X 에 올린다):", linkCode("x", account.address));
   console.log("세션", JSON.stringify((await call("/api/session")).body.session));
-  console.log("진행", JSON.stringify((await call(`/api/mission/status?c=${CAMPAIGN}&fresh=1`)).body));
+  console.log("진행", JSON.stringify((await call(`/api/mission/status?c=${CAMPAIGN}&p=${process.env.SLUG ?? "naru"}&fresh=1`)).body));
 } else if (STEP === "link") {
   if (!process.env.URL) throw new Error("URL=<링크 코드를 올린 X 글 주소>");
   console.log("연결", JSON.stringify((await call("/api/session/link", {method: "POST", body: JSON.stringify({url: process.env.URL})})).body));
 } else if (STEP === "join") {
   console.log("참여", JSON.stringify((await call("/api/join", {method: "POST", body: JSON.stringify({campaignId: CAMPAIGN})})).body));
-  console.log("진행", JSON.stringify((await call(`/api/mission/status?c=${CAMPAIGN}&fresh=1`)).body));
+  console.log("진행", JSON.stringify((await call(`/api/mission/status?c=${CAMPAIGN}&p=${process.env.SLUG ?? "naru"}&fresh=1`)).body));
 } else if (STEP === "tweet" || STEP === "keep") {
   if (!process.env.URL) throw new Error("URL=<트윗 주소>");
   const r = await call("/api/payout", {method: "POST", body: JSON.stringify({url: process.env.URL, campaignId: CAMPAIGN, termId: TERM, units: 1})});
   console.log("청구", JSON.stringify(r.body));
-  console.log("진행", JSON.stringify((await call(`/api/mission/status?c=${CAMPAIGN}&fresh=1`)).body));
+  console.log("진행", JSON.stringify((await call(`/api/mission/status?c=${CAMPAIGN}&p=${process.env.SLUG ?? "naru"}&fresh=1`)).body));
 } else if (STEP === "telegram") {
   /* 위젯 값 없이 부르면 서명 확인에서 떨어져야 한다 — 엔드포인트와 설정이 살아 있는지만 본다 */
   console.log("텔레그램(위조 값)", JSON.stringify((await call("/api/telegram/claim", {method: "POST", body: JSON.stringify({campaignId: CAMPAIGN, termId: 4, auth: {id: 1, auth_date: 1, hash: "0".repeat(64)}})})).body));

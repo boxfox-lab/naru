@@ -149,6 +149,8 @@ async function fullBoards(slug: string): Promise<Leaderboard[] | null> {
   const read = await readProjects({allowStale: true});
   const project = read.status === "ok" ? read.projects.get(slug) : undefined;
   const boards = project ? buildLeaderboards(await projectCampaigns(project), await fetchAllPaid(), new Map(), Infinity) : null;
+  /* 못 읽은 것은 들고 있지 않는다 — 한 번 실패가 30초 동안 "순위 없음" 으로 굳는다 (실배포에서 봤다) */
+  if (!boards) return null;
   if (boardMemo.size > 50) boardMemo.clear();
   boardMemo.set(slug, {at: Date.now(), boards});
   return boards;

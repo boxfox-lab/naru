@@ -13,7 +13,11 @@
  *   cd web && set -a && . ../.env && set +a
  *   NEXT_PUBLIC_ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 \
  *   NEXT_PUBLIC_ATTESTOR_ADDRESS=0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA \
+ *   NEXT_PUBLIC_SOCIAL_SCHEMA_UID=0xf0ca456e54eaa1c6ed15c2b6967fa5a60c1c47d1718532bfc20f46fc489591df \
  *   DRY=1 npx tsx tools/addSeasonTerms.mts
+ *
+ * ⚠️ `NEXT_PUBLIC_SOCIAL_SCHEMA_UID` 가 없으면 항목의 `schema` 가 비어 `addTerm` 직전에 멈춘다
+ * (`must start with 0x`). 메타는 이미 올라간 뒤다 — `SKIP_META=1` 로 다시 돌리면 메타를 건너뛴다.
  */
 import {createPublicClient, createWalletClient, encodeFunctionData, http, parseAbi, parseUnits} from "viem";
 import {privateKeyToAccount} from "viem/accounts";
@@ -109,9 +113,14 @@ if (have < want) {
   console.log(`NPT 발행 · tx ${hash}`);
 }
 
-const published = await publishCampaignMeta(provider, account.address, {...base, terms: all}, CAMPAIGN);
-if (published.error) throw new Error(`메타 발급 실패 (체인은 안 바뀌었다): ${published.error}`);
-console.log(`메타    tx ${published.txHash}`);
+if (!/^0x[0-9a-fA-F]{64}$/.test(process.env.NEXT_PUBLIC_SOCIAL_SCHEMA_UID ?? "")) throw new Error("NEXT_PUBLIC_SOCIAL_SCHEMA_UID 가 필요하다");
+if (process.env.SKIP_META) {
+  console.log("메타    건너뜀 (SKIP_META)");
+} else {
+  const published = await publishCampaignMeta(provider, account.address, {...base, terms: all}, CAMPAIGN);
+  if (published.error) throw new Error(`메타 발급 실패 (체인은 안 바뀌었다): ${published.error}`);
+  console.log(`메타    tx ${published.txHash}`);
+}
 
 let current = base;
 for (const term of additions) {
