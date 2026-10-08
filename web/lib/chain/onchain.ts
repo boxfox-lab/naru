@@ -1105,10 +1105,12 @@ export interface CampaignSources {
    * 받은 id 순서대로 돌려준다. 없는 번호는 `null`.
    */
   chains?: (ids: number[]) => Promise<(ChainCampaign | null)[]>;
+  /** 캠페인 번호 목록. 서버는 색인기의 장면에서 꺼낸다 — 없으면 RPC `nextCampaignId` 둘 */
+  ids?: () => Promise<number[]>;
 }
 
 export async function listChainCampaigns(src: CampaignSources = {}): Promise<ChainListed[]> {
-  const ids = await readCampaignIds();
+  const ids = await (src.ids ?? readCampaignIds)();
   if (ids.length === 0) return [];
 
   const [chains, metas, joined] = await Promise.all([

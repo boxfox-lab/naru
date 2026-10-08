@@ -1,4 +1,4 @@
-import {listChainCampaigns, readCampaignsBatched, readChainCampaign, type CampaignSources, type ChainListed} from "@/lib/chain/onchain";
+import {listChainCampaigns, readCampaignIds, readCampaignsBatched, readChainCampaign, type CampaignSources, type ChainListed} from "@/lib/chain/onchain";
 import {decodeCampaignMeta, type CampaignMeta} from "@/lib/chain/campaignMeta";
 import {fetchAttestations, fetchCampaignStates, fetchJoinedCounts, INDEXER_ENABLED} from "./indexer";
 import type {Hex} from "viem";
@@ -46,8 +46,16 @@ let lastGood: ChainListed[] | null = null;
 /** 동시에 여러 요청이 오면 한 번만 읽는다. 첫 요청이 끝나면 나머지가 같은 결과를 받는다 */
 let inFlight: Promise<ChainListed[]> | null = null;
 
+/**
+ * 이 시각까지는 캠페인 번호를 RPC 로 센다. 예치 직후(`/api/campaigns?fresh=1`) 방금 만든 캠페인이 색인기
+ * 다음 틱(30초) 전에도 목록에 있어야 한다.
+ */
+let countFromRpcUntil = 0;
+const FRESH_WINDOW_MS = 60_000;
+
 export function dropCampaignCache() {
   cache = null;
+  countFromRpcUntil = Date.now() + FRESH_WINDOW_MS;
 }
 
 /**
@@ -111,6 +119,19 @@ export function sources(): CampaignSources {
         out.set(decoded.campaignId, list);
       }
       return out;
+    },
+    /*
+     * 번호 목록도 색인기에서. RPC 로 `nextCampaignId` 를 물으면 배포 직후 첫 읽기가 빌드 · 색인기 재시작과
+     * 같이 쿼터를 쳐서 매번 한 번 실패했다 (2026-10-08 로그 8회). 방금 예치한 캠페인은 다음 틱(30초)까지
+     * 목록에 늦게 뜬다 — 그 캠페인 자체 화면은 `readChainCampaign` 이 RPC 로 읽으므로 바로 열린다.
+     */
+    ids: async () => {
+      if (Date.now() < countFromRpcUntil) return readCampaignIds();
+      try {
+        return [...(await fetchCampaignStates()).keys()].sort((a, b) => a - b);
+      } catch {
+        return readCampaignIds();
+      }
     },
     chains: async (ids) => {
       let indexed: Map<number, Awaited<ReturnType<typeof readChainCampaign>>>;
