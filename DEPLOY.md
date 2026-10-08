@@ -358,6 +358,32 @@ curl -s https://narupay.com/api/campaigns | head -c 120           # error 가 �
 
 ---
 
+## 에스크로 v2 실배포 (GIWA Sepolia, 2026-10-08) — 적립과 받기
+
+설계는 `ESCROW-V2.md`. v1(#0~#15)과 **같이 산다** — v2 캠페인 id 는 1,000,000 부터라 안 겹친다.
+
+| | |
+|---|---|
+| 프록시 | `0x431333FF1FacB1224b30d13155FAc87Adf468Aa0` (verify 완료) |
+| 구현 | `0x7F36c7DB0aaf129240132BDC300F2e4799268640` (verify 완료) · `VERSION` 2.0.0 |
+| 배포 블록 | **38,095,508** (색인 · 로그 읽기 시작점) |
+| 소유자 | `0x27FcceD6B858ACD6d620D72a546C66623cA9755E` — 테스트넷용으로 새로 만든 키. **루트 `.env.v2` 에 커밋** (`.env` 와 같은 이유). ⚠️ 메인넷 전에 멀티시그 + 타임락 |
+| 믿는 어테스터 | `0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA` (지금 어테스터 · `setTrustedAttestor`) |
+| JOIN_V2_SCHEMA_UID | `0x9f4686d5549b7ce7901dbd6a8b16a801964d29413b75403abbcd18f4e812f683` — 리졸버 = 프록시, 철회 불가 |
+| PERF_V2_SCHEMA_UID | `0xcb164eaf1e4c9cdc5f0b6595a5e6a6abbef0a38845eee0796d5e25ab8310fedb` — 리졸버 = 프록시, 철회 불가 |
+| PREAPPROVAL_V2_SCHEMA_UID | `0x6129028349364d805d7a858b82e65e293351ba60ee1e40efcf1e8de7409d9d4d` — 리졸버 없음, 철회 가능. 데이터 `(campaignId, termId, briefHash, draftHash)` |
+
+```bash
+set -a && . ./.env && . ./.env.v2 && set +a
+ATTESTOR=0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA \
+forge script script/DeployV2.s.sol:DeployV2 --rpc-url giwa_sepolia --broadcast \
+  --verify --verifier blockscout --verifier-url https://sepolia-explorer.giwa.io/api/
+```
+
+⚠️ **스키마의 리졸버는 영원히 고정이다.** 프록시를 버리면 위 두 스키마도 버린다 — 구현만 바꿀 때는 `upgradeToAndCall`.
+⚠️ 관리(`setTrustedAttestor` · `unfreeze` · `setPaused` · 업그레이드)는 `.env.v2` 의 소유자 키로 한다. 배포 키가 아니다.
+⚠️ v1 `setPaused(true)` 는 웹 · 도구가 v2 로 옮긴 뒤에 한다 (`ESCROW-V2.md` §7).
+
 ## 컨트랙트 실배포 (GIWA Sepolia, 2026-07-31)
 
 | | |
