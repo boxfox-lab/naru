@@ -135,6 +135,22 @@ pnpm start:dev
 DB 는 `SERVER_IP` 의 `naru` 다 (소유자 `naru` · PostgreSQL 14.23).
 비밀번호는 Jenkins Credentials `NARU_DB_URL` 에 있다.
 
+## 테스트
+
+```bash
+pnpm test        # Jest · DB 도 RPC 도 안 쓴다 (1초 안팎)
+```
+
+색인 경로를 덮는다 — 로그 → 행(v1 · v2), 커서 구간과 처음부터 다시 읽는 조건, 구간 거절은 쪼개고
+쿼터는 기다리는 처방, 실패한 구간은 커서를 안 옮김, `backfilled` 래치, 어테스테이션 본문 · 철회.
+
+- ⚠️ **테스트 로그는 컨트랙트 소스(`contracts/*.sol`)의 이벤트 선언으로 만든다** (`test/logs.ts` 의
+  `contractEvent`). 색인기 ABI(`src/module/chain/abi.ts`)로 만들면 ABI 가 틀려도 같은 틀로 쓰고 읽어서
+  통과한다 — 실제로 `indexed` 하나를 지워도 초록이었다
+- 설정은 `test/setup-env.ts` 가 먼저 넣는다. 로컬 `.env`(실서버 주소 · DB)가 테스트에 섞이지 않는다
+- `read.service` 의 SQL(순위표 · 페이지)은 아직 안 덮는다 — Postgres 가 필요하다
+- Jenkins 잡은 아직 테스트를 돌리지 않는다 (`ops/jenkins-naru-backend.sh`)
+
 ## API
 
 전부 `GET` 이고 인증이 없다. 체인에 공개된 것을 모아 둔 것이라 같은 값을 누구나
