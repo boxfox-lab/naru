@@ -1,5 +1,13 @@
 import {useCallback, useEffect, useState} from "react";
 import {GIWA_SEPOLIA, getInjectedProvider, switchToGiwa} from "@/lib/chain";
+import {
+  activeWalletConnect,
+  disconnectWalletConnect,
+  ensureWalletProvider,
+  restoreWalletConnect,
+  WALLET_EVENT,
+  WALLETCONNECT_ENABLED,
+} from "@/lib/chain/walletConnect";
 
 /**
  * 무엇이 잘못됐는가.
@@ -49,12 +57,27 @@ export function useWallet(): WalletState {
   const [checking, setChecking] = useState(true);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<WalletError | null>(null);
+  /* WalletConnect 가 붙거나 떨어지면 올린다 — 구독할 지갑이 바뀌었다 */
+  const [walletVersion, setWalletVersion] = useState(0);
+
+  useEffect(() => {
+    const bump = () => setWalletVersion((v) => v + 1);
+    window.addEventListener(WALLET_EVENT, bump);
+    /* 지난번에 WalletConnect 로 연결했으면 모달 없이 되살린다 */
+    void restoreWalletConnect();
+    return () => window.removeEventListener(WALLET_EVENT, bump);
+  }, []);
 
   useEffect(() => {
     const provider = getInjectedProvider();
-    setAvailable(!!provider);
+    /* 심어진 지갑이 없어도 WalletConnect 로 연결할 수 있으면 "지갑 없음" 이 아니다 */
+    setAvailable(!!provider || WALLETCONNECT_ENABLED);
     setChecking(false);
-    if (!provider) return;
+    if (!provider) {
+      setAccount(null);
+      setChainId(null);
+      return;
+    }
 
     const sync = async () => {
       try {
@@ -76,17 +99,18 @@ export function useWallet(): WalletState {
       provider.removeListener?.("accountsChanged", onAccounts);
       provider.removeListener?.("chainChanged", onChain);
     };
-  }, []);
+  }, [walletVersion]);
 
   const connect = useCallback(async () => {
-    const provider = getInjectedProvider();
-    if (!provider) {
-      setError({code: "notFound"});
-      return;
-    }
     setConnecting(true);
     setError(null);
     try {
+      /* 심어진 지갑이 없으면 WalletConnect 모달이 뜬다 (X · 텔레그램 앱 안 브라우저) */
+      const provider = await ensureWalletProvider();
+      if (!provider) {
+        setError({code: "notFound"});
+        return;
+      }
       const accounts = (await provider.request({method: "eth_requestAccounts"})) as string[];
       setAccount(accounts?.[0] ?? null);
       await switchToGiwa(provider);
@@ -113,6 +137,14 @@ export function useWallet(): WalletState {
   }, []);
 
   const disconnect = useCallback(async () => {
+    /* WalletConnect 는 세션을 실제로 끊는다 — 지갑 앱 쪽에서도 연결이 사라진다 */
+    if (activeWalletConnect()) {
+      await disconnectWalletConnect();
+      setAccount(null);
+      setChainId(null);
+      setError(null);
+      return;
+    }
     const provider = getInjectedProvider();
     try {
       await provider?.request({

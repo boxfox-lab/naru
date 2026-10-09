@@ -10,7 +10,7 @@ import {
   type SessionInfo,
   type LinkResponse,
 } from "@/remotes";
-import {getInjectedProvider} from "@/lib/chain";
+import {ensureWalletProvider} from "@/lib/chain/walletConnect";
 import {bindMessage, loginMessage} from "./signedMessages";
 
 /**
@@ -39,7 +39,14 @@ export type LoginResult =
  * 입장권이 되기 때문이다. 서명은 이 한 번뿐이고, 지급은 서버가 대신 부른다.
  */
 export async function loginWithWalletFlow(): Promise<LoginResult> {
-  const provider = getInjectedProvider();
+  let provider;
+  try {
+    /* 심어진 지갑이 없으면 WalletConnect 모달 (앱 안 브라우저) */
+    provider = await ensureWalletProvider();
+  } catch (err) {
+    if ((err as {code?: number})?.code === 4001) return {ok: false, reason: "rejected"};
+    return {ok: false, reason: "failed", message: (err as Error)?.message ?? ""};
+  }
   if (!provider) return {ok: false, reason: "no_wallet"};
 
   try {
@@ -99,7 +106,14 @@ export type BindResult =
  * 서버가 주소를 본문에서 받지 않기 때문에, 이걸 해 두지 않으면 지급이 막힌다.
  */
 export async function bindPayoutAddress(influencerId: string): Promise<BindResult> {
-  const provider = getInjectedProvider();
+  let provider;
+  try {
+    /* 심어진 지갑이 없으면 WalletConnect 모달 (앱 안 브라우저) */
+    provider = await ensureWalletProvider();
+  } catch (err) {
+    if ((err as {code?: number})?.code === 4001) return {ok: false, reason: "rejected"};
+    return {ok: false, reason: "failed", message: (err as Error)?.message ?? ""};
+  }
   if (!provider) return {ok: false, reason: "no_wallet"};
 
   try {

@@ -231,7 +231,15 @@ export interface EthereumProvider {
   removeListener?(event: string, handler: (...args: never[]) => void): void;
 }
 
+/** WalletConnect 연결이 걸리는 `window` 자리 (`walletConnect.ts`) */
+export const WC_WINDOW_KEY = "__naruWalletConnect";
+
+/**
+ * 지금 쓸 수 있는 지갑. 브라우저에 심어진 지갑(`window.ethereum`)이 먼저고, 없으면 연결해 둔 WalletConnect.
+ * 연결을 새로 띄우지는 않는다 — 그건 `ensureWalletProvider()` (`walletConnect.ts`).
+ */
 export function getInjectedProvider(): EthereumProvider | null {
   if (typeof window === "undefined") return null;
-  return (window as unknown as {ethereum?: EthereumProvider}).ethereum ?? null;
+  const w = window as unknown as {ethereum?: EthereumProvider} & Record<string, unknown>;
+  return w.ethereum ?? (w[WC_WINDOW_KEY] as EthereumProvider | undefined) ?? null;
 }

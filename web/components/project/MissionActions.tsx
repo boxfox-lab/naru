@@ -6,7 +6,8 @@ import type {Campaign, Mission, Term} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
 import {apiErrorText} from "@/lib/i18n/format";
 import {claimTelegram, joinCampaign, prepareClaim, requestPayout, submitClaim, type MissionStatusResponse} from "@/remotes";
-import {getInjectedProvider, isV2, switchToGiwa, txUrl} from "@/lib/chain";
+import {isV2, switchToGiwa, txUrl} from "@/lib/chain";
+import {ensureWalletProvider} from "@/lib/chain/walletConnect";
 import {rawToTokenUnits} from "@/lib/chain/onchain";
 import {safeHttpUrl} from "@/lib/utils/url";
 import {TelegramLogin, telegramLoginReady} from "./TelegramLogin";
@@ -422,11 +423,12 @@ function ClaimRow({
   const fail = (code?: string) => setNote({ok: false, text: A.claimFailed[code ?? ""] ?? A.claimFailed.default});
 
   const claim = async () => {
-    const provider = getInjectedProvider();
-    if (!provider) return fail("no_wallet");
     setBusy(true);
     setNote(null);
     try {
+      /* 심어진 지갑이 없으면 WalletConnect 모달 — 로그인 때 연결해 뒀으면 그대로 쓴다 */
+      const provider = await ensureWalletProvider();
+      if (!provider) return fail("no_wallet");
       await switchToGiwa(provider);
       const [address] = (await provider.request({method: "eth_requestAccounts"})) as string[];
       const prep = await prepareClaim(token, address);
