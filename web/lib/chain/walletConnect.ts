@@ -11,14 +11,20 @@ import {GIWA_SEPOLIA, getInjectedProvider, WC_WINDOW_KEY} from "./index";
  * - 라이브러리는 **연결을 누를 때만** 들여온다 (모달까지 들어 있어 무겁다)
  * - 한 번 연결하면 이 모듈이 그 연결을 들고 있고, `getInjectedProvider()` 가 그것을 돌려준다 —
  *   기존 서명 · 전송 코드(로그인 · 받기 · 예치)는 그대로 돈다
- * - 프로젝트 ID(`NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`, dashboard.reown.com)가 없으면 꺼진다
+ * - 프로젝트 ID 는 아래 기본값(Reown 프로젝트, boxfoxsg619 계정). `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` 를 공백으로 주면 꺼진다
  *
  * ⚠️ GIWA(91342)는 지갑에 기본으로 없는 체인이다. 세션은 이더리움 메인넷을 같이 열어 둬서 어떤 지갑이든
  * 연결은 되게 하고, GIWA 가 필요한 순간(받기 서명 · 예치) `switchToGiwa` 가 체인을 더하고 바꾼다.
  * 로그인 서명(`personal_sign`)은 체인과 무관하다.
  */
 
-const PROJECT_ID = (process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID ?? "").trim();
+/**
+ * Reown 프로젝트 ID. 비밀이 아니다 — 브라우저가 릴레이에 그대로 싣는 값이고, 남이 가져다 쓰는 건
+ * 대시보드의 도메인 허용 목록(narupay.com · narupay.app · naru.compounding.co.kr)이 막는다.
+ * 그래서 Jenkins 에 따로 넣지 않고 기본값으로 둔다. 비우려면 env 를 공백으로 준다.
+ */
+const DEFAULT_PROJECT_ID = "9f7c9b9e26f83a3eadc27c0f62f17fab";
+const PROJECT_ID = (process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID ?? DEFAULT_PROJECT_ID).trim();
 export const WALLETCONNECT_ENABLED = PROJECT_ID.length > 0;
 
 /** 다시 왔을 때 세션을 되살릴지. 라이브러리를 매 페이지 들여오지 않으려고 표시만 남긴다 */
