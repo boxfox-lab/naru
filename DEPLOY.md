@@ -82,6 +82,13 @@ DISCORD_BOT_TOKEN=$NARU_DISCORD_BOT_TOKEN
 DISCORD_ID_SECRET=$NARU_DISCORD_ID_SECRET   # 32자 이상 · openssl rand -hex 32 · 한 번 정하면 안 바꾼다 (텔레그램과 같은 이유)
 ```
 
+- **등록 완료 (2026-10-10 · 빌드 #188):** 앱 `NaruPayBot`(id `1558395098373554177`). Credentials
+  `NARU_DISCORD_CLIENT_SECRET` · `NARU_DISCORD_BOT_TOKEN` · `NARU_DISCORD_ID_SECRET` · `NARU_QUIZ_SECRET` 을 만들고
+  잡에 StringBinding + `.env.local` 다섯 줄을 넣었다. ID 비밀 · 퀴즈 비밀은 서버에서 `openssl rand -hex 32` 로 만들어
+  **Jenkins 에만** 있다. 바꾸기 전 잡 설정 사본은 서버 `~/naru-frontend-config.backup-*.xml`
+- 봇 토큰 · Client Secret 은 대화에 노출된 값이다. 정식 오픈 전 개발자 포털에서 Reset 하고 Credential 만 갱신한다
+- 봇을 서버에 넣는 링크: `https://discord.com/oauth2/authorize?client_id=1558395098373554177&scope=bot&permissions=0`
+
 퀴즈(`quiz`)는 답을 서버 비밀로 HMAC 한다. `QUIZ_SECRET` 이 없으면 `SESSION_SECRET` 을 쓴다.
 ⚠️ **이 값을 바꾸면 이미 예치한 퀴즈는 영영 맞힐 수 없다.** 세션 비밀을 돌릴 계획이 있으면 먼저 `QUIZ_SECRET` 을 따로 둔다.
 
