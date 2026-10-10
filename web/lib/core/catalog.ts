@@ -28,12 +28,26 @@ export type MissionDraft =
       disclosure: boolean;
       /** 수익 · 가치 약속 금지 */
       noPromise: boolean;
+      /** 이 X 글에 단 답글이어야 한다 — 글 주소나 id. 비우면 안 건다 */
+      reply?: string;
+      /** 이 X 글을 인용해야 한다 — 글 주소나 id. 비우면 안 건다 */
+      quote?: string;
     }
   | {template: "join"; reward: number; slots: number}
   /** 1인 상한이 없다 — 초대할 수 있는 친구 수를 막지 않는다 (MISSIONS.md M5). 총량은 `slots` 가 막는다 */
   | {template: "referral"; reward: number; slots: number; source: number}
   | {template: "keep_post"; reward: number; slots: number; days: number; source: number}
-  | {template: "telegram_join"; reward: number; slots: number; chat: string; url?: string};
+  | {template: "telegram_join"; reward: number; slots: number; chat: string; url?: string}
+  /** `since` 는 미션을 만든 시각(초) — 그 전 tx 로는 못 받는다 */
+  | {template: "onchain_tx"; reward: number; slots: number; perPerson: number; to: string; since: number}
+  | {template: "manual"; reward: number; slots: number; perPerson: number; task: string};
+
+/** X 글 주소(`x.com/…/status/123`)나 id 에서 id 를 꺼낸다. 아니면 빈 문자열 */
+export function xPostId(input: string | undefined): string {
+  const v = (input ?? "").trim();
+  if (/^\d{1,25}$/.test(v)) return v;
+  return v.match(/(?:x|twitter)\.com\/[A-Za-z0-9_]+\/status(?:es)?\/(\d{1,25})/i)?.[1] ?? "";
+}
 
 /** 규칙 문장. 사전(`t.app.project.rule`)에서 온다 — 만드는 사람의 언어로 */
 export interface RuleCopy {
@@ -41,6 +55,8 @@ export interface RuleCopy {
   code: (code: string) => string;
   disclosure: string;
   noPromise: string;
+  reply: (postId: string) => string;
+  quote: (postId: string) => string;
 }
 
 const KIND: Record<MissionDraft["template"], TermKind> = {
@@ -49,6 +65,8 @@ const KIND: Record<MissionDraft["template"], TermKind> = {
   referral: "referral",
   keep_post: "post",
   telegram_join: "post",
+  onchain_tx: "post",
+  manual: "post",
 };
 
 export function draftMission(d: MissionDraft, copy: RuleCopy): Mission {
@@ -63,6 +81,10 @@ export function draftMission(d: MissionDraft, copy: RuleCopy): Mission {
       if (d.code.trim()) rules.push({id: "t2", kind: "must", text: copy.code(d.code.trim()), check: "code_in_head"});
       if (d.disclosure) rules.push({id: "t3", kind: "must", text: copy.disclosure, check: "ad_disclosure"});
       if (d.noPromise) rules.push({id: "t4", kind: "forbid", text: copy.noPromise, check: "no_return_promise"});
+      const reply = xPostId(d.reply);
+      if (reply) rules.push({id: "t5", kind: "must", text: copy.reply(reply), check: "replies_to", params: {post: reply}});
+      const quote = xPostId(d.quote);
+      if (quote) rules.push({id: "t6", kind: "must", text: copy.quote(quote), check: "quotes", params: {post: quote}});
       return {template: "tweet", params: d.code.trim() ? {code: d.code.trim()} : {}, rules};
     }
     case "join":
@@ -73,12 +95,16 @@ export function draftMission(d: MissionDraft, copy: RuleCopy): Mission {
       return {template: "keep_post", params: {source: d.source, days: d.days}, rules: []};
     case "telegram_join":
       return {template: "telegram_join", params: d.url ? {chat: d.chat, url: d.url} : {chat: d.chat}, rules: []};
+    case "onchain_tx":
+      return {template: "onchain_tx", params: {to: d.to.trim().toLowerCase(), since: d.since}, rules: []};
+    case "manual":
+      return {template: "manual", params: {task: d.task.trim()}, rules: []};
   }
 }
 
 export function draftToTerm(d: MissionDraft, index: number, copy: RuleCopy): Term {
   /* 초대는 0 = 무제한 (컨트랙트 `maxUnitsPerInfluencer`). 나머지는 1인 1회 */
-  const perPerson = d.template === "referral" ? 0 : 1;
+  const perPerson = d.template === "referral" ? 0 : d.template === "onchain_tx" || d.template === "manual" ? d.perPerson : 1;
   return {
     id: `m${index}_${d.template}`,
     kind: KIND[d.template],
@@ -87,7 +113,8 @@ export function draftToTerm(d: MissionDraft, index: number, copy: RuleCopy): Ter
     unitLabel: "",
     schema: "naru.mission.v1",
     source: "",
-    trust: d.template === "telegram_join" ? "low" : d.template === "join" ? "top" : "high",
+    /* 우리 봇 · 프로젝트의 말이 근거인 것은 낮다. tx 는 누구나 체인에서 다시 확인한다 */
+    trust: d.template === "telegram_join" || d.template === "manual" ? "low" : d.template === "join" || d.template === "onchain_tx" ? "top" : "high",
     live: true,
     unitPrice: d.reward,
     maxUnits: d.slots,
@@ -161,6 +188,10 @@ export function seasonProblem(c: Campaign, drafts: MissionDraft[]): string | nul
    */
   for (const d of drafts) {
     if (!Number.isSafeInteger(d.reward) || d.reward < 1 || !Number.isSafeInteger(d.slots) || d.slots < 1) return "reward_slots";
+    if ((d.template === "onchain_tx" || d.template === "manual") && (!Number.isSafeInteger(d.perPerson) || d.perPerson < 1 || d.perPerson > 100)) return "per_person";
+    if (d.template === "onchain_tx" && !/^0x[0-9a-fA-F]{40}$/.test(d.to.trim())) return "tx_target";
+    if (d.template === "manual" && !d.task.trim()) return "manual_task";
+    if (d.template === "tweet" && ((d.reply?.trim() && !xPostId(d.reply)) || (d.quote?.trim() && !xPostId(d.quote)))) return "post_link";
   }
   if (!Number.isSafeInteger(c.eligibility.minFollowers) || c.eligibility.minFollowers < 0) return "min_followers";
   /* 등록된 심볼을 적으면 주소 대신 우리 토큰으로 예치된다 (`tokenTarget`) — 막는다 (M5 리뷰 M3) */

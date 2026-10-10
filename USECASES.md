@@ -295,8 +295,8 @@
 | R-C3 | **미충족** | `getChatMember` · 봇 토큰 0건 | 통째로 없다 |
 | R-C4 | **미충족** | `presets.ts:79-92` `referral` 은 "신규 지갑 유입" · `live:false` | 글 속 @태그 → 주소 변환 없음. 재료(`handleOwner`, `web/lib/server/identityIndex.ts:94`)는 있다 |
 | R-C5 | **미충족** | `retention` 은 `later` 표시만 (`brief.ts:105`) · 컨트랙트 `retentionPeriod` 는 선언뿐 | 스케줄러 · 재관측이 어디에도 없다. 텔레그램은 글을 고쳐도 id 가 그대로라 지급 후 수정이 안 잡힌다 |
-| R-C6 | 부분 | `attestor/src/cli.ts:237-330` 운영자 CLI 가 발급 · 지급 | X 게시물 URL 이 있어야 돈다. "주소 + 항목" 만으로 주는 도구가 없다 |
-| R-C7 | **미충족** | `tvl` · `volume` 은 `live:false` | tx 해시 → 조건 확인 경로 없음 |
+| R-C6 | 충족 (2026-10-10) | `manual` 템플릿 · `pages/api/mission/grant.ts` | 시즌을 예치한 지갑의 세션만 지급한다. 주소 또는 @X핸들 + 근거(ref). 판정 근거가 프로젝트 말이라 화면에 그렇게 밝힌다 |
+| R-C7 | 충족 · GIWA 만 (2026-10-10) | `onchain_tx` 템플릿 · `lib/server/txMission.ts` · `pages/api/mission/tx.ts` | 보낸 주소 = 참여자, 대상 컨트랙트 호출 또는 로그, 미션 생성 뒤 · 마감 전, 성공. 금액 조건 · 다른 체인은 없다 |
 | R-C8 | 부분 | 컨트랙트는 캠페인별 어테스터 (`CampaignEscrow.sol:127,549`) | 웹이 전역 어테스터 하나를 전제한다: 예치 때 강제로 넣고 (`fund.ts:74,275`), 남의 어테스터면 랜딩 · 찾기에서 **숨긴다** (`web/lib/landing/campaigns.ts:20`, `web/pages/me/find.tsx:83`), 지급은 throw (`attestor.ts:424-429`) |
 | R-C9 | 부분 | Term 이 종류를 가리지 않고 `schema` · `verifier` 를 꽂는다 (`CampaignEscrow.sol:40-45`) | 실제 지급 경로는 게시물 관측 하나 (`payout.ts`). 성과 어테스테이션의 `conditionHash` 가 상수 `"post.published"` (`attestor.ts:490`) |
 

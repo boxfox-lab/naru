@@ -183,7 +183,7 @@ ok("기준이 숫자가 아니면 지급 때도 거부", missionProblem({templat
 
 console.log("12) M5 — 카탈로그");
 const {seasonCampaign, seasonProblem, draftMission} = await import("../lib/core/catalog.js");
-const COPY = {tags: (h: string[], m: number) => `${h.join(",")}:${m}`, code: (c: string) => `code ${c}`, disclosure: "ad", noPromise: "no"};
+const COPY = {tags: (h: string[], m: number) => `${h.join(",")}:${m}`, code: (c: string) => `code ${c}`, disclosure: "ad", noPromise: "no", reply: (id: string) => `reply ${id}`, quote: (id: string) => `quote ${id}`};
 const drafts: any[] = [
   {template: "join", reward: 100, slots: 50},
   {template: "tweet", reward: 500, slots: 50, tags: ["narupay_com", "@kachidotxyz"], minTags: 5, code: "S1", disclosure: true, noPromise: true},
@@ -233,6 +233,61 @@ ok("같은 기준의 초대 항목을 순서대로 묶는다", referralGroup(s15
 const refOnly = [{template: "join", reward: 100, slots: 10}, {template: "tweet", reward: 500, slots: 10, tags: [], minTags: 1, code: "C", disclosure: true, noPromise: true}, {template: "referral", reward: 500, slots: 10, source: 1}];
 const sRef = seasonCampaign({...base, drafts: refOnly});
 ok("카탈로그 초대 항목은 1인 상한이 없다", sRef.terms[2].perPerson === 0 && seasonProblem(sRef, refOnly) === null);
+
+console.log("14) 답글 · 인용 · 온체인 tx · 프로젝트 확인 미션");
+const {xPostId} = await import("../lib/core/catalog.js");
+const {judgeTx} = await import("../lib/server/txMission.js");
+const {replyTarget} = await import("../lib/core/mission.js");
+const OFFICIAL = "2105562617200910432";
+ok("글 주소에서 id 를 꺼낸다", xPostId(`https://x.com/narupay_com/status/${OFFICIAL}?s=20`) === OFFICIAL && xPostId(OFFICIAL) === OFFICIAL && xPostId("https://example.com/1") === "");
+const spread = [{template: "tweet", reward: 100, slots: 10, tags: [], minTags: 1, code: "", disclosure: false, noPromise: false, reply: `https://x.com/narupay_com/status/${OFFICIAL}`}];
+const sSpread = seasonCampaign({...base, drafts: spread});
+ok("답글만 거는 트윗 미션도 예치된다 (기계 판정 규칙이 있다)", seasonProblem(sSpread, spread) === null, String(seasonProblem(sSpread, spread)));
+const replyMission = sSpread.terms[0].mission!;
+ok("답글 대상이 작성 창에 실린다", replyTarget(replyMission) === OFFICIAL);
+const pass = (checks: any[]) => checks.every((c) => c.state !== "fail");
+const asX = (replyTo: string | null, quoted: string | null = null) => ({platform: "x", replyTo, quoted});
+ok("그 글에 단 답글은 통과", pass(checkBrief("좋아요", sSpread, 0, asX(OFFICIAL))));
+ok("다른 글에 단 답글은 탈락", !pass(checkBrief("좋아요", sSpread, 0, asX("1"))));
+ok("답글이 아닌 새 글은 탈락", !pass(checkBrief("좋아요", sSpread, 0, asX(null))));
+ok("답글 여부를 모르는 매체는 탈락 (모름 ≠ 통과)", !pass(checkBrief("좋아요", sSpread, 0, {platform: "x"})) && !pass(checkBrief("좋아요", sSpread, 0, {platform: "telegram", replyTo: OFFICIAL})));
+ok("초안 화면(관측 전)은 미룬다", checkBrief("좋아요", sSpread, 0)[0].state === "later");
+const quoteDrafts = [{...spread[0], reply: "", quote: OFFICIAL}];
+const sQuote = seasonCampaign({...base, drafts: quoteDrafts});
+ok("인용은 통과", pass(checkBrief("보세요", sQuote, 0, asX(null, OFFICIAL))));
+ok("본문에 그 글 링크가 있으면 인용으로 친다", pass(checkBrief(`보세요 https://x.com/i/status/${OFFICIAL}`, sQuote, 0, asX(null))));
+ok("id 가 앞부분만 같은 링크는 아니다", !pass(checkBrief(`https://x.com/i/status/${OFFICIAL}9`, sQuote, 0, asX(null))));
+ok("인용 초안에 링크가 들어간다", tweetDraft(sQuote.terms[0].mission!, null, null).includes(`/status/${OFFICIAL}`));
+ok("답글 대상이 글 주소가 아니면 예치 전에 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...spread[0], reply: "아무거나"}]}), [{...spread[0], reply: "아무거나"}] as any) === "post_link");
+ok("대상 id 없는 답글 규칙은 판정 불가로 거부", missionProblem({template: "tweet", params: {}, rules: [{id: "t5", kind: "must", text: "x", check: "replies_to", params: {}}]} as any) !== null);
+
+const ROUTER = "0x" + "aa".repeat(20);
+const USER = "0x" + "bb".repeat(20);
+const txDrafts = [{template: "onchain_tx", reward: 300, slots: 50, perPerson: 3, to: ROUTER.toUpperCase().replace("0X", "0x"), since: 1_000}];
+const sTx = seasonCampaign({...base, drafts: txDrafts});
+const txMission = sTx.terms[0].mission!;
+ok("tx 미션 예치 통과 · 주소는 소문자로 실린다", seasonProblem(sTx, txDrafts as any) === null && txMission.params.to === ROUTER && sTx.terms[0].perPerson === 3);
+ok("대문자 주소가 실린 tx 미션은 거부", missionProblem({...txMission, params: {...txMission.params, to: ROUTER.toUpperCase().replace("0X", "0x")}}) !== null);
+ok("since 없는 tx 미션은 거부", missionProblem({...txMission, params: {to: ROUTER}}) !== null);
+ok("tx 미션은 평판 모집이 아니어도 된다", missionAccessProblem("open", sTx.terms) === null);
+const facts = {status: "success" as const, from: USER, to: ROUTER, logAddresses: [], time: 2_000};
+ok("대상을 직접 부른 성공 tx 통과", judgeTx(facts, txMission, USER, 3_000).ok);
+ok("라우터를 거쳐 대상이 로그만 남겨도 통과", judgeTx({...facts, to: "0x" + "cc".repeat(20), logAddresses: [ROUTER.toUpperCase().replace("0X", "0x")]}, txMission, USER, 3_000).ok);
+const code = (v: any) => (v.ok ? "ok" : v.code);
+ok("남이 보낸 tx 는 탈락", code(judgeTx(facts, txMission, "0x" + "dd".repeat(20), 3_000)) === "tx_not_sender");
+ok("실패한 tx 는 탈락", code(judgeTx({...facts, status: "reverted"}, txMission, USER, 3_000)) === "tx_failed");
+ok("대상과 무관한 tx 는 탈락", code(judgeTx({...facts, to: "0x" + "cc".repeat(20)}, txMission, USER, 3_000)) === "tx_wrong_target");
+ok("미션 전 tx 는 탈락", code(judgeTx({...facts, time: 999}, txMission, USER, 3_000)) === "tx_too_early");
+ok("마감 뒤 tx 는 탈락", code(judgeTx({...facts, time: 3_001}, txMission, USER, 3_000)) === "tx_too_late");
+ok("tx 대상 주소가 틀리면 예치 전에 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...txDrafts[0], to: "0x12"}]}), [{...txDrafts[0], to: "0x12"}] as any) === "tx_target");
+
+const manualDrafts = [{template: "manual", reward: 2000, slots: 10, perPerson: 1, task: "밈을 만들어 텔레그램 #meme 에 올려 주세요"}];
+const sManual = seasonCampaign({...base, drafts: manualDrafts});
+ok("프로젝트 확인 미션 예치 통과", seasonProblem(sManual, manualDrafts as any) === null);
+ok("할 일이 비면 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...manualDrafts[0], task: " "}]}), [{...manualDrafts[0], task: " "}] as any) === "manual_task");
+ok("할 일이 너무 길면 판정 불가로 거부", missionProblem({template: "manual", params: {task: "x".repeat(281)}, rules: []}) !== null);
+ok("1인 횟수 범위 밖은 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...manualDrafts[0], perPerson: 0}]}), [{...manualDrafts[0], perPerson: 0}] as any) === "per_person");
+ok("새 템플릿도 해시가 왕복에서 같다", missionHash(JSON.parse(JSON.stringify(txMission))) === missionHash(txMission));
 
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);

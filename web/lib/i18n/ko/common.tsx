@@ -154,6 +154,7 @@ export const common = {
     outsideHead: "첫 3줄 밖에 있어요",
     manual: "광고주가 검수에서 판정",
     retention: "게시 30일 후 판정",
+    afterPost: "올린 뒤 판정",
     unspecified: "판정 기준 미지정",
   },
 

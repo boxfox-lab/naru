@@ -113,6 +113,13 @@ export type RuleCheckKind =
    * 미션 항목에서만 쓴다. 입력값까지 `missionHash` 에 들어가므로 나중에 못 바꾼다.
    */
   | "mentions_any"
+  /**
+   * `params.post`(X 글 id)에 단 답글인가. 판정 근거는 관측한 글의 답글 대상 id 다 (`PostContext`).
+   * 리트윗은 참여자가 낼 자기 글 URL 이 없어 판정할 수 없다 — 퍼뜨리기 미션은 답글 · 인용으로 한다
+   */
+  | "replies_to"
+  /** `params.post` 를 인용한 글인가 (인용, 또는 본문에 그 글 링크) */
+  | "quotes"
   /** 기계가 판정할 수 없다 — 광고주 검수나 시간이 필요하다 */
   | "manual"
   | "retention";
@@ -128,7 +135,7 @@ export interface BriefRule {
    * 엉뚱한 기준으로 지급을 거부하게 되므로, 모르면 판정을 미룬다.
    */
   check?: RuleCheckKind;
-  /** 판정에 쓰는 입력값. 지금은 `mentions_any` 만 쓴다 */
+  /** 판정에 쓰는 입력값. `mentions_any` · `replies_to` · `quotes` 가 쓴다 */
   params?: RuleParams;
 }
 
@@ -136,6 +143,8 @@ export interface RuleParams {
   /** `@` 를 붙인 핸들. 비교는 대소문자를 가리지 않는 정확 일치다 */
   handles?: string[];
   min?: number;
+  /** `replies_to` · `quotes` 의 대상 X 글 id (숫자 문자열) */
+  post?: string;
 }
 
 /**
@@ -153,7 +162,14 @@ export type MissionTemplateId =
   /** 게시 유지 — 기준 트윗을 지급받고 N일 뒤에도 살아 있으면 참여자가 청구한다 */
   | "keep_post"
   /** 텔레그램 그룹 가입 — 봇이 그 그룹에서 이 사람을 확인한다 (판정 근거가 우리 말이다 · USECASES.md) */
-  | "telegram_join";
+  | "telegram_join"
+  /**
+   * 온체인 tx — 참여자가 낸 GIWA tx 해시로 판정한다 (USECASES.md R-C7). 보낸 주소 = 참여자 지갑,
+   * 대상 컨트랙트를 불렀거나 그 컨트랙트가 로그를 남겼고, 시즌 안에 성공한 tx 여야 한다
+   */
+  | "onchain_tx"
+  /** 프로젝트가 직접 승인 — 소유 지갑이 주소 · 근거를 넣으면 준다 (USECASES.md R-C6). 판정 근거가 프로젝트 말이다 */
+  | "manual";
 
 /**
  * 항목 하나가 미션이면 붙는다. 이게 있는 항목은 **규칙이 캠페인이 아니라 항목에** 있고,
@@ -166,6 +182,8 @@ export interface Mission {
    * - `tweet`: `code`(본문 앞 세 줄에 들어갈 코드)
    * - `referral` · `keep_post`: `source`(기준 트윗 미션의 항목 번호). `keep_post` 는 `days` 도
    * - `telegram_join`: `chat`(봇이 물을 그룹 — `@공개그룹` 또는 `-100…` 숫자 id), `url`(참여자에게 보여 줄 초대 링크)
+   * - `onchain_tx`: `to`(대상 컨트랙트, 소문자 주소), `since`(이 시각 이후 tx 만 · 초). 체인은 GIWA 뿐이다
+   * - `manual`: `task`(참여자에게 보여 줄 할 일 — 만든 사람의 언어로 실리고 번역하지 않는다)
    */
   params: Record<string, string | number | boolean | string[]>;
   rules: BriefRule[];
@@ -352,6 +370,8 @@ export type RuleNote =
   | {code: "outsideHead"}
   | {code: "manual"}
   | {code: "retention"}
+  /** 답글 · 인용은 올린 글을 관측해야 안다 */
+  | {code: "afterPost"}
   | {code: "unspecified"};
 
 export interface RuleCheck {

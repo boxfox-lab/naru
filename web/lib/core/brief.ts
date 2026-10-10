@@ -60,7 +60,7 @@ const RETURN_PROMISE = [
  *
  * 부르는 곳은 셋이다: 초안 검수 화면 · 게시본 재판정 · `/api/payout`.
  */
-export function checkBrief(body: string, campaign: Campaign, termId?: number): RuleCheck[] {
+export function checkBrief(body: string, campaign: Campaign, termId?: number, post?: PostContext): RuleCheck[] {
   /*
    * 미션 항목은 규칙이 항목에 있다 (PROJECT-PAGES.md §3.2). 캠페인 규칙으로 판정하면
    * 소개 트윗을 다른 미션의 규칙으로 떨어뜨린다.
@@ -74,9 +74,35 @@ export function checkBrief(body: string, campaign: Campaign, termId?: number): R
   const mission = idx >= 0 ? campaign.terms[idx]?.mission : undefined;
   if (mission) {
     const code = typeof mission.params.code === "string" ? mission.params.code : "";
-    return checkRules(body, mission.rules, code);
+    return checkRules(body, mission.rules, code, post);
   }
-  return checkRules(body, campaign.rules, campaign.discountCode);
+  return checkRules(body, campaign.rules, campaign.discountCode, post);
+}
+
+/**
+ * 본문 밖에서 판정하는 것 — 게시된 글을 관측해야 안다 (`Observation` 에서 꺼낸다).
+ *
+ * 초안 검수 화면은 이게 없다(`undefined`) — 답글 · 인용 규칙은 `later` 로 미룬다.
+ * 지급(`/api/payout`)은 **항상 넘긴다.** 매체가 모르는 값(`undefined`)은 통과가 아니라 탈락이다.
+ */
+export interface PostContext {
+  platform: string;
+  replyTo?: string | null;
+  quoted?: string | null;
+}
+
+/** 본문에 `x.com/…/status/<id>` 링크가 있는가. X 는 글 링크를 붙이면 인용 카드로 그린다 */
+function linksPost(body: string, id: string): boolean {
+  return new RegExp(`(?:x|twitter)\\.com/[A-Za-z0-9_]+/status(?:es)?/${id}(?![0-9])`, "i").test(body);
+}
+
+function judgePost(rule: BriefRule, body: string, post: PostContext | undefined): RuleCheck["state"] {
+  const target = rule.params?.post ?? "";
+  if (!/^\d{1,25}$/.test(target)) return "fail";
+  if (!post) return "later";
+  if (post.platform !== "x") return "fail";
+  if (rule.check === "replies_to") return post.replyTo === target ? "pass" : "fail";
+  return post.quoted === target || linksPost(body, target) ? "pass" : "fail";
 }
 
 /**
@@ -98,7 +124,7 @@ function countTagged(tagged: Set<string>, handles: string[]): number {
   return new Set(handles.map((h) => `@${h.replace(/^@/, "").toLowerCase()}`).filter((h) => tagged.has(h))).size;
 }
 
-function checkRules(body: string, rules: BriefRule[], discountCode: string): RuleCheck[] {
+function checkRules(body: string, rules: BriefRule[], discountCode: string, post?: PostContext): RuleCheck[] {
   const lower = body.toLowerCase();
   const head = body.split("\n").slice(0, 3).join("\n").toLowerCase();
   const code = discountCode.toLowerCase();
@@ -143,6 +169,11 @@ function checkRules(body: string, rules: BriefRule[], discountCode: string): Rul
         if (handles.length === 0) return {...base, state: "fail"};
         const min = Math.max(1, rule.params?.min ?? 1);
         return {...base, state: countTagged(tagged, handles) >= min ? "pass" : "fail"};
+      }
+      case "replies_to":
+      case "quotes": {
+        const state = judgePost(rule, body, post);
+        return {...base, state, note: state === "later" ? {code: "afterPost"} : undefined};
       }
       /* 톤·비방은 기계가 못 본다. 광고주가 초안 검수에서 판정하고, 승인하면 거기서 끝난다 */
       case "manual":

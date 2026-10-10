@@ -90,6 +90,11 @@ interface TweetResult {
   favorite_count?: number;
   conversation_count?: number;
   user?: {id_str?: string; screen_name?: string};
+  /** 답글이면 대상 글 id. 우리 계정 글로 실측했다 (2026-10-10) */
+  in_reply_to_status_id_str?: string;
+  /** 인용한 글. 임베드 위젯이 인용 카드를 그리는 데 쓰는 칸이다 */
+  quoted_tweet?: {id_str?: string};
+  quoted_status_id_str?: string;
   entities?: {
     urls?: Array<{url?: string; expanded_url?: string}>;
     media?: Array<{url?: string}>;
@@ -174,6 +179,8 @@ async function fetchOnce(postId: string): Promise<ObserveResult> {
     canonical: canonicalize(restored),
     createdAt: json.created_at ? Math.floor(Date.parse(json.created_at) / 1000) : null,
     superseded: isSuperseded(json.id_str ?? postId, json.edit_control?.edit_tweet_ids),
+    replyTo: json.in_reply_to_status_id_str ?? null,
+    quoted: json.quoted_tweet?.id_str ?? json.quoted_status_id_str ?? null,
     metrics: {like: json.favorite_count, reply: json.conversation_count},
     /*
      * ⚠️ X 만 응답 바이트를 그대로 해시한다. 이미 지급된 기록들이 이 계산으로

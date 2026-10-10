@@ -72,6 +72,13 @@ export interface Observation {
    */
   superseded?: boolean;
   createdAt: number | null;
+  /**
+   * 이 글이 답글이면 대상 글 id, 아니면 null. 못 아는 매체는 undefined (X 만 안다).
+   * ⚠️ undefined 를 null(답글 아님)로 바꾸지 말 것 — 답글 미션이 "아님" 으로 떨어진다
+   */
+  replyTo?: string | null;
+  /** 인용한 글 id. 규칙은 이것과 본문 링크를 같이 본다 (`quotes`) */
+  quoted?: string | null;
   metrics: {like?: number; reply?: number; share?: number; view?: number};
   /**
    * 관측 근거의 해시. 제3자가 같은 주소를 다시 쳐서 대조하는 기준점이다.

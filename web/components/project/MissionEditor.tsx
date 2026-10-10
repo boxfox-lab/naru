@@ -1,6 +1,7 @@
 import {useState} from "react";
 import {Button, Field, Input, Select} from "@/components/ui";
 import type {MissionDraft} from "@/lib/core/catalog";
+import {MANUAL_TASK_MAX} from "@/lib/core/mission";
 import type {MissionTemplateId} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
 import {apiErrorText} from "@/lib/i18n/format";
@@ -26,6 +27,11 @@ export function emptyDraft(template: MissionTemplateId, source = 0): MissionDraf
       return {template, reward: 300, slots: 100, days: 7, source};
     case "telegram_join":
       return {template, reward: 200, slots: 100, chat: ""};
+    case "onchain_tx":
+      /* 미션을 넣은 시각부터의 tx 만 — 예치보다 조금 앞서지만 시즌 전에 쓴 tx 는 못 들어온다 */
+      return {template, reward: 500, slots: 100, perPerson: 1, to: "", since: Math.floor(Date.now() / 1000)};
+    case "manual":
+      return {template, reward: 1000, slots: 20, perPerson: 1, task: ""};
   }
 }
 
@@ -93,6 +99,35 @@ export function MissionEditor({
             <input type="checkbox" checked={draft.noPromise} onChange={(e) => set({noPromise: e.target.checked})} />
             {F.noPromise}
           </label>
+          <Field label={F.reply}>
+            <Input value={draft.reply ?? ""} placeholder="https://x.com/…/status/…" onChange={(e) => set({reply: e.target.value})} />
+          </Field>
+          <Field label={F.quote}>
+            <Input value={draft.quote ?? ""} placeholder="https://x.com/…/status/…" onChange={(e) => set({quote: e.target.value})} />
+          </Field>
+        </div>
+      ) : null}
+
+      {draft.template === "onchain_tx" || draft.template === "manual" ? (
+        <div className="mt-3 space-y-3">
+          <Field label={F.perPerson}>
+            <Input type="number" min={1} max={100} value={draft.perPerson} onChange={(e) => set({perPerson: Math.floor(num(e.target.value))})} />
+          </Field>
+          {draft.template === "onchain_tx" ? (
+            <>
+              <Field label={F.txTarget}>
+                <Input value={draft.to} placeholder="0x…" onChange={(e) => set({to: e.target.value.trim()})} />
+              </Field>
+              <p className="text-[12px] text-dim">{F.txHow}</p>
+            </>
+          ) : (
+            <>
+              <Field label={F.task}>
+                <Input value={draft.task} maxLength={MANUAL_TASK_MAX} onChange={(e) => set({task: e.target.value})} />
+              </Field>
+              <p className="text-[12px] text-dim">{F.taskHow}</p>
+            </>
+          )}
         </div>
       ) : null}
 
@@ -174,7 +209,7 @@ function TelegramGroupPicker({draft, set}: {draft: Extract<MissionDraft, {templa
 /** 템플릿을 고르는 버튼 줄 */
 export function TemplatePicker({onPick}: {onPick: (template: MissionTemplateId) => void}) {
   const P = useT().project;
-  const list: MissionTemplateId[] = ["join", "tweet", "referral", "keep_post", "telegram_join"];
+  const list: MissionTemplateId[] = ["join", "tweet", "referral", "keep_post", "telegram_join", "onchain_tx", "manual"];
   return (
     <div className="flex flex-wrap gap-2">
       {list.map((tpl) => (

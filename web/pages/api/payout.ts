@@ -288,7 +288,9 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
    * 조건을 지웠으면(텔레그램은 고쳐도 id 가 그대로다) 여기서 걸린다.
    */
   const judgeTerm = mission?.template === "keep_post" ? (mission.params.source as number) : termId;
-  const checks = checkBrief(seen.observation.restored, campaign, mission ? judgeTerm : undefined);
+  /* 답글 · 인용 규칙은 본문 밖(관측한 글의 답글 대상 · 인용 대상)을 본다 — 지급에서는 항상 넘긴다 */
+  const post = {platform: seen.observation.platform, replyTo: seen.observation.replyTo, quoted: seen.observation.quoted};
+  const checks = checkBrief(seen.observation.restored, campaign, mission ? judgeTerm : undefined, post);
   const failed = checks.filter((c) => c.state === "fail");
   if (failed.length > 0) {
     return res.status(200).json({

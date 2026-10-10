@@ -135,6 +135,7 @@ export const common: typeof Ko = {
     outsideHead: "It's below the first 3 lines",
     manual: "Decided by the advertiser at draft review",
     retention: "Checked 30 days after posting",
+    afterPost: "Checked after posting",
     unspecified: "No check defined",
   },
 

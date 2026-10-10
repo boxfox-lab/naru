@@ -363,6 +363,16 @@ export function claimTelegram(args: {campaignId: number; termId: number; auth: u
   return post<{status: string; code?: string; payTx?: string}>("/api/telegram/claim", args);
 }
 
+/** 온체인 tx 미션 청구 — 서버가 GIWA 영수증으로 본다 */
+export function claimTxMission(args: {campaignId: number; termId: number; hash: string}) {
+  return post<{status: string; code?: string; payTx?: string}>("/api/mission/tx", args);
+}
+
+/** 프로젝트 확인 미션 지급 — 시즌을 예치한 지갑의 세션만 */
+export function grantMission(args: {campaignId: number; termId: number; to: string; ref?: string}) {
+  return post<{status: string; code?: string; recipient?: string; payTx?: string}>("/api/mission/grant", args);
+}
+
 /* ─────────────────────────── 프로젝트 (담당자) ─────────────────────────── */
 
 export interface MyProjectResponse {

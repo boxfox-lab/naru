@@ -1,12 +1,12 @@
 import Link from "next/link";
 import {useState} from "react";
 import {Button, Input} from "@/components/ui";
-import {roomLeft, tweetDraft} from "@/lib/core/mission";
+import {replyTarget, roomLeft, tweetDraft} from "@/lib/core/mission";
 import type {Campaign, Mission, Term} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
 import {apiErrorText} from "@/lib/i18n/format";
-import {claimTelegram, joinCampaign, prepareClaim, requestPayout, submitClaim, type MissionStatusResponse} from "@/remotes";
-import {isV2, switchToGiwa, txUrl} from "@/lib/chain";
+import {claimTelegram, claimTxMission, joinCampaign, prepareClaim, requestPayout, submitClaim, type MissionStatusResponse} from "@/remotes";
+import {addressUrl, isV2, switchToGiwa, txUrl} from "@/lib/chain";
 import {ensureWalletProvider} from "@/lib/chain/walletConnect";
 import {rawToTokenUnits} from "@/lib/chain/onchain";
 import {safeHttpUrl} from "@/lib/utils/url";
@@ -115,6 +115,8 @@ export function MissionActions({
     );
   }
   if (mission.template === "telegram_join") return <TelegramAction id={id} termId={termId} mission={mission} viewer={viewer} />;
+  if (mission.template === "onchain_tx") return <TxAction id={id} termId={termId} mission={mission} viewer={viewer} />;
+  if (mission.template === "manual") return <p className="mt-3 text-[13px] text-dim">{A.manualWait}</p>;
   if (mission.template === "keep_post") {
     const at = mine?.keepAvailableAt[termId] ?? null;
     if (at === null) return <p className="mt-3 text-[13px] text-dim">{A.keepLocked}</p>;
@@ -156,10 +158,12 @@ function JoinAction({id, viewer}: {id: number; viewer: Viewer}) {
 function TweetAction({id, termId, mission, viewer}: {id: number; termId: number; mission: Mission; viewer: Viewer}) {
   const A = useT().project.act;
   const draft = tweetDraft(mission, viewer.inviter, viewer.xHandle);
+  /* 답글 미션은 작성 창을 그 글의 답글로 연다 — 새 글로 쓰면 답글 판정에서 떨어진다 */
+  const reply = replyTarget(mission);
   return (
     <div className="mt-3 space-y-2">
       <a
-        href={`https://x.com/intent/post?text=${encodeURIComponent(draft)}`}
+        href={`https://x.com/intent/post?text=${encodeURIComponent(draft)}${reply ? `&in_reply_to=${reply}` : ""}`}
         target="_blank"
         rel="noreferrer"
         className="inline-block text-[13px] font-bold text-tide"
@@ -167,6 +171,45 @@ function TweetAction({id, termId, mission, viewer}: {id: number; termId: number;
         {A.writeTweet} ↗
       </a>
       <PostSubmit id={id} termId={termId} initial={store.get(postKey(id, termId))} label={A.submit} viewer={viewer} />
+    </div>
+  );
+}
+
+/** 온체인 tx 미션 — 대상 컨트랙트를 쓰고, 보낸 tx 해시를 낸다. 서버가 GIWA 영수증으로 본다 */
+function TxAction({id, termId, mission, viewer}: {id: number; termId: number; mission: Mission; viewer: Viewer}) {
+  const t = useT();
+  const A = t.project.act;
+  const [hash, setHash] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ok: boolean; text: string} | null>(null);
+  return (
+    <div className="mt-3 space-y-2">
+      <a href={addressUrl(String(mission.params.to))} target="_blank" rel="noreferrer" className="inline-block text-[13px] font-bold text-tide">
+        {A.txOpen} ↗
+      </a>
+      <div className="flex gap-2">
+        <Input value={hash} onChange={(e) => setHash(e.target.value)} placeholder={A.txHash} aria-label={A.txHash} />
+        <Button
+          size="sm"
+          disabled={busy || !hash.trim()}
+          onClick={async () => {
+            setBusy(true);
+            setNote(null);
+            const r = await claimTxMission({campaignId: id, termId, hash: hash.trim()});
+            setBusy(false);
+            if (r.status === "paid") {
+              setHash("");
+              setNote({ok: true, text: isV2(id) ? A.accruedNote : A.paid});
+              viewer.refresh();
+            } else {
+              setNote({ok: false, text: apiErrorText(t, r, r.status)});
+            }
+          }}
+        >
+          {busy ? A.checking : A.submit}
+        </Button>
+      </div>
+      {note ? <p className={`text-[12px] ${note.ok ? "text-tide" : "text-alert"}`}>{note.text}</p> : null}
     </div>
   );
 }

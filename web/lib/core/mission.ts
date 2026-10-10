@@ -49,7 +49,10 @@ export function stableJson(value: unknown): string {
 }
 
 /** 판정기가 있는 템플릿. 여기 없는 템플릿은 예치도 지급도 안 된다 */
-export const MISSION_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "join", "referral", "keep_post", "telegram_join"];
+export const MISSION_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "join", "referral", "keep_post", "telegram_join", "onchain_tx", "manual"];
+
+/** 할 일 문장의 길이 상한 — 체인 메타에 실린다 */
+export const MANUAL_TASK_MAX = 280;
 
 /** 게시물을 근거로 판정하는 템플릿 — `/api/payout` 이 받는다 */
 export const POST_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "keep_post"];
@@ -147,7 +150,7 @@ export function missionAccessProblem(access: string, terms: Pick<Term, "mission"
 
 const HANDLE = /^@[A-Za-z0-9_]{1,15}$/;
 /** 기계가 통과·탈락을 가르는 규칙. 이게 하나도 없으면 아무 글이나 돈이 나간다 */
-const MACHINE_MUST = new Set(["mentions_any", "code_in_head", "ad_disclosure", "vegan_mention"]);
+const MACHINE_MUST = new Set(["mentions_any", "code_in_head", "ad_disclosure", "vegan_mention", "replies_to", "quotes"]);
 
 /**
  * 미션 하나가 판정할 수 있는 모양인가. 예치 전에도, 지급 때(`termVerified`)도 본다.
@@ -180,6 +183,15 @@ export function missionProblem(mission: Mission): string | null {
       const url = mission.params.url;
       if (url !== undefined && (typeof url !== "string" || !/^https:\/\/t\.me\/[A-Za-z0-9_+/-]+$/.test(url))) return "telegram_join url must be a t.me link";
     }
+    if (mission.template === "onchain_tx") {
+      /* 대소문자가 섞이면 같은 주소가 다른 해시가 된다 — 소문자만 받는다 */
+      if (typeof mission.params.to !== "string" || !/^0x[0-9a-f]{40}$/.test(mission.params.to)) return "onchain_tx needs to (lowercase address)";
+      if (!Number.isSafeInteger(mission.params.since) || (mission.params.since as number) <= 0) return "onchain_tx needs since (unix seconds)";
+    }
+    if (mission.template === "manual") {
+      const task = mission.params.task;
+      if (typeof task !== "string" || !task.trim() || task.length > MANUAL_TASK_MAX) return `manual needs task (1..${MANUAL_TASK_MAX} chars)`;
+    }
     if (mission.template === "keep_post") {
       const days = mission.params.days;
       if (!Number.isSafeInteger(days) || (days as number) < KEEP_DAYS.min || (days as number) > KEEP_DAYS.max) {
@@ -200,6 +212,10 @@ export function missionProblem(mission: Mission): string | null {
       const distinct = new Set(handles.map((h) => h.toLowerCase())).size;
       const min = r.params?.min ?? 1;
       if (!Number.isSafeInteger(min) || min < 1 || min > distinct) return `rule ${r.id}: min must be 1..${distinct}`;
+    }
+    if (r.check === "replies_to" || r.check === "quotes") {
+      /* 대상 글이 없으면 영영 통과 못 한다 — 예산이 마감까지 묶인다 */
+      if (typeof r.params?.post !== "string" || !/^\d{1,25}$/.test(r.params.post)) return `rule ${r.id}: ${r.check} needs params.post (X post id)`;
     }
     if (r.check === "code_in_head") {
       const code = mission.params.code;
@@ -223,6 +239,14 @@ export function tweetDraft(mission: Mission, inviter: string | null, me: string 
   if (inviter && inviter.toLowerCase() !== (me ?? "").toLowerCase()) tags.push(`@${inviter}`);
   if (tags.length > 0) lines.push(tags.join(" "));
   if (mission.rules.some((r) => r.check === "ad_disclosure")) lines.push("#ad");
+  /* 인용 미션 — 글 링크를 붙이면 X 가 인용 카드로 그리고, 판정도 그 링크를 인정한다 (`brief.ts` `quotes`) */
+  const quote = mission.rules.find((r) => r.check === "quotes")?.params?.post;
+  if (quote) lines.push(`https://x.com/i/status/${quote}`);
   return lines.join("\n");
+}
+
+/** 답글 미션이면 그 대상 글 id — 작성 창(`intent/post`)에 `in_reply_to` 로 실어 답글로 열게 한다 */
+export function replyTarget(mission: Mission): string | null {
+  return mission.rules.find((r) => r.check === "replies_to")?.params?.post ?? null;
 }
 

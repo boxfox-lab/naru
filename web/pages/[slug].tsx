@@ -306,6 +306,10 @@ function MissionCard({term, termId, campaign, viewer}: {term: Term; termId: numb
         <span>·</span>
         <span>{keepReferral ? P.referralKeep.grade : P.grade[mission.template]}</span>
       </div>
+      {/* 프로젝트 확인 미션의 할 일 — 만든 사람이 적은 그대로 (체인 메타 · 번역하지 않는다) */}
+      {mission.template === "manual" && typeof mission.params.task === "string" ? (
+        <p className="mt-3 whitespace-pre-line text-[13px] text-muted">{mission.params.task}</p>
+      ) : null}
       {conditions.length > 0 ? (
         <div className="mt-3">
           <p className="text-[12px] font-bold text-muted">{P.conditions}</p>

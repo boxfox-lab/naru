@@ -21,6 +21,8 @@ export const project = {
     referral: "친구 초대",
     keep_post: "게시 유지 보너스",
     telegram_join: "텔레그램 그룹 가입",
+    onchain_tx: "온체인 사용",
+    manual: "프로젝트 확인 미션",
   },
   /** 누가 · 무엇으로 판정하나 (USECASES.md R-E4). 등급은 템플릿에서 나온다 */
   grade: {
@@ -29,6 +31,8 @@ export const project = {
     referral: "친구의 공개 글 + 체인으로 판정",
     keep_post: "기간이 지난 뒤 글을 다시 확인",
     telegram_join: "NARU 봇이 그룹 명단을 확인 (공개 기록 아님)",
+    onchain_tx: "GIWA 의 tx 기록으로 판정 (누구나 다시 확인 가능)",
+    manual: "프로젝트가 직접 확인하고 지급 (공개 기준 없음)",
   },
   /** 기준이 게시 유지인 초대 항목 — "친구가 7일 남기면 한 번 더" */
   referralKeep: {
@@ -102,6 +106,14 @@ export const project = {
     stepDeposit: "예치 서명 중…",
     stepPublish: "미션 정보 올리는 서명 중…",
     opened: (id: number) => `시즌 #${id} 을 열었어요.`,
+    grantTitle: "프로젝트 확인 미션 지급",
+    grantHow: "확인한 참여자에게 지급해요. 같은 근거로는 한 번만 나가요.",
+    grantMission: "미션",
+    grantTo: "받을 사람 (지갑 주소 또는 @X핸들)",
+    grantRef: "근거 (제출물 주소 등 · 선택)",
+    grant: "지급",
+    granting: "지급 중…",
+    granted: (who: string) => `${who.slice(0, 6)}…${who.slice(-4)} 에게 적립했어요.`,
     field: {
       reward: "건당 보상",
       slots: "전체 건수",
@@ -118,6 +130,13 @@ export const project = {
       tgNone: "봇을 넣은 그룹을 찾지 못했어요. 넣은 지 하루가 지났으면 뺐다가 다시 넣어 주세요.",
       tgUrl: "참여자에게 보여 줄 초대 링크 (선택)",
       noSource: "트윗 미션을 먼저 넣어 주세요",
+      reply: "이 글에 단 답글만 인정 (글 주소 · 선택)",
+      quote: "이 글을 인용한 글만 인정 (글 주소 · 선택)",
+      txTarget: "대상 컨트랙트 주소 (GIWA)",
+      txHow: "참여자 지갑이 보낸 성공한 tx 중, 이 컨트랙트를 불렀거나 이 컨트랙트가 로그를 남긴 것만 인정해요. 시즌을 연 뒤 · 마감 전 tx 만이에요.",
+      perPerson: "1인 최대 횟수",
+      task: "참여자에게 보여 줄 할 일",
+      taskHow: "무엇을 어디에 내면 되는지 적어 주세요. 지급은 이 관리 화면에서 직접 해요.",
     },
     /** 체인에 실리는 규칙 문장 — 만드는 사람의 언어로 실리고 번역하지 않는다 */
     rule: {
@@ -125,6 +144,8 @@ export const project = {
       code: (code: string) => `본문 앞 세 줄 안에 코드 ${code}`,
       disclosure: "광고 표기(#ad 또는 #광고)",
       noPromise: "수익 · 가치 약속 금지",
+      reply: (id: string) => `x.com/i/status/${id} 에 단 답글`,
+      quote: (id: string) => `x.com/i/status/${id} 를 인용`,
     },
     problem: {
       title: "시즌 이름을 적어 주세요.",
@@ -135,6 +156,10 @@ export const project = {
       min_followers: "팔로워 조건은 0 이상 정수예요.",
       token_symbol: "KRWx · USDT · USDC · WBTC · WETH 는 쓸 수 없는 심볼이에요. 토큰의 실제 심볼을 적어 주세요.",
       token_address: "정산 토큰 주소를 확인해 주세요 (0x…40자리).",
+      per_person: "1인 최대 횟수는 1~100 이에요.",
+      tx_target: "대상 컨트랙트 주소를 확인해 주세요 (0x…40자리).",
+      manual_task: "할 일을 적어 주세요.",
+      post_link: "답글 · 인용 대상은 X 글 주소여야 해요.",
     } as Record<string, string>,
   },
   /** 미션 카드의 행동 — 로그인한 사람에게만 (PROJECT-PAGES.md §6.1) */
@@ -162,6 +187,9 @@ export const project = {
     tgOpenGroup: "그룹 들어가기",
     tgVerify: "텔레그램으로 가입 확인",
     tgNotReady: "텔레그램 확인은 아직 준비 중이에요.",
+    txHash: "보낸 tx 해시 (0x…)",
+    txOpen: "컨트랙트 보기",
+    manualWait: "프로젝트가 확인한 뒤 지급해요. 제출 방법은 위의 할 일을 따라 주세요.",
     invitedBy: (handle: string) => `@${handle} 님의 초대로 왔어요. 트윗에 자동으로 태그돼요.`,
     accrued: "적립됨",
     accruedNote: "적립됐어요. 위의 받기로 지갑에 옮길 수 있어요.",

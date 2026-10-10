@@ -14,6 +14,11 @@
  * 배럴을 거치면 Provider·셀렉터를 통해 React 와 사전이 딸려 온다 — 상태 전이를
  * 확인하는 데 필요 없는 것들이고, 사전이 깨지면 이 테스트까지 같이 죽는다.
  */
+/*
+ * WalletConnect 는 프로젝트 ID 기본값이 있어 켜져 있다. 켜져 있으면 지갑이 없을 때 고르기 시트를 띄우고
+ * 사람이 고를 때까지 기다린다 — 헤드리스에선 영영 안 끝난다. 빈 문자열이 "끈다" 이다 (`walletConnect.ts`)
+ */
+process.env.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID = "";
 const {reducer} = await import("../lib/core/reducer.js");
 const {initialState} = await import("../lib/core/initialState.js");
 const {GOALS, draftFromGoal} = await import("../lib/core/presets.js");

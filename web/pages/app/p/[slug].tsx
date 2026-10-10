@@ -4,7 +4,7 @@ import {useRouter} from "next/router";
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import Header from "@/components/Header";
 import {emptyDraft, MissionEditor, TemplatePicker} from "@/components/project/MissionEditor";
-import {Button, Field, Input} from "@/components/ui";
+import {Button, Field, Input, Select} from "@/components/ui";
 import {useWallet} from "@/hooks/useWallet";
 import {getInjectedProvider, switchToGiwa} from "@/lib/chain";
 import {addMissionTerm, publishCampaignMeta, refundSeason, STALE_TERMS, topUpTerm, UNJUDGED_TERM} from "@/lib/chain/fund";
@@ -14,7 +14,8 @@ import {amountText, resolveToken} from "@/lib/core/tokens";
 import type {Campaign, Term} from "@/lib/core/types";
 import {runFunding, type FundStep} from "@/lib/flows/funding";
 import {useT} from "@/lib/i18n";
-import {fetchChainCampaigns, readMyProject} from "@/remotes";
+import {fetchChainCampaigns, grantMission, readMyProject} from "@/remotes";
+import {apiErrorText} from "@/lib/i18n/format";
 
 /**
  * 프로젝트 관리 — `/app/p/[slug]` (PROJECT-PAGES.md §6.4 · R-P5 · R-P9 · R-A3~A5).
@@ -191,6 +192,8 @@ function SeasonCard({c, owner, onChanged}: {c: Campaign; owner: string; onChange
         ))}
       </ul>
 
+      {c.terms.some((x) => x.mission?.template === "manual") ? <GrantPanel c={c} /> : null}
+
       {isMission && c.status === "active" ? (
         <div className="mt-4">
           {adding ? (
@@ -218,6 +221,67 @@ function SeasonCard({c, owner, onChanged}: {c: Campaign; owner: string; onChange
       ) : null}
       {note ? <p className={`mt-3 text-[12px] ${note.ok ? "text-tide" : "text-alert"}`}>{note.text}</p> : null}
     </article>
+  );
+}
+
+/**
+ * 프로젝트 확인 미션 지급 — 확인한 참여자에게 준다 (`/api/mission/grant`).
+ * 서버가 세션 지갑이 이 시즌을 예치한 지갑인지 본다. 지갑 서명은 필요 없다 — 발급 · 가스는 어테스터가 낸다.
+ */
+function GrantPanel({c}: {c: Campaign}) {
+  const t = useT();
+  const A = t.project.admin;
+  const manual = c.terms.flatMap((x, i): number[] => (x.mission?.template === "manual" ? [i] : []));
+  const [termId, setTermId] = useState(manual[0]);
+  const [to, setTo] = useState("");
+  const [ref, setRef] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ok: boolean; text: string} | null>(null);
+  const task = (i: number) => String(c.terms[i]?.mission?.params.task ?? "").slice(0, 40);
+  return (
+    <div className="mt-4 rounded-xl border border-line-soft p-4">
+      <p className="text-[14px] font-bold text-fg">{A.grantTitle}</p>
+      <p className="mt-1 text-[12px] text-dim">{A.grantHow}</p>
+      <div className="mt-3 space-y-3">
+        {manual.length > 1 ? (
+          <Field label={A.grantMission}>
+            <Select value={termId} onChange={(e) => setTermId(Number(e.target.value))}>
+              {manual.map((i) => (
+                <option key={i} value={i}>
+                  #{i + 1} {task(i)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
+        <Field label={A.grantTo}>
+          <Input value={to} placeholder="0x… / @handle" onChange={(e) => setTo(e.target.value)} />
+        </Field>
+        <Field label={A.grantRef}>
+          <Input value={ref} maxLength={200} onChange={(e) => setRef(e.target.value)} />
+        </Field>
+        <Button
+          size="sm"
+          disabled={busy || !to.trim()}
+          onClick={async () => {
+            setBusy(true);
+            setNote(null);
+            const r = await grantMission({campaignId: c.onchainId!, termId, to: to.trim(), ref: ref.trim() || undefined});
+            setBusy(false);
+            if (r.status === "paid" && r.recipient) {
+              setTo("");
+              setRef("");
+              setNote({ok: true, text: A.granted(r.recipient)});
+            } else {
+              setNote({ok: false, text: apiErrorText(t, r, r.status)});
+            }
+          }}
+        >
+          {busy ? A.granting : A.grant}
+        </Button>
+        {note ? <p className={`text-[12px] ${note.ok ? "text-tide" : "text-alert"}`}>{note.text}</p> : null}
+      </div>
+    </div>
   );
 }
 
