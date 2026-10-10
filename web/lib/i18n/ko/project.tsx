@@ -115,6 +115,12 @@ export const project = {
     stepDeposit: "예치 서명 중…",
     stepPublish: "미션 정보 올리는 서명 중…",
     opened: (id: number) => `시즌 #${id} 을 열었어요.`,
+    discordInstalled: {
+      title: "디스코드 봇 연결",
+      done: (name: string, id: string) => `${name} 서버에 NARU 봇을 넣었어요 (id ${id}). 미션 편집 화면에 저절로 채워져요.`,
+      failed: "봇을 넣지 못했어요. 다시 해 주세요.",
+      close: "이 탭은 닫아도 돼요.",
+    },
     grantTitle: "프로젝트 확인 미션 지급",
     grantHow: "확인한 참여자에게 지급해요. 같은 근거로는 한 번만 나가요.",
     grantMission: "미션",
@@ -170,11 +176,12 @@ export const project = {
       fcCast: "대상 캐스트 주소 (farcaster.xyz/…)",
       fcResolve: "확인",
       fcResolved: (fid: number) => `확인됨 · fid ${fid}`,
-      dcHow: "먼저 NARU 봇을 서버에 넣어 주세요 (권한 없이 들어가요). 그다음 서버 id 를 넣으면 이름이 떠요 — 디스코드 설정 › 고급 › 개발자 모드를 켜고 서버를 우클릭하면 id 를 복사할 수 있어요.",
+      dcHow: "① 아래 버튼으로 NARU 봇을 서버에 넣어요 (새 탭이 열려요 · 권한 없이 들어가요). ② 디스코드에서 서버를 고르고 승인하면 이 칸이 저절로 채워져요. 서버 관리 권한이 있는 계정이어야 해요.",
       dcInvite: "NARU 봇을 서버에 넣기",
+      dcManual: "id 를 직접 넣기 (디스코드 설정 › 고급 › 개발자 모드 › 서버 우클릭 › ID 복사)",
       dcGuild: "서버 id",
       dcFound: (name: string) => `확인됨 · ${name}`,
-      dcUrl: "참여자에게 보여 줄 초대 링크 (discord.gg/… · 선택)",
+      dcUrl: "참여자가 들어올 초대 링크 (discord.gg/… · 만료 없음으로)",
     },
     /** 체인에 실리는 규칙 문장 — 만드는 사람의 언어로 실리고 번역하지 않는다 */
     rule: {
@@ -204,7 +211,8 @@ export const project = {
       quiz_questions: "퀴즈 문항을 채워 주세요.",
       quiz_unlocked: "퀴즈 답을 잠가 주세요.",
       fc_target: "Farcaster 대상을 확인해 주세요.",
-      discord_guild: "디스코드 서버 id 를 확인해 주세요.",
+      discord_guild: "NARU 봇을 서버에 넣어 주세요.",
+      discord_url: "참여자가 들어올 디스코드 초대 링크(discord.gg/…)를 넣어 주세요. 만료 없음으로 만들어 주세요.",
     } as Record<string, string>,
   },
   /** 미션 카드의 행동 — 로그인한 사람에게만 (PROJECT-PAGES.md §6.1) */

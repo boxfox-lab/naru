@@ -38,6 +38,8 @@ export interface DiscordState {
   campaignId: number;
   termId: number;
   back: string;
+  /** 참여자의 가입 확인(`claim`)인가, 프로젝트의 봇 설치(`install`)인가 — 같은 콜백 주소를 쓴다 (Redirect 는 등록한 것만 된다) */
+  kind?: "claim" | "install";
   nonce: string;
   at: number;
 }
@@ -70,6 +72,14 @@ export function readState(cookie: string | undefined, nonce: unknown): DiscordSt
 
 export const authorizeUrl = (redirectUri: string, nonce: string) =>
   `https://discord.com/oauth2/authorize?${new URLSearchParams({client_id: CLIENT_ID, response_type: "code", scope: "identify", redirect_uri: redirectUri, state: nonce, prompt: "none"})}`;
+
+/**
+ * 봇 설치 — 프로젝트가 자기 서버에 NARU 봇을 넣는다. 디스코드는 **서버 관리 권한이 있는 사람만** 봇을 넣게 하고,
+ * 넣은 뒤 콜백에 `guild_id` 를 실어 준다. 그래서 개발자 모드로 id 를 복사할 필요가 없고, 그 서버를 관리하는 사람이
+ * 미션을 만든다는 것도 확인된다.
+ */
+export const installUrl = (redirectUri: string, nonce: string) =>
+  `https://discord.com/oauth2/authorize?${new URLSearchParams({client_id: CLIENT_ID, scope: "bot", permissions: "0", response_type: "code", redirect_uri: redirectUri, state: nonce})}`;
 
 /** 코드 → 디스코드 사용자 id. 실패하면 null */
 export async function exchangeCode(code: string, redirectUri: string): Promise<string | null> {

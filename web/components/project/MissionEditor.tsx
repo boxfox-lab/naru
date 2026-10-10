@@ -7,6 +7,7 @@ import {readTokenInfo, toRawAmount, type TokenInfo} from "@/lib/chain/tokenInfo"
 import type {MissionTemplateId} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
 import {apiErrorText} from "@/lib/i18n/format";
+import {DISCORD_INSTALLED_KEY} from "@/lib/utils/discordInstall";
 import {lockQuizAnswers, readDiscordGuild, readTelegramGroups, resolveFarcasterTarget} from "@/remotes";
 import {FARCASTER_ACTIONS} from "@/lib/core/mission";
 import {TelegramLogin, telegramLoginReady} from "./TelegramLogin";
@@ -424,14 +425,29 @@ function FarcasterFields({draft, set}: {draft: Extract<MissionDraft, {template: 
   );
 }
 
-/** 디스코드 서버 — 봇을 넣은 서버의 id. 이름이 뜨면 봇이 그 서버에 있다는 뜻이다 */
+/**
+ * 디스코드 서버 — 봇 설치(새 탭)가 서버 id 를 넘겨준다 (`/app/discord-installed` → 저장소 → `storage` 이벤트).
+ * 디스코드는 서버 관리 권한이 있어야 봇을 넣게 하므로, 설치로 채운 id 는 그 서버를 관리하는 사람이 고른 것이다.
+ * 손으로 넣는 칸은 저장소가 막힌 브라우저를 위한 길로만 남긴다.
+ */
 function DiscordFields({draft, set}: {draft: Extract<MissionDraft, {template: "discord_join"}>; set: (p: Partial<MissionDraft>) => void}) {
   const t = useT();
   const F = t.project.admin.field;
-  const [invite, setInvite] = useState<string | null>(null);
   const [found, setFound] = useState<{ok: boolean; text: string} | null>(null);
+  const [manual, setManual] = useState(false);
   useEffect(() => {
-    readDiscordGuild().then((r) => (r.status === "ok" ? setInvite(r.invite ?? null) : setFound({ok: false, text: apiErrorText(t, r, r.status)})));
+    const take = (raw: string | null) => {
+      try {
+        const v = raw ? (JSON.parse(raw) as {guild?: string; at?: number}) : null;
+        /* 10분 안에 넣은 것만 — 예전에 다른 서버에 넣은 기록으로 채우지 않는다 */
+        if (v?.guild && v.at && Date.now() - v.at < 10 * 60_000) set({guild: v.guild});
+      } catch {
+        /* 모양이 틀린 값 — 무시한다 */
+      }
+    };
+    const onStorage = (e: StorageEvent) => e.key === DISCORD_INSTALLED_KEY && take(e.newValue);
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
@@ -446,15 +462,19 @@ function DiscordFields({draft, set}: {draft: Extract<MissionDraft, {template: "d
   return (
     <div className="mt-3 space-y-3">
       <p className="text-[12px] text-dim">{F.dcHow}</p>
-      {invite ? (
-        <a href={invite} target="_blank" rel="noreferrer" className="inline-block text-[13px] font-bold text-tide">
-          {F.dcInvite} ↗
-        </a>
-      ) : null}
-      <Field label={F.dcGuild}>
-        <Input value={draft.guild} inputMode="numeric" onChange={(e) => set({guild: e.target.value.trim()})} />
-      </Field>
+      <a href="/api/discord/install" target="_blank" rel="noopener" className="inline-block text-[13px] font-bold text-tide">
+        {F.dcInvite} ↗
+      </a>
       {found ? <p className={`text-[12px] ${found.ok ? "text-tide" : "text-alert"}`}>{found.text}</p> : null}
+      {manual ? (
+        <Field label={F.dcGuild}>
+          <Input value={draft.guild} inputMode="numeric" onChange={(e) => set({guild: e.target.value.trim()})} />
+        </Field>
+      ) : (
+        <button type="button" className="block text-[12px] text-dim underline" onClick={() => setManual(true)}>
+          {F.dcManual}
+        </button>
+      )}
       <Field label={F.dcUrl}>
         <Input value={draft.url ?? ""} placeholder="https://discord.gg/" onChange={(e) => set({url: e.target.value.trim() || undefined})} />
       </Field>

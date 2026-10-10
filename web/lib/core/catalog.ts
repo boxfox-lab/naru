@@ -258,6 +258,8 @@ export function seasonProblem(c: Campaign, drafts: MissionDraft[]): string | nul
     if (d.template === "quiz" && !d.answerHash) return "quiz_unlocked";
     if (d.template === "farcaster" && (!d.fid || (d.action !== "follow" && !d.cast))) return "fc_target";
     if (d.template === "discord_join" && !/^\d{15,25}$/.test(d.guild.trim())) return "discord_guild";
+    /* 권한 없는 봇은 초대 링크를 못 만든다 — 프로젝트가 안 주면 참여자가 들어갈 길이 없다 */
+    if (d.template === "discord_join" && !/^https:\/\/(discord\.gg|discord\.com\/invite)\/[A-Za-z0-9-]+$/.test(d.url?.trim() ?? "")) return "discord_url";
     if (d.template === "tweet" && ((d.reply?.trim() && !xPostId(d.reply)) || (d.quote?.trim() && !xPostId(d.quote)))) return "post_link";
   }
   if (!Number.isSafeInteger(c.eligibility.minFollowers) || c.eligibility.minFollowers < 0) return "min_followers";

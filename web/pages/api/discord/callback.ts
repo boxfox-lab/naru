@@ -4,7 +4,7 @@ import {readCampaignMetasFor, readMembership, readUnitsClaimed} from "@/lib/chai
 import {roomLeft} from "@/lib/core/mission";
 import {attestorReady, revertCode} from "@/lib/server/attestor";
 import {readChainCampaign} from "@/lib/server/chainCampaign";
-import {checkGuildMember, DISCORD_USER_PLATFORM, discordIdentityHandle, exchangeCode, readState} from "@/lib/server/discord";
+import {checkGuildMember, DISCORD_USER_PLATFORM, discordIdentityHandle, exchangeCode, guildName, readState} from "@/lib/server/discord";
 import {identityReady, issueIdentity} from "@/lib/server/identity";
 import {dropIdentityIndex, handleOwner} from "@/lib/server/identityIndex";
 import {withLock} from "@/lib/server/locks";
@@ -26,11 +26,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const back = (code: string) => res.redirect(302, `${state.back}${state.back.includes("?") ? "&" : "?"}dc=${code}`);
   const session = readSession(req);
   if (!session?.address || session.address.toLowerCase() !== state.address.toLowerCase()) return back("discord_wrong_wallet");
+  if (state.kind === "install") return installed(req, res);
   if (typeof req.query.code !== "string") return back("discord_cancelled");
   const result = await withLock(`claim:discord:${state.address.toLowerCase()}:${state.campaignId}:${state.termId}`, () =>
     claim(state.address as Address, state.campaignId, state.termId, req.query.code as string, redirectUri(req)),
   ).catch(() => "discord_unreadable");
   return back(result);
+}
+
+/** 봇을 넣고 돌아왔다 — 디스코드가 실어 준 서버 id 를 봇이 실제로 보는지 확인하고 안내 페이지로 */
+async function installed(req: NextApiRequest, res: NextApiResponse) {
+  const guild = typeof req.query.guild_id === "string" ? req.query.guild_id : "";
+  if (!/^\d{15,25}$/.test(guild)) return res.redirect(302, `/app/discord-installed?error=${req.query.error ? "discord_cancelled" : "discord_guild_missing"}`);
+  const name = await guildName(guild);
+  if (!name) return res.redirect(302, "/app/discord-installed?error=discord_guild_missing");
+  return res.redirect(302, `/app/discord-installed?${new URLSearchParams({guild, name})}`);
 }
 
 async function claim(recipient: Address, campaignId: number, termId: number, code: string, redirect: string): Promise<string> {

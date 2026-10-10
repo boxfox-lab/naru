@@ -351,6 +351,9 @@ const dcDrafts = [{template: "discord_join", reward: 100, slots: 10, guild: "123
 const sDc = seasonCampaign({...base, drafts: dcDrafts});
 ok("디스코드 미션 예치 통과 (평판 모집)", seasonProblem(sDc, dcDrafts as any) === null);
 ok("디스코드 미션은 평판 모집이어야 한다", missionAccessProblem("open", sDc.terms) !== null);
+ok("초대 링크 없는 디스코드 미션은 예치 전에 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...dcDrafts[0], url: undefined}]}), [{...dcDrafts[0], url: undefined}] as any) === "discord_url");
+const inst = new URL(dc.installUrl("https://narupay.com/api/discord/callback", "n1"));
+ok("봇 설치 링크: bot 범위 · 권한 0 · 등록된 콜백 · state", inst.searchParams.get("scope") === "bot" && inst.searchParams.get("permissions") === "0" && inst.searchParams.get("redirect_uri") === "https://narupay.com/api/discord/callback" && inst.searchParams.get("state") === "n1");
 ok("초대 링크가 디스코드가 아니면 거부", missionProblem({...sDc.terms[0].mission!, params: {guild: "123456789012345678", url: "https://evil.com/x"}}) !== null);
 
 if (fail > 0) {
