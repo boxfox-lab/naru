@@ -169,7 +169,15 @@ export type MissionTemplateId =
    */
   | "onchain_tx"
   /** 프로젝트가 직접 승인 — 소유 지갑이 주소 · 근거를 넣으면 준다 (USECASES.md R-C6). 판정 근거가 프로젝트 말이다 */
-  | "manual";
+  | "manual"
+  /** 토큰 · NFT 보유 — 청구하는 순간 참여자 지갑의 `balanceOf` 가 기준 이상이면 준다 */
+  | "hold"
+  /** 퀴즈 — 답을 서버 비밀로 해시해 미션에 고정한다. 답이 체인에 평문으로 실리지 않는다 */
+  | "quiz"
+  /** Farcaster 팔로우 · 리캐스트 · 답글 — 허브의 서명된 공개 메시지로 판정한다 */
+  | "farcaster"
+  /** 디스코드 서버 가입 — 디스코드 로그인 + 우리 봇이 서버 명단을 확인한다 (판정 근거가 우리 말이다) */
+  | "discord_join";
 
 /**
  * 항목 하나가 미션이면 붙는다. 이게 있는 항목은 **규칙이 캠페인이 아니라 항목에** 있고,
@@ -182,7 +190,15 @@ export interface Mission {
    * - `tweet`: `code`(본문 앞 세 줄에 들어갈 코드)
    * - `referral` · `keep_post`: `source`(기준 트윗 미션의 항목 번호). `keep_post` 는 `days` 도
    * - `telegram_join`: `chat`(봇이 물을 그룹 — `@공개그룹` 또는 `-100…` 숫자 id), `url`(참여자에게 보여 줄 초대 링크)
-   * - `onchain_tx`: `to`(대상 컨트랙트, 소문자 주소), `since`(이 시각 이후 tx 만 · 초). 체인은 GIWA 뿐이다
+   * - `onchain_tx`: `to`(대상 컨트랙트, 소문자 주소), `since`(이 시각 이후 tx 만 · 초), `chain`(체인 번호 · 없으면 GIWA),
+   *   `event`(선택 · 대상이 남겨야 할 이벤트 서명 `Swap(address,uint256)`), `spendToken` · `spendRaw`(선택 · 참여자가 이 토큰을
+   *   이만큼 이상 보냈어야 한다 — ERC-20 `Transfer` 로그, 최소 단위 정수 문자열)
+   * - `hold`: `chain`, `token`(소문자 주소), `minRaw`(최소 단위 정수 문자열 · NFT 는 개수), `label`(화면용 "100 NPT" · 판정에 안 씀)
+   *   tx 의 `spendLabel` 도 같은 뜻이다
+   * - `quiz`: `questions`(문항 문장들), `answerHash`(서버 비밀로 만든 답 해시 — `lib/server/quiz.ts`)
+   * - `farcaster`: `action`(follow · recast · reply), `fid`(팔로우할 계정 · 캐스트 작성자), `cast`(리캐스트 · 답글 대상 전체 해시),
+   *   `label`(화면용 "@naru" · 캐스트 주소 — 판정에 안 씀)
+   * - `discord_join`: `guild`(서버 id), `url`(참여자에게 보여 줄 초대 링크 · 선택)
    * - `manual`: `task`(참여자에게 보여 줄 할 일 — 만든 사람의 언어로 실리고 번역하지 않는다)
    */
   params: Record<string, string | number | boolean | string[]>;

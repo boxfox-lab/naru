@@ -1,3 +1,4 @@
+import {evmChain} from "@/lib/chain/evmChains";
 import Head from "next/head";
 import {useRouter} from "next/router";
 import {useEffect, useState} from "react";
@@ -307,6 +308,14 @@ function MissionCard({term, termId, campaign, viewer}: {term: Term; termId: numb
         <span>{keepReferral ? P.referralKeep.grade : P.grade[mission.template]}</span>
       </div>
       {/* 프로젝트 확인 미션의 할 일 — 만든 사람이 적은 그대로 (체인 메타 · 번역하지 않는다) */}
+      {/* 기준 — 체인 · 양. 양은 만든 사람이 적은 표기("100 NPT")고, 판정은 최소 단위로 한다 */}
+      {mission.template === "hold" || (mission.template === "onchain_tx" && (mission.params.chain !== undefined || mission.params.spendLabel)) ? (
+        <p className="mt-3 text-[13px] text-muted">
+          {evmChain(mission.params.chain)?.name}
+          {mission.template === "hold" && mission.params.label ? ` · ≥ ${mission.params.label}` : ""}
+          {mission.template === "onchain_tx" && mission.params.spendLabel ? ` · ≥ ${mission.params.spendLabel}` : ""}
+        </p>
+      ) : null}
       {mission.template === "manual" && typeof mission.params.task === "string" ? (
         <p className="mt-3 whitespace-pre-line text-[13px] text-muted">{mission.params.task}</p>
       ) : null}

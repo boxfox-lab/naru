@@ -1,9 +1,13 @@
 /**
- * 새 미션(온체인 tx · 프로젝트 확인)을 GIWA 포크에서 **API 핸들러째로** 관통시킨다.
+ * 새 미션(온체인 tx · 프로젝트 확인 · 보유 · 퀴즈 · tx 조건)을 GIWA 포크에서 **API 핸들러째로** 관통시킨다.
  * 시즌 예치 · 메타 발급(EAS) · 참여 · `/api/mission/tx` · `/api/mission/grant` · 적립 잔고까지.
  * 키가 필요 없다 — 어테스터는 새로 만들고, v2 소유자를 impersonate 해서 믿는 어테스터로 올린다.
  *
- *   anvil --fork-url https://sepolia-rpc.giwa.io --fork-block-number <머리-10> --port 8547 --silent &
+ *   anvil --fork-url https://sepolia-rpc.giwa.io --fork-block-number <머리-10> --port 8547 \
+ *     --compute-units-per-second 60 --retries 20 --fork-retry-backoff 3000 --timeout 60000 --silent &
+ *
+ * ⚠️ 속도 제한 옵션을 빼면 포크가 GIWA 쿼터(429)에 걸려 **anvil 이 죽는다** (2026-10-10 세 번 실측 — 실패 위치가 매번 달랐다).
+ * 머리 블록으로 포크하면 아직 노드에 없는 블록이라 바로 실패하므로 10블록 뒤로 잡는다.
  *   cd web && npx tsx tools/qaMissionsFork.mts
  */
 import {createTestClient, createPublicClient, createWalletClient, http, parseAbi, parseUnits, formatUnits, type Hex, type Address} from "viem";
@@ -49,10 +53,13 @@ const ownerW = createWalletClient({account: OWNER, chain, transport: http(RPC)})
 await pub.waitForTransactionReceipt({hash: await ownerW.writeContract({address: V2, abi: parseAbi(["function setTrustedAttestor(address,bool)"]), functionName: "setTrustedAttestor", args: [attAcc.address, true]})});
 
 const {fundCampaign, publishCampaignMeta} = await import("../lib/chain/fund");
+const {lockAnswers} = await import("../lib/server/quiz");
 const {seasonCampaign, seasonProblem} = await import("../lib/core/catalog");
 const att = await import("../lib/server/attestor");
 const onchain = await import("../lib/chain/onchain");
 const {signSession, newSession} = await import("../lib/server/session");
+const holdApi = (await import("../pages/api/mission/hold")).default;
+const quizApi = (await import("../pages/api/mission/quiz")).default;
 const txApi = (await import("../pages/api/mission/tx")).default;
 const grantApi = (await import("../pages/api/mission/grant")).default;
 
@@ -80,6 +87,12 @@ const drafts: any[] = [
   {template: "join", reward: 100, slots: 10},
   {template: "onchain_tx", reward: 300, slots: 10, perPerson: 2, to: NPT, since: now - 60},
   {template: "manual", reward: 1000, slots: 5, perPerson: 1, task: "밈을 만들어 텔레그램에 올리기"},
+  /* 3 보유 — NPT 5개 이상 */
+  {template: "hold", reward: 50, slots: 10, chain: 91342, token: NPT, minRaw: parseUnits("5", 18).toString(), label: "5 NPT"},
+  /* 4 퀴즈 */
+  {template: "quiz", reward: 70, slots: 10, questions: ["체인은?", "돈은 어디에?"], answerHash: lockAnswers(["GIWA", "에스크로"]).answerHash},
+  /* 5 tx 조건 — NPT 컨트랙트의 Transfer 이벤트 + NPT 를 3 wei 이상 보냄 */
+  {template: "onchain_tx", reward: 20, slots: 10, perPerson: 1, to: NPT, since: now - 60, chain: 91342, event: "Transfer(address,address,uint256)", spendToken: NPT, spendRaw: "3"},
 ];
 const season = seasonCampaign({brand: "QA", title: "QA missions", token: {symbol: "NPT", address: NPT, decimals: 18}, days: 7, minFollowers: 0, drafts, copy: COPY});
 check("카탈로그 시즌 검사 통과", seasonProblem(season, drafts) === null, String(seasonProblem(season, drafts)));
@@ -159,9 +172,43 @@ check("지급: 예치 지갑 → 적립", r.status === "paid" && r.recipient?.to
 r = await grant(brand.address, A.address, "meme-1");
 check("지급: 다시 → 막힘 (1인 1회)", r.status !== "paid", `${r.status} ${r.code ?? ""}`);
 
-/* 잔고 — 300 × 2 + 1000 */
+/* 보유 — A 는 10 NPT 를 받았고 6 wei 를 보냈다 → 5 NPT 이상 */
+r = await call(holdApi, A.address, {campaignId: cid, termId: 3});
+check("보유: 기준 이상 → 적립", r.status === "paid", `${r.status} ${r.code ?? ""}`);
+r = await call(holdApi, A.address, {campaignId: cid, termId: 3});
+check("보유: 다시 → 상한", r.code === "unit_cap_reached", r.code);
+await att.joinOnchain({campaignId: cid, influencer: B.address, credential: cred});
+r = await call(holdApi, B.address, {campaignId: cid, termId: 3});
+check("보유: 잔고 없음 → hold_too_small", r.code === "hold_too_small", r.code);
+
+/* 퀴즈 */
+const quiz = (who: Address, answers: string[]) => call(quizApi, who, {campaignId: cid, termId: 4, answers});
+r = await quiz(B.address, ["giwa", "몰라"]);
+check("퀴즈: 오답 → quiz_wrong (남은 2)", r.code === "quiz_wrong" && r.left === 2, `${r.code} ${r.left}`);
+r = await quiz(B.address, ["giwa"]);
+check("퀴즈: 답 개수 틀림 → quiz_bad_answers", r.code === "quiz_bad_answers", r.code);
+await quiz(B.address, ["x", "y"]);
+await quiz(B.address, ["x", "y"]);
+r = await quiz(B.address, [" GIWA ", "에스크로"]);
+check("퀴즈: 세 번 틀리면 정답도 막힘 → quiz_too_many", r.code === "quiz_too_many", r.code);
+r = await quiz(A.address, [" GIWA ", "에스크로"]);
+check("퀴즈: 정답 → 적립", r.status === "paid", `${r.status} ${r.code ?? ""}`);
+
+/* tx 조건 — 이벤트 + 보낸 양 */
+const condTx = (hash: string) => call(txApi, A.address, {campaignId: cid, termId: 5, hash});
+/* 한 캠페인 안에서 같은 tx 는 한 번만 — tx 미션이 여럿이어도 근거 열쇠(tx:<해시>)가 같다. 새 tx 를 쓴다 */
+const oneWei = await aw.writeContract({address: NPT, abi: erc20, functionName: "transfer", args: [D.address, 1n]});
+await pub.waitForTransactionReceipt({hash: oneWei});
+r = await condTx(goodTx);
+check("tx 조건: 다른 tx 미션에서 이미 쓴 tx → work_used", r.code === "work_used", r.code);
+r = await condTx(oneWei);
+check("tx 조건: 1 wei 만 보냄 → tx_too_small", r.code === "tx_too_small", r.code);
+r = await condTx(goodTx3);
+check("tx 조건: Transfer 이벤트 + 3 wei → 적립", r.status === "paid", `${r.status} ${r.code ?? ""}`);
+
+/* 잔고 — 300 × 2 + 1000 + 50 + 70 + 20 */
 const cl = await onchain.readClaimable(A.address, NPT);
-check("A 받을 수 있는 잔고 = 1,600 NPT", cl === parseUnits("1600", 18), formatUnits(cl ?? 0n, 18));
+check("A 받을 수 있는 잔고 = 1,740 NPT", cl === parseUnits("1740", 18), formatUnits(cl ?? 0n, 18));
 const used = await onchain.readWorkUsed(cid, (await import("viem")).keccak256((await import("viem")).toHex(`tx:${goodTx.toLowerCase()}`)));
 check("체인에 근거 열쇠 tx:<해시> 가 남았다", used);
 
@@ -173,7 +220,7 @@ await pub.waitForTransactionReceipt({hash: lateTx});
 const {checkTxMission} = await import("../lib/server/txMission");
 const chainNow = await (await import("../lib/server/chainCampaign")).readChainCampaign(cid);
 const metas = await onchain.readCampaignMetasFor(chainNow!);
-const txMission = metas![0].terms[1].mission!;
+const txMission = metas!.find((m: any) => m.terms[1]?.mission)!.terms[1].mission!;
 const v = await checkTxMission({hash: lateTx, mission: txMission, recipient: A.address, deadline: chainNow!.deadline});
 check("마감 뒤 tx → tx_too_late", !v.ok && v.code === "tx_too_late", JSON.stringify(v));
 

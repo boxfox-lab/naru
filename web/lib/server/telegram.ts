@@ -186,7 +186,8 @@ export async function listAddedGroups(userId: number): Promise<AddedGroup[] | nu
     for (const u of body.result ?? []) {
       const m = u.my_chat_member;
       if (!m?.chat || m.from?.id !== userId) continue;
-      if (m.chat.type !== "group" && m.chat.type !== "supergroup") continue;
+      /* 채널도 받는다 — 봇이 채널 관리자면 `getChatMember` 로 구독자를 확인할 수 있다. 관리자가 아니면 추가 업데이트 자체가 없다 */
+      if (m.chat.type !== "group" && m.chat.type !== "supergroup" && m.chat.type !== "channel") continue;
       const status = m.new_chat_member?.status ?? "";
       const chat = String(m.chat.id);
       /* 봇을 뺐으면 목록에서 지운다 — 나중 업데이트가 이긴다 */

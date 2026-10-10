@@ -69,6 +69,24 @@ SESSION_SECRET=$NARU_SESSION_SECRET   # Credentials 'NARU_SESSION_SECRET'
 `ATTESTOR_PRIVATE_KEY`에는 **`NEXT_PUBLIC_`을 붙이지 말 것.** 붙이면 번들에 들어가
 브라우저로 나간다.
 
+### 디스코드 · 퀴즈 미션 (2026-10-10 추가)
+
+디스코드 서버 가입 미션(`discord_join`)은 아래 넷이 다 있어야 켜진다. 없으면 화면이 "디스코드 확인이 아직 설정되지
+않았어요" 를 띄운다. 디스코드 개발자 포털에서 앱 하나를 만들고 Bot 을 켠다 — 권한은 0 이다(멤버 조회만 한다).
+OAuth2 Redirect 에 `https://narupay.com/api/discord/callback` 과 `https://naru.compounding.co.kr/api/discord/callback` 을 넣는다.
+
+```bash
+DISCORD_CLIENT_ID=…                 # 앱 id (공개값)
+DISCORD_CLIENT_SECRET=$NARU_DISCORD_CLIENT_SECRET
+DISCORD_BOT_TOKEN=$NARU_DISCORD_BOT_TOKEN
+DISCORD_ID_SECRET=$NARU_DISCORD_ID_SECRET   # 32자 이상 · openssl rand -hex 32 · 한 번 정하면 안 바꾼다 (텔레그램과 같은 이유)
+```
+
+퀴즈(`quiz`)는 답을 서버 비밀로 HMAC 한다. `QUIZ_SECRET` 이 없으면 `SESSION_SECRET` 을 쓴다.
+⚠️ **이 값을 바꾸면 이미 예치한 퀴즈는 영영 맞힐 수 없다.** 세션 비밀을 돌릴 계획이 있으면 먼저 `QUIZ_SECRET` 을 따로 둔다.
+
+다른 체인을 읽는 미션(tx · 보유)은 키 없는 공개 RPC 를 쓴다 (`web/lib/chain/evmChains.ts`). 설정할 것이 없다.
+
 ### 텔레그램 미션 (M4 · 2026-10-05 추가)
 
 텔레그램 그룹 가입 미션(`telegram_join`)은 아래가 다 있어야 돈다. 하나라도 없으면 화면은

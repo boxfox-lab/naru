@@ -1,11 +1,14 @@
-import {useState} from "react";
+import {useEffect, useState} from "react";
 import {Button, Field, Input, Select} from "@/components/ui";
 import type {MissionDraft} from "@/lib/core/catalog";
-import {MANUAL_TASK_MAX} from "@/lib/core/mission";
+import {MANUAL_TASK_MAX, QUIZ_LIMITS} from "@/lib/core/mission";
+import {DEFAULT_MISSION_CHAIN, EVM_CHAINS} from "@/lib/chain/evmChains";
+import {readTokenInfo, toRawAmount, type TokenInfo} from "@/lib/chain/tokenInfo";
 import type {MissionTemplateId} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
 import {apiErrorText} from "@/lib/i18n/format";
-import {readTelegramGroups} from "@/remotes";
+import {lockQuizAnswers, readDiscordGuild, readTelegramGroups, resolveFarcasterTarget} from "@/remotes";
+import {FARCASTER_ACTIONS} from "@/lib/core/mission";
 import {TelegramLogin, telegramLoginReady} from "./TelegramLogin";
 
 /**
@@ -29,7 +32,15 @@ export function emptyDraft(template: MissionTemplateId, source = 0): MissionDraf
       return {template, reward: 200, slots: 100, chat: ""};
     case "onchain_tx":
       /* 미션을 넣은 시각부터의 tx 만 — 예치보다 조금 앞서지만 시즌 전에 쓴 tx 는 못 들어온다 */
-      return {template, reward: 500, slots: 100, perPerson: 1, to: "", since: Math.floor(Date.now() / 1000)};
+      return {template, reward: 500, slots: 100, perPerson: 1, to: "", since: Math.floor(Date.now() / 1000), chain: DEFAULT_MISSION_CHAIN};
+    case "hold":
+      return {template, reward: 300, slots: 100, chain: DEFAULT_MISSION_CHAIN, token: "", minRaw: ""};
+    case "quiz":
+      return {template, reward: 100, slots: 100, questions: [""]};
+    case "farcaster":
+      return {template, reward: 200, slots: 100, action: "follow"};
+    case "discord_join":
+      return {template, reward: 200, slots: 100, guild: ""};
     case "manual":
       return {template, reward: 1000, slots: 20, perPerson: 1, task: ""};
   }
@@ -115,10 +126,21 @@ export function MissionEditor({
           </Field>
           {draft.template === "onchain_tx" ? (
             <>
+              <ChainSelect value={draft.chain} onChange={(chain) => set({chain})} />
               <Field label={F.txTarget}>
                 <Input value={draft.to} placeholder="0x…" onChange={(e) => set({to: e.target.value.trim()})} />
               </Field>
               <p className="text-[12px] text-dim">{F.txHow}</p>
+              <Field label={F.txEvent}>
+                <Input value={draft.event ?? ""} placeholder="Swap(address,uint256)" onChange={(e) => set({event: e.target.value})} />
+              </Field>
+              <TokenAmount
+                chain={draft.chain}
+                tokenLabel={F.spendToken}
+                amountLabel={F.spendAmount}
+                token={draft.spendToken ?? ""}
+                onChange={(token, raw, label) => set({spendToken: token, spendRaw: raw, spendLabel: label})}
+              />
             </>
           ) : (
             <>
@@ -156,6 +178,18 @@ export function MissionEditor({
       ) : null}
 
       {draft.template === "telegram_join" ? <TelegramGroupPicker draft={draft} set={set} /> : null}
+
+      {draft.template === "hold" ? (
+        <div className="mt-3 space-y-3">
+          <ChainSelect value={draft.chain} onChange={(chain) => set({chain})} />
+          <TokenAmount chain={draft.chain} tokenLabel={F.holdToken} amountLabel={F.holdAmount} token={draft.token} onChange={(token, raw, label) => set({token, minRaw: raw, label})} />
+          <p className="text-[12px] text-dim">{F.holdHow}</p>
+        </div>
+      ) : null}
+
+      {draft.template === "quiz" ? <QuizFields draft={draft} set={set} /> : null}
+      {draft.template === "farcaster" ? <FarcasterFields draft={draft} set={set} /> : null}
+      {draft.template === "discord_join" ? <DiscordFields draft={draft} set={set} /> : null}
     </div>
   );
 }
@@ -209,7 +243,7 @@ function TelegramGroupPicker({draft, set}: {draft: Extract<MissionDraft, {templa
 /** 템플릿을 고르는 버튼 줄 */
 export function TemplatePicker({onPick}: {onPick: (template: MissionTemplateId) => void}) {
   const P = useT().project;
-  const list: MissionTemplateId[] = ["join", "tweet", "referral", "keep_post", "telegram_join", "onchain_tx", "manual"];
+  const list: MissionTemplateId[] = ["join", "tweet", "referral", "keep_post", "telegram_join", "discord_join", "farcaster", "onchain_tx", "hold", "quiz", "manual"];
   return (
     <div className="flex flex-wrap gap-2">
       {list.map((tpl) => (
@@ -217,6 +251,213 @@ export function TemplatePicker({onPick}: {onPick: (template: MissionTemplateId) 
           + {P.template[tpl]}
         </Button>
       ))}
+    </div>
+  );
+}
+
+function ChainSelect({value, onChange}: {value: number; onChange: (chain: number) => void}) {
+  const F = useT().project.admin.field;
+  return (
+    <Field label={F.chain}>
+      <Select value={value} onChange={(e) => onChange(Number(e.target.value))}>
+        {EVM_CHAINS.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </Select>
+    </Field>
+  );
+}
+
+/**
+ * 토큰 주소 + 사람이 읽는 양 → 최소 단위. 소수 자릿수는 그 체인에서 읽는다 (NFT 는 0).
+ * 양은 화면에만 두고 체인에 실리는 건 최소 단위 정수다 — 소수 자릿수를 다시 묻지 않고 대조하려고.
+ */
+function TokenAmount({
+  chain,
+  tokenLabel,
+  amountLabel,
+  token,
+  onChange,
+}: {
+  chain: number;
+  tokenLabel: string;
+  amountLabel: string;
+  token: string;
+  onChange: (token: string, raw: string, label: string) => void;
+}) {
+  const F = useT().project.admin.field;
+  const [amount, setAmount] = useState("");
+  const [info, setInfo] = useState<TokenInfo | null | "loading">(null);
+  useEffect(() => {
+    if (!/^0x[0-9a-fA-F]{40}$/.test(token)) return setInfo(null);
+    let live = true;
+    setInfo("loading");
+    readTokenInfo(chain, token).then((i) => live && setInfo(i));
+    return () => {
+      live = false;
+    };
+  }, [chain, token]);
+  const decimals = info && info !== "loading" ? info.decimals : null;
+  useEffect(() => {
+    const raw = decimals === null || !amount.trim() ? "" : toRawAmount(amount, decimals);
+    onChange(token, raw, raw && info && info !== "loading" ? `${amount.trim()} ${info.symbol}` : "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [amount, decimals]);
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <Field label={tokenLabel}>
+        <Input value={token} placeholder="0x…" onChange={(e) => onChange(e.target.value.trim(), "", "")} />
+      </Field>
+      <Field label={amountLabel}>
+        <Input value={amount} inputMode="decimal" onChange={(e) => setAmount(e.target.value)} />
+      </Field>
+      {info === null && /^0x[0-9a-fA-F]{40}$/.test(token) ? <p className="col-span-2 text-[12px] text-alert">{F.tokenUnreadable}</p> : null}
+      {info && info !== "loading" ? <p className="col-span-2 text-[12px] text-dim">{F.tokenFound(info.symbol, info.decimals)}</p> : null}
+    </div>
+  );
+}
+
+/** 퀴즈 — 문항은 체인 메타에, 답은 서버가 잠근 해시로만. 답을 고치면 잠금이 풀린다 */
+function QuizFields({draft, set}: {draft: Extract<MissionDraft, {template: "quiz"}>; set: (p: Partial<MissionDraft>) => void}) {
+  const t = useT();
+  const F = t.project.admin.field;
+  const [answers, setAnswers] = useState<string[]>(draft.questions.map(() => ""));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const edit = (questions: string[], next: string[]) => {
+    setAnswers(next);
+    set({questions, answerHash: undefined});
+  };
+  return (
+    <div className="mt-3 space-y-3">
+      <p className="text-[12px] text-dim">{F.quizHow}</p>
+      {draft.questions.map((q, i) => (
+        <div key={i} className="grid grid-cols-2 gap-3">
+          <Field label={F.quizQuestion(i + 1)}>
+            <Input value={q} maxLength={QUIZ_LIMITS.length} onChange={(e) => edit(draft.questions.map((x, j) => (j === i ? e.target.value : x)), answers)} />
+          </Field>
+          <Field label={F.quizAnswer}>
+            <Input value={answers[i] ?? ""} maxLength={QUIZ_LIMITS.length} onChange={(e) => edit(draft.questions, answers.map((x, j) => (j === i ? e.target.value : x)))} />
+          </Field>
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-2">
+        {draft.questions.length < QUIZ_LIMITS.questions ? (
+          <Button type="button" size="sm" variant="outline" onClick={() => edit([...draft.questions, ""], [...answers, ""])}>
+            {F.quizAdd}
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          size="sm"
+          disabled={busy || answers.some((a) => !a.trim()) || draft.questions.some((q) => !q.trim())}
+          onClick={async () => {
+            setBusy(true);
+            setError("");
+            const r = await lockQuizAnswers(answers);
+            setBusy(false);
+            if (r.status === "ok" && r.answerHash) set({answerHash: r.answerHash});
+            else setError(apiErrorText(t, r, r.status));
+          }}
+        >
+          {F.quizLock}
+        </Button>
+      </div>
+      {draft.answerHash ? <p className="text-[12px] text-tide">{F.quizLocked}</p> : null}
+      {error ? <p className="text-[12px] text-alert">{error}</p> : null}
+    </div>
+  );
+}
+
+/** Farcaster 대상 — 이름 · 캐스트 주소를 서버가 fid · 전체 해시로 풀어 미션에 싣는다 */
+function FarcasterFields({draft, set}: {draft: Extract<MissionDraft, {template: "farcaster"}>; set: (p: Partial<MissionDraft>) => void}) {
+  const t = useT();
+  const F = t.project.admin.field;
+  const [input, setInput] = useState(draft.label ?? "");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const follow = draft.action === "follow";
+  return (
+    <div className="mt-3 space-y-3">
+      <Field label={F.fcAction}>
+        <Select value={draft.action} onChange={(e) => set({action: e.target.value as typeof draft.action, fid: undefined, cast: undefined, label: undefined})}>
+          {FARCASTER_ACTIONS.map((a) => (
+            <option key={a} value={a}>
+              {t.project.fcAction[a]}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label={follow ? F.fcUser : F.fcCast}>
+        <div className="flex gap-2">
+          <Input
+            value={input}
+            placeholder={follow ? "@naru" : "https://farcaster.xyz/…/0x…"}
+            onChange={(e) => {
+              setInput(e.target.value);
+              set({fid: undefined, cast: undefined, label: undefined});
+            }}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={busy || !input.trim()}
+            onClick={async () => {
+              setBusy(true);
+              setError("");
+              const r = await resolveFarcasterTarget(follow ? {user: input} : {cast: input});
+              setBusy(false);
+              if (r.status === "ok" && r.fid) set({fid: r.fid, cast: r.cast, label: input.trim()});
+              else setError(apiErrorText(t, r, r.status));
+            }}
+          >
+            {F.fcResolve}
+          </Button>
+        </div>
+      </Field>
+      {draft.fid ? <p className="text-[12px] text-tide">{F.fcResolved(draft.fid)}</p> : null}
+      {error ? <p className="text-[12px] text-alert">{error}</p> : null}
+    </div>
+  );
+}
+
+/** 디스코드 서버 — 봇을 넣은 서버의 id. 이름이 뜨면 봇이 그 서버에 있다는 뜻이다 */
+function DiscordFields({draft, set}: {draft: Extract<MissionDraft, {template: "discord_join"}>; set: (p: Partial<MissionDraft>) => void}) {
+  const t = useT();
+  const F = t.project.admin.field;
+  const [invite, setInvite] = useState<string | null>(null);
+  const [found, setFound] = useState<{ok: boolean; text: string} | null>(null);
+  useEffect(() => {
+    readDiscordGuild().then((r) => (r.status === "ok" ? setInvite(r.invite ?? null) : setFound({ok: false, text: apiErrorText(t, r, r.status)})));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!/^\d{15,25}$/.test(draft.guild)) return setFound(null);
+    let live = true;
+    readDiscordGuild(draft.guild).then((r) => live && setFound(r.name ? {ok: true, text: F.dcFound(r.name)} : {ok: false, text: apiErrorText(t, r, r.status)}));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft.guild]);
+  return (
+    <div className="mt-3 space-y-3">
+      <p className="text-[12px] text-dim">{F.dcHow}</p>
+      {invite ? (
+        <a href={invite} target="_blank" rel="noreferrer" className="inline-block text-[13px] font-bold text-tide">
+          {F.dcInvite} ↗
+        </a>
+      ) : null}
+      <Field label={F.dcGuild}>
+        <Input value={draft.guild} inputMode="numeric" onChange={(e) => set({guild: e.target.value.trim()})} />
+      </Field>
+      {found ? <p className={`text-[12px] ${found.ok ? "text-tide" : "text-alert"}`}>{found.text}</p> : null}
+      <Field label={F.dcUrl}>
+        <Input value={draft.url ?? ""} placeholder="https://discord.gg/" onChange={(e) => set({url: e.target.value.trim() || undefined})} />
+      </Field>
     </div>
   );
 }

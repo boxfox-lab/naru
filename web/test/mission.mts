@@ -270,9 +270,9 @@ ok("tx 미션 예치 통과 · 주소는 소문자로 실린다", seasonProblem(
 ok("대문자 주소가 실린 tx 미션은 거부", missionProblem({...txMission, params: {...txMission.params, to: ROUTER.toUpperCase().replace("0X", "0x")}}) !== null);
 ok("since 없는 tx 미션은 거부", missionProblem({...txMission, params: {to: ROUTER}}) !== null);
 ok("tx 미션은 평판 모집이 아니어도 된다", missionAccessProblem("open", sTx.terms) === null);
-const facts = {status: "success" as const, from: USER, to: ROUTER, logAddresses: [], time: 2_000};
+const facts = {status: "success" as const, from: USER, to: ROUTER, logs: [] as any[], time: 2_000};
 ok("대상을 직접 부른 성공 tx 통과", judgeTx(facts, txMission, USER, 3_000).ok);
-ok("라우터를 거쳐 대상이 로그만 남겨도 통과", judgeTx({...facts, to: "0x" + "cc".repeat(20), logAddresses: [ROUTER.toUpperCase().replace("0X", "0x")]}, txMission, USER, 3_000).ok);
+ok("라우터를 거쳐 대상이 로그만 남겨도 통과", judgeTx({...facts, to: "0x" + "cc".repeat(20), logs: [{address: ROUTER.toUpperCase().replace("0X", "0x"), topics: [], data: "0x"}]}, txMission, USER, 3_000).ok);
 const code = (v: any) => (v.ok ? "ok" : v.code);
 ok("남이 보낸 tx 는 탈락", code(judgeTx(facts, txMission, "0x" + "dd".repeat(20), 3_000)) === "tx_not_sender");
 ok("실패한 tx 는 탈락", code(judgeTx({...facts, status: "reverted"}, txMission, USER, 3_000)) === "tx_failed");
@@ -288,6 +288,70 @@ ok("할 일이 비면 막는다", seasonProblem(seasonCampaign({...base, drafts:
 ok("할 일이 너무 길면 판정 불가로 거부", missionProblem({template: "manual", params: {task: "x".repeat(281)}, rules: []}) !== null);
 ok("1인 횟수 범위 밖은 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...manualDrafts[0], perPerson: 0}]}), [{...manualDrafts[0], perPerson: 0}] as any) === "per_person");
 ok("새 템플릿도 해시가 왕복에서 같다", missionHash(JSON.parse(JSON.stringify(txMission))) === missionHash(txMission));
+
+console.log("15) tx 조건 · 다른 체인 · 보유 · 퀴즈 · Farcaster · 디스코드");
+process.env.SESSION_SECRET ||= "test-session-secret-0123456789";
+const {spentBy} = await import("../lib/server/txMission.js");
+const {keccak256: k256, toHex: hx} = await import("viem");
+const TRANSFER = k256(hx("Transfer(address,address,uint256)"));
+const SWAP = "Swap(address,uint256)";
+const pad = (a: string) => "0x" + a.slice(2).padStart(64, "0");
+const USDT = "0x" + "ee".repeat(20);
+const amt = (n: bigint) => "0x" + n.toString(16).padStart(64, "0");
+const swapLogs = [
+  {address: USDT, topics: [TRANSFER, pad(USER), pad(ROUTER)], data: amt(60n)},
+  {address: USDT, topics: [TRANSFER, pad(USER), pad(ROUTER)], data: amt(50n)},
+  {address: USDT, topics: [TRANSFER, pad(ROUTER), pad(USER)], data: amt(999n)},
+  {address: ROUTER, topics: [k256(hx(SWAP))], data: "0x"},
+];
+ok("보낸 양은 참여자가 보낸 Transfer 만 더한다", spentBy(swapLogs, USDT, USER) === 110n);
+const evDrafts = [{...txDrafts[0], chain: 8453, event: "Swap(address, uint256)", spendToken: USDT, spendRaw: "100", spendLabel: "100 USDT"}];
+const sEv = seasonCampaign({...base, drafts: evDrafts});
+const evMission = sEv.terms[0].mission!;
+ok("체인 · 이벤트 · 보낸 양 조건이 실린다", seasonProblem(sEv, evDrafts as any) === null && evMission.params.chain === 8453 && evMission.params.event === SWAP);
+ok("이벤트 · 양을 다 만족하면 통과", judgeTx({...facts, logs: swapLogs}, evMission, USER, 3_000).ok);
+ok("이벤트가 없으면 tx_no_event", code(judgeTx({...facts, logs: swapLogs.slice(0, 2)}, evMission, USER, 3_000)) === "tx_no_event");
+ok("보낸 양이 모자라면 tx_too_small", code(judgeTx({...facts, logs: [swapLogs[0], swapLogs[3]]}, evMission, USER, 3_000)) === "tx_too_small");
+ok("지원 안 하는 체인은 거부", missionProblem({...evMission, params: {...evMission.params, chain: 999}}) !== null);
+ok("체인 칸 없는 옛 tx 미션은 GIWA 로 통과", missionProblem(txMission) === null);
+ok("이벤트 모양이 틀리면 예치 전에 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...evDrafts[0], event: "swap!"}]}), [{...evDrafts[0], event: "swap!"}] as any) === "tx_event");
+
+const holdDrafts = [{template: "hold", reward: 100, slots: 10, chain: 91342, token: USDT.toUpperCase().replace("0X", "0x"), minRaw: "1000000", label: "1 USDT"}];
+const sHold = seasonCampaign({...base, drafts: holdDrafts});
+ok("보유 미션 예치 통과 · 1인 1회 · 주소 소문자", seasonProblem(sHold, holdDrafts as any) === null && sHold.terms[0].perPerson === 1 && sHold.terms[0].mission!.params.token === USDT);
+ok("보유 양이 0 이면 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...holdDrafts[0], minRaw: "0"}]}), [{...holdDrafts[0], minRaw: "0"}] as any) === "hold_token");
+
+const {lockAnswers, matchAnswers} = await import("../lib/server/quiz.js");
+const locked = lockAnswers(["GIWA", "에스크로"]);
+ok("퀴즈 정답은 통과 (대소문자 · 공백 무시)", matchAnswers(locked.answerHash, ["  giwa ", "에스크로"]));
+ok("퀴즈 오답은 탈락", !matchAnswers(locked.answerHash, ["giwa", "escrow"]));
+ok("같은 답도 잠글 때마다 해시가 다르다 (소금을 서버가 고른다)", lockAnswers(["GIWA", "에스크로"]).answerHash !== locked.answerHash);
+const quizDrafts = [{template: "quiz", reward: 50, slots: 10, questions: ["체인은?", "돈은 어디에?"], answerHash: locked.answerHash}];
+const sQuiz = seasonCampaign({...base, drafts: quizDrafts});
+ok("퀴즈 예치 통과 · 메타에 답이 없다", seasonProblem(sQuiz, quizDrafts as any) === null && !JSON.stringify(sQuiz.terms[0].mission).includes("GIWA"));
+ok("답을 안 잠근 퀴즈는 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...quizDrafts[0], answerHash: undefined}]}), [{...quizDrafts[0], answerHash: undefined}] as any) === "quiz_unlocked");
+
+const {repliedTo} = await import("../lib/server/farcasterMission.js");
+const CAST = "0x" + "ab".repeat(20);
+ok("Farcaster 답글: 부모가 맞으면 통과", repliedTo({messages: [{data: {castAddBody: {parentCastId: {fid: 3, hash: CAST.toUpperCase().replace("0X", "0x")}}}}]}, {fid: 3, hash: CAST}));
+ok("Farcaster 답글: 다른 글이면 탈락", !repliedTo({messages: [{data: {castAddBody: {parentCastId: {fid: 4, hash: CAST}}}}]}, {fid: 3, hash: CAST}));
+const fcDrafts = [{template: "farcaster", reward: 20, slots: 10, action: "recast", fid: 3, cast: CAST, label: "https://farcaster.xyz/dwr/0xabab"}];
+ok("Farcaster 리캐스트 예치 통과", seasonProblem(seasonCampaign({...base, drafts: fcDrafts}), fcDrafts as any) === null);
+ok("리캐스트인데 캐스트가 없으면 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...fcDrafts[0], cast: undefined}]}), [{...fcDrafts[0], cast: undefined}] as any) === "fc_target");
+ok("팔로우는 캐스트 없이 통과", seasonProblem(seasonCampaign({...base, drafts: [{...fcDrafts[0], action: "follow", cast: undefined}]}), [{...fcDrafts[0], action: "follow", cast: undefined}] as any) === null);
+
+process.env.DISCORD_CLIENT_ID ||= "123456789012345678";
+const dc = await import("../lib/server/discord.js");
+const st = dc.signState({address: USER, campaignId: 1000001, termId: 2, back: "/naru"});
+ok("디스코드 state: 맞는 nonce 면 읽힌다", dc.readState(st.cookie, st.nonce)?.termId === 2);
+ok("디스코드 state: nonce 가 다르면 거절", dc.readState(st.cookie, "other") === null);
+ok("디스코드 state: 내용을 바꾸면 거절", dc.readState("x" + st.cookie, st.nonce) === null);
+ok("디스코드 계정 값은 같은 사람이면 같다", dc.discordIdentityHandle("1", "s".repeat(32)) === dc.discordIdentityHandle("1", "s".repeat(32)));
+const dcDrafts = [{template: "discord_join", reward: 100, slots: 10, guild: "123456789012345678", url: "https://discord.gg/naru"}];
+const sDc = seasonCampaign({...base, drafts: dcDrafts});
+ok("디스코드 미션 예치 통과 (평판 모집)", seasonProblem(sDc, dcDrafts as any) === null);
+ok("디스코드 미션은 평판 모집이어야 한다", missionAccessProblem("open", sDc.terms) !== null);
+ok("초대 링크가 디스코드가 아니면 거부", missionProblem({...sDc.terms[0].mission!, params: {guild: "123456789012345678", url: "https://evil.com/x"}}) !== null);
 
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);

@@ -14,7 +14,9 @@ import {amountText, resolveToken} from "@/lib/core/tokens";
 import type {Campaign, Term} from "@/lib/core/types";
 import {runFunding, type FundStep} from "@/lib/flows/funding";
 import {useT} from "@/lib/i18n";
-import {fetchChainCampaigns, grantMission, readMyProject} from "@/remotes";
+import {fetchChainCampaigns, grantMission, readMissionSubmissions, readMyProject} from "@/remotes";
+import type {SubmissionRow} from "@/lib/core/submission";
+import {safeHttpUrl} from "@/lib/utils/url";
 import {apiErrorText} from "@/lib/i18n/format";
 
 /**
@@ -238,6 +240,15 @@ function GrantPanel({c}: {c: Campaign}) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ok: boolean; text: string} | null>(null);
   const task = (i: number) => String(c.terms[i]?.mission?.params.task ?? "").slice(0, 40);
+  /* 들어온 제출 — 색인 서버의 공개 목록. 지급한 사람을 지우지는 않는다(지급 여부는 체인이 막는다) */
+  const [subs, setSubs] = useState<SubmissionRow[] | null | "error">(null);
+  useEffect(() => {
+    let live = true;
+    readMissionSubmissions(c.onchainId!, termId).then((r) => live && setSubs(r.items ?? "error"));
+    return () => {
+      live = false;
+    };
+  }, [c.onchainId, termId, note]);
   return (
     <div className="mt-4 rounded-xl border border-line-soft p-4">
       <p className="text-[14px] font-bold text-fg">{A.grantTitle}</p>
@@ -253,6 +264,35 @@ function GrantPanel({c}: {c: Campaign}) {
               ))}
             </Select>
           </Field>
+        ) : null}
+        {subs === "error" ? <p className="text-[12px] text-dim">{A.submissionsUnreadable}</p> : null}
+        {Array.isArray(subs) ? (
+          <div>
+            <p className="text-[12px] font-bold text-muted">{subs.length ? A.submissionsTitle(subs.length) : A.submissionsEmpty}</p>
+            <ul className="mt-1 max-h-64 space-y-1 overflow-y-auto">
+              {subs.map((s) => (
+                <li key={s.id} className="flex items-center justify-between gap-2 text-[12px]">
+                  <span className="min-w-0 truncate text-muted">
+                    {s.address.slice(0, 6)}…{s.address.slice(-4)} ·{" "}
+                    <a href={safeHttpUrl(s.url) ?? "#"} target="_blank" rel="noreferrer noopener" className="text-tide">
+                      {s.url}
+                    </a>
+                    {s.note ? ` · ${s.note}` : ""}
+                  </span>
+                  <button
+                    type="button"
+                    className="shrink-0 font-bold text-tide"
+                    onClick={() => {
+                      setTo(s.address);
+                      setRef(s.url);
+                    }}
+                  >
+                    {A.grantThis}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         ) : null}
         <Field label={A.grantTo}>
           <Input value={to} placeholder="0x… / @handle" onChange={(e) => setTo(e.target.value)} />

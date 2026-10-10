@@ -1,12 +1,14 @@
 import Link from "next/link";
-import {useState} from "react";
+import {useEffect, useState} from "react";
 import {Button, Input} from "@/components/ui";
 import {replyTarget, roomLeft, tweetDraft} from "@/lib/core/mission";
 import type {Campaign, Mission, Term} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
 import {apiErrorText} from "@/lib/i18n/format";
-import {claimTelegram, claimTxMission, joinCampaign, prepareClaim, requestPayout, submitClaim, type MissionStatusResponse} from "@/remotes";
-import {addressUrl, isV2, switchToGiwa, txUrl} from "@/lib/chain";
+import {claimFarcasterMission, claimHoldMission, claimQuizMission, claimTelegram, claimTxMission, joinCampaign, submitMissionWork, prepareClaim, requestPayout, submitClaim, type MissionStatusResponse} from "@/remotes";
+import {isV2, switchToGiwa, txUrl} from "@/lib/chain";
+import {chainAddressUrl} from "@/lib/chain/evmChains";
+import {submissionMessage} from "@/lib/core/submission";
 import {ensureWalletProvider} from "@/lib/chain/walletConnect";
 import {rawToTokenUnits} from "@/lib/chain/onchain";
 import {safeHttpUrl} from "@/lib/utils/url";
@@ -116,7 +118,11 @@ export function MissionActions({
   }
   if (mission.template === "telegram_join") return <TelegramAction id={id} termId={termId} mission={mission} viewer={viewer} />;
   if (mission.template === "onchain_tx") return <TxAction id={id} termId={termId} mission={mission} viewer={viewer} />;
-  if (mission.template === "manual") return <p className="mt-3 text-[13px] text-dim">{A.manualWait}</p>;
+  if (mission.template === "manual") return <SubmitWork id={id} termId={termId} />;
+  if (mission.template === "hold") return <HoldAction id={id} termId={termId} viewer={viewer} />;
+  if (mission.template === "discord_join") return <DiscordAction id={id} termId={termId} mission={mission} viewer={viewer} />;
+  if (mission.template === "farcaster") return <FarcasterAction id={id} termId={termId} mission={mission} viewer={viewer} />;
+  if (mission.template === "quiz") return <QuizAction id={id} termId={termId} mission={mission} viewer={viewer} />;
   if (mission.template === "keep_post") {
     const at = mine?.keepAvailableAt[termId] ?? null;
     if (at === null) return <p className="mt-3 text-[13px] text-dim">{A.keepLocked}</p>;
@@ -184,7 +190,7 @@ function TxAction({id, termId, mission, viewer}: {id: number; termId: number; mi
   const [note, setNote] = useState<{ok: boolean; text: string} | null>(null);
   return (
     <div className="mt-3 space-y-2">
-      <a href={addressUrl(String(mission.params.to))} target="_blank" rel="noreferrer" className="inline-block text-[13px] font-bold text-tide">
+      <a href={chainAddressUrl(mission.params.chain, String(mission.params.to))} target="_blank" rel="noreferrer" className="inline-block text-[13px] font-bold text-tide">
         {A.txOpen} ↗
       </a>
       <div className="flex gap-2">
@@ -210,6 +216,201 @@ function TxAction({id, termId, mission, viewer}: {id: number; termId: number; mi
         </Button>
       </div>
       {note ? <p className={`text-[12px] ${note.ok ? "text-tide" : "text-alert"}`}>{note.text}</p> : null}
+    </div>
+  );
+}
+
+/** 결과 한 줄 — 적립이면 적립 문구, 아니면 서버 코드를 문장으로 */
+function useResult(id: number, viewer: Viewer) {
+  const t = useT();
+  const A = t.project.act;
+  const [note, setNote] = useState<{ok: boolean; text: string} | null>(null);
+  const done = (r: {status: string; code?: string}, extra?: string) => {
+    if (r.status === "paid") {
+      setNote({ok: true, text: isV2(id) ? A.accruedNote : A.paid});
+      viewer.refresh();
+      return true;
+    }
+    setNote({ok: false, text: extra ?? apiErrorText(t, r, r.status)});
+    return false;
+  };
+  const line = note ? <p className={`text-[12px] ${note.ok ? "text-tide" : "text-alert"}`}>{note.text}</p> : null;
+  return {done, line, setNote};
+}
+
+function HoldAction({id, termId, viewer}: {id: number; termId: number; viewer: Viewer}) {
+  const A = useT().project.act;
+  const [busy, setBusy] = useState(false);
+  const {done, line} = useResult(id, viewer);
+  return (
+    <div className="mt-3 space-y-2">
+      <Button
+        size="sm"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          done(await claimHoldMission({campaignId: id, termId}));
+          setBusy(false);
+        }}
+      >
+        {busy ? A.checking : A.holdCheck}
+      </Button>
+      {line}
+    </div>
+  );
+}
+
+/**
+ * 디스코드 가입 확인 — 디스코드 로그인으로 갔다가 이 페이지로 돌아온다 (`?dc=<결과>`).
+ * 돌아온 결과는 이 항목의 카드에서 읽는다 — 페이지 위에 띄우면 어느 미션 얘기인지 모른다.
+ */
+function DiscordAction({id, termId, mission, viewer}: {id: number; termId: number; mission: Mission; viewer: Viewer}) {
+  const t = useT();
+  const A = t.project.act;
+  const [result, setResult] = useState<{ok: boolean; text: string} | null>(null);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const dc = q.get("dc");
+    if (!dc || q.get("dct") !== `${id}:${termId}`) return;
+    setResult(dc === "paid" ? {ok: true, text: isV2(id) ? A.accruedNote : A.paid} : {ok: false, text: apiErrorText(t, {code: dc}, dc)});
+    if (dc === "paid") viewer.refresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const url = safeHttpUrl(typeof mission.params.url === "string" ? mission.params.url : null);
+  const back = typeof window === "undefined" ? "/" : `${window.location.pathname}?dct=${id}:${termId}`;
+  return (
+    <div className="mt-3 space-y-2">
+      {url ? (
+        <a href={url} target="_blank" rel="noreferrer" className="inline-block text-[13px] font-bold text-tide">
+          {A.dcOpen} ↗
+        </a>
+      ) : null}
+      <div>
+        <a href={`/api/discord/start?c=${id}&t=${termId}&back=${encodeURIComponent(back)}`} className="inline-block text-[13px] font-bold text-tide">
+          {A.dcVerify} →
+        </a>
+      </div>
+      {result ? <p className={`text-[12px] ${result.ok ? "text-tide" : "text-alert"}`}>{result.text}</p> : null}
+    </div>
+  );
+}
+
+function FarcasterAction({id, termId, mission, viewer}: {id: number; termId: number; mission: Mission; viewer: Viewer}) {
+  const A = useT().project.act;
+  const [busy, setBusy] = useState(false);
+  const {done, line} = useResult(id, viewer);
+  const [noLink, setNoLink] = useState(false);
+  const label = String(mission.params.label ?? "");
+  const href = mission.params.action === "follow" ? `https://farcaster.xyz/${label.replace(/^@/, "")}` : safeHttpUrl(label);
+  return (
+    <div className="mt-3 space-y-2">
+      {href ? (
+        <a href={href} target="_blank" rel="noreferrer" className="inline-block text-[13px] font-bold text-tide">
+          {A.fcOpen} ↗
+        </a>
+      ) : null}
+      <div>
+        <Button
+          size="sm"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            const r = await claimFarcasterMission({campaignId: id, termId});
+            setBusy(false);
+            setNoLink(!done(r) && r.code === "fc_no_link");
+          }}
+        >
+          {busy ? A.checking : A.fcCheck}
+        </Button>
+      </div>
+      {line}
+      {/* 계정 연결은 프로필에서 한다 — 같은 화면이 X · Farcaster · 텔레그램 채널을 다 묶는다 */}
+      {noLink ? (
+        <Link href="/me/profile" className="inline-block text-[13px] font-bold text-tide">
+          {A.fcLink} →
+        </Link>
+      ) : null}
+    </div>
+  );
+}
+
+function QuizAction({id, termId, mission, viewer}: {id: number; termId: number; mission: Mission; viewer: Viewer}) {
+  const A = useT().project.act;
+  const questions = (mission.params.questions as string[]) ?? [];
+  const [answers, setAnswers] = useState<string[]>(questions.map(() => ""));
+  const [busy, setBusy] = useState(false);
+  const {done, line} = useResult(id, viewer);
+  return (
+    <div className="mt-3 space-y-2">
+      {questions.map((q, i) => (
+        <label key={i} className="block text-[13px] text-muted">
+          {i + 1}. {q}
+          <Input className="mt-1" value={answers[i]} aria-label={q} onChange={(e) => setAnswers(answers.map((x, j) => (j === i ? e.target.value : x)))} />
+        </label>
+      ))}
+      <Button
+        size="sm"
+        disabled={busy || answers.some((a) => !a.trim())}
+        onClick={async () => {
+          setBusy(true);
+          const r = await claimQuizMission({campaignId: id, termId, answers});
+          setBusy(false);
+          done(r, r.code === "quiz_wrong" ? A.quizWrong(r.left ?? 0) : undefined);
+        }}
+      >
+        {busy ? A.checking : A.quizSubmit}
+      </Button>
+      {line}
+    </div>
+  );
+}
+
+/**
+ * 프로젝트 확인 미션 제출 — 지갑으로 서명해 낸다. 서명은 색인 서버가 직접 확인한다 (`/api/mission/submissions`).
+ * 적립은 프로젝트가 관리 화면에서 한다 — 여기서는 "냈다" 까지다.
+ */
+function SubmitWork({id, termId}: {id: number; termId: number}) {
+  const t = useT();
+  const A = t.project.act;
+  const [url, setUrl] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ok: boolean; text: string} | null>(null);
+  return (
+    <div className="mt-3 space-y-2">
+      <p className="text-[13px] text-dim">{A.manualWait}</p>
+      <Input value={url} placeholder={A.submitUrl} aria-label={A.submitUrl} onChange={(e) => setUrl(e.target.value)} />
+      <Input value={note} maxLength={500} placeholder={A.submitNote} aria-label={A.submitNote} onChange={(e) => setNote(e.target.value)} />
+      <Button
+        size="sm"
+        disabled={busy || !url.trim()}
+        onClick={async () => {
+          setBusy(true);
+          setMsg(null);
+          try {
+            const provider = await ensureWalletProvider();
+            if (!provider) throw Object.assign(new Error("no wallet"), {code: "no_wallet"});
+            const [address] = (await provider.request({method: "eth_requestAccounts"})) as string[];
+            const issuedAt = Math.floor(Date.now() / 1000);
+            const body = {campaignId: id, termId, url: url.trim(), note: note.trim(), issuedAt};
+            const signature = (await provider.request({method: "personal_sign", params: [submissionMessage(body), address]})) as string;
+            const r = await submitMissionWork({...body, address, signature});
+            if (r.ok) {
+              setMsg({ok: true, text: r.duplicate ? A.submittedDup : A.submitted});
+              setUrl("");
+              setNote("");
+            } else setMsg({ok: false, text: apiErrorText(t, r, r.code ?? "")});
+          } catch (err) {
+            const code = (err as {code?: number | string})?.code;
+            setMsg({ok: false, text: code === 4001 ? A.claimFailed.rejected : code === "no_wallet" ? A.claimFailed.no_wallet : A.claimFailed.default});
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {busy ? A.submitting : A.submitWork}
+      </Button>
+      {msg ? <p className={`text-[12px] ${msg.ok ? "text-tide" : "text-alert"}`}>{msg.text}</p> : null}
     </div>
   );
 }

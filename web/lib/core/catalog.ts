@@ -39,7 +39,29 @@ export type MissionDraft =
   | {template: "keep_post"; reward: number; slots: number; days: number; source: number}
   | {template: "telegram_join"; reward: number; slots: number; chat: string; url?: string}
   /** `since` 는 미션을 만든 시각(초) — 그 전 tx 로는 못 받는다 */
-  | {template: "onchain_tx"; reward: number; slots: number; perPerson: number; to: string; since: number}
+  | {
+      template: "onchain_tx";
+      reward: number;
+      slots: number;
+      perPerson: number;
+      to: string;
+      since: number;
+      chain: number;
+      /** 대상이 남겨야 할 이벤트 서명 (선택) — `Swap(address,uint256,uint256)` */
+      event?: string;
+      /** 참여자가 이 토큰을 `spendRaw`(최소 단위) 이상 보냈어야 한다 (선택) */
+      spendToken?: string;
+      spendRaw?: string;
+      /** 화면에 보일 양 — "100 USDT". 판정에는 안 쓴다 */
+      spendLabel?: string;
+    }
+  /** `minRaw` 는 최소 단위 정수 문자열 — 화면이 소수 자릿수를 읽어 바꿔 넣는다 */
+  | {template: "hold"; reward: number; slots: number; chain: number; token: string; minRaw: string; label?: string}
+  /** `answerHash` 는 서버가 잠근 값 (`/api/mission/quiz-lock`). 답 자체는 저장하지 않는다 */
+  | {template: "quiz"; reward: number; slots: number; questions: string[]; answerHash?: string}
+  /** 대상은 화면이 미리 풀어 둔다 (`/api/mission/fc-target`) — 사람이 적은 이름 · 주소는 `label` 로만 남는다 */
+  | {template: "farcaster"; reward: number; slots: number; action: "follow" | "recast" | "reply"; fid?: number; cast?: string; label?: string}
+  | {template: "discord_join"; reward: number; slots: number; guild: string; url?: string}
   | {template: "manual"; reward: number; slots: number; perPerson: number; task: string};
 
 /** X 글 주소(`x.com/…/status/123`)나 id 에서 id 를 꺼낸다. 아니면 빈 문자열 */
@@ -67,6 +89,10 @@ const KIND: Record<MissionDraft["template"], TermKind> = {
   telegram_join: "post",
   onchain_tx: "post",
   manual: "post",
+  hold: "post",
+  quiz: "post",
+  farcaster: "post",
+  discord_join: "post",
 };
 
 export function draftMission(d: MissionDraft, copy: RuleCopy): Mission {
@@ -95,8 +121,37 @@ export function draftMission(d: MissionDraft, copy: RuleCopy): Mission {
       return {template: "keep_post", params: {source: d.source, days: d.days}, rules: []};
     case "telegram_join":
       return {template: "telegram_join", params: d.url ? {chat: d.chat, url: d.url} : {chat: d.chat}, rules: []};
-    case "onchain_tx":
-      return {template: "onchain_tx", params: {to: d.to.trim().toLowerCase(), since: d.since}, rules: []};
+    case "onchain_tx": {
+      const params: Mission["params"] = {to: d.to.trim().toLowerCase(), since: d.since, chain: d.chain};
+      if (d.event?.trim()) params.event = d.event.replace(/\s+/g, "");
+      if (d.spendToken?.trim() && d.spendRaw) {
+        params.spendToken = d.spendToken.trim().toLowerCase();
+        params.spendRaw = d.spendRaw;
+        if (d.spendLabel) params.spendLabel = d.spendLabel.slice(0, 60);
+      }
+      return {template: "onchain_tx", params, rules: []};
+    }
+    case "hold":
+      return {
+        template: "hold",
+        params: {chain: d.chain, token: d.token.trim().toLowerCase(), minRaw: d.minRaw, ...(d.label ? {label: d.label.slice(0, 60)} : {})},
+        rules: [],
+      };
+    case "discord_join":
+      return {template: "discord_join", params: d.url ? {guild: d.guild.trim(), url: d.url.trim()} : {guild: d.guild.trim()}, rules: []};
+    case "farcaster":
+      return {
+        template: "farcaster",
+        params: {
+          action: d.action,
+          fid: d.fid ?? 0,
+          ...(d.action !== "follow" && d.cast ? {cast: d.cast} : {}),
+          ...(d.label ? {label: d.label.slice(0, 120)} : {}),
+        },
+        rules: [],
+      };
+    case "quiz":
+      return {template: "quiz", params: {questions: d.questions.map((q) => q.trim()), answerHash: d.answerHash ?? ""}, rules: []};
     case "manual":
       return {template: "manual", params: {task: d.task.trim()}, rules: []};
   }
@@ -114,7 +169,12 @@ export function draftToTerm(d: MissionDraft, index: number, copy: RuleCopy): Ter
     schema: "naru.mission.v1",
     source: "",
     /* 우리 봇 · 프로젝트의 말이 근거인 것은 낮다. tx 는 누구나 체인에서 다시 확인한다 */
-    trust: d.template === "telegram_join" || d.template === "manual" ? "low" : d.template === "join" || d.template === "onchain_tx" ? "top" : "high",
+    trust:
+      d.template === "telegram_join" || d.template === "discord_join" || d.template === "manual" || d.template === "quiz"
+        ? "low"
+        : d.template === "join" || d.template === "onchain_tx" || d.template === "hold"
+          ? "top"
+          : "high",
     live: true,
     unitPrice: d.reward,
     maxUnits: d.slots,
@@ -191,6 +251,13 @@ export function seasonProblem(c: Campaign, drafts: MissionDraft[]): string | nul
     if ((d.template === "onchain_tx" || d.template === "manual") && (!Number.isSafeInteger(d.perPerson) || d.perPerson < 1 || d.perPerson > 100)) return "per_person";
     if (d.template === "onchain_tx" && !/^0x[0-9a-fA-F]{40}$/.test(d.to.trim())) return "tx_target";
     if (d.template === "manual" && !d.task.trim()) return "manual_task";
+    if (d.template === "onchain_tx" && d.event?.trim() && !/^[A-Za-z_][A-Za-z0-9_]*\([A-Za-z0-9_,\[\]() ]*\)$/.test(d.event.trim())) return "tx_event";
+    if (d.template === "onchain_tx" && d.spendToken?.trim() && (!/^0x[0-9a-fA-F]{40}$/.test(d.spendToken.trim()) || !/^[1-9]\d*$/.test(d.spendRaw ?? ""))) return "tx_spend";
+    if (d.template === "hold" && (!/^0x[0-9a-fA-F]{40}$/.test(d.token.trim()) || !/^[1-9]\d*$/.test(d.minRaw))) return "hold_token";
+    if (d.template === "quiz" && (d.questions.length === 0 || d.questions.some((q) => !q.trim()))) return "quiz_questions";
+    if (d.template === "quiz" && !d.answerHash) return "quiz_unlocked";
+    if (d.template === "farcaster" && (!d.fid || (d.action !== "follow" && !d.cast))) return "fc_target";
+    if (d.template === "discord_join" && !/^\d{15,25}$/.test(d.guild.trim())) return "discord_guild";
     if (d.template === "tweet" && ((d.reply?.trim() && !xPostId(d.reply)) || (d.quote?.trim() && !xPostId(d.quote)))) return "post_link";
   }
   if (!Number.isSafeInteger(c.eligibility.minFollowers) || c.eligibility.minFollowers < 0) return "min_followers";

@@ -368,6 +368,48 @@ export function claimTxMission(args: {campaignId: number; termId: number; hash: 
   return post<{status: string; code?: string; payTx?: string}>("/api/mission/tx", args);
 }
 
+/** 보유 미션 청구 — 세션 지갑의 잔고를 서버가 그 자리에서 읽는다 */
+export function claimHoldMission(args: {campaignId: number; termId: number}) {
+  return post<{status: string; code?: string; balance?: string}>("/api/mission/hold", args);
+}
+
+/** 퀴즈 청구. 틀리면 `left` 에 남은 시도 횟수 */
+export function claimQuizMission(args: {campaignId: number; termId: number; answers: string[]}) {
+  return post<{status: string; code?: string; left?: number}>("/api/mission/quiz", args);
+}
+
+/** 퀴즈 답 잠그기 — 미션을 만들 때. 답은 서버에 남지 않는다 */
+export function lockQuizAnswers(answers: string[]) {
+  return post<{status: string; code?: string; answerHash?: string}>("/api/mission/quiz-lock", {answers});
+}
+
+/** 프로젝트 확인 미션 제출 — 지갑 서명째로 색인 서버에 넘긴다 */
+export function submitMissionWork(args: {campaignId: number; termId: number; url: string; note: string; address: string; issuedAt: number; signature: string}) {
+  return post<{ok: boolean; code?: string; id?: string; duplicate?: boolean}>("/api/mission/submissions", args);
+}
+
+export async function readMissionSubmissions(campaignId: number, termId?: number) {
+  const q = new URLSearchParams({campaign: String(campaignId)});
+  if (termId !== undefined) q.set("term", String(termId));
+  const r = await fetch(`/api/mission/submissions?${q}`).catch(() => null);
+  return ((await r?.json().catch(() => null)) ?? {ok: false}) as {items?: import("@/lib/core/submission").SubmissionRow[]; ok?: boolean; code?: string};
+}
+
+export function claimFarcasterMission(args: {campaignId: number; termId: number}) {
+  return post<{status: string; code?: string}>("/api/mission/farcaster", args);
+}
+
+/** Farcaster 미션 대상 풀기 — 이름 → fid, 캐스트 주소 → 작성자 fid + 전체 해시 */
+export function resolveFarcasterTarget(args: {user?: string; cast?: string}) {
+  return post<{status: string; code?: string; fid?: number; cast?: string}>("/api/mission/fc-target", args);
+}
+
+/** 디스코드 봇 초대 링크 · 서버 id 확인 */
+export async function readDiscordGuild(id = "") {
+  const r = await fetch(`/api/discord/guild?id=${encodeURIComponent(id)}`).catch(() => null);
+  return ((await r?.json().catch(() => null)) ?? {status: "unavailable"}) as {status: string; code?: string; name?: string; invite?: string | null};
+}
+
 /** 프로젝트 확인 미션 지급 — 시즌을 예치한 지갑의 세션만 */
 export function grantMission(args: {campaignId: number; termId: number; to: string; ref?: string}) {
   return post<{status: string; code?: string; recipient?: string; payTx?: string}>("/api/mission/grant", args);

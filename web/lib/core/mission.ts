@@ -1,4 +1,5 @@
 import {keccak256, toHex} from "viem";
+import {evmChain} from "../chain/evmChains";
 import type {Mission, MissionTemplateId, Term} from "./types";
 
 /**
@@ -49,7 +50,28 @@ export function stableJson(value: unknown): string {
 }
 
 /** 판정기가 있는 템플릿. 여기 없는 템플릿은 예치도 지급도 안 된다 */
-export const MISSION_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "join", "referral", "keep_post", "telegram_join", "onchain_tx", "manual"];
+export const MISSION_TEMPLATES: readonly MissionTemplateId[] = [
+  "tweet",
+  "join",
+  "referral",
+  "keep_post",
+  "telegram_join",
+  "onchain_tx",
+  "manual",
+  "hold",
+  "quiz",
+  "farcaster",
+  "discord_join",
+];
+
+export const FARCASTER_ACTIONS = ["follow", "recast", "reply"] as const;
+
+/** 퀴즈 문항 수 · 문항 길이 상한 */
+export const QUIZ_LIMITS = {questions: 5, length: 200};
+
+const LOWER_ADDRESS = /^0x[0-9a-f]{40}$/;
+const POSITIVE_INT = /^[1-9]\d{0,77}$/;
+const EVENT_SIG = /^[A-Za-z_][A-Za-z0-9_]*\([A-Za-z0-9_,\[\]() ]*\)$/;
 
 /** 할 일 문장의 길이 상한 — 체인 메타에 실린다 */
 export const MANUAL_TASK_MAX = 280;
@@ -112,7 +134,7 @@ export function missionTermsProblem(
  */
 function crossTermProblem(terms: Pick<Term, "mission" | "perPerson">[], i: number): string | null {
   const m = terms[i].mission!;
-  if ((m.template === "join" || m.template === "telegram_join") && terms[i].perPerson !== 1) return `${m.template} is once per person`;
+  if (["join", "telegram_join", "discord_join", "hold", "quiz", "farcaster"].includes(m.template) && terms[i].perPerson !== 1) return `${m.template} is once per person`;
   if (m.template === "referral" || m.template === "keep_post") {
     const src = m.params.source;
     if (typeof src !== "number" || src === i) return "source must point at another term";
@@ -144,7 +166,7 @@ export function referralGroup(terms: {mission?: Mission}[], source: number): num
  * 아무나(Open) 받으면 지갑만 새로 만들어 참여 보상을 털어 간다. 예치 뒤 못 바꾸므로 여기서 막는다.
  */
 export function missionAccessProblem(access: string, terms: Pick<Term, "mission">[]): string | null {
-  const gated = terms.some((t) => ["join", "referral", "telegram_join"].includes(t.mission?.template ?? ""));
+  const gated = terms.some((t) => ["join", "referral", "telegram_join", "discord_join"].includes(t.mission?.template ?? ""));
   return gated && access !== "reputation" ? "join, referral and telegram missions need reputation access" : null;
 }
 
@@ -185,8 +207,40 @@ export function missionProblem(mission: Mission): string | null {
     }
     if (mission.template === "onchain_tx") {
       /* 대소문자가 섞이면 같은 주소가 다른 해시가 된다 — 소문자만 받는다 */
-      if (typeof mission.params.to !== "string" || !/^0x[0-9a-f]{40}$/.test(mission.params.to)) return "onchain_tx needs to (lowercase address)";
+      if (!LOWER_ADDRESS.test(String(mission.params.to))) return "onchain_tx needs to (lowercase address)";
       if (!Number.isSafeInteger(mission.params.since) || (mission.params.since as number) <= 0) return "onchain_tx needs since (unix seconds)";
+      if (!evmChain(mission.params.chain)) return "onchain_tx chain is not supported";
+      const ev = mission.params.event;
+      if (ev !== undefined && (typeof ev !== "string" || !EVENT_SIG.test(ev))) return "onchain_tx event must look like Name(type,type)";
+      const {spendToken, spendRaw} = mission.params;
+      if ((spendToken === undefined) !== (spendRaw === undefined)) return "onchain_tx spendToken and spendRaw go together";
+      if (spendToken !== undefined && (!LOWER_ADDRESS.test(String(spendToken)) || !POSITIVE_INT.test(String(spendRaw)))) return "onchain_tx spend needs a token and a positive raw amount";
+      const sl = mission.params.spendLabel;
+      if (sl !== undefined && (typeof sl !== "string" || sl.length > 60)) return "onchain_tx spendLabel is up to 60 chars";
+    }
+    if (mission.template === "hold") {
+      if (!evmChain(mission.params.chain) || mission.params.chain === undefined) return "hold needs a supported chain";
+      if (!LOWER_ADDRESS.test(String(mission.params.token))) return "hold needs token (lowercase address)";
+      if (!POSITIVE_INT.test(String(mission.params.minRaw))) return "hold needs minRaw (positive integer string)";
+      if (mission.params.label !== undefined && (typeof mission.params.label !== "string" || mission.params.label.length > 60)) return "hold label is up to 60 chars";
+    }
+    if (mission.template === "discord_join") {
+      if (typeof mission.params.guild !== "string" || !/^\d{15,25}$/.test(mission.params.guild)) return "discord_join needs guild (server id)";
+      const url = mission.params.url;
+      if (url !== undefined && (typeof url !== "string" || !/^https:\/\/(discord\.gg|discord\.com\/invite)\/[A-Za-z0-9-]+$/.test(url))) return "discord_join url must be a discord invite";
+    }
+    if (mission.template === "farcaster") {
+      const {action, fid, cast, label} = mission.params;
+      if (!FARCASTER_ACTIONS.includes(action as never)) return "farcaster action must be follow, recast or reply";
+      if (!Number.isSafeInteger(fid) || (fid as number) <= 0) return "farcaster needs fid";
+      if (action !== "follow" && (typeof cast !== "string" || !/^0x[0-9a-f]{40}$/.test(cast))) return "farcaster recast/reply needs cast (full hash)";
+      if (label !== undefined && (typeof label !== "string" || label.length > 120)) return "farcaster label is up to 120 chars";
+    }
+    if (mission.template === "quiz") {
+      const qs = mission.params.questions;
+      if (!Array.isArray(qs) || qs.length < 1 || qs.length > QUIZ_LIMITS.questions) return `quiz needs 1..${QUIZ_LIMITS.questions} questions`;
+      if (!qs.every((q) => typeof q === "string" && q.trim() && q.length <= QUIZ_LIMITS.length)) return "quiz questions must be non-empty strings";
+      if (typeof mission.params.answerHash !== "string" || !/^0x[0-9a-f]{64}$/.test(mission.params.answerHash)) return "quiz needs answerHash";
     }
     if (mission.template === "manual") {
       const task = mission.params.task;
