@@ -93,6 +93,7 @@ export const errors = {
   grant_not_owner: "이 시즌을 예치한 지갑으로 로그인해야 지급할 수 있어요.",
   grant_bad_recipient: "받을 사람을 찾지 못했어요. 지갑 주소나, X 를 연결한 사람의 @핸들을 넣어 주세요.",
   grant_bad_ref: "근거는 200자까지예요.",
+  work_used: "이미 적립된 근거예요. 같은 tx · 같은 근거로는 한 번만 받아요.",
   grant_not_joined: "이 사람은 아직 시즌에 참여하지 않았어요.",
   membership_unreadable: "참여 기록을 지금 읽지 못했어요. 잠시 뒤 다시 눌러 주세요.",
   cap_unreadable: "받은 건수를 지금 읽지 못했어요. 잠시 뒤 다시 눌러 주세요.",

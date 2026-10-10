@@ -61,6 +61,7 @@ export const errors: typeof Ko = {
   grant_not_owner: "Sign in with the wallet that funded this season to pay out.",
   grant_bad_recipient: "Couldn't find the recipient. Enter a wallet address or the @handle of someone who linked X.",
   grant_bad_ref: "The reference is up to 200 characters.",
+  work_used: "This was already credited. The same tx or reference pays only once.",
   grant_not_joined: "This person hasn't joined the season yet.",
   membership_unreadable: "Couldn't read your join record right now. Try again shortly.",
   cap_unreadable: "Couldn't read how many you've received. Try again shortly.",

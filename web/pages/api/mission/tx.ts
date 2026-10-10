@@ -1,7 +1,7 @@
 import type {NextApiRequest, NextApiResponse} from "next";
-import type {Address} from "viem";
-import {isAddress} from "@/lib/chain";
-import {readCampaignMetasFor, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
+import {keccak256, toHex, type Address} from "viem";
+import {isAddress, isV2} from "@/lib/chain";
+import {readCampaignMetasFor, readMembership, readUnitsClaimed, readWorkUsed} from "@/lib/chain/onchain";
 import {roomLeft} from "@/lib/core/mission";
 import {attestorReady, revertCode} from "@/lib/server/attestor";
 import {readChainCampaign} from "@/lib/server/chainCampaign";
@@ -67,11 +67,17 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (claimed === null) return res.status(200).json({status: "unavailable", code: "cap_unreadable"});
   if (roomLeft(chain.terms[termId].maxUnits, claimed) === 0) return res.status(200).json({status: "cap_reached", code: "unit_cap_reached"});
 
+  /* 이미 쓴 tx — 체인이 막지만, 막히기 전에 알려 준다 (지급 시뮬레이션이 되돌려지면 화면엔 "실패" 만 남는다) */
+  const evidence = `tx:${hash.toLowerCase()}`;
+  if (isV2(campaignId) && (await readWorkUsed(campaignId, keccak256(toHex(evidence))).catch(() => false))) {
+    return res.status(200).json({status: "used", code: "work_used"});
+  }
+
   const verdict = await checkTxMission({hash, mission, recipient: recipient as Address, deadline: chain.deadline});
   if (!verdict.ok) return res.status(200).json({status: verdict.code === "tx_unreadable" ? "unavailable" : "rejected", code: verdict.code});
 
   try {
-    const result = await payMission({chain, termId, recipient: recipient as Address, mission, evidence: `tx:${hash.toLowerCase()}`});
+    const result = await payMission({chain, termId, recipient: recipient as Address, mission, evidence});
     return res.status(200).json({status: "paid", ...result});
   } catch (err) {
     const message = (err as Error).message ?? "payout failed";

@@ -1,7 +1,7 @@
 import type {NextApiRequest, NextApiResponse} from "next";
-import type {Address} from "viem";
-import {isAddress} from "@/lib/chain";
-import {readCampaignMetasFor, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
+import {keccak256, toHex, type Address} from "viem";
+import {isAddress, isV2} from "@/lib/chain";
+import {readCampaignMetasFor, readMembership, readUnitsClaimed, readWorkUsed} from "@/lib/chain/onchain";
 import {roomLeft} from "@/lib/core/mission";
 import {attestorReady, revertCode} from "@/lib/server/attestor";
 import {readChainCampaign} from "@/lib/server/chainCampaign";
@@ -76,8 +76,12 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (roomLeft(chain.terms[termId].maxUnits, claimed) === 0) return res.status(200).json({status: "cap_reached", code: "unit_cap_reached"});
 
   const key = typeof ref === "string" && ref.trim() ? ref.trim() : `#${claimed}`;
+  const evidence = `manual:${recipient.toLowerCase()}:${key}`;
+  if (isV2(campaignId) && (await readWorkUsed(campaignId, keccak256(toHex(evidence))).catch(() => false))) {
+    return res.status(200).json({status: "used", code: "work_used"});
+  }
   try {
-    const result = await payMission({chain, termId, recipient, mission, evidence: `manual:${recipient.toLowerCase()}:${key}`});
+    const result = await payMission({chain, termId, recipient, mission, evidence});
     return res.status(200).json({status: "paid", recipient, ...result});
   } catch (err) {
     const message = (err as Error).message ?? "payout failed";

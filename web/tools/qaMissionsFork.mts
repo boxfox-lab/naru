@@ -1,0 +1,181 @@
+/**
+ * 새 미션(온체인 tx · 프로젝트 확인)을 GIWA 포크에서 **API 핸들러째로** 관통시킨다.
+ * 시즌 예치 · 메타 발급(EAS) · 참여 · `/api/mission/tx` · `/api/mission/grant` · 적립 잔고까지.
+ * 키가 필요 없다 — 어테스터는 새로 만들고, v2 소유자를 impersonate 해서 믿는 어테스터로 올린다.
+ *
+ *   anvil --fork-url https://sepolia-rpc.giwa.io --fork-block-number <머리-10> --port 8547 --silent &
+ *   cd web && npx tsx tools/qaMissionsFork.mts
+ */
+import {createTestClient, createPublicClient, createWalletClient, http, parseAbi, parseUnits, formatUnits, type Hex, type Address} from "viem";
+import {generatePrivateKey, privateKeyToAccount} from "viem/accounts";
+
+const RPC = "http://127.0.0.1:8547";
+const V2 = "0x431333FF1FacB1224b30d13155FAc87Adf468Aa0" as Address;
+const NPT = "0x00B127084a80E4762037ACdc17ccC61F6E075b7B" as Address;
+const OWNER = "0x27FcceD6B858ACD6d620D72a546C66623cA9755E" as Address;
+
+const brand = privateKeyToAccount(generatePrivateKey());
+const A = privateKeyToAccount(generatePrivateKey());
+const B = privateKeyToAccount(generatePrivateKey());
+const D = privateKeyToAccount(generatePrivateKey());
+const attKey = generatePrivateKey();
+const attAcc = privateKeyToAccount(attKey);
+
+Object.assign(process.env, {
+  NEXT_PUBLIC_GIWA_RPC: RPC,
+  NEXT_PUBLIC_ESCROW_ADDRESS: "0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251",
+  SOCIAL_SCHEMA_UID: "0xf0ca456e54eaa1c6ed15c2b6967fa5a60c1c47d1718532bfc20f46fc489591df",
+  CREDENTIAL_SCHEMA_UID: "0x5ff3603d2f569ee5324167478fe051361d1b41d64468c580530777098abcabab",
+  INDEXER_URL: "",
+  ATTESTOR_PRIVATE_KEY: attKey,
+  NEXT_PUBLIC_ATTESTOR_ADDRESS: attAcc.address,
+  SESSION_SECRET: "qa-session-secret-0123456789",
+  NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID: "",
+});
+
+const chain = {id: 91342, name: "fork", nativeCurrency: {name: "E", symbol: "E", decimals: 18}, rpcUrls: {default: {http: [RPC]}}} as const;
+const test = createTestClient({chain, mode: "anvil", transport: http(RPC)});
+const pub = createPublicClient({chain, transport: http(RPC)});
+
+let pass = 0, failN = 0;
+function check(name: string, ok: boolean, extra = "") {
+  console.log(`${ok ? "✅" : "❌"} ${name}${extra ? " — " + extra : ""}`);
+  ok ? pass++ : failN++;
+}
+
+for (const a of [attAcc.address, brand.address, A.address, B.address, OWNER]) await test.setBalance({address: a, value: parseUnits("10", 18)});
+await test.impersonateAccount({address: OWNER});
+const ownerW = createWalletClient({account: OWNER, chain, transport: http(RPC)});
+await pub.waitForTransactionReceipt({hash: await ownerW.writeContract({address: V2, abi: parseAbi(["function setTrustedAttestor(address,bool)"]), functionName: "setTrustedAttestor", args: [attAcc.address, true]})});
+
+const {fundCampaign, publishCampaignMeta} = await import("../lib/chain/fund");
+const {seasonCampaign, seasonProblem} = await import("../lib/core/catalog");
+const att = await import("../lib/server/attestor");
+const onchain = await import("../lib/chain/onchain");
+const {signSession, newSession} = await import("../lib/server/session");
+const txApi = (await import("../pages/api/mission/tx")).default;
+const grantApi = (await import("../pages/api/mission/grant")).default;
+
+const bw = createWalletClient({account: brand, chain, transport: http(RPC)});
+const provider = {
+  async request({method, params}: {method: string; params?: unknown[]}) {
+    if (method === "eth_call") { const [c] = params as [{to: Hex; data: Hex}]; return (await pub.call({to: c.to, data: c.data})).data ?? "0x"; }
+    if (method === "eth_sendTransaction") { const [t] = params as [{to: Hex; data: Hex}]; return bw.sendTransaction({to: t.to, data: t.data}); }
+    if (method === "eth_getTransactionReceipt") { try { const r = await pub.getTransactionReceipt({hash: (params as [Hex])[0]}); return {status: r.status === "success" ? "0x1" : "0x0"}; } catch (e) { if (process.env.QA_DEBUG) console.log("receipt?", (e as Error).message.slice(0, 160)); return null; } }
+    if (method === "eth_chainId") return "0x164ce";
+    if (method === "eth_accounts" || method === "eth_requestAccounts") return [brand.address];
+    if (method === "eth_signTypedData_v4") { const [, json] = params as [string, string]; const d = JSON.parse(json); delete d.types.EIP712Domain; return brand.signTypedData(d); }
+    throw new Error(method);
+  },
+};
+
+const erc20 = parseAbi(["function mint(address,uint256)", "function transfer(address,uint256) returns (bool)", "function balanceOf(address) view returns (uint256)"]);
+await pub.waitForTransactionReceipt({hash: await bw.writeContract({address: NPT, abi: erc20, functionName: "mint", args: [brand.address, parseUnits("100000", 18)]})});
+await pub.waitForTransactionReceipt({hash: await bw.writeContract({address: NPT, abi: erc20, functionName: "mint", args: [A.address, parseUnits("10", 18)]})});
+
+/* 시즌 — 카탈로그(화면과 같은 경로)로 만든다. tx 대상은 NPT 컨트랙트, 1인 2회 */
+const now = Number((await pub.getBlock()).timestamp);
+const COPY = {tags: () => "", code: () => "", disclosure: "", noPromise: "", reply: () => "", quote: () => ""};
+const drafts: any[] = [
+  {template: "join", reward: 100, slots: 10},
+  {template: "onchain_tx", reward: 300, slots: 10, perPerson: 2, to: NPT, since: now - 60},
+  {template: "manual", reward: 1000, slots: 5, perPerson: 1, task: "밈을 만들어 텔레그램에 올리기"},
+];
+const season = seasonCampaign({brand: "QA", title: "QA missions", token: {symbol: "NPT", address: NPT, decimals: 18}, days: 7, minFollowers: 0, drafts, copy: COPY});
+check("카탈로그 시즌 검사 통과", seasonProblem(season, drafts) === null, String(seasonProblem(season, drafts)));
+season.status = "active";
+const funded = await fundCampaign(provider as any, brand.address, season);
+check("예치 → v2", !!funded.onChain && (funded.onchainId ?? 0) >= 1_000_000, `#${funded.onchainId} ${funded.error ?? ""}`);
+const cid = funded.onchainId!;
+const meta = await publishCampaignMeta(provider as any, brand.address, season, cid, 18);
+check("미션 메타 발급 (EAS)", !meta.error, meta.error ?? "");
+
+/* API 를 부르는 모양 — Next 의 req · res 를 흉내 낸다 */
+const cookie = (addr: Address) => ({naru_session: signSession(newSession(`qa-${addr}`, "", addr))});
+async function call(api: any, who: Address | null, body: object) {
+  let status = 200, json: any = null;
+  const res: any = {status(c: number) { status = c; return res; }, json(j: any) { json = j; return res; }, setHeader() {}};
+  await api({method: "POST", body, headers: {}, cookies: who ? cookie(who) : {}} as any, res);
+  return {http: status, ...(json ?? {})};
+}
+
+/* 참여 (A 만) */
+const cred = {score: 0, followers: 50, category: "", platform: "X"};
+await att.joinOnchain({campaignId: cid, influencer: A.address, credential: cred});
+
+/* tx 재료 — A 가 NPT 를 보낸 tx(대상 = NPT), 대상과 무관한 tx, B 가 보낸 tx */
+const aw = createWalletClient({account: A, chain, transport: http(RPC)});
+const goodTx = await aw.writeContract({address: NPT, abi: erc20, functionName: "transfer", args: [D.address, 1n]});
+await pub.waitForTransactionReceipt({hash: goodTx});
+const goodTx2 = await aw.writeContract({address: NPT, abi: erc20, functionName: "transfer", args: [D.address, 2n]});
+await pub.waitForTransactionReceipt({hash: goodTx2});
+const goodTx3 = await aw.writeContract({address: NPT, abi: erc20, functionName: "transfer", args: [D.address, 3n]});
+await pub.waitForTransactionReceipt({hash: goodTx3});
+const plainTx = await aw.sendTransaction({to: D.address, value: 1n});
+await pub.waitForTransactionReceipt({hash: plainTx});
+const bTx = await createWalletClient({account: B, chain, transport: http(RPC)}).sendTransaction({to: NPT, data: "0x70a08231" + "0".repeat(24) + D.address.slice(2) as Hex});
+await pub.waitForTransactionReceipt({hash: bTx});
+
+const tx = (who: Address | null, hash: string) => call(txApi, who, {campaignId: cid, termId: 1, hash});
+let r = await tx(A.address, goodTx);
+check("tx 미션: 대상을 쓴 내 tx → 적립", r.status === "paid", JSON.stringify(r).slice(0, 160));
+r = await tx(A.address, goodTx);
+check("tx 미션: 같은 tx 다시 → work_used (체인을 먼저 읽는다)", r.code === "work_used", `${r.status} ${r.code ?? ""}`);
+r = await tx(A.address, plainTx);
+check("tx 미션: 대상과 무관한 tx → tx_wrong_target", r.code === "tx_wrong_target", r.code);
+r = await tx(A.address, bTx);
+check("tx 미션: 남이 보낸 tx → tx_not_sender", r.code === "tx_not_sender", r.code);
+r = await tx(A.address, "0x" + "12".repeat(32));
+check("tx 미션: 없는 tx → tx_not_found", r.code === "tx_not_found", r.code);
+r = await tx(A.address, "0x1234");
+check("tx 미션: 해시 모양 아님 → tx_bad_hash", r.code === "tx_bad_hash", r.code);
+r = await tx(B.address, bTx);
+check("tx 미션: 참여 안 한 사람 → join_first", r.code === "join_first", r.code);
+r = await tx(null, goodTx2);
+check("tx 미션: 로그인 안 함 → 401", r.http === 401, String(r.http));
+r = await tx(A.address, goodTx2);
+check("tx 미션: 두 번째 tx → 적립 (1인 2회)", r.status === "paid", `${r.status} ${r.code ?? ""}`);
+r = await tx(A.address, goodTx3);
+check("tx 미션: 세 번째 → 상한", r.code === "unit_cap_reached", r.code);
+r = await call(txApi, A.address, {campaignId: cid, termId: 2, hash: goodTx3});
+check("tx 미션 입구로 다른 템플릿 → wrong_template", r.code === "wrong_template", r.code);
+
+/* 프로젝트 확인 지급 */
+const grant = (who: Address | null, to: string, ref?: string, termId = 2) => call(grantApi, who, {campaignId: cid, termId, to, ref});
+r = await grant(A.address, A.address, "meme-1");
+check("지급: 예치 지갑이 아니면 403", r.http === 403 && r.code === "grant_not_owner", `${r.http} ${r.code}`);
+r = await grant(brand.address, B.address, "meme-b");
+check("지급: 참여 안 한 사람 → grant_not_joined", r.code === "grant_not_joined", r.code);
+r = await grant(brand.address, "@nobody_qa_xyz", "meme-x");
+check("지급: 모르는 핸들 → grant_bad_recipient", r.code === "grant_bad_recipient", r.code);
+r = await grant(brand.address, "not an address", "meme-x");
+check("지급: 주소도 핸들도 아님 → grant_bad_recipient", r.code === "grant_bad_recipient", r.code);
+r = await grant(brand.address, A.address, "x".repeat(201));
+check("지급: 근거 200자 초과 → grant_bad_ref", r.code === "grant_bad_ref", r.code);
+r = await grant(brand.address, A.address, "meme-1", 1);
+check("지급 입구로 tx 미션 → wrong_template", r.code === "wrong_template", r.code);
+r = await grant(brand.address, A.address, "meme-1");
+check("지급: 예치 지갑 → 적립", r.status === "paid" && r.recipient?.toLowerCase() === A.address.toLowerCase(), JSON.stringify(r).slice(0, 160));
+r = await grant(brand.address, A.address, "meme-1");
+check("지급: 다시 → 막힘 (1인 1회)", r.status !== "paid", `${r.status} ${r.code ?? ""}`);
+
+/* 잔고 — 300 × 2 + 1000 */
+const cl = await onchain.readClaimable(A.address, NPT);
+check("A 받을 수 있는 잔고 = 1,600 NPT", cl === parseUnits("1600", 18), formatUnits(cl ?? 0n, 18));
+const used = await onchain.readWorkUsed(cid, (await import("viem")).keccak256((await import("viem")).toHex(`tx:${goodTx.toLowerCase()}`)));
+check("체인에 근거 열쇠 tx:<해시> 가 남았다", used);
+
+/* 마감 뒤 tx 는 막힌다 */
+await test.increaseTime({seconds: 8 * 86400});
+await test.mine({blocks: 1});
+const lateTx = await aw.writeContract({address: NPT, abi: erc20, functionName: "transfer", args: [D.address, 4n]});
+await pub.waitForTransactionReceipt({hash: lateTx});
+const {checkTxMission} = await import("../lib/server/txMission");
+const chainNow = await (await import("../lib/server/chainCampaign")).readChainCampaign(cid);
+const metas = await onchain.readCampaignMetasFor(chainNow!);
+const txMission = metas![0].terms[1].mission!;
+const v = await checkTxMission({hash: lateTx, mission: txMission, recipient: A.address, deadline: chainNow!.deadline});
+check("마감 뒤 tx → tx_too_late", !v.ok && v.code === "tx_too_late", JSON.stringify(v));
+
+console.log(`\n${pass} passed · ${failN} failed`);
+process.exit(failN ? 1 : 0);
