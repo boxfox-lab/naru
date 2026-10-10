@@ -7,6 +7,7 @@ import {SharedModule} from "@shared/shared.module";
 import {ChainModule} from "@module/chain/chain.module";
 import {IndexerModule} from "@module/indexer/indexer.module";
 import {ReadModule} from "@module/read/read.module";
+import {SubmissionModule} from "@module/submission/submission.module";
 import {HealthController} from "./health.controller";
 
 @Module({
@@ -28,6 +29,7 @@ import {HealthController} from "./health.controller";
     ChainModule,
     IndexerModule,
     ReadModule,
+    SubmissionModule,
   ],
   controllers: [HealthController],
 })

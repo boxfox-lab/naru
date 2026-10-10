@@ -1,0 +1,189 @@
+import {HttpException} from "@nestjs/common";
+import {privateKeyToAccount} from "viem/accounts";
+import {MAX_PER_PARTICIPANT, RATE_LIMIT_PER_MIN, SubmissionService} from "./submission.service";
+import {submissionMessage} from "./submission.message";
+import {SlidingWindowLimiter} from "./rate-limiter";
+
+/* 테스트 전용 키. 체인에 돈이 없다 */
+const alice = privateKeyToAccount(`0x${"ab".repeat(32)}`);
+const mallory = privateKeyToAccount(`0x${"cd".repeat(32)}`);
+
+const NOW_MS = 1_800_000_000_000;
+const NOW = NOW_MS / 1000;
+
+type Body = {campaignId: number; termId: number; url: string; note?: string; issuedAt: number};
+
+async function signed(over: Partial<Body> = {}, signer = alice) {
+  const b: Body = {campaignId: 1_000_000, termId: 0, url: "https://x.com/alice/status/1", note: "첫 글", issuedAt: NOW, ...over};
+  const signature = await signer.signMessage({message: submissionMessage({...b, note: b.note ?? ""})});
+  return {...b, address: signer.address, signature};
+}
+
+function setup(opts: {terms?: number | null; existingId?: string; count?: number} = {}) {
+  const terms = opts.terms === undefined ? 2 : opts.terms;
+  const campaignStates = {
+    findOne: jest.fn(async () => (terms === null ? null : {campaignId: 1_000_000, terms: Array.from({length: terms}, () => ({}))})),
+  };
+  const submissions = {
+    findOne: jest.fn(async () => (opts.existingId ? {id: opts.existingId} : null)),
+    count: jest.fn(async () => opts.count ?? 0),
+    create: jest.fn((row: object) => row),
+    save: jest.fn(async (row: object) => ({...row, id: "7"})),
+    find: jest.fn(async () => [] as unknown[]),
+  };
+  const svc = new SubmissionService(submissions as any, campaignStates as any);
+  return {svc, submissions, campaignStates};
+}
+
+async function codeOf(p: Promise<unknown>): Promise<{status: number; code: string}> {
+  try {
+    await p;
+  } catch (err) {
+    expect(err).toBeInstanceOf(HttpException);
+    const e = err as HttpException;
+    const body = e.getResponse() as {ok: boolean; code: string};
+    expect(body.ok).toBe(false);
+    return {status: e.getStatus(), code: body.code};
+  }
+  throw new Error("던지지 않았다");
+}
+
+describe("SubmissionService.submit", () => {
+  it("should store a submission signed by the claimed address, lowercased", async () => {
+    const {svc, submissions} = setup();
+    await expect(svc.submit(await signed(), NOW_MS)).resolves.toEqual({ok: true, id: "7"});
+    expect(submissions.save).toHaveBeenCalledWith({
+      campaignId: 1_000_000, termId: 0, address: alice.address.toLowerCase(), url: "https://x.com/alice/status/1", note: "첫 글",
+    });
+  });
+
+  it("should accept a missing note as an empty string in the signed message", async () => {
+    const {svc, submissions} = setup();
+    const body = await signed({note: undefined});
+    delete (body as {note?: string}).note;
+    await expect(svc.submit(body, NOW_MS)).resolves.toEqual({ok: true, id: "7"});
+    expect(submissions.save).toHaveBeenCalledWith(expect.objectContaining({note: ""}));
+  });
+
+  it("should reject when the signature belongs to someone else", async () => {
+    const {svc, submissions} = setup();
+    const body = {...(await signed({}, mallory)), address: alice.address};
+    expect(await codeOf(svc.submit(body, NOW_MS))).toEqual({status: 400, code: "bad_signature"});
+    expect(submissions.save).not.toHaveBeenCalled();
+  });
+
+  it("should reject when any signed field was changed after signing", async () => {
+    const {svc} = setup();
+    const body = {...(await signed()), url: "https://x.com/alice/status/2"};
+    expect(await codeOf(svc.submit(body, NOW_MS))).toEqual({status: 400, code: "bad_signature"});
+  });
+
+  it("should reject a malformed signature as bad_signature, not a 500", async () => {
+    const {svc} = setup();
+    const body = {...(await signed()), signature: "0x1234"};
+    expect(await codeOf(svc.submit(body, NOW_MS))).toEqual({status: 400, code: "bad_signature"});
+  });
+
+  it("should reject when issuedAt is more than 600 seconds away from now", async () => {
+    const {svc} = setup();
+    expect(await codeOf(svc.submit(await signed({issuedAt: NOW - 601}), NOW_MS))).toEqual({status: 400, code: "stale"});
+    expect(await codeOf(svc.submit(await signed({issuedAt: NOW + 601}), NOW_MS))).toEqual({status: 400, code: "stale"});
+    await expect(svc.submit(await signed({issuedAt: NOW - 600}), NOW_MS)).resolves.toMatchObject({ok: true});
+  });
+
+  it.each([
+    ["http", "http://x.com/a"],
+    ["javascript", "javascript:alert(1)"],
+    ["newline that could forge a message line", "https://x.com/a\nnote: hi"],
+    ["too long", `https://x.com/${"a".repeat(300)}`],
+    ["unparseable", "https://"],
+  ])("should reject a %s url", async (_label, url) => {
+    const {svc} = setup();
+    expect(await codeOf(svc.submit(await signed({url}), NOW_MS))).toEqual({status: 400, code: "bad_url"});
+  });
+
+  it("should reject a note over 500 characters", async () => {
+    const {svc} = setup();
+    expect(await codeOf(svc.submit(await signed({note: "가".repeat(501)}), NOW_MS))).toEqual({status: 400, code: "bad_note"});
+  });
+
+  it.each([
+    ["negative campaign", {campaignId: -1}],
+    ["fractional term", {termId: 0.5}],
+    ["string campaign", {campaignId: "1"}],
+    ["bad address", {address: "0x123"}],
+  ])("should reject %s as bad_input", async (_label, over) => {
+    const {svc} = setup();
+    expect(await codeOf(svc.submit({...(await signed()), ...over}, NOW_MS))).toEqual({status: 400, code: "bad_input"});
+  });
+
+  it("should reject an unknown campaign", async () => {
+    const {svc} = setup({terms: null});
+    expect(await codeOf(svc.submit(await signed(), NOW_MS))).toEqual({status: 400, code: "no_campaign"});
+  });
+
+  it("should reject a term index at or past the stored term count", async () => {
+    const {svc} = setup({terms: 2});
+    expect(await codeOf(svc.submit(await signed({termId: 2}), NOW_MS))).toEqual({status: 400, code: "no_term"});
+  });
+
+  it("should return the existing id with duplicate:true instead of inserting again", async () => {
+    const {svc, submissions} = setup({existingId: "3"});
+    await expect(svc.submit(await signed(), NOW_MS)).resolves.toEqual({ok: true, id: "3", duplicate: true});
+    expect(submissions.save).not.toHaveBeenCalled();
+    expect(submissions.findOne).toHaveBeenCalledWith(expect.objectContaining({
+      where: {campaignId: 1_000_000, termId: 0, address: alice.address.toLowerCase(), url: "https://x.com/alice/status/1"},
+    }));
+  });
+
+  it("should treat a unique violation from a concurrent insert as a duplicate", async () => {
+    const {svc, submissions} = setup();
+    submissions.save.mockRejectedValueOnce(Object.assign(new Error("dup"), {driverError: {code: "23505"}}));
+    submissions.findOne.mockResolvedValueOnce(null).mockResolvedValueOnce({id: "9"});
+    await expect(svc.submit(await signed(), NOW_MS)).resolves.toEqual({ok: true, id: "9", duplicate: true});
+  });
+
+  it("should reject with 429 once the participant already has the maximum for this term", async () => {
+    const {svc, submissions} = setup({count: MAX_PER_PARTICIPANT});
+    expect(await codeOf(svc.submit(await signed(), NOW_MS))).toEqual({status: 429, code: "too_many"});
+    expect(submissions.save).not.toHaveBeenCalled();
+  });
+
+  it("should rate limit an address past the per-minute budget", async () => {
+    const {svc} = setup();
+    const body = await signed();
+    for (let i = 0; i < RATE_LIMIT_PER_MIN; i++) await svc.submit(body, NOW_MS);
+    expect(await codeOf(svc.submit(body, NOW_MS))).toEqual({status: 429, code: "rate_limited"});
+  });
+});
+
+describe("SubmissionService.list", () => {
+  it("should require campaign", async () => {
+    const {svc} = setup();
+    expect(await codeOf(svc.list({}))).toEqual({status: 400, code: "bad_input"});
+    expect(await codeOf(svc.list({campaign: "abc"}))).toEqual({status: 400, code: "bad_input"});
+  });
+
+  it("should filter by term and lowercased address, newest first, at most 200", async () => {
+    const {svc, submissions} = setup();
+    submissions.find.mockResolvedValueOnce([
+      {id: "2", campaignId: 5, termId: 1, address: "0xab", url: "https://a", note: "", createdAt: new Date(1_800_000_000_500)},
+    ]);
+    const res = await svc.list({campaign: "5", term: "1", address: alice.address});
+    expect(submissions.find).toHaveBeenCalledWith({
+      where: {campaignId: 5, termId: 1, address: alice.address.toLowerCase()},
+      order: {createdAt: "DESC", id: "DESC"},
+      take: 200,
+    });
+    expect(res).toEqual({items: [{id: "2", campaignId: 5, termId: 1, address: "0xab", url: "https://a", note: "", createdAt: 1_800_000_000}]});
+  });
+});
+
+describe("SlidingWindowLimiter", () => {
+  it("should let requests through again once the window passes", () => {
+    const l = new SlidingWindowLimiter(2, 1000);
+    expect([l.take("a", 0), l.take("a", 1), l.take("a", 2)]).toEqual([true, true, false]);
+    expect(l.take("b", 2)).toBe(true);
+    expect(l.take("a", 1001)).toBe(true);
+  });
+});
