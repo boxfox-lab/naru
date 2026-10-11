@@ -617,6 +617,32 @@ async function joinOnchainV2(input: JoinInput): Promise<JoinResult> {
  * v2 적립 — 증명 하나. 리졸버가 확인 · 중복(workId) · 상한 · 예산을 보고 통과하면 그 사람 잔고에 적립한다.
  * 막히면 발급 tx 가 되돌려진다 — "증명만 있고 적립은 안 된" 상태가 없다. 지급 tx 는 없다.
  */
+/**
+ * 참여 여부를 읽되, "아니오" 면 몇 초 기다려 다시 묻는다.
+ *
+ * GIWA RPC 는 한 주소 뒤에 높이가 다른 노드가 여럿이다. 참여 tx 영수증을 받은 직후 같은 사람의 참여 보상을
+ * 적립하면, 그 읽기가 몇 블록 뒤처진 노드에 걸려 "참여 안 함" 이 온다 — 참여 보상이 `NotEligible` 로 빠졌다
+ * (2026-10-11 실체인 QA #1000007). 참여는 되돌려지지 않으므로 "예" 는 바로 믿고, "아니오" 만 다시 본다.
+ */
+async function joinedSettled(read: () => Promise<boolean>, tries = 4, gapMs = 1_500): Promise<boolean> {
+  for (let i = 1; i <= tries; i++) {
+    if (await read()) return true;
+    if (i < tries) await new Promise((f) => setTimeout(f, gapMs));
+  }
+  return false;
+}
+
+async function retryOnLag<T>(fn: () => Promise<T>, tries = 3, gapMs = 1_500): Promise<T> {
+  for (let i = 1; ; i++) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (i >= tries || !String((err as Error)?.message ?? "").includes("NotEligible")) throw err;
+      await new Promise((f) => setTimeout(f, gapMs));
+    }
+  }
+}
+
 async function payOnchainV2(input: PayoutInput): Promise<PayoutResult> {
   const {pub, account} = clients();
   const id = BigInt(input.campaignId);
@@ -629,7 +655,9 @@ async function payOnchainV2(input: PayoutInput): Promise<PayoutResult> {
   const out: Partial<PayoutResult> = {};
   if (chain.access === ACCESS_REPUTATION) {
     if (input.noAutoJoin) {
-      const joined = await pub.readContract({address: ESCROW_V2_ADDRESS as Address, abi: ESCROW_V2_ABI, functionName: "joined", args: [id, input.recipient]});
+      const joined = await joinedSettled(() =>
+        pub.readContract({address: ESCROW_V2_ADDRESS as Address, abi: ESCROW_V2_ABI, functionName: "joined", args: [id, input.recipient]}),
+      );
       if (!joined) throw new Error("NotEligible: recipient has not joined");
     } else {
       const j = await joinOnchainV2({
@@ -653,7 +681,11 @@ async function payOnchainV2(input: PayoutInput): Promise<PayoutResult> {
   }
   const workKey = input.workKey ?? `post:${input.postId}`;
   const sent: {hash?: Hex} = {};
-  const uid = await attest({
+  /*
+   * 가스 추정(= 리졸버 실행)도 뒤처진 노드에 걸리면 방금 한 참여를 못 보고 `NotEligible` 로 되돌린다. 그때만 몇 초 뒤
+   * 다시 낸다 — 다른 거절(중복 · 상한 · 예산)은 다시 내도 같으므로 그대로 올린다. 추정 단계라 가스는 안 쓴다.
+   */
+  const uid = await retryOnLag(() => attest({
     out: sent,
     schema: PERF_V2_SCHEMA_UID as Hex,
     recipient: input.recipient,
@@ -683,7 +715,7 @@ async function payOnchainV2(input: PayoutInput): Promise<PayoutResult> {
         BigInt(input.observedAt),
       ],
     ),
-  });
+  }));
   /*
    * `payTx` 자리에 적립 tx 를 둔다 — 돈이 잔고에 들어온 바로 그 tx 다. 화면 · 리듀서는 `payTx` 로
    * "체인에 올랐다" 를 판단하고 링크를 건다 (`reducer.ts` · `ParticipantCard`). 받기는 따로다.

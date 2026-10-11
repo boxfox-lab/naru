@@ -129,7 +129,8 @@ check("미션 메타 발급", !meta.error, meta.error ?? "");
 
 /* ── 참여자 미션 ── */
 let r = await api(pJar, "/api/join", {campaignId: cid});
-check("참여 + 참여 보상", ["joined", "already"].includes(r.status), `${r.status} ${r.code ?? ""}`);
+check("참여", ["joined", "already"].includes(r.status), JSON.stringify(r).slice(0, 160));
+check("참여 보상이 그 자리에서 적립 (뒤처진 노드에도)", (r.rewardTx ?? []).length === 1, JSON.stringify(r.rewardTx));
 
 const pw = wallet(P);
 const spend3 = await pw.writeContract({address: NPT, abi: erc20, functionName: "transfer", args: [P2.address, 3n]});
