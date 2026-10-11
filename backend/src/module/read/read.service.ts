@@ -7,6 +7,7 @@ import {CacheService} from "@shared/cache.service";
 import {CursorService} from "@module/indexer/cursor.service";
 import {IndexerService} from "@module/indexer/indexer.service";
 import type {AttestationQueryDto, ClaimQueryDto, LeaderboardQueryDto, PayoutQueryDto} from "./dto";
+import {computeProgress, type Progress} from "./progress";
 
 /** 색인이 어디까지 왔는지. **모든 응답에 같이 넣는다** */
 export interface IndexedAt {
@@ -236,6 +237,32 @@ export class ReadService {
       return Object.fromEntries(raw.map((r) => [Number(r.campaign_id), Number(r.n)]));
     });
     return {counts, ...(await this.indexedAt())};
+  }
+
+  /**
+   * 한 사람의 미션 진행 (`progress.ts`). 질의 넷 — 참여 · v2 적립(전부, 잔고 계산용) · v1 지급(요청분) · 받기.
+   * 캠페인 상태는 통째로 읽는다 (수십 건). 받는 쪽은 `escrow` · `escrow-v2` · `campaigns` 의 `backfilled` 를 본다.
+   */
+  async progress(who: string, campaignIds: number[]): Promise<Progress & IndexedAt> {
+    const addr = who.toLowerCase();
+    const [members, accruals, payouts, claims, states] = await Promise.all([
+      campaignIds.length ? this.memberships.createQueryBuilder("m").where("m.influencer = :addr", {addr}).andWhere("m.campaign_id IN (:...ids)", {ids: campaignIds}).getMany() : [],
+      this.accruals.find({where: {influencer: addr}, select: {campaignId: true, termId: true, amountRaw: true}}),
+      campaignIds.length ? this.payouts.createQueryBuilder("p").where("p.influencer = :addr", {addr}).andWhere("p.campaign_id IN (:...ids)", {ids: campaignIds}).getMany() : [],
+      this.claims.find({where: {who: addr}, select: {token: true, amountRaw: true}}),
+      this.campaignStates.find(),
+    ]);
+    const progress = computeProgress({
+      campaignIds,
+      campaigns: states.map((s) => ({campaignId: s.campaignId, token: s.token.toLowerCase(), unitPrices: s.terms.map((t) => t.unitPriceRaw)})),
+      joined: members.map((m) => m.campaignId),
+      earned: [
+        ...accruals.map((a) => ({campaignId: a.campaignId, termId: a.termId, amountRaw: a.amountRaw, v2: true})),
+        ...payouts.map((p) => ({campaignId: p.campaignId, termId: p.termId, amountRaw: p.amountRaw, v2: false})),
+      ],
+      claims: claims.map((c) => ({token: c.token.toLowerCase(), amountRaw: c.amountRaw})),
+    });
+    return {...progress, ...(await this.indexedAt())};
   }
 
   /** 이 주소가 참여한 캠페인 번호 */

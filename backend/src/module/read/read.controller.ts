@@ -1,4 +1,4 @@
-import {Controller, Get, Param, ParseIntPipe, Query} from "@nestjs/common";
+import {BadRequestException, Controller, Get, Param, ParseIntPipe, Query} from "@nestjs/common";
 import {AttestationQueryDto, ClaimQueryDto, LeaderboardQueryDto, PayoutQueryDto} from "./dto";
 import {ReadService} from "./read.service";
 
@@ -40,6 +40,21 @@ export class ReadController {
   @Get("claims")
   claims(@Query() q: ClaimQueryDto) {
     return this.read.claimList(q);
+  }
+
+  /**
+   * 한 사람의 미션 진행 — `?who=0x…&campaigns=1000000,1000001`. web 진행 조회가 쓴다 (`progress.ts`).
+   * 캠페인은 8개까지 — 프로젝트 페이지 하나가 보는 시즌 수보다 넉넉하다.
+   */
+  @Get("progress")
+  progress(@Query("who") who: string, @Query("campaigns") campaigns: string) {
+    if (typeof who !== "string" || !/^0x[0-9a-fA-F]{40}$/.test(who)) throw new BadRequestException("who must be an address");
+    const ids = String(campaigns ?? "")
+      .split(",")
+      .filter(Boolean)
+      .map(Number);
+    if (ids.length > 8 || !ids.every((n) => Number.isSafeInteger(n) && n >= 0)) throw new BadRequestException("campaigns must be up to 8 ids");
+    return this.read.progress(who, [...new Set(ids)]);
   }
 
   @Get("joined/counts")

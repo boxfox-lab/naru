@@ -9,6 +9,7 @@ import {identitiesForDisplay} from "@/lib/server/identityIndex";
 import {myRanks, type MyRank} from "@/lib/server/projectPage";
 import {verifiedMission} from "@/lib/server/missions";
 import {readSession} from "@/lib/server/session";
+import {fetchProgress, INDEXER_ENABLED} from "@/lib/server/indexer";
 import {sources} from "@/lib/server/campaignCache";
 
 /**
@@ -70,6 +71,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   const campaigns: Record<number, CampaignStatus> = {};
   /* v2 캠페인의 정산 토큰 — 받을 수 있는 잔고는 토큰별이다 (ESCROW-V2.md §3.2) */
   const v2Tokens = new Set<string>();
+  /*
+   * 평소에는 색인기 한 번으로 참여 · 받은 건수 · 잔고를 받는다 (RPC 0번). 막 행동한 직후(`fresh=1`)는
+   * 색인 틱(30초)이 아직 안 돌았을 수 있어 체인을 직접 읽는다 — "받았는데 안 받은 것으로 보임" 을 피한다.
+   * 색인기가 없거나 실패하면 전처럼 RPC 로 간다.
+   */
+  const indexed = req.query.fresh === "1" || !INDEXER_ENABLED || ids.length === 0 ? null : await fetchProgress(who, ids).catch(() => null);
   try {
     let ledger: Awaited<ReturnType<typeof readPerfAttestations>> | null = null;
 
@@ -78,7 +85,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (!chain) continue;
       if (isV2(id)) v2Tokens.add(chain.token.toLowerCase());
       const metas = (await readCampaignMetasFor(chain, sources())) ?? [];
-      const membership = chain.access === 2 ? await readMembership(id, who) : null;
+      const membership = chain.access !== 2 ? null : indexed ? {joined: indexed.joined[id] ?? false} : await readMembership(id, who);
       const status: CampaignStatus = {
         joined: chain.access === 2 ? (membership ? membership.joined : null) : true,
         claimed: {},
@@ -87,7 +94,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       };
       const referralTerms: number[] = [];
       for (const termId of chain.terms.keys()) {
-        status.claimed[termId] = await readUnitsClaimed(id, termId, who);
+        status.claimed[termId] = indexed ? (indexed.units[id]?.[termId] ?? 0) : await readUnitsClaimed(id, termId, who);
         const mission = verifiedMission(chain, metas, termId);
         if (mission?.template === "referral") {
           /* 못 읽었으면 "아직 없음" 이 아니라 "못 읽음" 이다 (리뷰 L7) */
@@ -135,6 +142,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   /* 받을 수 있는 잔고. 못 읽은 토큰은 null — 0 과 섞지 않는다 */
   const claimable = await Promise.all(
     [...v2Tokens].map(async (token) => {
+      const fromIndex = indexed?.claimable.find((c) => c.token === token);
+      if (fromIndex) return {token, raw: fromIndex.raw};
       const raw = await readClaimable(who, token as Address);
       return {token, raw: raw === null ? null : raw.toString()};
     }),

@@ -333,3 +333,27 @@ export async function fetchCampaignState(id: number): Promise<ChainCampaign | un
   if (!data.row) return undefined;
   return toChainCampaign(data.row);
 }
+
+/* ─────────── 한 사람의 진행 (`/v1/progress`) ─────────── */
+
+export interface IndexedProgress {
+  joined: Record<number, boolean>;
+  /** 캠페인 → 항목 → 받은 건수 */
+  units: Record<number, Record<number, number>>;
+  claimable: {token: string; raw: string}[];
+}
+
+/**
+ * 참여 여부 · 항목별 받은 건수 · 토큰별 받을 잔고를 **요청 한 번**으로 (`backend/src/module/read/progress.ts`).
+ * 진행 조회가 사람 하나에 RPC 를 10번 넘게 내던 것을 대신한다. 값은 색인 틱(30초)만큼 낡을 수 있다 —
+ * 막 행동한 직후(`fresh=1`)에는 부르는 쪽이 RPC 로 간다.
+ *
+ * 참여 · 적립 · 받기 · 단가가 다 있어야 맞는 값이라 네 스트림의 백필을 다 본다.
+ */
+export async function fetchProgress(who: string, campaignIds: number[]): Promise<IndexedProgress> {
+  const data = await get<IndexedProgress & IndexedAt>(`/v1/progress?who=${who}&campaigns=${campaignIds.join(",")}`);
+  requireBackfilled(data, "escrow", "참여 · 지급");
+  requireBackfilled(data, "escrow-v2", "적립 · 받기");
+  requireBackfilled(data, "campaigns", "캠페인 단가");
+  return {joined: data.joined, units: data.units, claimable: data.claimable};
+}
