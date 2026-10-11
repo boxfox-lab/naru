@@ -206,9 +206,12 @@ check("tx 조건: 1 wei 만 보냄 → tx_too_small", r.code === "tx_too_small",
 r = await condTx(goodTx3);
 check("tx 조건: Transfer 이벤트 + 3 wei → 적립", r.status === "paid", `${r.status} ${r.code ?? ""}`);
 
-/* 잔고 — 300 × 2 + 1000 + 50 + 70 + 20 */
+/*
+ * 잔고 — 300 × 2 + 1000 + 50 + 70 + 20 + 참여 보상 100.
+ * A 는 /api/join 을 안 거치고 직접 참여시켜 참여 보상이 없었다 — 첫 청구 때 빠진 참여 보상을 메운다 (`openClaim`)
+ */
 const cl = await onchain.readClaimable(A.address, NPT);
-check("A 받을 수 있는 잔고 = 1,740 NPT", cl === parseUnits("1740", 18), formatUnits(cl ?? 0n, 18));
+check("A 받을 수 있는 잔고 = 1,840 NPT (빠진 참여 보상 100 을 메움)", cl === parseUnits("1840", 18), formatUnits(cl ?? 0n, 18));
 const used = await onchain.readWorkUsed(cid, (await import("viem")).keccak256((await import("viem")).toHex(`tx:${goodTx.toLowerCase()}`)));
 check("체인에 근거 열쇠 tx:<해시> 가 남았다", used);
 

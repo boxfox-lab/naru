@@ -188,9 +188,16 @@ check("지급: 예치 지갑 → 적립", r.status === "paid", `${r.status} ${r.
 
 /* ── 진행 조회 — 행동 직후(체인) 와 색인기 경로가 같은가 ── */
 const expectRaw = (1n + 2n + 3n + 4n + 5n) * ONE;
-await sleep(4_000);
-/* 화면처럼 방금 한 항목에 초점을 준다 — 마지막 행동은 프로젝트 확인 지급(항목 4). 나머지는 색인기 · 체인 중 큰 값 */
-const fresh = await api(pJar, `/api/mission/status?c=${cid}&fresh=1&fc=${cid}&ft=4`);
+/*
+ * 화면처럼 방금 한 항목에 초점을 준다 — 마지막 행동은 프로젝트 확인 지급(항목 4). 나머지는 색인기 · 체인 중 큰 값.
+ * 행동 직후 읽기는 뒤처진 노드에 걸릴 수 있다 — 화면처럼 몇 초 안에 맞춰지는지 본다
+ */
+let fresh: any = null;
+for (let i = 0; i < 5; i++) {
+  await sleep(3_000);
+  fresh = await api(pJar, `/api/mission/status?c=${cid}&fresh=1&fc=${cid}&ft=4`);
+  if (fresh.claimable?.[0]?.raw === expectRaw.toString() && fresh.campaigns?.[cid]?.claimed[4] === 1) break;
+}
 const fc = fresh.campaigns?.[cid];
 check("참여 보상 적립 (그 자리에서 또는 다음 청구에서 메움)", joinRewardNow || fc?.claimed[0] === 1, joinRewardNow ? "그 자리에서" : "메움");
 check("진행(행동 직후): 참여 · 방금 받은 항목 1건 (체인)", fc?.joined === true && fc.claimed[4] === 1, JSON.stringify(fc?.claimed));
@@ -213,8 +220,12 @@ const td = prep.typedData;
 const signature = await P.signTypedData({...td, message: {...td.message, nonce: BigInt(td.message.nonce), deadline: BigInt(td.message.deadline)}});
 r = await api(pJar, "/api/claim", {token: NPT, deadline: prep.deadline, signature});
 check("받기 (서명 대납)", r.status === "claimed" || !!r.txHash, `${r.status} ${r.code ?? ""}`);
-await sleep(3_000);
-const after = await pub.readContract({address: NPT, abi: erc20, functionName: "balanceOf", args: [P.address]});
+/* 받은 직후 잔고 읽기도 뒤처진 노드에 걸린다 (#1000017 · #1000018 에서 0 으로 읽혔지만 체인엔 들어와 있었다) */
+let after = before;
+for (let i = 0; i < 8 && after - before !== expectRaw; i++) {
+  await sleep(3_000);
+  after = await pub.readContract({address: NPT, abi: erc20, functionName: "balanceOf", args: [P.address]});
+}
 check("지갑에 15 NPT 들어옴", after - before === expectRaw, formatUnits(after - before, 18));
 await sleep(4_000);
 r = await api(pJar, `/api/claim?token=${NPT}`);
