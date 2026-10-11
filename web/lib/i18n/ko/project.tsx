@@ -237,7 +237,7 @@ export const project = {
     keepLocked: "기준 트윗을 받은 뒤에 열려요",
     keepWait: (date: string) => `${date}부터 받을 수 있어요`,
     claimBonus: "보너스 받기",
-    tgOpenGroup: "그룹 들어가기",
+    tgOpenGroup: "그룹 · 채널 들어가기",
     tgVerify: "텔레그램으로 가입 확인",
     tgNotReady: "텔레그램 확인은 아직 준비 중이에요.",
     txHash: "보낸 tx 해시 (0x…)",

@@ -230,7 +230,7 @@ export const project: Dict["project"] = {
     keepLocked: "Opens after your base post is paid",
     keepWait: (date: string) => `Available from ${date}`,
     claimBonus: "Claim bonus",
-    tgOpenGroup: "Open the group",
+    tgOpenGroup: "Open the group or channel",
     tgVerify: "Verify with Telegram",
     tgNotReady: "Telegram verification isn't ready yet.",
     txHash: "Your tx hash (0x…)",

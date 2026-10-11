@@ -70,8 +70,9 @@ export function readState(cookie: string | undefined, nonce: unknown): DiscordSt
   }
 }
 
+/** 참여자 로그인 — `prompt=none` 을 붙이지 않는다. 처음 승인하는 사람에게 동의 화면이 안 뜨면 그대로 실패한다 */
 export const authorizeUrl = (redirectUri: string, nonce: string) =>
-  `https://discord.com/oauth2/authorize?${new URLSearchParams({client_id: CLIENT_ID, response_type: "code", scope: "identify", redirect_uri: redirectUri, state: nonce, prompt: "none"})}`;
+  `https://discord.com/oauth2/authorize?${new URLSearchParams({client_id: CLIENT_ID, response_type: "code", scope: "identify", redirect_uri: redirectUri, state: nonce})}`;
 
 /**
  * 봇 설치 — 프로젝트가 자기 서버에 NARU 봇을 넣는다. 디스코드는 **서버 관리 권한이 있는 사람만** 봇을 넣게 하고,
