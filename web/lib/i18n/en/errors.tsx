@@ -27,7 +27,9 @@ export const errors: typeof Ko = {
   platform_mismatch: "The platform this campaign asks for isn't the one your verified account is on.",
   rules_failed:
     "What went up doesn't match the requirements, so the payout didn't go through. Fix the post and paste the same link again.",
-  brief_missing: "This campaign's requirements aren't on-chain, so the rules can't be checked.",
+  brief_missing: "Couldn't read this campaign's missions yet. If the season just opened, try again in about 30 seconds.",
+  no_campaign: "Couldn't find this season yet. If it just opened, try again in about 30 seconds.",
+  no_term: "Couldn't find this mission. Refresh and try again.",
   brief_mismatch: "The requirements published on-chain don't match the hash fixed at deposit time.",
   wrong_template: "This mission isn't claimed with a post.",
   keep_not_paid: "There's no record of this post being paid for the base mission. Use the post you were paid for.",

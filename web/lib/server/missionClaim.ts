@@ -9,7 +9,7 @@ import type {Mission, MissionTemplateId} from "@/lib/core/types";
 import {attestorReady, revertCode} from "./attestor";
 import {readChainCampaign} from "./chainCampaign";
 import {withLock} from "./locks";
-import {payMission, termUnpayable, verifiedMission} from "./missions";
+import {payJoinMissions, payMission, termUnpayable, verifiedMission} from "./missions";
 import {readSession, requireSession} from "./session";
 
 /**
@@ -60,7 +60,8 @@ export async function openClaim(req: NextApiRequest, res: NextApiResponse, templ
   const chain = await readChainCampaign(campaignId);
   if (!chain) return (res.status(400).json({error: "no such campaign on chain"}), null);
   const metas = await readCampaignMetasFor(chain, sources());
-  if (!metas) return fail("no_brief", "brief_missing");
+  /* 비었으면 막 연 시즌이라 아직 안 보이는 것일 수 있다 — "이 미션 아님" 이 아니라 "잠시 뒤" 로 답한다 */
+  if (!metas || metas.length === 0) return fail("no_brief", "brief_missing");
   const mission = verifiedMission(chain, metas, termId);
   if (mission?.template !== template) return fail("wrong_template", "wrong_template");
 
@@ -72,6 +73,11 @@ export async function openClaim(req: NextApiRequest, res: NextApiResponse, templ
     const membership = await readMembership(campaignId, recipient as Address);
     if (!membership) return fail("unavailable", "membership_unreadable");
     if (!membership.joined) return fail("not_joined", "join_first");
+    /*
+     * 참여 보상을 못 받은 채 참여만 된 사람을 여기서 메운다 — 참여 직후 메타가 안 보였으면 보상이 건너뛰어졌다.
+     * 근거 열쇠(`join:<주소>`)가 같아 두 번은 안 나간다. 기다리지 않는다 (이 청구를 늦추지 않게).
+     */
+    void payJoinMissions(chain, recipient as Address).catch(() => {});
   }
   const claimed = await readUnitsClaimed(campaignId, termId, recipient as Address);
   if (claimed === null) return fail("unavailable", "cap_unreadable");

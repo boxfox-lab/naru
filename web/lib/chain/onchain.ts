@@ -909,7 +909,12 @@ export async function readCampaignMetasFor(
    */
   const p = (src.metas ? metasFromAll(chain, src.metas).then((m) => (m && m.length > 0 ? m : readCampaignMetasUncached(chain))) : readCampaignMetasUncached(chain))
     .then((metas) => {
-      if (metas) metaMemo.set(key, {at: Date.now(), metas});
+      /*
+       * 빈 목록은 들고 있지 않는다. 시즌을 막 열면 메타 tx 직후 몇 초는 색인기 · 뒤처진 노드가 "없음" 을 준다 —
+       * 그걸 30초 들고 있으면 그동안의 청구가 전부 `wrong_template` 이 되고, 그 사이 참여한 사람은 참여 보상을
+       * 영영 못 받는다 (2026-10-11 실체인 QA 에서 실제로 났다).
+       */
+      if (metas && metas.length > 0) metaMemo.set(key, {at: Date.now(), metas});
       return metas ?? metaMemo.get(key)?.metas ?? null;
     })
     .finally(() => metaInFlight.delete(key));

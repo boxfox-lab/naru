@@ -56,7 +56,7 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
     return res.status(403).json({status: "forbidden", code: "grant_not_owner"});
   }
   const metas = await readCampaignMetasFor(chain, sources());
-  if (!metas) return res.status(200).json({status: "no_brief", code: "brief_missing"});
+  if (!metas || metas.length === 0) return res.status(200).json({status: "no_brief", code: "brief_missing"});
   const mission = verifiedMission(chain, metas, termId);
   if (mission?.template !== "manual") return res.status(200).json({status: "wrong_template", code: "wrong_template"});
 
