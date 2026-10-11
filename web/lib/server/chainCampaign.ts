@@ -1,6 +1,7 @@
 import type {ChainCampaign} from "@/lib/chain/campaignMeta";
 import {readChainCampaign as readFromRpc} from "@/lib/chain/onchain";
-import {fetchCampaignState, INDEXER_ENABLED} from "./indexer";
+import {V2_FIRST_CAMPAIGN_ID} from "@/lib/chain";
+import {fetchCampaignState, fetchCampaignStates, INDEXER_ENABLED} from "./indexer";
 
 /**
  * 캠페인 한 건 — **색인기에서 먼저**, 없으면 RPC (서버 전용).
@@ -26,5 +27,31 @@ export async function readChainCampaign(id: number): Promise<ChainCampaign | nul
       console.error(`[chainCampaign] 색인기에서 #${id} 를 못 읽었다. RPC 로 읽는다: ${(err as Error).message}`);
     }
   }
-  return readFromRpc(id);
+  const rpc = await readFromRpc(id);
+  if (rpc || !(await justOpened(id))) return rpc;
+  /*
+   * 방금 예치한 시즌이다 — 색인기는 다음 틱 전이고, RPC 는 그 블록이 아직 없는 뒤처진 노드에 걸리면 "없음" 을 준다
+   * (실체인 QA #1000009: 예치 직후 참여가 `no such campaign`). 몇 초 기다려 다시 묻는다.
+   */
+  for (let i = 0; i < JUST_OPENED_RETRIES; i++) {
+    await new Promise((f) => setTimeout(f, 1_500));
+    const again = await readFromRpc(id);
+    if (again) return again;
+  }
+  return null;
+}
+
+const JUST_OPENED_RETRIES = 3;
+/** 색인기가 아는 가장 큰 번호 바로 뒤(10건 안)만 "방금 연 것" 으로 본다 — 없는 번호로 서버를 기다리게 하지 않는다 */
+const JUST_OPENED_SPAN = 10;
+
+async function justOpened(id: number): Promise<boolean> {
+  if (!INDEXER_ENABLED) return false;
+  try {
+    const known = [...(await fetchCampaignStates()).keys()].filter((k) => (k >= V2_FIRST_CAMPAIGN_ID) === (id >= V2_FIRST_CAMPAIGN_ID));
+    const max = known.length ? Math.max(...known) : id >= V2_FIRST_CAMPAIGN_ID ? V2_FIRST_CAMPAIGN_ID - 1 : -1;
+    return id > max && id <= max + JUST_OPENED_SPAN;
+  } catch {
+    return false;
+  }
 }
