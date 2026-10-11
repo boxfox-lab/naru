@@ -178,6 +178,7 @@ check("지급: 예치 지갑 → 적립", r.status === "paid", `${r.status} ${r.
 
 /* ── 진행 조회 — 행동 직후(체인) 와 색인기 경로가 같은가 ── */
 const expectRaw = (1n + 2n + 3n + 4n + 5n) * ONE;
+await sleep(4_000);
 const fresh = await api(pJar, `/api/mission/status?c=${cid}&fresh=1`);
 const fc = fresh.campaigns?.[cid];
 check("진행(체인): 참여 · 항목별 1건씩", fc?.joined === true && [0, 1, 2, 3, 4].every((t) => fc.claimed[t] === 1), JSON.stringify(fc?.claimed));
@@ -188,7 +189,7 @@ for (let i = 0; i < 12; i++) {
   idx = await api(pJar, `/api/mission/status?c=${cid}&p=qa-${i}`);
   if (idx.claimable?.[0]?.raw === expectRaw.toString() && [0, 1, 2, 3, 4].every((t) => idx.campaigns?.[cid]?.claimed[t] === 1)) break;
 }
-check("진행(색인기): 체인과 같은 값 (색인 틱 뒤)", JSON.stringify(idx?.campaigns?.[cid]?.claimed) === JSON.stringify(fc?.claimed) && idx?.claimable?.[0]?.raw === expectRaw.toString(), `${JSON.stringify(idx?.campaigns?.[cid]?.claimed)} ${idx?.claimable?.[0]?.raw}`);
+check("진행(색인기): 항목별 1건씩 · 잔고 15 NPT (색인 틱 뒤)", [0, 1, 2, 3, 4].every((t) => idx?.campaigns?.[cid]?.claimed[t] === 1) && idx?.claimable?.[0]?.raw === expectRaw.toString(), `${JSON.stringify(idx?.campaigns?.[cid]?.claimed)} ${idx?.claimable?.[0]?.raw}`);
 r = await api(pJar, `/api/onchain/payouts?c=${cid}&who=${P.address}`);
 check("지급 내역(색인기) 5건", r.indexer === true && r.rows?.length === 5, `${r.indexer} ${r.rows?.length}`);
 
