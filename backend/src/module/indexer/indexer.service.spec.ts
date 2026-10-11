@@ -72,10 +72,11 @@ describe("IndexerService", () => {
     expect(svc.backfilled).toEqual({});
   });
 
-  it("should snapshot campaign state at the head block after the log streams", async () => {
+  it("should snapshot campaign state a few blocks behind the head after the log streams", async () => {
+    // 머리 블록은 아직 그 블록이 없는 노드에 걸리면 빈 값이 온다 (2026-10-11 실측) — 5블록 뒤를 찍는다
     const {svc, snapshot} = setup();
     await svc.tick();
-    expect(snapshot).toHaveBeenCalledWith(HEAD);
+    expect(snapshot).toHaveBeenCalledWith(HEAD - 5n);
   });
 
   it("should keep the log cursors and leave the campaigns latch down when the snapshot fails", async () => {

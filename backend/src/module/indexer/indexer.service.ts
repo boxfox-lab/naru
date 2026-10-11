@@ -42,6 +42,9 @@ interface StepResult {
  * 지급을 못 읽는 것과 EAS 를 못 읽는 것은 다른 고장이고, 묶으면 하나가
  * 나머지를 막는다.
  */
+/** 캠페인 상태를 머리에서 이만큼 뒤에서 찍는다 (`snapshotCampaigns`) */
+const SNAPSHOT_LAG = 5n;
+
 @Injectable()
 export class IndexerService implements OnApplicationBootstrap {
   private readonly logger = new Logger(IndexerService.name);
@@ -160,9 +163,16 @@ export class IndexerService implements OnApplicationBootstrap {
    * 던지면 틱 전체가 실패로 기록돼 다음 틱을 늦춘다. `campaigns` 래치는 한 번이라도 찍혀야 올라간다.
    */
   private async snapshotCampaigns(head: bigint): Promise<void> {
+    /*
+     * 머리에서 몇 블록 뒤를 찍는다. GIWA RPC 는 한 주소 뒤에 높이가 다른 노드가 여럿이라(머리 번호가 요청마다
+     * 앞뒤로 흔들린다), 머리 블록으로 `eth_call` 하면 그 블록이 아직 없는 노드가 빈 값(`0x`)을 준다 —
+     * 2026-10-11 실측: 6번 중 1번, 배포 직후 틱 5번 중 3번이 `aggregate3 returned no data` 로 실패했다.
+     * 블록이 1초라 몇 초 낡을 뿐이다.
+     */
+    const at = head > SNAPSHOT_LAG ? head - SNAPSHOT_LAG : head;
     try {
-      const n = await this.campaigns.snapshot(head);
-      if (!this.backfillDone.get("campaigns")) this.logger.log(`캠페인 상태 ${n}건을 찍었다 (블록 ${head})`);
+      const n = await this.campaigns.snapshot(at);
+      if (!this.backfillDone.get("campaigns")) this.logger.log(`캠페인 상태 ${n}건을 찍었다 (블록 ${at})`);
       this.backfillDone.set("campaigns", true);
     } catch (err) {
       this.logger.error(`캠페인 상태를 못 읽었다. 지난 장면을 둔다: ${(err as Error).message.split("\n")[0]}`);
