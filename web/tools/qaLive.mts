@@ -179,9 +179,10 @@ check("지급: 예치 지갑 → 적립", r.status === "paid", `${r.status} ${r.
 /* ── 진행 조회 — 행동 직후(체인) 와 색인기 경로가 같은가 ── */
 const expectRaw = (1n + 2n + 3n + 4n + 5n) * ONE;
 await sleep(4_000);
-const fresh = await api(pJar, `/api/mission/status?c=${cid}&fresh=1`);
+/* 화면처럼 방금 한 항목에 초점을 준다 — 마지막 행동은 프로젝트 확인 지급(항목 4). 나머지는 색인기 · 체인 중 큰 값 */
+const fresh = await api(pJar, `/api/mission/status?c=${cid}&fresh=1&fc=${cid}&ft=4`);
 const fc = fresh.campaigns?.[cid];
-check("진행(체인): 참여 · 항목별 1건씩", fc?.joined === true && [0, 1, 2, 3, 4].every((t) => fc.claimed[t] === 1), JSON.stringify(fc?.claimed));
+check("진행(행동 직후): 참여 · 방금 받은 항목 1건 (체인)", fc?.joined === true && fc.claimed[4] === 1, JSON.stringify(fc?.claimed));
 check("진행(체인): 받을 잔고 15 NPT", fresh.claimable?.[0]?.raw === expectRaw.toString(), fresh.claimable?.[0]?.raw);
 let idx: any = null;
 for (let i = 0; i < 12; i++) {

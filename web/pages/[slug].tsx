@@ -1,7 +1,7 @@
 import {evmChain} from "@/lib/chain/evmChains";
 import Head from "next/head";
 import {useRouter} from "next/router";
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {ClaimBanner, MissionActions, SeasonGate, type Viewer} from "@/components/project/MissionActions";
 import {readMissionStatus, readSession, type MissionStatusResponse} from "@/remotes";
 import Link from "next/link";
@@ -187,6 +187,8 @@ function ProjectBody({
   const [xHandle, setXHandle] = useState<string | null>(null);
   const [inviter, setInviter] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  /* 방금 행동한 항목 — 그 항목만 체인에서 다시 읽게 한다 (`/api/mission/status` 의 fc · ft) */
+  const focus = useRef<{campaignId: number; termId?: number} | null>(null);
   const ids = open.filter((c) => c.terms.some((t) => t.mission)).map((c) => c.onchainId!);
   const idsKey = ids.join(",");
 
@@ -206,7 +208,7 @@ function ProjectBody({
   useEffect(() => {
     if (!idsKey) return;
     let live = true;
-    void Promise.all([readMissionStatus(idsKey.split(",").map(Number), tick > 0, slug), readSession()]).then(([st, session]) => {
+    void Promise.all([readMissionStatus(idsKey.split(",").map(Number), tick > 0, slug, focus.current ?? undefined), readSession()]).then(([st, session]) => {
       if (!live) return;
       setStatus(st);
       const x = session?.links?.find((l) => l.platform === "x")?.handle ?? session?.xHandle ?? null;
@@ -217,7 +219,10 @@ function ProjectBody({
     };
   }, [idsKey, tick, slug]);
 
-  const viewer: Viewer = {status, xHandle, inviter, slug, refresh: () => setTick((n) => n + 1)};
+  const viewer: Viewer = {status, xHandle, inviter, slug, refresh: (f) => {
+      focus.current = f ?? null;
+      setTick((n) => n + 1);
+    }};
   return (
     <>
       <Block>

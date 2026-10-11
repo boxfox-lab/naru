@@ -77,6 +77,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
    * 색인기가 없거나 실패하면 전처럼 RPC 로 간다.
    */
   const fresh = req.query.fresh === "1";
+  /*
+   * 행동 직후라도 **방금 한 항목만** 체인에서 다시 읽는다 (`fc` 캠페인 · `ft` 항목). 전부 다시 읽으면 행동 한 번에 항목 수만큼
+   * RPC 가 나가고, 여럿이 동시에 움직이는 순간(시즌 공유 직후) 그것만으로 쿼터가 찬다. 초점이 없으면 전부 다시 읽는다(옛 화면).
+   */
+  const fc = Number(req.query.fc);
+  const ft = req.query.ft === undefined ? undefined : Number(req.query.ft);
+  const hasFocus = fresh && Number.isSafeInteger(fc);
+  const freshFor = (id: number, termId?: number) => fresh && (!hasFocus || (fc === id && (ft === undefined || termId === undefined || ft === termId)));
   const indexed = !INDEXER_ENABLED || ids.length === 0 ? null : await fetchProgress(who, ids).catch(() => null);
   /*
    * 행동 직후(`fresh`)에도 색인기를 같이 본다. 체인 읽기가 몇 블록 뒤처진 노드에 걸리면 방금 받은 것이 빠진 값이 온다
@@ -92,7 +100,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (isV2(id)) v2Tokens.add(chain.token.toLowerCase());
       const metas = (await readCampaignMetasFor(chain, sources())) ?? [];
       const membership =
-        chain.access !== 2 ? null : indexed?.joined[id] ? {joined: true} : !fresh && indexed ? {joined: false} : await readMembership(id, who);
+        chain.access !== 2 ? null : indexed?.joined[id] ? {joined: true} : !freshFor(id) && indexed ? {joined: false} : await readMembership(id, who);
       const status: CampaignStatus = {
         joined: chain.access === 2 ? (membership ? membership.joined : null) : true,
         claimed: {},
@@ -102,7 +110,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       const referralTerms: number[] = [];
       for (const termId of chain.terms.keys()) {
         const fromIndex = indexed?.units[id]?.[termId];
-        if (indexed && !fresh) status.claimed[termId] = fromIndex ?? 0;
+        if (indexed && !freshFor(id, termId)) status.claimed[termId] = fromIndex ?? 0;
         else {
           const onChain = await readUnitsClaimed(id, termId, who);
           status.claimed[termId] = onChain === null ? (fromIndex ?? null) : Math.max(onChain, fromIndex ?? 0);

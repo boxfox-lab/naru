@@ -27,7 +27,7 @@ export async function readChainCampaign(id: number): Promise<ChainCampaign | nul
       console.error(`[chainCampaign] 색인기에서 #${id} 를 못 읽었다. RPC 로 읽는다: ${(err as Error).message}`);
     }
   }
-  const rpc = await readFromRpc(id);
+  const rpc = await readRpcShared(id);
   if (rpc || !(await justOpened(id))) return rpc;
   /*
    * 방금 예치한 시즌이다 — 색인기는 다음 틱 전이고, RPC 는 그 블록이 아직 없는 뒤처진 노드에 걸리면 "없음" 을 준다
@@ -35,10 +35,37 @@ export async function readChainCampaign(id: number): Promise<ChainCampaign | nul
    */
   for (let i = 0; i < JUST_OPENED_RETRIES; i++) {
     await new Promise((f) => setTimeout(f, 1_500));
-    const again = await readFromRpc(id);
+    const again = await readRpcShared(id);
     if (again) return again;
   }
   return null;
+}
+
+/*
+ * RPC 로 읽은 캠페인을 잠깐(10초) 같이 쓴다 — 색인기에 없는 동안(방금 연 시즌 · 첫 30초) 참여 · 청구 · 진행 조회 ·
+ * 어테스터가 **각자** 캠페인 한 건에 RPC 8번씩을 냈다. 시즌을 열고 공유한 직후 몰리면 그것만으로 쿼터가 찼다
+ * (실체인 QA #1000010 · #1000011: `over rate limit` 으로 청구가 줄줄이 실패). 같은 번호를 동시에 물으면 한 번만 묻는다.
+ * 예산 · 마감은 컨트랙트가 다시 판정하므로 10초 낡은 값으로 돈이 새지 않는다. 없는 번호(`null`)는 들고 있지 않는다.
+ */
+const RPC_SHARE_MS = 10_000;
+const rpcShared = new Map<number, {at: number; value: Promise<ChainCampaign | null>}>();
+
+function readRpcShared(id: number): Promise<ChainCampaign | null> {
+  const hit = rpcShared.get(id);
+  if (hit && Date.now() - hit.at < RPC_SHARE_MS) return hit.value;
+  const value = readFromRpc(id).then(
+    (c) => {
+      if (!c) rpcShared.delete(id);
+      return c;
+    },
+    (err) => {
+      rpcShared.delete(id);
+      throw err;
+    },
+  );
+  if (rpcShared.size > 200) rpcShared.clear();
+  rpcShared.set(id, {at: Date.now(), value});
+  return value;
 }
 
 const JUST_OPENED_RETRIES = 3;

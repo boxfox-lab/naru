@@ -31,7 +31,8 @@ export interface Viewer {
   /** 초대 링크로 들어왔으면 그 사람 핸들 */
   inviter: string | null;
   slug: string;
-  refresh: () => void;
+  /** 행동 직후 다시 읽기. 방금 한 항목을 알려 주면 그 항목만 체인에서 다시 읽는다 (나머지는 색인기) */
+  refresh: (focus?: {campaignId: number; termId?: number}) => void;
 }
 
 const postKey = (campaignId: number, termId: number) => `naru:post:${campaignId}:${termId}`;
@@ -150,7 +151,7 @@ function JoinAction({id, viewer}: {id: number; viewer: Viewer}) {
           setError("");
           const r = await joinCampaign(id);
           setBusy(false);
-          if (r.status === "joined" || r.status === "already" || r.status === "skipped") viewer.refresh();
+          if (r.status === "joined" || r.status === "already" || r.status === "skipped") viewer.refresh({campaignId: id});
           else setError(apiErrorText(t, r));
         }}
       >
@@ -206,7 +207,7 @@ function TxAction({id, termId, mission, viewer}: {id: number; termId: number; mi
             if (r.status === "paid") {
               setHash("");
               setNote({ok: true, text: isV2(id) ? A.accruedNote : A.paid});
-              viewer.refresh();
+              viewer.refresh({campaignId: id, termId});
             } else {
               setNote({ok: false, text: apiErrorText(t, r, r.status)});
             }
@@ -221,14 +222,14 @@ function TxAction({id, termId, mission, viewer}: {id: number; termId: number; mi
 }
 
 /** 결과 한 줄 — 적립이면 적립 문구, 아니면 서버 코드를 문장으로 */
-function useResult(id: number, viewer: Viewer) {
+function useResult(id: number, termId: number, viewer: Viewer) {
   const t = useT();
   const A = t.project.act;
   const [note, setNote] = useState<{ok: boolean; text: string} | null>(null);
   const done = (r: {status: string; code?: string}, extra?: string) => {
     if (r.status === "paid") {
       setNote({ok: true, text: isV2(id) ? A.accruedNote : A.paid});
-      viewer.refresh();
+      viewer.refresh({campaignId: id, termId});
       return true;
     }
     setNote({ok: false, text: extra ?? apiErrorText(t, r, r.status)});
@@ -241,7 +242,7 @@ function useResult(id: number, viewer: Viewer) {
 function HoldAction({id, termId, viewer}: {id: number; termId: number; viewer: Viewer}) {
   const A = useT().project.act;
   const [busy, setBusy] = useState(false);
-  const {done, line} = useResult(id, viewer);
+  const {done, line} = useResult(id, termId, viewer);
   return (
     <div className="mt-3 space-y-2">
       <Button
@@ -273,7 +274,7 @@ function DiscordAction({id, termId, mission, viewer}: {id: number; termId: numbe
     const dc = q.get("dc");
     if (!dc || q.get("dct") !== `${id}:${termId}`) return;
     setResult(dc === "paid" ? {ok: true, text: isV2(id) ? A.accruedNote : A.paid} : {ok: false, text: apiErrorText(t, {code: dc}, dc)});
-    if (dc === "paid") viewer.refresh();
+    if (dc === "paid") viewer.refresh({campaignId: id, termId});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const url = safeHttpUrl(typeof mission.params.url === "string" ? mission.params.url : null);
@@ -298,7 +299,7 @@ function DiscordAction({id, termId, mission, viewer}: {id: number; termId: numbe
 function FarcasterAction({id, termId, mission, viewer}: {id: number; termId: number; mission: Mission; viewer: Viewer}) {
   const A = useT().project.act;
   const [busy, setBusy] = useState(false);
-  const {done, line} = useResult(id, viewer);
+  const {done, line} = useResult(id, termId, viewer);
   const [noLink, setNoLink] = useState(false);
   const label = String(mission.params.label ?? "");
   const href = mission.params.action === "follow" ? `https://farcaster.xyz/${label.replace(/^@/, "")}` : safeHttpUrl(label);
@@ -339,7 +340,7 @@ function QuizAction({id, termId, mission, viewer}: {id: number; termId: number; 
   const questions = (mission.params.questions as string[]) ?? [];
   const [answers, setAnswers] = useState<string[]>(questions.map(() => ""));
   const [busy, setBusy] = useState(false);
-  const {done, line} = useResult(id, viewer);
+  const {done, line} = useResult(id, termId, viewer);
   return (
     <div className="mt-3 space-y-2">
       {questions.map((q, i) => (
@@ -436,7 +437,7 @@ function PostSubmit({id, termId, initial, label, viewer}: {id: number; termId: n
             if (r.status === "paid") {
               store.set(postKey(id, termId), url.trim());
               setNote({ok: true, text: isV2(id) ? A.accruedNote : A.paid});
-              viewer.refresh();
+              viewer.refresh({campaignId: id, termId});
             } else {
               setNote({ok: false, text: apiErrorText(t, r as {code?: string}, r.status)});
             }
@@ -592,7 +593,7 @@ function TelegramAction({id, termId, mission, viewer}: {id: number; termId: numb
                 setBusy(false);
                 if (r.status === "paid") {
                   setNote({ok: true, text: A.paid});
-                  viewer.refresh();
+                  viewer.refresh({campaignId: id, termId});
                 } else {
                   setNote({ok: false, text: apiErrorText(t, r, r.status)});
                 }

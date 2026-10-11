@@ -348,10 +348,18 @@ export interface MissionStatusResponse {
 }
 
 /** 프로젝트 페이지의 내 진행 — 참여 · 항목별 받은 건수 · 유지 보너스 시각 (`/api/mission/status`) */
-export async function readMissionStatus(campaignIds: number[], fresh = false, slug?: string): Promise<MissionStatusResponse | null> {
+export async function readMissionStatus(
+  campaignIds: number[],
+  fresh = false,
+  slug?: string,
+  focus?: {campaignId: number; termId?: number},
+): Promise<MissionStatusResponse | null> {
   try {
     const qs =
-      campaignIds.map((id) => `c=${id}`).join("&") + (slug ? `&p=${encodeURIComponent(slug)}` : "") + (fresh ? "&fresh=1" : "");
+      campaignIds.map((id) => `c=${id}`).join("&") +
+      (slug ? `&p=${encodeURIComponent(slug)}` : "") +
+      (fresh ? "&fresh=1" : "") +
+      (fresh && focus ? `&fc=${focus.campaignId}${focus.termId !== undefined ? `&ft=${focus.termId}` : ""}` : "");
     return await get<MissionStatusResponse>(`/api/mission/status?${qs}`);
   } catch {
     return null;
