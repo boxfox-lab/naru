@@ -907,7 +907,7 @@ export async function readCampaignMetasFor(
    * 색인기 먼저. 못 읽었거나(null) 이 캠페인 것이 아직 없으면(방금 예치 · 다음 틱 전) 체인을 읽는다 —
    * 빈 목록을 믿으면 막 연 시즌의 첫 청구가 `brief_missing` 이 된다.
    */
-  const p = (src.metas ? metasFromAll(chain, src.metas).then((m) => (m && m.length > 0 ? m : readCampaignMetasUncached(chain))) : readCampaignMetasUncached(chain))
+  const p = (src.metas ? metasFromAll(chain, src.metas).then((m) => (m && m.length > 0 ? m : readCampaignMetasUncached(chain, m !== null))) : readCampaignMetasUncached(chain))
     .then((metas) => {
       /*
        * 빈 목록은 들고 있지 않는다. 시즌을 막 열면 메타 tx 직후 몇 초는 색인기 · 뒤처진 노드가 "없음" 을 준다 —
@@ -954,11 +954,19 @@ async function metasFromAll(
   }
 }
 
-async function readCampaignMetasUncached(chain: ChainCampaign): Promise<CampaignMeta[] | null> {
+/**
+ * 색인기에 메타가 아직 없을 때 체인을 훑는 폭. 그런 메타는 **방금** 낸 것뿐이다 — 색인기가 30초마다 따라온다.
+ * 처음부터 훑으면 덩이가 수백 개라, 시즌을 연 직후 청구마다 그걸 반복해 쿼터를 혼자 먹었다
+ * (2026-10-11 서버 실측: 1분에 eth_getLogs 108번).
+ */
+const RECENT_META_SPAN = 5_000n;
+
+async function readCampaignMetasUncached(chain: ChainCampaign, recentOnly = false): Promise<CampaignMeta[] | null> {
   const pub = client();
   try {
     const head = await pub.getBlockNumber();
-    const logs = await getLogsChunked(CAMPAIGN_META_FROM_BLOCK, head, (fromBlock, toBlock) =>
+    const from = recentOnly && head - RECENT_META_SPAN > CAMPAIGN_META_FROM_BLOCK ? head - RECENT_META_SPAN : CAMPAIGN_META_FROM_BLOCK;
+    const logs = await getLogsChunked(from, head, (fromBlock, toBlock) =>
       pub.getLogs({
         address: EAS_ADDRESS as Address,
         event: ATTESTED_EVENT,

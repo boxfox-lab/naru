@@ -211,6 +211,7 @@ check("받기 (서명 대납)", r.status === "claimed" || !!r.txHash, `${r.statu
 await sleep(3_000);
 const after = await pub.readContract({address: NPT, abi: erc20, functionName: "balanceOf", args: [P.address]});
 check("지갑에 15 NPT 들어옴", after - before === expectRaw, formatUnits(after - before, 18));
+await sleep(4_000);
 r = await api(pJar, `/api/claim?token=${NPT}`);
 check("받은 뒤 받을 잔고 0", r.status !== "ready" || r.amountRaw === "0", `${r.status} ${r.amountRaw ?? ""}`);
 
