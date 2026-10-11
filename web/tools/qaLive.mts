@@ -41,7 +41,13 @@ const wallet = (a: PrivateKeyAccount) => createWalletClient({account: a, chain, 
 const erc20 = parseAbi(["function mint(address,uint256)", "function transfer(address,uint256) returns (bool)", "function balanceOf(address) view returns (uint256)"]);
 const wait = (hash: Hex) => pub.waitForTransactionReceipt({hash, pollingInterval: 2_000, timeout: 180_000});
 
-for (const a of [brand, P, P2]) await wait(await wallet(funder).sendTransaction({to: a.address, value: parseUnits("0.0002", 18)}));
+/*
+ * 가스는 아주 조금만 — 실측(2026-10-11) 광고주 한 번 0.0000022 ETH · 참여자 0.0000001 ETH. 남은 건 끝에 돌려보낸다.
+ * ⚠️ 전에 0.0002 씩 보내고 키를 버려서 배포 키 가스를 다 썼다. 배포 키 가스는 얼마 없다 (CLAUDE.md).
+ */
+const GAS = {brand: parseUnits("0.00001", 18), participant: parseUnits("0.000002", 18)};
+await wait(await wallet(funder).sendTransaction({to: brand.address, value: GAS.brand}));
+await wait(await wallet(funder).sendTransaction({to: P.address, value: GAS.participant}));
 await wait(await wallet(brand).writeContract({address: NPT, abi: erc20, functionName: "mint", args: [brand.address, parseUnits("1000", 18)]}));
 await wait(await wallet(P).writeContract({address: NPT, abi: erc20, functionName: "mint", args: [P.address, parseUnits("10", 18)]}));
 check("지갑 준비 (가스 · NPT)", true);
@@ -207,6 +213,17 @@ const after = await pub.readContract({address: NPT, abi: erc20, functionName: "b
 check("지갑에 15 NPT 들어옴", after - before === expectRaw, formatUnits(after - before, 18));
 r = await api(pJar, `/api/claim?token=${NPT}`);
 check("받은 뒤 받을 잔고 0", r.status !== "ready" || r.amountRaw === "0", `${r.status} ${r.amountRaw ?? ""}`);
+
+/* 남은 가스를 배포 키로 돌려보낸다 */
+for (const a of [brand, P]) {
+  try {
+    const bal = await pub.getBalance({address: a.address});
+    const keep = parseUnits("0.000001", 18);
+    if (bal > keep) await wait(await wallet(a).sendTransaction({to: funder.address, value: bal - keep}));
+  } catch (e) {
+    console.log(`가스 회수 실패 ${a.address}: ${(e as Error).message.split("\n")[0]}`);
+  }
+}
 
 console.log(`\n시즌 #${cid} · ${pass} passed · ${failN} failed`);
 process.exit(failN ? 1 : 0);

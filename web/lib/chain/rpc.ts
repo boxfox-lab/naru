@@ -28,7 +28,31 @@ const RETRY_COUNT = Number((process.env.NEXT_PUBLIC_RPC_RETRY_COUNT ?? "").trim(
 const RETRY_DELAY_MS = Number((process.env.NEXT_PUBLIC_RPC_RETRY_DELAY_MS ?? "").trim() || "500");
 
 export function rpcTransport(url: string = GIWA_SEPOLIA.rpc) {
-  return http(url, {retryCount: RETRY_COUNT, retryDelay: RETRY_DELAY_MS});
+  return http(url, {retryCount: RETRY_COUNT, retryDelay: RETRY_DELAY_MS, onFetchRequest: countRequest});
+}
+
+/*
+ * 서버가 GIWA 에 낸 요청을 1분마다 메서드별로 센다 — 쿼터(24초 162건)가 어디서 차는지 로그로 보려고.
+ * 시즌을 연 직후 청구가 `over rate limit` 으로 줄줄이 실패했는데(2026-10-11 실체인 QA), 무엇이 요청을 쓰는지
+ * 볼 수단이 없었다. 브라우저에서는 세지 않는다.
+ */
+const counts = new Map<string, number>();
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+async function countRequest(request: Request) {
+  if (typeof window !== "undefined") return;
+  try {
+    const body = JSON.parse(await request.clone().text()) as {method?: string} | {method?: string}[];
+    for (const m of Array.isArray(body) ? body : [body]) counts.set(m.method ?? "?", (counts.get(m.method ?? "?") ?? 0) + 1);
+  } catch {
+    counts.set("?", (counts.get("?") ?? 0) + 1);
+  }
+  flushTimer ??= setTimeout(() => {
+    const total = [...counts.values()].reduce((a, b) => a + b, 0);
+    console.log(`[rpc] ${total} req/min ${[...counts].sort((a, b) => b[1] - a[1]).map(([m, n]) => `${m}=${n}`).join(" ")}`);
+    counts.clear();
+    flushTimer = null;
+  }, 60_000);
 }
 
 /**
