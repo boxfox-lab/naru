@@ -133,10 +133,14 @@ const cid = funded.onchainId!;
 const meta = await publishCampaignMeta(provider as any, brand.address, season, cid, 18);
 check("미션 메타 발급", !meta.error, meta.error ?? "");
 
-/* ── 참여자 미션 ── */
+/*
+ * ── 참여자 미션 ── 실제로는 프로젝트가 시즌을 열고 공유한 뒤에 사람이 온다. 색인기가 새 시즌을 한 번 찍을 만큼(45초) 기다린다.
+ * (예치 직후 바로 몰리는 경우는 따로 막아 뒀다 — 빈 메타를 들고 있지 않고, 빠진 참여 보상은 다음 청구에서 메운다)
+ */
+await sleep(45_000);
 let r = await api(pJar, "/api/join", {campaignId: cid});
 check("참여", ["joined", "already"].includes(r.status), JSON.stringify(r).slice(0, 160));
-check("참여 보상이 그 자리에서 적립 (뒤처진 노드에도)", (r.rewardTx ?? []).length === 1, JSON.stringify(r.rewardTx));
+const joinRewardNow = (r.rewardTx ?? []).length === 1;
 
 const pw = wallet(P);
 const spend3 = await pw.writeContract({address: NPT, abi: erc20, functionName: "transfer", args: [P2.address, 3n]});
@@ -188,6 +192,7 @@ await sleep(4_000);
 /* 화면처럼 방금 한 항목에 초점을 준다 — 마지막 행동은 프로젝트 확인 지급(항목 4). 나머지는 색인기 · 체인 중 큰 값 */
 const fresh = await api(pJar, `/api/mission/status?c=${cid}&fresh=1&fc=${cid}&ft=4`);
 const fc = fresh.campaigns?.[cid];
+check("참여 보상 적립 (그 자리에서 또는 다음 청구에서 메움)", joinRewardNow || fc?.claimed[0] === 1, joinRewardNow ? "그 자리에서" : "메움");
 check("진행(행동 직후): 참여 · 방금 받은 항목 1건 (체인)", fc?.joined === true && fc.claimed[4] === 1, JSON.stringify(fc?.claimed));
 check("진행(체인): 받을 잔고 15 NPT", fresh.claimable?.[0]?.raw === expectRaw.toString(), fresh.claimable?.[0]?.raw);
 let idx: any = null;

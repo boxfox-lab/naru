@@ -115,8 +115,15 @@ export async function readTxFacts(hash: Hex, chainId?: unknown): Promise<TxFacts
   }
 }
 
+/** 막 보낸 tx 는 영수증 · 블록이 아직 없는 노드에 걸린다 — 없거나 못 읽으면 몇 초 간격으로 다시 본다 */
+const TX_READ_TRIES = 4;
+
 export async function checkTxMission(input: {hash: Hex; mission: Mission; recipient: Address; deadline: number}): Promise<TxVerdict> {
-  const facts = await readTxFacts(input.hash, input.mission.params.chain);
+  let facts = await readTxFacts(input.hash, input.mission.params.chain);
+  for (let i = 1; i < TX_READ_TRIES && typeof facts === "string"; i++) {
+    await new Promise((f) => setTimeout(f, 1_500));
+    facts = await readTxFacts(input.hash, input.mission.params.chain);
+  }
   if (facts === "not_found") return {ok: false, code: "tx_not_found"};
   if (facts === "unreadable") return {ok: false, code: "tx_unreadable"};
   return judgeTx(facts, input.mission, input.recipient, input.deadline);
