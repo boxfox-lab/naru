@@ -166,7 +166,13 @@ export type IndexedSchema =
   | "identity"
   | "project"
   | "preapproval"
-  | "credential";
+  | "credential"
+  /* 에스크로 v2 와 같이 등록한 것 — 색인기의 `eas-v2` 줄기가 읽는다 */
+  | "joinV2"
+  | "perfV2"
+  | "preapprovalV2";
+
+const V2_SCHEMAS: ReadonlySet<IndexedSchema> = new Set(["joinV2", "perfV2", "preapprovalV2"]);
 
 /**
  * 어테스테이션 한 건. **본문(`data`)이 해독되지 않은 채로 온다** — 해독은
@@ -220,7 +226,8 @@ export async function fetchAttestations(
   if (opts.recipient) q.set("recipient", opts.recipient);
   if (opts.liveOnly) q.set("liveOnly", "true");
   const data = await get<AttestationPage>(`/v1/attestations?${q.toString()}`);
-  requireBackfilled(data, "eas", `${schema} 어테스테이션`);
+  /* v2 스키마는 줄기가 따로다 — 그 줄기의 백필을 봐야 빈 목록을 믿는다 */
+  requireBackfilled(data, V2_SCHEMAS.has(schema) ? "eas-v2" : "eas", `${schema} 어테스테이션`);
   if (data.rows.length >= ATTESTATION_LIMIT) {
     throw new Error(
       `${schema} 어테스테이션이 한 쪽 한도(${ATTESTATION_LIMIT})에 닿았다. 색인기에 페이지네이션을 붙여야 한다`,
@@ -356,4 +363,23 @@ export async function fetchProgress(who: string, campaignIds: number[]): Promise
   requireBackfilled(data, "escrow-v2", "적립 · 받기");
   requireBackfilled(data, "campaigns", "캠페인 단가");
   return {joined: data.joined, units: data.units, claimable: data.claimable};
+}
+
+/* ─────────── 한 사람 · 한 캠페인의 지급 내역 ─────────── */
+
+export interface EarnedRow {
+  termId: number;
+  amountRaw: string;
+  txHash: string;
+  blockNumber: string;
+}
+
+/**
+ * 이 캠페인에서 이 사람이 받은 것 — v1 은 `Paid`, v2 는 `Accrued`. 화면 패널(`OnchainPanel`)이 브라우저에서
+ * 에스크로 로그를 처음부터 훑던 것을 대신한다 (한 페이지에 덩이 수백 개 · 그 사람 IP 로 GIWA 쿼터를 친다).
+ */
+export async function fetchEarnedFor(campaignId: number, who: string, v2: boolean): Promise<EarnedRow[]> {
+  const data = await get<{rows: EarnedRow[]} & IndexedAt>(`/v1/${v2 ? "accruals" : "payouts"}?influencer=${who}&campaignId=${campaignId}&limit=1000`);
+  requireBackfilled(data, v2 ? "escrow-v2" : "escrow", "지급 내역");
+  return data.rows;
 }

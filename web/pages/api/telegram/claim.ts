@@ -1,3 +1,4 @@
+import {sources} from "@/lib/server/campaignCache";
 import type {NextApiRequest, NextApiResponse} from "next";
 import {keccak256, toHex, type Address} from "viem";
 import {isAddress} from "@/lib/chain";
@@ -71,7 +72,7 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (!chain) return res.status(400).json({error: "no such campaign on chain"});
   /* 확인된 사람(평판 모집)에게만 — 예치 검사가 막지만 다른 경로로 만든 캠페인도 막는다 */
   if (chain.access !== 2) return res.status(200).json({status: "wrong_template", code: "wrong_template"});
-  const metas = await readCampaignMetasFor(chain);
+  const metas = await readCampaignMetasFor(chain, sources());
   if (!metas) return res.status(200).json({status: "no_brief", code: "brief_missing"});
   const mission = verifiedMission(chain, metas, termId);
   if (mission?.template !== "telegram_join") return res.status(200).json({status: "wrong_template", code: "wrong_template"});

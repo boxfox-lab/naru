@@ -903,7 +903,11 @@ export async function readCampaignMetasFor(
   if (hit && Date.now() - hit.at < META_TTL) return hit.metas;
   const pending = metaInFlight.get(key);
   if (pending) return pending;
-  const p = (src.metas ? metasFromAll(chain, src.metas) : readCampaignMetasUncached(chain))
+  /*
+   * 색인기 먼저. 못 읽었거나(null) 이 캠페인 것이 아직 없으면(방금 예치 · 다음 틱 전) 체인을 읽는다 —
+   * 빈 목록을 믿으면 막 연 시즌의 첫 청구가 `brief_missing` 이 된다.
+   */
+  const p = (src.metas ? metasFromAll(chain, src.metas).then((m) => (m && m.length > 0 ? m : readCampaignMetasUncached(chain))) : readCampaignMetasUncached(chain))
     .then((metas) => {
       if (metas) metaMemo.set(key, {at: Date.now(), metas});
       return metas ?? metaMemo.get(key)?.metas ?? null;

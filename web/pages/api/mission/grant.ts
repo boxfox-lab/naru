@@ -1,3 +1,4 @@
+import {sources} from "@/lib/server/campaignCache";
 import type {NextApiRequest, NextApiResponse} from "next";
 import {keccak256, toHex, type Address} from "viem";
 import {isAddress, isV2} from "@/lib/chain";
@@ -54,7 +55,7 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (!session.address || session.address.toLowerCase() !== chain.brand.toLowerCase()) {
     return res.status(403).json({status: "forbidden", code: "grant_not_owner"});
   }
-  const metas = await readCampaignMetasFor(chain);
+  const metas = await readCampaignMetasFor(chain, sources());
   if (!metas) return res.status(200).json({status: "no_brief", code: "brief_missing"});
   const mission = verifiedMission(chain, metas, termId);
   if (mission?.template !== "manual") return res.status(200).json({status: "wrong_template", code: "wrong_template"});

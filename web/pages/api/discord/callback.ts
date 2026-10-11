@@ -1,3 +1,4 @@
+import {sources} from "@/lib/server/campaignCache";
 import type {NextApiRequest, NextApiResponse} from "next";
 import {keccak256, toHex, type Address} from "viem";
 import {readCampaignMetasFor, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
@@ -47,7 +48,7 @@ async function claim(recipient: Address, campaignId: number, termId: number, cod
   if (!attestorReady() || !identityReady()) return "discord_disabled";
   const chain = await readChainCampaign(campaignId);
   if (!chain) return "discord_bad_request";
-  const metas = await readCampaignMetasFor(chain);
+  const metas = await readCampaignMetasFor(chain, sources());
   if (!metas) return "brief_missing";
   const mission = verifiedMission(chain, metas, termId);
   if (mission?.template !== "discord_join") return "wrong_template";

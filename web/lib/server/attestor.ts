@@ -27,6 +27,7 @@ import {
   isV2,
 } from "@/lib/chain";
 import {ESCROW_V2_ABI, getLogsChunked} from "@/lib/chain/onchain";
+import {fetchAttestations, INDEXER_ENABLED} from "./indexer";
 import {rpcTransport, waitReceipt} from "@/lib/chain/rpc";
 import {readChainCampaign} from "./chainCampaign";
 
@@ -312,6 +313,10 @@ export async function findPreApproval(
   if (scope && isV2(scope.campaignId)) return findPreApprovalV2(influencer, briefHash, scope);
   if (!preApprovalReady()) return null;
   const {pub, account} = clients();
+  /* 색인기에 있으면 거기서 끝낸다. 없으면(방금 발급해 아직 안 색인됐을 수 있다) 체인을 훑는다 */
+  const indexed = await indexedApprovals("preapproval", account.address, influencer);
+  const hit = indexed?.find((a) => a.data.slice(0, 66).toLowerCase() === briefHash.toLowerCase());
+  if (hit) return hit.uid;
   try {
     const head = await pub.getBlockNumber();
     const logs = await getLogsChunked(ESCROW_FROM_BLOCK, head, (fromBlock, toBlock) =>
@@ -357,6 +362,18 @@ async function findPreApprovalV2(
   scope: {campaignId: number; termId: number},
 ): Promise<Hex | null> {
   const {pub, account} = clients();
+  const want = encodeAbiParameters(
+    [{type: "uint256"}, {type: "uint256"}, {type: "bytes32"}],
+    [BigInt(scope.campaignId), BigInt(scope.termId), briefHash],
+  ).toLowerCase();
+  const unused = async (uid: Hex) =>
+    !(await pub.readContract({address: ESCROW_V2_ADDRESS as Address, abi: PREAPPROVAL_USED_ABI, functionName: "preApprovalUsed", args: [uid]}));
+  /* 색인기 먼저 — 맞는 승인의 "썼나" 만 체인에 묻는다. 없으면 아래에서 체인을 훑는다 */
+  const indexed = await indexedApprovals("preapprovalV2", account.address, influencer);
+  for (const a of indexed ?? []) {
+    if (!a.data.toLowerCase().startsWith(want)) continue;
+    if (await unused(a.uid).catch(() => false)) return a.uid;
+  }
   try {
     const head = await pub.getBlockNumber();
     const logs = await getLogsChunked(ESCROW_V2_FROM_BLOCK, head, (fromBlock, toBlock) =>
@@ -368,10 +385,6 @@ async function findPreApprovalV2(
         toBlock,
       }),
     );
-    const want = encodeAbiParameters(
-      [{type: "uint256"}, {type: "uint256"}, {type: "bytes32"}],
-      [BigInt(scope.campaignId), BigInt(scope.termId), briefHash],
-    ).toLowerCase();
     for (const log of logs.reverse()) {
       const uid = log.args.uid as Hex;
       const a = await pub
@@ -394,6 +407,16 @@ async function findPreApprovalV2(
 }
 
 const PREAPPROVAL_USED_ABI = parseAbi(["function preApprovalUsed(bytes32) view returns (bool)"]);
+
+/** 색인된 살아 있는 승인, 최근 것부터. 색인기가 없거나 못 읽으면 null — 부르는 쪽이 체인을 훑는다 */
+async function indexedApprovals(schema: "preapproval" | "preapprovalV2", attester: Address, recipient: Address) {
+  if (!INDEXER_ENABLED) return null;
+  try {
+    return (await fetchAttestations(schema, {attester, recipient, liveOnly: true})).reverse();
+  } catch {
+    return null;
+  }
+}
 
 export interface PayoutInput {
   campaignId: number;

@@ -9,7 +9,9 @@ import {
   isAddress,
   isV2,
 } from "@/lib/chain";
+import {RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
 import {getLogsCached, readUnitsClaimed, readWorkUsed} from "@/lib/chain/onchain";
+import {fetchAttestations, INDEXER_ENABLED, type AttestationRow} from "./indexer";
 import {readChainCampaign} from "./chainCampaign";
 import {rpcTransport} from "@/lib/chain/rpc";
 import {payExisting} from "./attestor";
@@ -123,6 +125,17 @@ const v2Uids = new Set<string>();
 /** 우리가 낸 성과 어테스테이션 전부 (v1 성과 + v2 적립). 못 읽으면 던진다 */
 export async function readPerfAttestations(): Promise<PerfAttestation[]> {
   if (!ledgerReady()) return [];
+  /*
+   * 색인기가 있으면 거기서 한 번에 받는다 — 전에는 새 어테스테이션마다 `getAttestation` 을 한 번씩 물었고,
+   * 청소(`sweepOrphans`)가 5분마다 이걸 부른다. 못 받으면(백필 중 · 장애) 전처럼 체인을 읽는다.
+   */
+  if (INDEXER_ENABLED) {
+    try {
+      return await perfFromIndexer();
+    } catch {
+      /* 아래 RPC 경로 */
+    }
+  }
   const client = pub();
   const head = await client.getBlockNumber();
   const v2logs = await getLogsCached("eas:perf-v2", ESCROW_V2_FROM_BLOCK, head, (fromBlock, toBlock) =>
@@ -163,6 +176,15 @@ export async function readPerfAttestations(): Promise<PerfAttestation[]> {
 
 async function readOne(client: ReturnType<typeof pub>, uid: Hex, isV2Perf = false): Promise<PerfAttestation | null> {
   const a = await client.readContract({address: EAS_ADDRESS as Address, abi: EAS_READ_ABI, functionName: "getAttestation", args: [uid]});
+  return decodePerf(uid, a, isV2Perf);
+}
+
+/** 어테스테이션 본문 → 성과 한 건. 체인에서 읽었든 색인기에서 받았든 같은 해독을 탄다 */
+function decodePerf(
+  uid: Hex,
+  a: {recipient: Address; refUID: Hex; time: bigint; revocationTime: bigint; data: Hex},
+  isV2Perf: boolean,
+): PerfAttestation | null {
   if (isV2Perf) {
     try {
       const [campaignId, termId, units, workId] = decodeAbiParameters(PERF_V2_FIELDS, a.data);
@@ -222,6 +244,8 @@ export async function sweepOrphans(): Promise<number> {
   const recipients = new Set<Address>();
   for (const a of await readPerfAttestations()) {
     if (a.revoked || dead.has(a.uid)) continue;
+    /* 내린 v1 캠페인은 새로 지급하지 않는다 (`termUnpayable`) — 5분마다 그 어테스테이션들을 체인에 묻지 않는다 */
+    if (RETIRED_CAMPAIGN_IDS.has(a.campaignId)) continue;
     if (await isUsed(a.uid)) continue;
     recipients.add(a.recipient);
   }
@@ -397,3 +421,18 @@ export async function paidInvites(
   }
   return out.sort((x, y) => y.time - x.time);
 }
+
+async function perfFromIndexer(): Promise<PerfAttestation[]> {
+  const attester = ATTESTOR_ADDRESS as Address;
+  const [v1Rows, v2Rows] = await Promise.all([fetchAttestations("social", {attester}), fetchAttestations("perfV2", {attester})]);
+  const toPerf = (r: AttestationRow, v2: boolean) =>
+    decodePerf(r.uid, {recipient: r.recipient, refUID: r.refUid, time: BigInt(r.attestedAt), revocationTime: BigInt(r.revocationTime), data: r.data}, v2);
+  const v2 = v2Rows.map((r) => toPerf(r, true)).filter((a): a is PerfAttestation => !!a);
+  /* v2 성과 증명은 발급이 곧 적립이다 — `isUsed` 가 체인을 묻지 않게 */
+  for (const a of v2) v2Uids.add(a.uid);
+  const v1 = v1Rows.filter((r) => r.recipient && !LEDGER_SKIP_BEFORE(r)).map((r) => toPerf(r, false)).filter((a): a is PerfAttestation => !!a);
+  return [...v1, ...v2];
+}
+
+/** RPC 경로와 같은 범위만 — 장부는 `LEDGER_FROM_BLOCK` 부터 읽는다 */
+const LEDGER_SKIP_BEFORE = (r: AttestationRow) => BigInt(r.blockNumber) < LEDGER_FROM_BLOCK;

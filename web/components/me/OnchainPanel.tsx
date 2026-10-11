@@ -1,7 +1,7 @@
 import {useEffect, useState} from "react";
 import {Card, Tag} from "../ui";
 import {CHAIN_ENABLED, addressUrl, shortHash, txUrl} from "@/lib/chain";
-import {readCampaign, readMembership, readPayouts, readTerms} from "@/lib/chain/onchain";
+import {rawToTokenUnits, readCampaign, readMembership, readPayouts, readTerms} from "@/lib/chain/onchain";
 import type {OnchainCampaign, OnchainPayout, OnchainTerm} from "@/lib/chain/onchain";
 import {formatAmount, resolveToken, won} from "@/lib/core/tokens";
 import type {Campaign, Influencer} from "@/lib/core/types";
@@ -22,6 +22,23 @@ interface Row {
   terms: OnchainTerm[];
   membership: {joined: boolean; frozen: boolean} | null;
   payouts: OnchainPayout[];
+}
+
+/**
+ * 받은 내역 — 색인기(`/api/onchain/payouts`) 먼저. 전에는 브라우저가 에스크로 로그를 처음부터 훑었다
+ * (덩이 수백 개 · 참여자 IP 로 GIWA 쿼터를 친다). 색인기가 없거나 실패하면 전처럼 체인을 읽는다.
+ */
+async function payoutsFor(id: number, who: string, dec: number): Promise<OnchainPayout[]> {
+  try {
+    const r = await fetch(`/api/onchain/payouts?c=${id}&who=${who}`);
+    const body = (await r.json()) as {indexer: boolean; rows?: {termId: number; amountRaw: string; txHash: string; blockNumber: string}[]};
+    if (body.indexer && body.rows) {
+      return body.rows.map((p) => ({termId: p.termId, amount: rawToTokenUnits(BigInt(p.amountRaw), dec), txHash: p.txHash as `0x${string}`, blockNumber: BigInt(p.blockNumber)}));
+    }
+  } catch {
+    /* 아래 체인 경로 */
+  }
+  return readPayouts(id, who as `0x${string}`, dec);
 }
 
 export default function OnchainPanel({
@@ -57,7 +74,7 @@ export default function OnchainPanel({
       const [terms, membership, payouts] = await Promise.all([
         readTerms(id, c.termCount, dec),
         address ? readMembership(id, address as `0x${string}`) : Promise.resolve(null),
-        address ? readPayouts(id, address as `0x${string}`, dec) : Promise.resolve([]),
+        address ? payoutsFor(id, address, dec) : Promise.resolve([]),
       ]);
       if (alive) {
         setRow({campaign: c, terms, membership, payouts});

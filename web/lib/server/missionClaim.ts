@@ -1,3 +1,4 @@
+import {sources} from "@/lib/server/campaignCache";
 import type {NextApiRequest, NextApiResponse} from "next";
 import {keccak256, toHex, type Address} from "viem";
 import {isAddress, isV2} from "@/lib/chain";
@@ -58,7 +59,7 @@ export async function openClaim(req: NextApiRequest, res: NextApiResponse, templ
 
   const chain = await readChainCampaign(campaignId);
   if (!chain) return (res.status(400).json({error: "no such campaign on chain"}), null);
-  const metas = await readCampaignMetasFor(chain);
+  const metas = await readCampaignMetasFor(chain, sources());
   if (!metas) return fail("no_brief", "brief_missing");
   const mission = verifiedMission(chain, metas, termId);
   if (mission?.template !== template) return fail("wrong_template", "wrong_template");
