@@ -39,7 +39,7 @@ if (process.env.QA_KEYS_OUT) (await import("node:fs")).writeFileSync(process.env
 
 const wallet = (a: PrivateKeyAccount) => createWalletClient({account: a, chain, transport: http(RPC, {retryCount: 6, retryDelay: 600})});
 const erc20 = parseAbi(["function mint(address,uint256)", "function transfer(address,uint256) returns (bool)", "function balanceOf(address) view returns (uint256)"]);
-const wait = (hash: Hex) => pub.waitForTransactionReceipt({hash, pollingInterval: 1_000, timeout: 120_000});
+const wait = (hash: Hex) => pub.waitForTransactionReceipt({hash, pollingInterval: 2_000, timeout: 180_000});
 
 for (const a of [brand, P, P2]) await wait(await wallet(funder).sendTransaction({to: a.address, value: parseUnits("0.0002", 18)}));
 await wait(await wallet(brand).writeContract({address: NPT, abi: erc20, functionName: "mint", args: [brand.address, parseUnits("1000", 18)]}));

@@ -7,6 +7,7 @@ import {readCampaignMetasFor, readMembership, readUnitsClaimed, readWorkUsed} fr
 import {roomLeft} from "@/lib/core/mission";
 import type {Mission, MissionTemplateId} from "@/lib/core/types";
 import {attestorReady, revertCode} from "./attestor";
+import {fetchProgress, INDEXER_ENABLED} from "./indexer";
 import {readChainCampaign} from "./chainCampaign";
 import {withLock} from "./locks";
 import {payJoinMissions, payMission, termUnpayable, verifiedMission} from "./missions";
@@ -68,9 +69,17 @@ export async function openClaim(req: NextApiRequest, res: NextApiResponse, templ
   const closed = termUnpayable(chain, termId);
   if (closed) return fail(closed, closed);
 
+  /*
+   * 참여 · 받은 건수는 **한 방향으로만 변한다** — 한 번 참여하면 계속 참여, 받은 건수는 늘기만 한다. 그래서 색인기 값을
+   * 한쪽으로는 믿는다: 색인기가 "참여" 면 그대로, "상한" 이면 그대로 거절. 아니면(방금 참여 · 색인기 실패) 체인에 묻는다.
+   * 상한은 컨트랙트가 마지막에 막고 지급은 시뮬레이션을 먼저 하므로, 색인기가 덜 센 값으로 넘어가도 가스는 안 샌다.
+   * 전에는 청구마다 RPC 2번이었고, 쿼터가 몰리면(배포 직후 · 바이럴) 청구가 `membership_unreadable` 로 실패했다.
+   */
+  const indexed = INDEXER_ENABLED ? await fetchProgress(recipient, [campaignId]).catch(() => null) : null;
+
   /* 평판 모집이면 참여부터 — 증명 발급이 참여 기록을 요구한다 (`noAutoJoin`) */
   if (chain.access === 2) {
-    const membership = await readMembership(campaignId, recipient as Address);
+    const membership = indexed?.joined[campaignId] ? {joined: true} : await readMembership(campaignId, recipient as Address);
     if (!membership) return fail("unavailable", "membership_unreadable");
     if (!membership.joined) return fail("not_joined", "join_first");
     /*
@@ -79,7 +88,9 @@ export async function openClaim(req: NextApiRequest, res: NextApiResponse, templ
      */
     void payJoinMissions(chain, recipient as Address).catch(() => {});
   }
-  const claimed = await readUnitsClaimed(campaignId, termId, recipient as Address);
+  const fromIndex = indexed?.units[campaignId]?.[termId];
+  const cap = chain.terms[termId].maxUnits;
+  const claimed = fromIndex !== undefined && (cap === 0 || fromIndex < cap) ? fromIndex : await readUnitsClaimed(campaignId, termId, recipient as Address);
   if (claimed === null) return fail("unavailable", "cap_unreadable");
   if (roomLeft(chain.terms[termId].maxUnits, claimed) === 0) return fail("cap_reached", "unit_cap_reached");
   return {chain, termId, mission, recipient: recipient as Address, claimed, body};
