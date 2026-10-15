@@ -9,7 +9,7 @@ import {cx} from "@/components/ui";
 import {Glyph, MissionIcon} from "@/components/project/MissionIcon";
 import {MissionModal, splitAmount, type Viewer} from "@/components/project/MissionModal";
 import {daysUntil, isSettled, missionKey, missionRefs, missionState, type MissionRef, type MissionState} from "@/components/project/missionState";
-import {AccountCard, ClaimCard, LoginCard, RankCard} from "@/components/project/ProjectSide";
+import {AccountCard, ClaimCard, LoginButton, LoginCard, RankCard} from "@/components/project/ProjectSide";
 import {readMissionStatus, readSession, type MissionStatusResponse} from "@/remotes";
 import {daysLeft} from "@/lib/landing/campaigns";
 import {slugProblem, type Project} from "@/lib/core/project";
@@ -331,9 +331,7 @@ function SeasonSection({c, refs, states, viewer}: {c: Campaign; refs: MissionRef
         <div className={cx("mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-[18px] bg-tide/10 px-5 py-4", !viewer.inviter && "lg:hidden")}>
           {viewer.inviter ? <p className="text-[13px] text-fg">{A.invitedBy(viewer.inviter)}</p> : <span />}
           {loggedOut ? (
-            <Link href={`/me/login?next=/${viewer.slug}`} className="text-[13px] font-bold text-tide">
-              {A.login} →
-            </Link>
+            <LoginButton viewer={viewer} label={`${A.login} →`} className="text-[13px] font-bold text-tide disabled:text-dim" />
           ) : null}
         </div>
       ) : null}

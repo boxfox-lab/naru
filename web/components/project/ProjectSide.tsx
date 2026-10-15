@@ -7,6 +7,8 @@ import {ensureWalletProvider} from "@/lib/chain/walletConnect";
 import type {Campaign} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
 import type {Leaderboard} from "@/lib/server/projectPage";
+import {loginReason, loginWithWalletFlow} from "@/lib/identity/creatorSession";
+import {useApp} from "@/lib/core/store";
 import {prepareClaim, submitClaim, type MissionStatusResponse} from "@/remotes";
 import type {Viewer} from "./MissionModal";
 
@@ -45,6 +47,36 @@ export function AccountCard({viewer}: {viewer: Viewer}) {
   );
 }
 
+/**
+ * 그 자리에서 로그인 — 페이지를 옮기지 않는다 (SCREENS-ACCOUNT.md §1 원칙 1).
+ * 지갑 고르기는 공용 시트(`WalletSheet` · `ensureWalletProvider`)가 하고, 여기는 서명 한 번과 그 뒤 다시 읽기만 한다.
+ * 미션 모달 안에서 누르면 모달이 그대로 남아 막혀 있던 버튼이 풀린다 — 하던 일로 돌아가는 게 아니라 떠나지 않는다.
+ */
+export function LoginButton({viewer, label, className}: {viewer: Viewer; label: string; className: string}) {
+  const t = useT();
+  const {dispatch} = useApp();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{rejected: boolean; text: string} | null>(null);
+  const login = async () => {
+    setBusy(true);
+    setNote(null);
+    const r = await loginWithWalletFlow();
+    setBusy(false);
+    /* 취소는 고장이 아니다 — 빨강이 아니라 회색 한 줄 (SCREENS-CLAIM.md §3 과 같은 규칙) */
+    if (!r.ok) return setNote({rejected: r.reason === "rejected", text: loginReason(t, r)});
+    dispatch({type: "LOGIN_WALLET", id: r.id, address: r.address});
+    viewer.refresh();
+  };
+  return (
+    <div className="flex flex-col items-stretch gap-1.5">
+      <button className={className} disabled={busy} onClick={login}>
+        {busy ? t.project.page.signing : label}
+      </button>
+      {note ? <p className={cx("text-[12px] leading-snug", note.rejected ? "text-dim" : "text-alert")}>{note.text}</p> : null}
+    </div>
+  );
+}
+
 /** 로그인 전 — 오른쪽 열 맨 위. 상태를 아직 못 읽었으면 그리지 않는다(로그인한 사람에게 깜빡이지 않게) */
 export function LoginCard({viewer}: {viewer: Viewer}) {
   const S = useT().project.page;
@@ -53,9 +85,9 @@ export function LoginCard({viewer}: {viewer: Viewer}) {
     <div className="plate px-5 py-5">
       <p className="text-[18px] font-bold text-fg">{S.loginTitle}</p>
       <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{S.loginLead}</p>
-      <Link href={`/me/login?next=/${viewer.slug}`} className="mt-5 flex h-12 items-center justify-center rounded-full bg-fg text-[15px] font-bold text-white hover:bg-fg/90">
-        {S.loginButton}
-      </Link>
+      <div className="mt-5">
+        <LoginButton viewer={viewer} label={S.loginButton} className="flex h-12 w-full items-center justify-center rounded-full bg-fg text-[15px] font-bold text-white hover:bg-fg/90 disabled:bg-fg/60" />
+      </div>
     </div>
   );
 }

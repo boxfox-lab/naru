@@ -233,6 +233,7 @@ export const project = {
     loginTitle: "지갑으로 로그인하고 시작",
     loginLead: "미션을 끝내면 이 프로젝트의 보상이 적립되고, 서명 한 번으로 받아요.",
     loginButton: "지갑 연결",
+    signing: "서명 기다리는 중…",
     xLinked: "X 연결됨",
     linkX: "X 연결하기",
     claimNow: "지금 받을 수 있어요",

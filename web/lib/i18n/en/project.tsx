@@ -226,6 +226,7 @@ export const project: Dict["project"] = {
     loginTitle: "Sign in with your wallet to start",
     loginLead: "Finish missions to earn this project's rewards, then claim them with one signature.",
     loginButton: "Connect wallet",
+    signing: "Waiting for signature…",
     xLinked: "X linked",
     linkX: "Link X",
     claimNow: "Ready to claim",

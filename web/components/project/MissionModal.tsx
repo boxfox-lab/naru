@@ -24,6 +24,7 @@ import {
 } from "@/remotes";
 import {Glyph, MissionIcon} from "./MissionIcon";
 import {daysUntil, missionKey, missionState, slotsLeft, type MissionRef, type MissionState} from "./missionState";
+import {LoginButton} from "./ProjectSide";
 import {TelegramLogin, telegramLoginReady} from "./TelegramLogin";
 
 /**
@@ -236,7 +237,6 @@ export function MissionModal({mission: ref, viewer, next}: {mission: MissionRef;
   const done = state.kind === "done";
 
   /* 막힌 이유 — 상태를 아직 못 읽었으면(null) 아무 버튼도 세우지 않는다 */
-  const login = `/me/login?next=${encodeURIComponent(`/${viewer.slug}?m=${missionKey(ref)}`)}`;
   const joinTerm = campaign.terms.find((x) => x.mission?.template === "join");
   let band: {title: string; lead?: string} | null = null;
   let gate: React.ReactNode | null = null;
@@ -244,7 +244,7 @@ export function MissionModal({mission: ref, viewer, next}: {mission: MissionRef;
     if (st === null) gate = <button className={PRIMARY} disabled>…</button>;
     else if (!st.session) {
       band = {title: P.act.login, lead: M.loginLead};
-      gate = <Link href={login} className={PRIMARY}>{P.act.login}</Link>;
+      gate = <LoginButton viewer={viewer} label={P.act.login} className={PRIMARY} />;
     } else if (mission.template !== "join" && mine?.joined === false) {
       band = {title: M.joinTitle, lead: M.joinLead(joinTerm ? `${splitAmount(joinTerm.unitPrice, ref).num} ${unit}` : null)};
       gate = <JoinButton id={campaign.onchainId!} viewer={viewer} />;
