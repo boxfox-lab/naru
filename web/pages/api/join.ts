@@ -1,4 +1,5 @@
 import type {NextApiRequest, NextApiResponse} from "next";
+import {creditPendingAfterJoin} from "@/lib/server/joinCredit";
 import type {Address} from "viem";
 import {RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
 import {b32ToString} from "@/lib/chain/campaignMeta";
@@ -171,6 +172,8 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
       return [];
     });
     const rewardTx = rewards.map((r) => r.payTx);
+    /* 연결해 둔 텔레그램 · 디스코드로 시즌 참여 전에 들어간 그룹 · 서버 — 지금 적립한다 (§3.8 의 6) */
+    await creditPendingAfterJoin(session.address as Address, chain).catch((err: Error) => console.error("[api/join] pending join credit failed:", err.message));
     if (result.skipped === "not_reputation") {
       return res.status(200).json({status: "skipped", code: "not_reputation", rewardTx});
     }

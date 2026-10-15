@@ -68,6 +68,31 @@ ok("위젯 값은 한 번만", consumeTelegramAuth("h1", NOW) && !consumeTelegra
 ok("만료된 기록은 잊는다", consumeTelegramAuth("h1", NOW + 16 * 60));
 ok("양수 chat id(개인 대화)는 거부", missionProblem(TG("1234567890") as any) !== null);
 
+/* 봇 이벤트 — 들어가는 순간 적립 (2026-10-15 · TODO.md §3.8) */
+{
+  const {parseTelegramUpdate, parseDiscordDispatch} = await import("../lib/server/botEvents.js");
+  const cm = (was: string, now: string, extra: Record<string, unknown> = {}) => ({update_id: 1, chat_member: {chat: {id: -100123}, old_chat_member: {status: was}, new_chat_member: {status: now, user: {id: 42}, ...extra}}});
+  const j = parseTelegramUpdate(cm("left", "member"));
+  ok("나가 있던 사람이 들어오면 가입", j?.kind === "join" && (j as any).userId === 42 && (j as any).chat === "-100123");
+  const pub = parseTelegramUpdate({chat_member: {chat: {id: -1007, username: "bitbake_kr"}, old_chat_member: {status: "left"}, new_chat_member: {status: "member", user: {id: 1}}}});
+  ok("공개 그룹은 @이름으로도 맞춘다 (미션 chat 이 @이름일 수 있다)", JSON.stringify((pub as any)?.names) === JSON.stringify(["-1007", "@bitbake_kr"]));
+  ok("이미 들어가 있던 사람의 권한 변경은 가입이 아님", parseTelegramUpdate(cm("member", "administrator")) === null);
+  ok("나가면 가입이 아님", parseTelegramUpdate(cm("member", "left")) === null);
+  ok("제한된 멤버도 is_member 면 가입", parseTelegramUpdate(cm("left", "restricted", {is_member: true}))?.kind === "join");
+  ok("봇이 들어온 건 가입이 아님", parseTelegramUpdate({chat_member: {chat: {id: -1}, old_chat_member: {status: "left"}, new_chat_member: {status: "member", user: {id: 7, is_bot: true}}}}) === null);
+  const bot = parseTelegramUpdate({my_chat_member: {chat: {id: -1009, title: "BitBake KR", type: "supergroup"}, from: {id: 5}, new_chat_member: {status: "administrator"}}});
+  ok("봇 추가는 넣은 사람과 함께 남긴다", bot?.kind === "bot" && (bot as any).from === 5 && (bot as any).title === "BitBake KR");
+  ok("디스코드 가입 디스패치", JSON.stringify(parseDiscordDispatch("GUILD_MEMBER_ADD", {guild_id: "9", user: {id: "8"}})) === JSON.stringify({userId: "8", guild: "9"}));
+  ok("디스코드 다른 이벤트 · 봇은 무시", parseDiscordDispatch("MESSAGE_CREATE", {}) === null && parseDiscordDispatch("GUILD_MEMBER_ADD", {guild_id: "9", user: {id: "8", bot: true}}) === null);
+}
+{
+  const {rememberPending, takePending} = await import("../lib/server/joinCredit.js");
+  rememberPending("tg", "h", 1000000, 3, 0);
+  rememberPending("tg", "h", 1000001, 3, 0);
+  ok("시즌 참여 전 가입은 그 시즌 참여 때 꺼낸다", takePending("tg", "h", 1000000).join() === "3" && takePending("tg", "h", 1000000).length === 0);
+  ok("다른 시즌 몫은 남는다", takePending("tg", "h", 1000001).join() === "3");
+}
+
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);
   process.exit(1);

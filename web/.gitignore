@@ -1,3 +1,4 @@
 
 # tools/e2eSeason.mts 가 만드는 테스트 지갑 키
 .e2e-key
+.data/

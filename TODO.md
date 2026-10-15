@@ -338,6 +338,12 @@ YouTube 로 올리는 쪽이 낫다 (`web/RECORDING.md` §찍고 나서).
 
 ### 3.8 텔레그램 · 디스코드 · Farcaster 미션 — 연결해 두면 확인 버튼 없이 적립 (2026-10-15)
 
+> **1~6 구현 (2026-10-15)** — 판정 `lib/server/joinCredit.ts` · 소비자 `lib/server/botEvents.ts`(소비자는 `backend/` 가 아니라
+> web 프로세스에 뒀다 — 봇 토큰 · ID 비밀 · 어테스터가 다 web 에 있고 web 은 인스턴스 1 이다) · 연결 `/api/telegram/link` ·
+> 디스코드 `/api/discord/start?link=1`. 시즌 참여 전 가입은 메모리에 들고 있다가 `/api/join` 이 꺼낸다(재시작하면 잊는다 —
+> 모달의 "다시 확인" 이 남는다). **남은 것:** 디스코드 개발자 콘솔에서 SERVER MEMBERS INTENT 켜기(사용자 · `DEPLOY.md`) ·
+> 7 Farcaster 로그인. 화면은 연결한 텔레그램 username 을 보이지 않는다 — HMAC 만 남겨서 모른다
+
 지금은 들어간 뒤 `가입 확인` 을 눌러야 한다. 서버가 user id 를 그 순간에만 받기 때문이다. 연결을 한 번
 받아 두고 봇의 가입 이벤트로 적립한다. 화면은 `SCREENS-MISSION.md` §4.5 · 피그마 `📱 미션 상세 v2` F~I.
 

@@ -345,6 +345,13 @@ export interface MissionStatusResponse {
   claimable?: {token: string; raw: string | null}[];
   /** 이 프로젝트에서 내 순위 (토큰별). `slug` 를 줬을 때만 */
   ranks?: {tokenAddress: string; token: string; rank: number | null; amount: number; gap: number | null}[] | null;
+  /** 텔레그램 · 디스코드 계정을 이 지갑에 묶었나. 못 읽었으면 null */
+  linked?: {telegram: boolean; discord: boolean} | null;
+}
+
+/** 텔레그램 연결 — 위젯 값만 넘긴다. 연결하는 순간 이미 들어가 있던 그룹의 미션이 적립된다 */
+export function linkTelegram(auth: unknown) {
+  return post<{status: string; code?: string; paid?: {campaignId: number; termId: number}[]; pending?: number}>("/api/telegram/link", {auth});
 }
 
 /** 프로젝트 페이지의 내 진행 — 참여 · 항목별 받은 건수 · 유지 보너스 시각 (`/api/mission/status`) */

@@ -9,6 +9,9 @@ import {identitiesForDisplay} from "@/lib/server/identityIndex";
 import {myRanks, type MyRank} from "@/lib/server/projectPage";
 import {verifiedMission} from "@/lib/server/missions";
 import {readSession} from "@/lib/server/session";
+import {findIdentities} from "@/lib/server/identity";
+import {TELEGRAM_USER_PLATFORM} from "@/lib/server/telegram";
+import {DISCORD_USER_PLATFORM} from "@/lib/server/discord";
 import {fetchProgress, INDEXER_ENABLED} from "@/lib/server/indexer";
 import {sources} from "@/lib/server/campaignCache";
 
@@ -170,7 +173,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     }),
   );
 
-  const body = {session: {address, xHandle: session?.xHandle ?? null}, campaigns, ranks, claimable};
+  /* 텔레그램 · 디스코드를 이 지갑에 묶었나 — 가입 미션 모달이 "연결하기" 와 "들어가기" 를 가른다 (§4.5). 못 읽으면 null */
+  const mine = await findIdentities(who).catch(() => ({status: "unreadable" as const}));
+  const linked =
+    mine.status === "ok"
+      ? {telegram: mine.identities.some((i) => i.platform === TELEGRAM_USER_PLATFORM), discord: mine.identities.some((i) => i.platform === DISCORD_USER_PLATFORM)}
+      : null;
+
+  const body = {session: {address, xHandle: session?.xHandle ?? null}, campaigns, ranks, claimable, linked};
   memo.set(key, {at: Date.now(), body});
   return res.status(200).json(body);
 }

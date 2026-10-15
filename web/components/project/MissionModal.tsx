@@ -18,6 +18,7 @@ import {
   claimTelegram,
   claimTxMission,
   joinCampaign,
+  linkTelegram,
   requestPayout,
   submitMissionWork,
   type MissionStatusResponse,
@@ -784,76 +785,150 @@ function KeepBody({mission: ref, viewer, state}: {mission: MissionRef; viewer: V
 }
 
 /**
- * 텔레그램 그룹 가입. 그룹에 들어간 뒤 위젯으로 로그인하면 서버가 봇으로 명단을 확인하고 적립한다.
- * 봇 설정이 없으면 위젯을 그리지 않고 그렇다고 말한다 — 눌러도 안 되는 버튼을 두지 않는다.
- * 연결해 두면 확인 없이 적립되는 방식(TODO.md §3.8)은 아직 없다 — 그 화면을 미리 그리지 않는다.
+ * 계정을 한 번 연결해 두면 들어가는 순간 적립된다 (SCREENS-MISSION.md §4.5 · 피그마 F · F2 · G / H · H2 · I).
+ * 연결됨 상태에서는 몇 초마다 이 항목만 다시 읽어 적립을 띄운다 — 봇이 이벤트로 적립하므로 누를 게 없다.
+ * 이벤트를 놓친 경우(봇이 관리자가 아님 · 서버 재시작)를 위해 "다시 확인" 을 작게 남긴다 — 위젯 · 디스코드 로그인 경로다.
  */
+function useWatchAccrual(id: number, termId: number, viewer: Viewer, on: boolean) {
+  useEffect(() => {
+    if (!on) return;
+    /* 탭이 보일 때만 — 숨은 탭이 RPC 쿼터를 쓰지 않게 */
+    const tick = setInterval(() => document.visibilityState === "visible" && viewer.refresh({campaignId: id, termId}), 8_000);
+    return () => clearInterval(tick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on, id, termId]);
+}
+
 function TelegramBody({id, termId, mission, viewer}: {id: number; termId: number; mission: Mission; viewer: Viewer}) {
   const t = useT();
   const A = t.project.act;
   const M = t.project.modal;
   const locked = useLocked();
   const {busy, run} = useBusy();
-  const {note, done} = useResult(id, termId, viewer);
+  const {note, setNote, done} = useResult(id, termId, viewer);
+  const [recheck, setRecheck] = useState(false);
   const group = safeHttpUrl(typeof mission.params.url === "string" ? mission.params.url : undefined);
+  const linked = viewer.status?.linked?.telegram === true;
+  const ready = telegramLoginReady();
+  useWatchAccrual(id, termId, viewer, linked && !locked);
+  const groupPill = group ? (
+    <OutLink href={group} className="mt-2 inline-flex h-8 items-center gap-1 rounded-full bg-surface-2 px-3 text-[12px] font-bold text-muted hover:text-fg">
+      {A.tgOpenGroup}
+    </OutLink>
+  ) : null;
+
   return (
     <>
       <Section title={M.how}>
         <Steps
           steps={[
-            {title: M.stepJoinGroup, children: group ? <OutLink href={group} className="mt-2 inline-flex h-8 items-center gap-1 rounded-full bg-surface-2 px-3 text-[12px] font-bold text-muted hover:text-fg">{A.tgOpenGroup}</OutLink> : null},
-            {
-              title: M.stepVerify,
-              lead: telegramLoginReady() ? M.tgVerifyLead : A.tgNotReady,
-              children:
-                telegramLoginReady() && !locked ? (
-                  <div className="mt-3">
-                    {busy ? <p className="text-[13px] text-muted">{A.checking}</p> : <TelegramLogin onAuth={(auth) => run(async () => void done(await claimTelegram({campaignId: id, termId, auth})))} />}
-                  </div>
-                ) : null,
-            },
+            linked
+              ? {title: M.tgLinked, done: true}
+              : {
+                  title: M.tgLinkStep,
+                  lead: ready ? M.linkLead : A.tgNotReady,
+                  children:
+                    ready && !locked ? (
+                      <div className="mt-3">
+                        {busy ? (
+                          <p className="text-[13px] text-muted">{A.checking}</p>
+                        ) : (
+                          <TelegramLogin
+                            onAuth={(auth) =>
+                              run(async () => {
+                                const r = await linkTelegram(auth);
+                                if (r.status !== "linked") return setNote({ok: false, text: apiErrorText(t, r, r.status)});
+                                const paidHere = r.paid?.some((p) => p.campaignId === id && p.termId === termId);
+                                setNote({ok: true, text: paidHere ? (isV2(id) ? A.accruedNote : A.paid) : M.linkedNote});
+                                viewer.refresh({campaignId: id, termId});
+                              })
+                            }
+                          />
+                        )}
+                      </div>
+                    ) : null,
+                },
+            {title: M.stepJoinGroup, lead: M.joinAuto, children: linked ? null : groupPill},
           ]}
         />
         <Note note={note} />
+        {/* 이벤트를 놓쳤을 때의 길 — 위젯으로 확인하는 옛 경로 (`/api/telegram/claim`) */}
+        {linked && ready && !locked ? (
+          recheck ? (
+            <div className="mt-3">
+              {busy ? <p className="text-[13px] text-muted">{A.checking}</p> : <TelegramLogin onAuth={(auth) => run(async () => void done(await claimTelegram({campaignId: id, termId, auth})))} />}
+            </div>
+          ) : (
+            <button onClick={() => setRecheck(true)} className="mt-3 text-[12px] text-dim underline hover:text-fg">
+              {M.recheck}
+            </button>
+          )
+        ) : null}
       </Section>
-      <Foot>{group ? <OutLink href={group} className={PRIMARY}>{A.tgOpenGroup}</OutLink> : null}</Foot>
+      <Foot>{group ? <OutLink href={group} className={linked ? PRIMARY : SOFT}>{A.tgOpenGroup}</OutLink> : null}</Foot>
     </>
   );
 }
 
 /**
- * 디스코드 가입 확인 — 디스코드 로그인으로 갔다가 이 모달로 돌아온다 (`?m=…&dc=<결과>&dct=<캠페인:항목>`).
+ * 디스코드 — 연결은 디스코드 로그인으로 갔다 온다 (`?m=…&dc=linked`). 연결하는 순간 이미 들어가 있던 서버의 미션이 적립되고,
+ * 이후 가입은 봇 게이트웨이가 적립한다. "다시 확인" 은 그 항목만 확인하는 옛 경로다 (`?dc=<결과>&dct=<캠페인:항목>`).
  */
 function DiscordBody({id, termId, mission, viewer}: {id: number; termId: number; mission: Mission; viewer: Viewer}) {
   const t = useT();
   const A = t.project.act;
   const M = t.project.modal;
+  const locked = useLocked();
   const {note, setNote} = useResult(id, termId, viewer);
+  const linked = viewer.status?.linked?.discord === true;
+  useWatchAccrual(id, termId, viewer, linked && !locked);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const dc = q.get("dc");
     if (!dc || q.get("dct") !== `${id}:${termId}`) return;
-    setNote(dc === "paid" ? {ok: true, text: isV2(id) ? A.accruedNote : A.paid} : {ok: false, text: apiErrorText(t, {code: dc}, dc)});
-    if (dc === "paid") viewer.refresh({campaignId: id, termId});
+    setNote(dc === "paid" ? {ok: true, text: isV2(id) ? A.accruedNote : A.paid} : dc === "linked" ? {ok: true, text: M.linkedNote} : {ok: false, text: apiErrorText(t, {code: dc}, dc)});
+    viewer.refresh({campaignId: id, termId});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const url = safeHttpUrl(typeof mission.params.url === "string" ? mission.params.url : null);
-  const back = `/${viewer.slug}?m=${id}-${termId}&dct=${id}:${termId}`;
+  const back = encodeURIComponent(`/${viewer.slug}?m=${id}-${termId}&dct=${id}:${termId}`);
   return (
     <>
       <Section title={M.how}>
         <Steps
           steps={[
-            {title: M.stepJoinServer, children: url ? <OutLink href={url} className="mt-2 inline-flex h-8 items-center gap-1 rounded-full bg-surface-2 px-3 text-[12px] font-bold text-muted hover:text-fg">{A.dcOpen}</OutLink> : null},
-            {title: M.stepVerify, lead: M.dcVerifyLead},
+            linked ? {title: M.dcLinked, done: true} : {title: M.dcLinkStep, lead: M.linkLead},
+            {
+              title: M.stepJoinServer,
+              lead: M.joinAuto,
+              children:
+                !linked && url ? (
+                  <OutLink href={url} className="mt-2 inline-flex h-8 items-center gap-1 rounded-full bg-surface-2 px-3 text-[12px] font-bold text-muted hover:text-fg">
+                    {A.dcOpen}
+                  </OutLink>
+                ) : null,
+            },
           ]}
         />
         <Note note={note} />
+        {linked && !locked ? (
+          <a href={`/api/discord/start?c=${id}&t=${termId}&back=${back}`} className="mt-3 inline-block text-[12px] text-dim underline hover:text-fg">
+            {M.recheck}
+          </a>
+        ) : null}
       </Section>
       <Foot>
-        <a href={`/api/discord/start?c=${id}&t=${termId}&back=${encodeURIComponent(back)}`} className={PRIMARY}>
-          {A.dcVerify}
-        </a>
+        {linked ? (
+          url ? (
+            <OutLink href={url} className={PRIMARY}>
+              {A.dcOpen}
+            </OutLink>
+          ) : null
+        ) : (
+          <a href={`/api/discord/start?link=1&back=${back}`} className={PRIMARY}>
+            {M.dcConnect}
+          </a>
+        )}
       </Foot>
     </>
   );

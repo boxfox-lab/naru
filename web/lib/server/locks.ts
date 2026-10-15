@@ -13,7 +13,12 @@
  * 계정 하나를 한 주소에만 허용해야 한다 — 그건 스키마 변경이라 여기 밖의 일이다.
  */
 
-const held = new Map<string, Promise<void>>();
+/*
+ * `globalThis` 에 둔다 — Next 는 `instrumentation`(봇 이벤트 소비자)과 `pages/api` 를 따로 묶어 모듈이 두 벌 생길 수 있다.
+ * 그러면 이벤트 경로와 버튼 경로가 서로 다른 잠금을 잡아 같은 계정을 동시에 적립한다 (2026-10-15 리뷰 H1)
+ */
+const g = globalThis as {__naruLocks?: Map<string, Promise<void>>};
+const held = (g.__naruLocks ??= new Map<string, Promise<void>>());
 
 /**
  * 같은 이름의 작업을 줄 세운다. 다른 이름끼리는 그대로 나란히 돈다.

@@ -202,7 +202,8 @@ export function MissionEditor({
 function TelegramGroupPicker({draft, set}: {draft: Extract<MissionDraft, {template: "telegram_join"}>; set: (p: Partial<MissionDraft>) => void}) {
   const t = useT();
   const F = t.project.admin.field;
-  const [groups, setGroups] = useState<{chat: string; title: string}[] | null>(null);
+  const [groups, setGroups] = useState<{chat: string; title: string; botAdmin?: boolean}[] | null>(null);
+  const picked = groups?.find((g) => g.chat === draft.chat);
   const [error, setError] = useState("");
   return (
     <div className="mt-3 space-y-3">
@@ -228,11 +229,14 @@ function TelegramGroupPicker({draft, set}: {draft: Extract<MissionDraft, {templa
             {groups.map((g) => (
               <option key={g.chat} value={g.chat}>
                 {g.title}
+                {g.botAdmin === false ? ` · ${F.tgNeedAdminShort}` : ""}
               </option>
             ))}
           </Select>
         </Field>
       ) : null}
+      {/* 관리자가 아니어도 고를 수는 있다 — 참여자의 "다시 확인" 버튼 경로는 돈다. 들어가는 순간 적립만 안 된다 */}
+      {picked?.botAdmin === false ? <p className="text-[12px] text-lantern">{F.tgNeedAdmin}</p> : null}
       <Field label={F.tgUrl}>
         <Input value={draft.url ?? ""} placeholder="https://t.me/+" onChange={(e) => set({url: e.target.value.trim() || undefined})} />
       </Field>

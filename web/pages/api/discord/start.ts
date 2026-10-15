@@ -20,10 +20,12 @@ export default function handler(req: NextApiRequest, res: NextApiResponse) {
   const back = safeNext(req.query.back) ?? "/";
   const fail = (code: string) => res.redirect(302, `${back}${back.includes("?") ? "&" : "?"}dc=${code}`);
   if (!discordReady()) return fail("discord_disabled");
-  const campaignId = Number(req.query.c);
-  const termId = Number(req.query.t);
+  /* `?link=1` — 미션 없이 계정만 연결 (§3.8 의 2). 연결하는 순간 열린 서버 미션을 확인한다 */
+  const linkOnly = req.query.link === "1";
+  const campaignId = linkOnly ? -1 : Number(req.query.c);
+  const termId = linkOnly ? -1 : Number(req.query.t);
   if (!session.address || !Number.isSafeInteger(campaignId) || !Number.isSafeInteger(termId)) return fail("discord_bad_request");
-  const {cookie, nonce} = signState({address: session.address, campaignId, termId, back});
+  const {cookie, nonce} = signState({address: session.address, campaignId, termId, back, kind: linkOnly ? "link" : "claim"});
   res.setHeader("Set-Cookie", `${STATE_COOKIE}=${cookie}; Path=/api/discord; HttpOnly; Secure; SameSite=Lax; Max-Age=600`);
   return res.redirect(302, authorizeUrl(redirectUri(req), nonce));
 }

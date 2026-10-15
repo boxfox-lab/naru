@@ -39,7 +39,7 @@ export interface DiscordState {
   termId: number;
   back: string;
   /** 참여자의 가입 확인(`claim`)인가, 프로젝트의 봇 설치(`install`)인가 — 같은 콜백 주소를 쓴다 (Redirect 는 등록한 것만 된다) */
-  kind?: "claim" | "install";
+  kind?: "claim" | "install" | "link";
   nonce: string;
   at: number;
 }

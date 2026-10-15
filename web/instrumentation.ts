@@ -13,6 +13,19 @@ export async function register() {
   if (process.env.NEXT_PHASE === "phase-production-build") return;
   if (!(process.env.ATTESTOR_PRIVATE_KEY ?? "").trim()) return;
 
+  /*
+   * 그룹 · 서버에 들어가는 순간 적립 (TODO.md §3.8). `NARU_BOT_EVENTS=0` 이면 끈다 —
+   * 같은 봇 토큰을 쓰는 다른 서버(스테이징)가 있으면 그쪽은 꺼야 한다. 텔레그램은 소비자를 하나만 받는다
+   */
+  if ((process.env.NARU_BOT_EVENTS ?? "1") !== "0") {
+    const {startTelegramPolling, startDiscordGateway} = await import("./lib/server/botEvents");
+    const {onJoinEvent} = await import("./lib/server/joinCredit");
+    const tg = (process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
+    const dc = (process.env.DISCORD_BOT_TOKEN ?? "").trim();
+    if (tg) startTelegramPolling(tg, onJoinEvent);
+    if (dc) startDiscordGateway(dc, onJoinEvent);
+  }
+
   const {sweepOrphans} = await import("./lib/server/ledger");
   let running = false;
   const sweep = async () => {

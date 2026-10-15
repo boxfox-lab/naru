@@ -1,19 +1,18 @@
 import {sources} from "@/lib/server/campaignCache";
 import type {NextApiRequest, NextApiResponse} from "next";
-import {keccak256, toHex, type Address} from "viem";
+import type {Address} from "viem";
 import {isAddress} from "@/lib/chain";
-import {readCampaignMetasFor, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
+import {readCampaignMetasFor} from "@/lib/chain/onchain";
 import {readChainCampaign} from "@/lib/server/chainCampaign";
-import {attestorReady, revertCode} from "@/lib/server/attestor";
-import {identityReady, issueIdentity} from "@/lib/server/identity";
-import {dropIdentityIndex, handleOwner} from "@/lib/server/identityIndex";
+import {attestorReady} from "@/lib/server/attestor";
+import {identityReady} from "@/lib/server/identity";
+import {bindJoinIdentity, creditJoin, rememberPending} from "@/lib/server/joinCredit";
 import {withLock} from "@/lib/server/locks";
-import {paidInOtherSeason, payMission, termUnpayable, verifiedMission} from "@/lib/server/missions";
+import {termUnpayable, verifiedMission} from "@/lib/server/missions";
 import {readSession, requireSession} from "@/lib/server/session";
 import {
   checkMembership,
   consumeTelegramAuth,
-  TELEGRAM_USER_PLATFORM,
   telegramIdentityHandle,
   telegramReady,
   verifyTelegramAuth,
@@ -77,16 +76,9 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   const mission = verifiedMission(chain, metas, termId);
   if (mission?.template !== "telegram_join") return res.status(200).json({status: "wrong_template", code: "wrong_template"});
 
+  /* 마감 · 소진은 신원 발급 전에 — 닫힌 항목에 발급 가스를 쓰지 않는다 (리뷰 M4). 참여 · 상한은 `creditJoin` 이 본다 */
   const closed = termUnpayable(chain, termId);
   if (closed) return res.status(200).json({status: closed, code: closed});
-
-  const membership = await readMembership(campaignId, recipient as Address);
-  if (!membership) return res.status(200).json({status: "unavailable", code: "membership_unreadable"});
-  if (!membership.joined) return res.status(200).json({status: "not_joined", code: "join_first"});
-
-  const claimed = await readUnitsClaimed(campaignId, termId, recipient as Address);
-  if (claimed === null) return res.status(200).json({status: "unavailable", code: "cap_unreadable"});
-  if (claimed >= 1) return res.status(200).json({status: "cap_reached", code: "unit_cap_reached"});
 
   /* 그룹부터 본다. 안 들어간 사람에게 신원 발급 가스를 쓰지 않는다 */
   const member = await checkMembership(mission.params.chat as string, checked.userId);
@@ -94,47 +86,12 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (member.status === "not_member") return res.status(200).json({status: "not_member", code: "tg_not_member"});
 
   const tgHandle = telegramIdentityHandle(checked.userId);
-  /* 같은 그룹을 건 지난 시즌에서 이미 받았으면 다시 주지 않는다 — 체인은 캠페인 안에서만 막는다 (`onceTarget`) */
-  const elsewhere = await paidInOtherSeason(chain, mission, `tg:${tgHandle}`);
-  if (elsewhere === "unreadable") return res.status(200).json({status: "unavailable", code: "tg_unreadable"});
-  if (elsewhere) return res.status(200).json({status: "used", code: "work_used_season"});
-  const bound = await withLock(`tg:${tgHandle}`, async () => {
-    /*
-     * 잠금 안에서 색인을 새로 읽는다. 다른 프로세스(재배포 중 겹침)가 막 묶었거나, 지난 발급이
-     * 영수증을 못 받고 던졌어도 체인에는 들어갔을 수 있다 — 낡은 색인으로 보면 계정 하나가
-     * 지갑 둘에 묶인다 (M4 리뷰 M1).
-     */
-    dropIdentityIndex();
-    const owned = await handleOwner(TELEGRAM_USER_PLATFORM, tgHandle);
-    if (owned.status !== "ok") return "unreadable" as const;
-    if (owned.owner && owned.owner.toLowerCase() !== recipient.toLowerCase()) return "taken" as const;
-    if (!owned.owner) {
-      try {
-        await issueIdentity({
-          address: recipient as Address,
-          platform: TELEGRAM_USER_PLATFORM,
-          handle: tgHandle,
-          authorId: tgHandle,
-          followers: 0,
-          /* 근거: 그때 받은 위젯 서명. user id 는 싣지 않는다 */
-          sourceHash: keccak256(toHex(String((auth as {hash: string}).hash))),
-        });
-      } finally {
-        /* 던졌어도 체인에는 들어갔을 수 있다. 어느 쪽이든 색인은 낡았다 */
-        dropIdentityIndex();
-      }
-    }
-    return "ok" as const;
-  }).catch(() => "unreadable" as const);
+  const bound = await bindJoinIdentity("tg", tgHandle, recipient as Address, String((auth as {hash: string}).hash));
   if (bound === "unreadable") return res.status(200).json({status: "unavailable", code: "tg_unreadable"});
   if (bound === "taken") return res.status(200).json({status: "taken", code: "tg_taken"});
 
-  try {
-    const result = await payMission({chain, termId, recipient: recipient as Address, mission, evidence: `tg:${tgHandle}`});
-    return res.status(200).json({status: "paid", ...result});
-  } catch (err) {
-    const message = (err as Error).message ?? "payout failed";
-    console.error("[api/telegram/claim] pay failed:", message);
-    return res.status(200).json({status: "failed", code: revertCode(message)});
-  }
+  /* 검사 · 적립은 연결 · 이벤트 경로와 같은 함수다 (`joinCredit.ts`) */
+  const code = await creditJoin({platform: "tg", handle: tgHandle, recipient: recipient as Address, chain, termId});
+  if (code === "join_first") rememberPending("tg", tgHandle, chain.id, termId);
+  return res.status(200).json(code === "paid" ? {status: "paid"} : {status: "failed", code});
 }
