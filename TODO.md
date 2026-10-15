@@ -257,6 +257,18 @@ EAS 스키마 UID와 대조하므로 무슨 어테스테이션을 발급해도 `
 
 ---
 
+### 2.7 여러 토큰을 서명 한 번에 받기 — `claimManyBySig` (2026-10-15)
+
+받기 서명이 토큰 하나에 묶여 있다 (`CampaignEscrowV2.sol:156` `CLAIM_TYPEHASH`). 시즌마다 토큰이 다르면 받기 카드에서
+서명을 여러 번 해야 한다. 화면은 `SCREENS-CLAIM.md` §5 · 피그마 `💸 받기 흐름` 1c.
+
+1. `CLAIM_MANY_TYPEHASH = keccak256("ClaimMany(address who,address[] tokens,address to,uint256 nonce,uint256 deadline)")`
+   (배열은 EIP-712 규칙대로 `keccak256(abi.encodePacked(tokens))`) · `claimManyBySig(who, tokens, to, deadline, sig)` — 같은 `nonces[who]++`,
+   토큰 중복 · 빈 배열 거절, 토큰마다 `_claim`. 금액 0 인 토큰은 건너뛴다(한 토큰이 비었다고 전체가 되돌면 안 된다)
+2. 저장소 배치 변경 없음 — 함수와 상수만. `forge test` 에 서명 재사용 · 순서 바꾼 배열 · 다른 `to` 케이스
+3. 업그레이드는 v2 소유자 키(`.env.v2`). 가스 잔고 먼저 확인
+4. web: `/api/claim` 이 `tokens[]` 를 받게, 받기 카드는 토큰이 둘 이상이면 `모두 받기`
+
 ## 3. 화면
 
 ### 3.1 X 말고는 관측 경로가 없다
@@ -323,6 +335,54 @@ YouTube 로 올리는 쪽이 낫다 (`web/RECORDING.md` §찍고 나서).
 `false` 로 만든다. 검수 장면이 필요하면 그 값을 켜서 예치해야 한다.
 
 ---
+
+### 3.8 텔레그램 · 디스코드 · Farcaster 미션 — 연결해 두면 확인 버튼 없이 적립 (2026-10-15)
+
+지금은 들어간 뒤 `가입 확인` 을 눌러야 한다. 서버가 user id 를 그 순간에만 받기 때문이다. 연결을 한 번
+받아 두고 봇의 가입 이벤트로 적립한다. 화면은 `SCREENS-MISSION.md` §4.5 · 피그마 `📱 미션 상세 v2` F~I.
+
+1. **적립 판정을 함수로 뺀다.** `api/telegram/claim.ts` 의 검사(시즌 참여 · 1인 상한 · 예산 · 멤버십 · `tg_taken`)를
+   `(지갑, 캠페인, 항목, 계정 핸들)` 을 받는 함수로. 버튼 경로와 이벤트 경로가 같이 쓴다. 디스코드도 같다
+2. **연결을 미션과 떼어 낸다.** 지금은 첫 청구 때 신원(`TelegramUser`)을 발급한다. 연결만 하는 API 를 둔다 —
+   발급 + 그 자리에서 열린 텔레그램 미션 전부 `getChatMember` 한 번(이미 들어가 있던 사람)
+3. **텔레그램 업데이트 소비자** — `backend/` 에 `getUpdates`(offset 진행) 루프. `chat_member` 를 받아
+   `telegramIdentityHandle(user.id)` → `handleOwner` → 1 의 함수. ⚠️ `listAddedGroups` 가 같은 대기열을 offset 없이
+   읽는다 — offset 을 진행하면 그쪽이 빈다. `my_chat_member` 도 이 소비자가 받아 저장하고 `listAddedGroups` 는 저장본을 읽게 바꾼다
+   - 봇이 그룹 **관리자**여야 `chat_member` 가 온다. 미션 만들기 화면의 그룹 고르기에서 관리자가 아니면 막는다
+4. **디스코드 게이트웨이** — `backend/` 에 상시 접속, `GUILD_MEMBER_ADD`(특권 인텐트 `GUILD_MEMBERS`, 개발자 콘솔에서 켠다 ·
+   봇이 100개 서버를 넘으면 심사). `discordIdentityHandle(user.id)` → 1 의 함수
+5. **화면** — 모달은 연결 상태로 갈린다(연결 전 / 연결됨 / 적립됨). 상태 조회(`/api/mission/status`)에 "이 지갑의
+   텔레그램 · 디스코드 연결 여부" 를 싣고, 연결됨 상태에서는 몇 초 간격으로 다시 읽어 적립을 띄운다
+6. 시즌 미참여로 막힌 가입 — 시즌 참여 직후 2 의 확인을 한 번 더 돈다
+7. **Farcaster** — 연결을 Sign In With Farcaster 로(`@farcaster/auth-client` 의 `verifySignInMessage`, nonce 는 세션에서).
+   지금의 "지갑 대조" 연결(`api/session/link.ts`)은 남겨 둔다. 확인 버튼은 없애고, 연결됨 상태에서 탭이 돌아올 때
+   상태 조회가 허브를 묻는다(`farcasterDone`). 열쇠는 그대로 `fc:<행동>:<fid>`
+
+### 3.9 X 연결을 OAuth 2.0 으로 — 인증 글 없이 (2026-10-15)
+
+`SCREENS-ACCOUNT.md` §4. 디스코드 OAuth(`api/discord/*`)와 같은 모양으로 만든다.
+
+1. **사용자가 할 일:** X 개발자 콘솔에서 앱 생성(@narupay_com) · OAuth 2.0 켜기(Type: Web App, confidential) ·
+   콜백 `https://narupay.com/api/x/callback` 등록 · 결제 카드 등록 · 크레딧 충전 · client id/secret 을 Jenkins 크리덴셜에
+2. `api/x/start` — state(세션 묶음, 서명 쿠키) + PKCE verifier 쿠키 → `x.com/i/oauth2/authorize`(scope `users.read tweet.read`)
+3. `api/x/callback` — code → 토큰 → `/2/users/me?user.fields=public_metrics` → 기존 X 신원 발급 경로(한 계정 한 지갑 검사 포함). 토큰은 버린다
+4. 인증 글 방식은 대체 경로로 남긴다 — 화면에서는 OAuth 가 실패했을 때만 보인다
+
+### 3.10 시즌이 넘어갈 때 (2026-10-15)
+
+시즌제는 유지한다 — 마감이 필수이고 회수가 마감 + 유예 뒤라 컨트랙트가 이미 시즌 모양이다. 넘어갈 때 셋이 걸린다.
+
+1. ~~**한 번만 할 일이 시즌마다 다시 지급된다**~~ → 고쳤다. 그룹 · 서버 가입은 같은 광고주 · 같은 대상의 다른 v2 캠페인에서
+   같은 열쇠가 쓰였으면 주지 않는다(`onceTarget` · `siblingSeasons` in `lib/core/mission.ts`, `paidInOtherSeason` in
+   `lib/server/missions.ts`, 코드 `work_used_season`). 못 읽으면 주지 않는다. 테스트 `test/mission.mts`
+   - ⚠️ 자동 적립(§3.8)을 붙일 때 이벤트 경로도 같은 함수를 지나야 한다
+   - Farcaster 팔로우는 아직 안 묶었다 — 열쇠 `fc:<행동>:<fid>` 에 대상이 없어서 대상이 다른 팔로우까지 막힌다. 열쇠에 대상을 넣을 때 같이
+2. **참여를 시즌마다 다시 해야 한다** (`joinCampaign` 이 캠페인 단위). 열어 둔 질문:
+   지난 시즌 참여자를 새 시즌에 대신 참여시킬지(가스 = 참여자 수 × tx) · 그 사람에게 `시즌 참여` 보상을 줄지.
+   제안: 새 시즌 미션을 처음 누를 때 그 자리에서 참여시킨다(한 사람 한 tx, 미리 다 하지 않는다). 보상은 시즌마다 준다 — 시즌 참여는 매번 새로 한 일이다
+3. **마감 연장** — `extendDeadline(campaignId, newDeadline)` 을 v2 에 더했다(늦추기만 · 끝난 시즌은 불가 · 이벤트 `DeadlineExtended`).
+   `forge test` 통과. **아직 배포 안 함** — v2 소유자 키(`.env.v2`)로 구현체 배포 + `upgradeToAndCall`. 가스 잔고 먼저.
+   배포 뒤: `lib/chain/escrowV2Abi.json` 갱신 · 관리 화면 `마감 늘리기`(피그마 `🛠 프로젝트 관리`)
 
 ## 4. 덱·문서
 
