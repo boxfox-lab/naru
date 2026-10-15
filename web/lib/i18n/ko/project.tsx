@@ -215,6 +215,25 @@ export const project = {
       discord_url: "참여자가 들어올 디스코드 초대 링크(discord.gg/…)를 넣어 주세요. 만료 없음으로 만들어 주세요.",
     } as Record<string, string>,
   },
+  /** 공개 페이지 편집 모드 (`/<slug>?edit` · 소유자만 · SCREENS-PROJECT.md §2.7) */
+  edit: {
+    bar: "페이지 고치는 중",
+    cancel: "취소",
+    save: "저장",
+    saving: "체인에 기록하는 중…",
+    saved: "저장했어요",
+    cooldown: (s: number) => `방금 저장했어요 · ${s}초 뒤 다시 저장할 수 있어요`,
+    change: "바꾸기",
+    addSite: "+ 홈페이지",
+    addTelegram: "+ 텔레그램",
+    name: "프로젝트 이름",
+    about: "한 줄 소개",
+    logo: "로고 이미지 주소",
+    site: "홈페이지",
+    telegram: "텔레그램",
+    clearLogo: "로고 빼기",
+    count: (n: number, max: number) => `${n} / ${max}`,
+  },
   /** 프로젝트 페이지 두 단 배치 (`🖥 대시보드 v2` · DESIGN-SYSTEM.md) */
   page: {
     seasonOpen: (title: string) => `${title} · 지금 할 수 있는 미션`,

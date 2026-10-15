@@ -10,6 +10,7 @@ import {Glyph, MissionIcon} from "@/components/project/MissionIcon";
 import {MissionModal, splitAmount, type Viewer} from "@/components/project/MissionModal";
 import {daysUntil, isSettled, missionKey, missionRefs, missionState, seasonName, type MissionRef, type MissionState} from "@/components/project/missionState";
 import {AccountCard, ClaimCard, LoginButton, LoginCard, RankCard} from "@/components/project/ProjectSide";
+import {EditableHead, EditBar, useProjectEditor} from "@/components/project/ProjectEditor";
 import {readMissionStatus, readSession, type MissionStatusResponse} from "@/remotes";
 import {daysLeft} from "@/lib/landing/campaigns";
 import {slugProblem, type Project} from "@/lib/core/project";
@@ -241,34 +242,54 @@ function ProjectBody({
     },
   };
 
-  const states = new Map(refs.map((r) => [missionKey(r), missionState(r, status, xHandle)]));
+  /*
+   * 편집 모드 — 소유자 세션일 때만. 남들에게 어떻게 보이나를 고치는 화면이라 머리 아래는 로그인 전 방문자가 보는
+   * 그대로(내 계정 · 받을 보상 대신 로그인 안내 · 순위) 흐리게 깐다 (SCREENS-PROJECT.md §2.7)
+   */
+  const editing = router.query.edit !== undefined && !!status?.session && status.session.address.toLowerCase() === project.owner.toLowerCase();
+  const [toast, setToast] = useState(false);
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(false), 2600);
+    return () => clearTimeout(id);
+  }, [toast]);
+  const exitEdit = (saved: boolean) => {
+    const {edit: _edit, ...rest} = router.query;
+    if (saved) setToast(true);
+    /* 얕게 바꾸지 않는다 — 서버가 저장 직후 페이지를 다시 만들었으니(`revalidate`) 새 props 를 받아 온다 */
+    void router.replace({pathname: router.pathname, query: rest}, undefined, {scroll: false});
+  };
+  const shown: Viewer = editing ? {...viewer, status: {session: null}, xHandle: null, inviter: null, open: () => {}} : viewer;
+
+  const states = new Map(refs.map((r) => [missionKey(r), missionState(r, shown.status, shown.xHandle)]));
   const settled = refs.filter((r) => isSettled(states.get(missionKey(r))!));
   const next = current
     ? (refs.find((r) => r.campaign === current.campaign && r !== current && !isSettled(states.get(missionKey(r))!) && states.get(missionKey(r))!.kind !== "locked") ?? null)
     : null;
   /* 받을 잔고는 끝난 시즌 몫일 수 있다 — 토큰 이름을 지난 시즌에서도 찾는다 */
-  const claim = <ClaimCard viewer={viewer} campaigns={[...open, ...past]} done={claimed} onClaimed={(amount, tx) => setClaimed({amount, tx})} />;
+  const claim = <ClaimCard viewer={shown} campaigns={[...open, ...past]} done={claimed} onClaimed={(amount, tx) => setClaimed({amount, tx})} />;
 
-  return (
+  const layout = (head: React.ReactNode) => (
     <>
       <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-10">
         <div className="min-w-0">
-          <ProjectHead project={project} />
+          {head}
+          <div className={cx(editing && "pointer-events-none opacity-40 select-none")} aria-hidden={editing || undefined}>
           {/* 모바일은 받기 판을 머리 바로 아래에 (DESIGN-SYSTEM.md 대시보드 v2 의 3) */}
           <div className="mt-6 lg:hidden">{claim}</div>
 
           {open.length === 0 ? <p className="mt-10 text-[14px] text-muted">{P.openEmpty}</p> : null}
           {seasons.map((c) => (
-            <SeasonSection key={c.id} c={c} refs={refs.filter((r) => r.campaign === c && !isSettled(states.get(missionKey(r))!))} states={states} viewer={viewer} />
+            <SeasonSection key={c.id} c={c} refs={refs.filter((r) => r.campaign === c && !isSettled(states.get(missionKey(r))!))} states={states} viewer={shown} />
           ))}
           {legacy.length > 0 ? <LegacyCampaigns list={legacy} /> : null}
 
           {settled.length > 0 ? (
             <section className="mt-12">
-              <h2 className="text-[17px] font-bold text-fg">{status?.session ? P.page.closedTitle : P.page.closedTitleOut}</h2>
+              <h2 className="text-[17px] font-bold text-fg">{shown.status?.session ? P.page.closedTitle : P.page.closedTitleOut}</h2>
               <ul className="mt-4 rounded-[22px] bg-surface-2 px-5 py-2">
                 {settled.map((r) => (
-                  <SettledRow key={missionKey(r)} mission={r} state={states.get(missionKey(r))!} viewer={viewer} />
+                  <SettledRow key={missionKey(r)} mission={r} state={states.get(missionKey(r))!} viewer={shown} />
                 ))}
               </ul>
             </section>
@@ -290,19 +311,38 @@ function ProjectBody({
           ) : null}
 
           <div className="mt-12 lg:hidden">
-            <RankCard leaderboards={leaderboards} unreadable={rankUnreadable} status={status} />
+            <RankCard leaderboards={leaderboards} unreadable={rankUnreadable} status={shown.status} />
+          </div>
           </div>
         </div>
 
-        <aside className="hidden space-y-5 lg:block">
-          <LoginCard viewer={viewer} />
-          <AccountCard viewer={viewer} />
+        <aside className={cx("hidden space-y-5 lg:block", editing && "pointer-events-none opacity-40 select-none")} aria-hidden={editing || undefined}>
+          <LoginCard viewer={shown} />
+          <AccountCard viewer={shown} />
           {claim}
-          <RankCard leaderboards={leaderboards} unreadable={rankUnreadable} status={status} />
+          <RankCard leaderboards={leaderboards} unreadable={rankUnreadable} status={shown.status} />
         </aside>
       </div>
 
-      {current ? <MissionModal key={openKey} mission={current} viewer={viewer} next={next} /> : null}
+      {current && !editing ? <MissionModal key={openKey} mission={current} viewer={viewer} next={next} /> : null}
+      {toast ? (
+        <p role="status" className="rise fixed bottom-8 left-1/2 z-50 -translate-x-1/2 rounded-full bg-fg px-5 py-3 text-[14px] font-bold text-white shadow-lg">
+          {P.edit.saved}
+        </p>
+      ) : null}
+    </>
+  );
+
+  return editing ? <EditMode project={project} onExit={exitEdit} layout={layout} /> : layout(<ProjectHead project={project} />);
+}
+
+/** 편집 상태는 편집할 때만 산다 — 저장 뒤 새 props 로 다시 들어오면 처음부터 */
+function EditMode({project, onExit, layout}: {project: Project; onExit: (saved: boolean) => void; layout: (head: React.ReactNode) => React.ReactNode}) {
+  const editor = useProjectEditor(project, onExit);
+  return (
+    <>
+      <EditBar editor={editor} onCancel={() => onExit(false)} />
+      {layout(<EditableHead project={project} editor={editor} />)}
     </>
   );
 }

@@ -78,7 +78,8 @@ export default function ProjectDashboard() {
               <Link href={`/${project.slug}`} className="font-bold text-tide">
                 {A.viewPage} ↗
               </Link>
-              <Link href="/app/projects/new" className="text-muted hover:text-tide">
+              {/* 정보는 공개 페이지에서 그 자리에서 고친다 (SCREENS-PROJECT.md §2.7) */}
+              <Link href={`/${project.slug}?edit`} className="text-muted hover:text-tide">
                 {A.editInfo}
               </Link>
             </div>

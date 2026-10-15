@@ -101,6 +101,16 @@ const merged = buildLeaderboards(
 );
 ok("v1 지급 + v2 적립이 같은 토큰이면 합친다", merged.length === 1 && merged[0].rows[0].amount === 5);
 
+/* 편집 화면의 칸 검사 — 서버(projectProblem)와 같은 규칙 (2026-10-15) */
+{
+  const {projectFieldProblem} = await import("../lib/core/project.js");
+  ok("이름: 비면 · 40자 넘으면 name", projectFieldProblem("name", " ") === "name" && projectFieldProblem("name", "a".repeat(41)) === "name" && projectFieldProblem("name", "BitBake") === null);
+  ok("소개: 160자까지", projectFieldProblem("about", "a".repeat(160)) === null && projectFieldProblem("about", "a".repeat(161)) === "about");
+  ok("주소: 비우면 지우기라 문제 아님", projectFieldProblem("site", "") === null && projectFieldProblem("logo", "  ") === null);
+  ok("주소: https 만", projectFieldProblem("site", "http://bitbake.io") === "url" && projectFieldProblem("site", "https://bitbake.io") === null);
+  ok("텔레그램: t.me 모양만", projectFieldProblem("telegram", "https://telegram.me/x") === "telegram" && projectFieldProblem("telegram", "https://t.me/bitbake_kr") === null);
+}
+
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);
   process.exit(1);

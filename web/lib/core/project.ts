@@ -83,7 +83,24 @@ export function slugProblem(slug: string, opts: {allowReserved?: boolean} = {}):
   return null;
 }
 
-const LIMITS = {name: 40, about: 160, url: 200};
+export const PROJECT_LIMITS = {name: 40, about: 160, url: 200};
+const LIMITS = PROJECT_LIMITS;
+const TELEGRAM_RE = /^https:\/\/t\.me\/[A-Za-z0-9_+/-]+$/;
+
+/**
+ * 칸 하나의 문제 — 편집 화면이 저장 전에 그 칸을 빨갛게 한다 (SCREENS-PROJECT.md §2.7).
+ * 서버(`projectProblem`)와 같은 규칙이고 같은 코드를 돌려준다 — 화면이 `errors.project_<코드>` 로 옮긴다.
+ * 빈 주소는 "그 링크를 지운다" 라 문제가 아니다.
+ */
+export function projectFieldProblem(field: "name" | "about" | "logo" | "site" | "telegram", value: string): string | null {
+  const v = value.trim();
+  if (field === "name") return !v || v.length > LIMITS.name ? "name" : null;
+  if (field === "about") return v.length > LIMITS.about ? "about" : null;
+  if (!v) return null;
+  if (v.length > LIMITS.url || !/^https:\/\//.test(v)) return "url";
+  if (field === "telegram" && !TELEGRAM_RE.test(v)) return "telegram";
+  return null;
+}
 
 /** 발급 전에 막을 것. 문장이 아니라 코드를 돌려준다 — 화면이 사전으로 옮긴다 */
 export function projectProblem(r: ProjectRecord, opts: {allowReserved?: boolean} = {}): string | null {
@@ -97,7 +114,7 @@ export function projectProblem(r: ProjectRecord, opts: {allowReserved?: boolean}
   for (const url of [r.logo, r.links.site, r.links.telegram]) {
     if (url !== undefined && (url.length > LIMITS.url || !/^https:\/\//.test(url))) return "url";
   }
-  if (r.links.telegram !== undefined && !/^https:\/\/t\.me\/[A-Za-z0-9_+/-]+$/.test(r.links.telegram)) return "telegram";
+  if (r.links.telegram !== undefined && !TELEGRAM_RE.test(r.links.telegram)) return "telegram";
   return null;
 }
 
