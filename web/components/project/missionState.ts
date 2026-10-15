@@ -83,3 +83,9 @@ export function slotsLeft(ref: MissionRef): number {
 export function daysUntil(at: number, now = Date.now()) {
   return Math.max(0, Math.ceil((at * 1000 - now) / 86_400_000));
 }
+
+/** 시즌 이름에서 프로젝트 이름을 뗀다 — 머리에 프로젝트가 이미 있어 "NARU · NARU 시즌 1" 이 된다 */
+export function seasonName(title: string, project: string) {
+  const rest = title.startsWith(project) ? title.slice(project.length).replace(/^[\s·:\-—]+/, "") : "";
+  return rest || title;
+}

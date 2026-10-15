@@ -8,7 +8,7 @@ import {Footer} from "@/components/landing/Page";
 import {cx} from "@/components/ui";
 import {Glyph, MissionIcon} from "@/components/project/MissionIcon";
 import {MissionModal, splitAmount, type Viewer} from "@/components/project/MissionModal";
-import {daysUntil, isSettled, missionKey, missionRefs, missionState, type MissionRef, type MissionState} from "@/components/project/missionState";
+import {daysUntil, isSettled, missionKey, missionRefs, missionState, seasonName, type MissionRef, type MissionState} from "@/components/project/missionState";
 import {AccountCard, ClaimCard, LoginButton, LoginCard, RankCard} from "@/components/project/ProjectSide";
 import {readMissionStatus, readSession, type MissionStatusResponse} from "@/remotes";
 import {daysLeft} from "@/lib/landing/campaigns";
@@ -218,6 +218,9 @@ function ProjectBody({
   }, [idsKey, tick, slug]);
 
   const refs = open.flatMap(missionRefs);
+  /* 미션이 없는 옛 캠페인(매체별 글 캠페인)은 시즌처럼 크게 세우지 않고 아래 한 판에 줄로 */
+  const seasons = open.filter((c) => c.terms.some((x) => x.mission));
+  const legacy = open.filter((c) => !c.terms.some((x) => x.mission));
   const openKey = typeof router.query.m === "string" ? router.query.m : null;
   const current = refs.find((r) => missionKey(r) === openKey) ?? null;
 
@@ -243,7 +246,8 @@ function ProjectBody({
   const next = current
     ? (refs.find((r) => r.campaign === current.campaign && r !== current && !isSettled(states.get(missionKey(r))!) && states.get(missionKey(r))!.kind !== "locked") ?? null)
     : null;
-  const claim = <ClaimCard viewer={viewer} campaigns={open} done={claimed} onClaimed={(amount, tx) => setClaimed({amount, tx})} />;
+  /* 받을 잔고는 끝난 시즌 몫일 수 있다 — 토큰 이름을 지난 시즌에서도 찾는다 */
+  const claim = <ClaimCard viewer={viewer} campaigns={[...open, ...past]} done={claimed} onClaimed={(amount, tx) => setClaimed({amount, tx})} />;
 
   return (
     <>
@@ -254,9 +258,10 @@ function ProjectBody({
           <div className="mt-6 lg:hidden">{claim}</div>
 
           {open.length === 0 ? <p className="mt-10 text-[14px] text-muted">{P.openEmpty}</p> : null}
-          {open.map((c) => (
+          {seasons.map((c) => (
             <SeasonSection key={c.id} c={c} refs={refs.filter((r) => r.campaign === c && !isSettled(states.get(missionKey(r))!))} states={states} viewer={viewer} />
           ))}
+          {legacy.length > 0 ? <LegacyCampaigns list={legacy} /> : null}
 
           {settled.length > 0 ? (
             <section className="mt-12">
@@ -302,21 +307,20 @@ function ProjectBody({
   );
 }
 
-/** 시즌 하나 — 지금 할 수 있는 미션 카드. 옛 캠페인(미션 없음)은 캠페인 카드 하나 */
+/** 시즌 하나 — 지금 할 수 있는 미션 카드 */
 function SeasonSection({c, refs, states, viewer}: {c: Campaign; refs: MissionRef[]; states: Map<string, MissionState>; viewer: Viewer}) {
   const t = useT();
   const P = t.project;
   const A = P.act;
   const token = resolveToken(c.token, c.tokenRate);
   const left = c.terms.reduce((sum, term) => sum + Math.max(0, term.budget - term.spent), 0);
-  const isMission = c.terms.some((x) => x.mission);
   /* 상태를 아직 못 읽었으면(null) 로그인 안내를 띄우지 않는다 — 로그인한 사람에게 깜빡이지 않게 */
   const loggedOut = viewer.status !== null && !viewer.status.session;
 
   return (
     <section className="mt-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[19px] font-bold text-fg">{isMission ? P.page.seasonOpen(c.title) : c.title}</h2>
+        <h2 className="text-[19px] font-bold text-fg">{P.page.seasonOpen(seasonName(c.title, viewer.projectName))}</h2>
         <div className="flex gap-2">
           {/* 낡은 ISR 페이지가 날짜 경계에서 하이드레이션되면 하루 차이가 난다 — 경고만 끈다 */}
           <span suppressHydrationWarning className="tnum inline-flex h-7 items-center rounded-full bg-surface-2 px-3 text-[12px] font-bold text-muted">
@@ -326,27 +330,21 @@ function SeasonSection({c, refs, states, viewer}: {c: Campaign; refs: MissionRef
         </div>
       </div>
 
-      {isMission && (viewer.inviter || loggedOut) ? (
+      {viewer.inviter || loggedOut ? (
         /* 초대 없이 로그인만 안내할 때는 모바일에서만 — 데스크톱은 오른쪽 열 맨 위가 같은 말을 한다 */
-        <div className={cx("mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-[18px] bg-tide/10 px-5 py-4", !viewer.inviter && "lg:hidden")}>
-          {viewer.inviter ? <p className="text-[13px] text-fg">{A.invitedBy(viewer.inviter)}</p> : <span />}
+        <div className={cx("mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-[18px] bg-tide/10 px-5 py-4", !viewer.inviter && "justify-start lg:hidden")}>
+          {viewer.inviter ? <p className="text-[13px] text-fg">{A.invitedBy(viewer.inviter)}</p> : null}
           {loggedOut ? (
             <LoginButton viewer={viewer} label={`${A.login} →`} className="text-[13px] font-bold text-tide disabled:text-dim" />
           ) : null}
         </div>
       ) : null}
 
-      {isMission ? (
-        <ul className="mt-4 grid gap-4 sm:grid-cols-2">
-          {refs.map((r) => (
-            <MissionCard key={missionKey(r)} mission={r} state={states.get(missionKey(r))!} viewer={viewer} />
-          ))}
-        </ul>
-      ) : (
-        <Link href={`/me/login?next=/me/c/${c.id}`} className="mt-4 inline-block text-[13px] font-bold text-tide">
-          {P.details} →
-        </Link>
-      )}
+      <ul className="mt-4 grid gap-3 sm:grid-cols-2 sm:gap-4">
+        {refs.map((r) => (
+          <MissionCard key={missionKey(r)} mission={r} state={states.get(missionKey(r))!} viewer={viewer} />
+        ))}
+      </ul>
     </section>
   );
 }
@@ -365,34 +363,78 @@ function CardChip({state}: {state: MissionState}) {
   return null;
 }
 
-/** 카드에는 상태 칩만 둔다. 행동은 누르면 뜨는 모달에서 한다 (DESIGN-SYSTEM.md 대시보드 v2) */
+/**
+ * 카드에는 상태 칩만 둔다. 행동은 누르면 뜨는 모달에서 한다 (DESIGN-SYSTEM.md 대시보드 v2).
+ * 휴대폰에서는 한 줄(아이콘 · 이름 · 보상 · ›)로 접는다 — 큰 카드가 한 줄에 하나면 미션 두세 개에 화면이 찬다.
+ */
 function MissionCard({mission: ref, state, viewer}: {mission: MissionRef; state: MissionState; viewer: Viewer}) {
   const P = useT().project;
   const mission = ref.term.mission!;
   const keepReferral = mission.template === "referral" && ref.campaign.terms[mission.params.source as number]?.mission?.template === "keep_post";
   const perPerson = mission.template === "referral" && ref.group.some((i) => ref.campaign.terms[i].perPerson === 0) ? 0 : ref.term.perPerson;
   const {num, unit} = splitAmount(ref.term.unitPrice, ref);
+  const name = keepReferral ? P.referralKeep.title : P.template[mission.template];
+  const amount = (
+    <span className="flex items-baseline gap-1.5">
+      <span className="tnum text-[15px] font-bold text-fg sm:text-[16px]">
+        +{num}
+        {mission.template === "referral" ? ` ${P.page.perFriend}` : ""}
+      </span>
+      <span className="text-[12px] text-dim">{unit}</span>
+    </span>
+  );
   return (
     <li>
-      <button onClick={() => viewer.open(missionKey(ref))} className="plate group flex h-full w-full flex-col p-5 text-left transition-shadow hover:shadow-[0_12px_32px_-12px_rgba(13,40,24,0.2)]">
-        <div className="flex w-full items-start justify-between gap-3">
+      <button onClick={() => viewer.open(missionKey(ref))} className="plate group flex h-full w-full items-center gap-3.5 p-4 text-left transition-shadow hover:shadow-[0_12px_32px_-12px_rgba(13,40,24,0.2)] sm:flex-col sm:items-stretch sm:gap-0 sm:p-5">
+        <div className="flex shrink-0 items-start justify-between gap-3">
           <MissionIcon template={mission.template} />
-          <CardChip state={state} />
-        </div>
-        <p className="mt-4 text-[16px] font-bold text-fg">{keepReferral ? P.referralKeep.title : P.template[mission.template]}</p>
-        <p className="mt-1 text-[13px] text-dim">{P.perPerson(perPerson)}</p>
-        <p className="mt-4 flex w-full items-center justify-between gap-3">
-          <span className="flex items-baseline gap-1.5">
-            <span className="tnum text-[16px] font-bold text-fg">
-              +{num}
-              {mission.template === "referral" ? ` ${P.page.perFriend}` : ""}
-            </span>
-            <span className="text-[12px] text-dim">{unit}</span>
+          <span className="hidden sm:inline-flex">
+            <CardChip state={state} />
           </span>
+        </div>
+        <div className="min-w-0 flex-1 sm:flex-none">
+          <p className="truncate text-[15px] font-bold text-fg sm:mt-4 sm:text-[16px]">{name}</p>
+          <p className="mt-1 hidden text-[13px] text-dim sm:block">{P.perPerson(perPerson)}</p>
+          <div className="mt-0.5 sm:hidden">{amount}</div>
+        </div>
+        <span className="sm:hidden">
+          <CardChip state={state} />
+        </span>
+        <p className="flex items-center justify-between gap-3 sm:mt-4">
+          <span className="hidden sm:flex">{amount}</span>
           <Glyph name="chevron" className="text-fg transition-transform group-hover:translate-x-0.5" />
         </p>
       </button>
     </li>
+  );
+}
+
+/** 미션이 없는 옛 캠페인 — 글을 올리고 받는 캠페인 상세(`/me/c/[id]`)로 보낸다 */
+function LegacyCampaigns({list}: {list: Campaign[]}) {
+  const P = useT().project;
+  return (
+    <section className="mt-12">
+      <h2 className="text-[17px] font-bold text-fg">{P.page.otherCampaigns}</h2>
+      <ul className="mt-4 divide-y divide-line-soft rounded-[22px] bg-surface px-5">
+        {list.map((c) => {
+          const token = resolveToken(c.token, c.tokenRate);
+          const left = c.terms.reduce((sum, term) => sum + Math.max(0, term.budget - term.spent), 0);
+          return (
+            <li key={c.id}>
+              <Link href={`/me/login?next=/me/c/${c.id}`} className="group flex items-center gap-3 py-4">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-bold text-fg">{c.title}</span>
+                  <span suppressHydrationWarning className="tnum mt-0.5 block text-[12px] text-dim">
+                    {P.deadline(daysLeft(c))} · {P.budgetLeft(amountText(left, token))}
+                  </span>
+                </span>
+                <Glyph name="chevron" className="text-dim transition-transform group-hover:translate-x-0.5" />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -422,7 +464,7 @@ function SettledRow({mission: ref, state, viewer}: {mission: MissionRef; state: 
         ) : (
           <span className="text-[12px] text-dim">{C.exhausted}</span>
         )}
-        <span className={cx("tnum w-24 text-right text-[14px]", off ? "text-dim" : "text-fg")}>+{num}</span>
+        <span className={cx("tnum shrink-0 text-right text-[14px] sm:w-24", off ? "text-dim" : "text-fg")}>+{num}</span>
       </button>
     </li>
   );

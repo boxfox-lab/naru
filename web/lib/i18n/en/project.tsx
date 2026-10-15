@@ -213,6 +213,7 @@ export const project: Dict["project"] = {
     seasonOpen: (title: string) => `${title} · Missions you can do now`,
     closedTitle: "Done or closed",
     closedTitleOut: "Closed",
+    otherCampaigns: "Post campaigns",
     perFriend: "/ friend",
     chip: {
       accrued: "Earned",
@@ -232,6 +233,15 @@ export const project: Dict["project"] = {
     claimNow: "Ready to claim",
     claimNone: "Nothing to claim",
     claimNoneLead: "Rewards pile up here as you finish missions.",
+    claimAll: "Claim all",
+    claimWallet: "Connect your wallet",
+    claimNetwork: "Switching network in your wallet…",
+    claimSign: (i: number, n: number) => (n > 1 ? `Waiting for signature ${i}/${n}…` : "Waiting for signature…"),
+    claimRecord: "Recording on-chain…",
+    claimDone: "Claimed",
+    claimTx: "View tx",
+    claimRetry: "Try again",
+    claimWrongWallet: (session: string, current: string) => `Sign with the wallet you signed in with (${session}). Your wallet is on ${current}.`,
     rankSub: "Earned this season",
   },
   modal: {

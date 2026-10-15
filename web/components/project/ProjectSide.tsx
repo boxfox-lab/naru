@@ -93,15 +93,27 @@ export function LoginCard({viewer}: {viewer: Viewer}) {
 }
 
 /**
- * 받을 수 있는 잔고와 받기 버튼 (v2 · ESCROW-V2.md §3.6).
+ * 받기 판 (v2 · ESCROW-V2.md §3.6 · SCREENS-CLAIM.md · 피그마 `💸 받기 흐름`).
  *
  * 받는 사람은 EIP-712 서명만 한다. 받을 주소가 서명 안에 있고, 우리 서버가 `claimBySig` 를 대신 내며 가스를 낸다.
  * 토큰 이름 · 자릿수는 이 페이지의 캠페인에서 꺼낸다 — 잔고는 토큰별이다.
+ *
+ * 확인 단계를 따로 두지 않는다 — 지갑의 서명 창이 확인이다. 기다리는 동안은 버튼 자리 글자만 바뀐다.
+ * 토큰이 둘 이상이면 버튼은 `모두 받기` 하나고, 서명이 토큰마다 차례로 뜬다(`서명 1/2`). 한 번에 받는
+ * `claimManyBySig` 는 컨트랙트 업그레이드 뒤다 (`TODO.md` §2.7).
  *
  * 받은 결과(`done`)는 부르는 쪽이 들고 있는다. 판이 들고 있으면 받은 뒤 잔고가 0 이 되면서
  * "받았어요 · tx" 도 같이 사라져 받혔는지 알 수 없었다 (2026-10-08 화면 QA). 모바일 · 데스크톱에
  * 판이 두 번 그려져도 결과가 하나다.
  */
+type Phase =
+  | {kind: "idle"}
+  | {kind: "wallet"}
+  | {kind: "network"}
+  | {kind: "sign"; i: number; n: number}
+  | {kind: "record"}
+  | {kind: "fail"; text: string; soft: boolean};
+
 export function ClaimCard({
   viewer,
   campaigns,
@@ -113,116 +125,150 @@ export function ClaimCard({
   done: {amount: string; tx: string} | null;
   onClaimed: (amount: string, tx: string) => void;
 }) {
-  const S = useT().project.page;
-  const A = useT().project.act;
-  if (!viewer.status?.session) return null;
-  const rows = (viewer.status.claimable ?? [])
+  const t = useT();
+  const S = t.project.page;
+  const A = t.project.act;
+  const [phase, setPhase] = useState<Phase>({kind: "idle"});
+  const session = viewer.status?.session;
+  if (!session) return null;
+  const rows = (viewer.status?.claimable ?? [])
     .filter((c) => c.raw && c.raw !== "0")
     .map((c) => {
       const owner = campaigns.find((x) => (x.chainToken ?? x.tokenAddress ?? "").toLowerCase() === c.token);
-      return {token: c.token, raw: BigInt(c.raw!), symbol: owner?.token ?? "", decimals: owner?.tokenDecimals ?? 18};
+      const decimals = owner?.tokenDecimals ?? 18;
+      const num = rawToTokenUnits(BigInt(c.raw!), decimals).toLocaleString("en-US", {maximumFractionDigits: 4});
+      return {token: c.token, num, symbol: owner?.token ?? ""};
     });
 
-  if (rows.length === 0) {
+  /* 받은 직후에만 초록 확정 — 새로고침하면 "받을 보상 없음" 으로 돌아간다 */
+  if (done && rows.length === 0) {
     return (
-      <div className={cx("px-5 py-5", done ? "rounded-[22px] bg-tide/10" : "plate")}>
-        {done ? (
-          <p className="text-[14px] font-bold text-tide">
-            {A.claimedAmount(done.amount)}{" "}
-            <a href={txUrl(done.tx)} target="_blank" rel="noreferrer" className="underline">
-              tx ↗
-            </a>
-          </p>
-        ) : (
-          <>
-            <p className="text-[14px] font-bold text-muted">{S.claimNone}</p>
-            <p className="tnum mt-2 text-[32px] leading-none font-bold text-dim">0</p>
-            <p className="mt-3 text-[13px] text-dim">{S.claimNoneLead}</p>
-          </>
-        )}
+      <div className="rounded-[22px] bg-tide/10 px-5 py-5">
+        <p className="text-[14px] font-bold text-tide">{S.claimDone}</p>
+        <p className="tnum mt-2 text-[28px] leading-none font-bold text-tide">{done.amount}</p>
+        <a href={txUrl(done.tx)} target="_blank" rel="noreferrer" className="mt-3 inline-block text-[13px] font-bold text-tide underline">
+          {S.claimTx} ↗
+        </a>
       </div>
     );
   }
-  return (
-    <div className="plate-lime px-5 py-5">
-      <p className="text-[14px] font-bold text-fg">{S.claimNow}</p>
-      <div className="mt-2 space-y-4">
-        {rows.map((r) => (
-          <ClaimRow key={r.token} viewer={viewer} onClaimed={onClaimed} {...r} />
-        ))}
+  if (rows.length === 0) {
+    return (
+      <div className="plate px-5 py-5">
+        <p className="text-[14px] font-bold text-muted">{S.claimNone}</p>
+        <p className="tnum mt-2 text-[32px] leading-none font-bold text-dim">0</p>
+        <p className="mt-3 text-[13px] text-dim">{S.claimNoneLead}</p>
       </div>
-      <p className="mt-4 text-[13px] text-fg/70">{A.claimHow}</p>
-    </div>
-  );
-}
+    );
+  }
 
-function ClaimRow({
-  viewer,
-  token,
-  raw,
-  symbol,
-  decimals,
-  onClaimed,
-}: {
-  viewer: Viewer;
-  token: string;
-  raw: bigint;
-  symbol: string;
-  decimals: number;
-  onClaimed: (amount: string, tx: string) => void;
-}) {
-  const A = useT().project.act;
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const num = rawToTokenUnits(raw, decimals).toLocaleString("en-US", {maximumFractionDigits: 4});
-  const fail = (code?: string) => setError(A.claimFailed[code ?? ""] ?? A.claimFailed.default);
+  const fail = (code?: string) => {
+    if (code === "nothing_to_claim") viewer.refresh();
+    setPhase({kind: "fail", text: A.claimFailed[code ?? ""] ?? A.claimFailed.default, soft: code === "rejected"});
+  };
 
   const claim = async () => {
-    setBusy(true);
-    setError(null);
+    setPhase({kind: "wallet"});
+    const claimed: string[] = [];
+    let lastTx = "";
     try {
-      /* 심어진 지갑이 없으면 WalletConnect 모달 — 로그인 때 연결해 뒀으면 그대로 쓴다 */
+      /* 심어진 지갑이 없으면 WalletConnect 시트 — 로그인 때 연결해 뒀으면 그대로 쓴다 */
       const provider = await ensureWalletProvider();
       if (!provider) return fail("no_wallet");
+      setPhase({kind: "network"});
       await switchToGiwa(provider);
       const [address] = (await provider.request({method: "eth_requestAccounts"})) as string[];
-      const prep = await prepareClaim(token, address);
-      if (!prep || prep.status !== "ready" || !prep.typedData || !prep.deadline) return fail(prep?.code);
-      /* 지갑이 도메인 타입을 같이 받아야 한다 (eth_signTypedData_v4) */
-      const typed = {
-        ...prep.typedData,
-        types: {
-          EIP712Domain: [
-            {name: "name", type: "string"},
-            {name: "version", type: "string"},
-            {name: "chainId", type: "uint256"},
-            {name: "verifyingContract", type: "address"},
-          ],
-          ...prep.typedData.types,
-        },
-      };
-      const signature = (await provider.request({method: "eth_signTypedData_v4", params: [address, JSON.stringify(typed)]})) as string;
-      const r = await submitClaim({token, to: address, deadline: prep.deadline, signature});
-      if (r.status !== "claimed") return fail(r.code);
-      if (r.txHash) onClaimed(`${num} ${symbol}`, r.txHash);
-      viewer.refresh();
+      /* 서명자는 로그인한 지갑이어야 한다 — 다르면 서명해도 `BadSignature` 다. 서명 전에 막는다 */
+      if (address?.toLowerCase() !== session.address.toLowerCase()) {
+        return setPhase({kind: "fail", text: S.claimWrongWallet(short(session.address), short(address ?? "0x")), soft: false});
+      }
+      for (const [i, r] of rows.entries()) {
+        const prep = await prepareClaim(r.token, address);
+        if (!prep || prep.status !== "ready" || !prep.typedData || !prep.deadline) return fail(prep?.code);
+        setPhase({kind: "sign", i: i + 1, n: rows.length});
+        /* 지갑이 도메인 타입을 같이 받아야 한다 (eth_signTypedData_v4) */
+        const typed = {
+          ...prep.typedData,
+          types: {
+            EIP712Domain: [
+              {name: "name", type: "string"},
+              {name: "version", type: "string"},
+              {name: "chainId", type: "uint256"},
+              {name: "verifyingContract", type: "address"},
+            ],
+            ...prep.typedData.types,
+          },
+        };
+        const signature = (await provider.request({method: "eth_signTypedData_v4", params: [address, JSON.stringify(typed)]})) as string;
+        setPhase({kind: "record"});
+        const res = await submitClaim({token: r.token, to: address, deadline: prep.deadline, signature});
+        if (res.status !== "claimed") return fail(res.code);
+        claimed.push(`${r.num} ${r.symbol}`);
+        lastTx = res.txHash ?? lastTx;
+      }
+      setPhase({kind: "idle"});
+      if (lastTx) onClaimed(claimed.join(" · "), lastTx);
     } catch (err) {
       fail((err as {code?: number})?.code === 4001 ? "rejected" : undefined);
     } finally {
-      setBusy(false);
+      /* 일부만 받고 멈췄어도 받은 만큼은 판에서 빠져야 한다 */
+      if (claimed.length > 0) viewer.refresh();
     }
   };
 
+  const working = phase.kind !== "idle" && phase.kind !== "fail";
+  const label =
+    phase.kind === "wallet"
+      ? S.claimWallet
+      : phase.kind === "network"
+        ? S.claimNetwork
+        : phase.kind === "sign"
+          ? S.claimSign(phase.i, phase.n)
+          : phase.kind === "record"
+            ? S.claimRecord
+            : phase.kind === "fail"
+              ? S.claimRetry
+              : rows.length > 1
+                ? S.claimAll
+                : A.claim;
+
   return (
-    <div>
-      <p className="flex items-baseline gap-1.5">
-        <span className="tnum text-[28px] leading-none font-bold text-fg">{num}</span>
-        <span className="text-[13px] font-bold text-fg/70">{symbol}</span>
-      </p>
-      <button disabled={busy} onClick={claim} className="mt-4 flex h-12 w-full items-center justify-center rounded-full bg-fg text-[15px] font-bold text-white hover:bg-fg/90 disabled:bg-fg/60">
-        {busy ? A.claiming : A.claim}
+    <div className="plate-lime px-5 py-5">
+      <p className="text-[14px] font-bold text-fg">{S.claimNow}</p>
+      {rows.length === 1 ? (
+        <p className="mt-2 flex items-baseline gap-1.5">
+          <span className="tnum text-[28px] leading-none font-bold text-fg">{rows[0].num}</span>
+          <span className="text-[13px] font-bold text-fg/70">{rows[0].symbol}</span>
+        </p>
+      ) : (
+        <ul className="mt-3 space-y-2">
+          {rows.map((r) => (
+            <li key={r.token} className="flex items-baseline gap-1.5 rounded-full bg-white/70 px-4 py-2.5">
+              <span className="tnum text-[18px] font-bold text-fg">{r.num}</span>
+              <span className="text-[12px] font-bold text-fg/60">{r.symbol}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <button
+        disabled={working}
+        onClick={claim}
+        aria-live="polite"
+        className={cx(
+          "mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full text-[15px] font-bold transition-colors",
+          working ? "bg-white/60 text-fg/70" : "bg-fg text-white hover:bg-fg/90",
+        )}
+      >
+        {working ? <span className="size-3.5 animate-spin rounded-full border-2 border-fg/25 border-t-fg/70" /> : null}
+        {label}
       </button>
-      {error ? <p className="mt-2 text-[13px] font-bold text-alert">{error}</p> : null}
+      {phase.kind === "fail" ? (
+        <p role="alert" className={cx("mt-3 text-[13px] leading-snug", phase.soft ? "text-fg/60" : "font-bold text-alert")}>
+          {phase.text}
+        </p>
+      ) : (
+        <p className="mt-3 text-[13px] text-fg/70">{A.claimHow}</p>
+      )}
     </div>
   );
 }

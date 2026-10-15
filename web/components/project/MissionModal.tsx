@@ -23,7 +23,7 @@ import {
   type MissionStatusResponse,
 } from "@/remotes";
 import {Glyph, MissionIcon} from "./MissionIcon";
-import {daysUntil, missionKey, missionState, slotsLeft, type MissionRef, type MissionState} from "./missionState";
+import {daysUntil, missionKey, missionState, seasonName, slotsLeft, type MissionRef, type MissionState} from "./missionState";
 import {LoginButton} from "./ProjectSide";
 import {TelegramLogin, telegramLoginReady} from "./TelegramLogin";
 
@@ -267,7 +267,7 @@ export function MissionModal({mission: ref, viewer, next}: {mission: MissionRef;
             <MissionIcon template={mission.template} size="lg" />
             <div className="min-w-0">
               <p className="truncate text-[12px] text-dim">
-                {viewer.projectName} · {campaign.title}
+                {viewer.projectName} · {seasonName(campaign.title, viewer.projectName)}
               </p>
               <h2 id="mission-title" className="text-[22px] leading-tight font-bold text-fg">
                 {name}

@@ -220,6 +220,7 @@ export const project = {
     seasonOpen: (title: string) => `${title} · 지금 할 수 있는 미션`,
     closedTitle: "끝냈거나 닫힌 미션",
     closedTitleOut: "닫힌 미션",
+    otherCampaigns: "글 올리기 캠페인",
     perFriend: "/ 명",
     chip: {
       accrued: "적립됨",
@@ -239,6 +240,15 @@ export const project = {
     claimNow: "지금 받을 수 있어요",
     claimNone: "받을 보상 없음",
     claimNoneLead: "미션을 끝내면 여기에 쌓여요.",
+    claimAll: "모두 받기",
+    claimWallet: "지갑을 연결해 주세요",
+    claimNetwork: "지갑에서 네트워크 바꾸는 중…",
+    claimSign: (i: number, n: number) => (n > 1 ? `서명 ${i}/${n} 기다리는 중…` : "서명 기다리는 중…"),
+    claimRecord: "체인에 기록하는 중…",
+    claimDone: "받았어요",
+    claimTx: "tx 보기",
+    claimRetry: "다시 받기",
+    claimWrongWallet: (session: string, current: string) => `로그인한 지갑(${session})으로 서명해 주세요. 지금 지갑은 ${current} 예요.`,
     rankSub: "이번 시즌 적립 합계",
   },
   /** 미션 모달 (`?m=<캠페인>-<항목>` · SCREENS-MISSION.md) */
