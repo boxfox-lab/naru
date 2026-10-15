@@ -8,7 +8,7 @@ import {attestorReady, revertCode} from "@/lib/server/attestor";
 import {identityReady, issueIdentity} from "@/lib/server/identity";
 import {dropIdentityIndex, handleOwner} from "@/lib/server/identityIndex";
 import {withLock} from "@/lib/server/locks";
-import {payMission, termUnpayable, verifiedMission} from "@/lib/server/missions";
+import {paidInOtherSeason, payMission, termUnpayable, verifiedMission} from "@/lib/server/missions";
 import {readSession, requireSession} from "@/lib/server/session";
 import {
   checkMembership,
@@ -94,6 +94,10 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (member.status === "not_member") return res.status(200).json({status: "not_member", code: "tg_not_member"});
 
   const tgHandle = telegramIdentityHandle(checked.userId);
+  /* 같은 그룹을 건 지난 시즌에서 이미 받았으면 다시 주지 않는다 — 체인은 캠페인 안에서만 막는다 (`onceTarget`) */
+  const elsewhere = await paidInOtherSeason(chain, mission, `tg:${tgHandle}`);
+  if (elsewhere === "unreadable") return res.status(200).json({status: "unavailable", code: "tg_unreadable"});
+  if (elsewhere) return res.status(200).json({status: "used", code: "work_used_season"});
   const bound = await withLock(`tg:${tgHandle}`, async () => {
     /*
      * 잠금 안에서 색인을 새로 읽는다. 다른 프로세스(재배포 중 겹침)가 막 묶었거나, 지난 발급이

@@ -1,15 +1,15 @@
-import type {Address, Hex} from "viem";
-import {RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
+import {keccak256, toHex, type Address, type Hex} from "viem";
+import {isV2, RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
 import {termVerified, type CampaignMeta, type ChainCampaign} from "@/lib/chain/campaignMeta";
-import {readCampaignMetasFor, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
+import {readCampaignMetasFor, readMembership, readUnitsClaimed, readWorkUsed} from "@/lib/chain/onchain";
 import {taggedHandles} from "@/lib/core/brief";
-import {missionHash, referralGroup, roomLeft} from "@/lib/core/mission";
+import {missionHash, onceTarget, referralGroup, roomLeft, siblingSeasons} from "@/lib/core/mission";
 import type {Mission} from "@/lib/core/types";
 import {payOnchain, type PayoutResult} from "./attestor";
 import {handleOwner} from "./identityIndex";
 import {alreadyAttested, findPaidEvidence, findPaidPost, markDead} from "./ledger";
 import {withLock} from "./locks";
-import {sources} from "@/lib/server/campaignCache";
+import {loadChainCampaigns, sources} from "@/lib/server/campaignCache";
 
 /**
  * 게시물이 아닌 미션의 판정기 (PROJECT-PAGES.md §4.2).
@@ -68,6 +68,35 @@ export async function payMission(input: {
     /* v2 는 체인이 이 열쇠로 캠페인 안에서 한 번만 적립한다 — 미션마다 접두사가 이미 붙어 있다 */
     workKey: input.evidence,
   });
+}
+
+/**
+ * 한 번만 할 일(그룹 · 서버 가입)을 같은 프로젝트의 다른 시즌에서 이미 받았는가 (`onceTarget` 참고).
+ * 같은 열쇠(`tg:<핸들>` · `dc:<핸들>`)가 같은 대상을 건 다른 v2 캠페인에서 쓰였는지 체인에 묻는다.
+ * 못 읽으면 "unreadable" — 부르는 쪽은 주지 않는다. 모르는 채로 주면 이중 지급이 될 수 있다.
+ */
+export async function paidInOtherSeason(chain: ChainCampaign, mission: Mission, evidence: string): Promise<boolean | "unreadable"> {
+  const target = onceTarget(mission);
+  if (!target) return false;
+  let listed;
+  try {
+    listed = await loadChainCampaigns();
+  } catch {
+    return "unreadable";
+  }
+  const ids = siblingSeasons(
+    listed.map((l) => l.campaign),
+    {id: chain.id, brand: chain.brand},
+    target,
+  ).filter(isV2);
+  if (ids.length === 0) return false;
+  const workId = keccak256(toHex(evidence));
+  try {
+    const used = await Promise.all(ids.map((id) => readWorkUsed(id, workId)));
+    return used.some(Boolean);
+  } catch {
+    return "unreadable";
+  }
 }
 
 /* ──────────────────────────── join ──────────────────────────── */

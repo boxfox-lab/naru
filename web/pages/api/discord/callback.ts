@@ -10,7 +10,7 @@ import {identityReady, issueIdentity} from "@/lib/server/identity";
 import {dropIdentityIndex, handleOwner} from "@/lib/server/identityIndex";
 import {withLock} from "@/lib/server/locks";
 import {workUsed} from "@/lib/server/missionClaim";
-import {payMission, termUnpayable, verifiedMission} from "@/lib/server/missions";
+import {paidInOtherSeason, payMission, termUnpayable, verifiedMission} from "@/lib/server/missions";
 import {readSession} from "@/lib/server/session";
 import {redirectUri, STATE_COOKIE} from "./start";
 
@@ -72,6 +72,10 @@ async function claim(recipient: Address, campaignId: number, termId: number, cod
   const handle = discordIdentityHandle(userId);
   const evidence = `dc:${handle}`;
   if (await workUsed(campaignId, evidence)) return "work_used";
+  /* 같은 서버를 건 지난 시즌에서 이미 받았으면 다시 주지 않는다 (`onceTarget`) */
+  const elsewhere = await paidInOtherSeason(chain, mission, evidence);
+  if (elsewhere === "unreadable") return "discord_unreadable";
+  if (elsewhere) return "work_used_season";
   const bound = await withLock(`dc:${handle}`, async () => {
     /* 잠금 안에서 색인을 새로 읽는다 — 막 다른 지갑에 묶였을 수 있다 (텔레그램과 같은 이유) */
     dropIdentityIndex();

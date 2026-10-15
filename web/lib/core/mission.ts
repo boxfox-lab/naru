@@ -304,3 +304,38 @@ export function replyTarget(mission: Mission): string | null {
   return mission.rules.find((r) => r.check === "replies_to")?.params?.post ?? null;
 }
 
+
+/**
+ * 한 번만 할 일의 대상 — 같은 대상이면 시즌(캠페인)이 바뀌어도 다시 주지 않는다 (2026-10-15).
+ *
+ * 체인은 같은 일을 **캠페인 안에서만** 막는다(`workUsed[campaignId]`). 시즌 2 를 열면 시즌 1 에서
+ * 그룹 가입으로 받은 사람이 그 그룹에 그대로 있는 것만으로 또 받는다. 그룹 · 서버 가입은 "새로 한 일" 이
+ * 없으므로 대상이 같으면 프로젝트 안에서 한 번이다. 대상이 다르면(새 그룹) 새 일이다.
+ * 트윗 · tx · 초대처럼 근거가 매번 새로 생기는 미션은 해당 없다 — null.
+ */
+export function onceTarget(mission: Mission): string | null {
+  if (mission.template === "telegram_join") return `tg:${String(mission.params.chat ?? "")}`;
+  if (mission.template === "discord_join") return `dc:${String(mission.params.guild ?? "")}`;
+  return null;
+}
+
+/**
+ * 같은 광고주가 같은 대상으로 연 **다른** 캠페인 번호. 프로젝트 = 광고주 지갑이다(`/app/p/[slug]` 가 그렇게 묶는다).
+ * 어느 캠페인이 적립을 셀 수 있는지(v2 인지)는 부르는 쪽이 고른다 — 여기는 체인을 모른다.
+ */
+export function siblingSeasons(
+  campaigns: {onchainId?: number; brandAddress?: string; terms: {mission?: Mission}[]}[],
+  self: {id: number; brand: string},
+  target: string,
+): number[] {
+  const brand = self.brand.toLowerCase();
+  return campaigns
+    .filter(
+      (c) =>
+        c.onchainId !== undefined &&
+        c.onchainId !== self.id &&
+        (c.brandAddress ?? "").toLowerCase() === brand &&
+        c.terms.some((t) => t.mission && onceTarget(t.mission) === target),
+    )
+    .map((c) => c.onchainId!);
+}

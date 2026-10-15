@@ -96,6 +96,7 @@ export const errors = {
   grant_bad_recipient: "받을 사람을 찾지 못했어요. 지갑 주소나, X 를 연결한 사람의 @핸들을 넣어 주세요.",
   grant_bad_ref: "근거는 200자까지예요.",
   work_used: "이미 적립된 근거예요. 같은 tx · 같은 근거로는 한 번만 받아요.",
+  work_used_season: "지난 시즌에 같은 그룹 · 서버로 이미 받았어요. 한 번 들어간 곳은 다시 받지 않아요.",
   tx_no_event: "이 tx 에서 미션이 요구하는 이벤트를 찾지 못했어요.",
   tx_too_small: "보낸 양이 미션 기준보다 적어요.",
   hold_too_small: "지금 잔고가 기준보다 적어요.",

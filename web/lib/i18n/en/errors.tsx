@@ -64,6 +64,7 @@ export const errors: typeof Ko = {
   grant_bad_recipient: "Couldn't find the recipient. Enter a wallet address or the @handle of someone who linked X.",
   grant_bad_ref: "The reference is up to 200 characters.",
   work_used: "This was already credited. The same tx or reference pays only once.",
+  work_used_season: "You already earned this for the same group or server in an earlier season. Joining the same place pays once.",
   tx_no_event: "Couldn't find the event this mission requires in that tx.",
   tx_too_small: "You sent less than the mission requires.",
   hold_too_small: "Your balance is below the requirement right now.",

@@ -356,6 +356,27 @@ const inst = new URL(dc.installUrl("https://narupay.com/api/discord/callback", "
 ok("봇 설치 링크: bot 범위 · 권한 0 · 등록된 콜백 · state", inst.searchParams.get("scope") === "bot" && inst.searchParams.get("permissions") === "0" && inst.searchParams.get("redirect_uri") === "https://narupay.com/api/discord/callback" && inst.searchParams.get("state") === "n1");
 ok("초대 링크가 디스코드가 아니면 거부", missionProblem({...sDc.terms[0].mission!, params: {guild: "123456789012345678", url: "https://evil.com/x"}}) !== null);
 
+/* 한 번만 할 일 — 시즌이 바뀌어도 같은 그룹 · 서버 가입은 다시 주지 않는다 (2026-10-15) */
+{
+  const {onceTarget, siblingSeasons} = await import("../lib/core/mission.js");
+  const tg = (chat: string) => ({template: "telegram_join" as const, params: {chat}, rules: []});
+  const dcm = (guild: string) => ({template: "discord_join" as const, params: {guild}, rules: []});
+  const tweet = {template: "tweet" as const, params: {}, rules: []};
+  const B = "0xAbC0000000000000000000000000000000000001";
+  const camps = [
+    {onchainId: 1000000, brandAddress: B, terms: [{mission: tg("-100123")}, {mission: tweet}]},
+    {onchainId: 1000005, brandAddress: B.toLowerCase(), terms: [{mission: tg("-100123")}]},
+    {onchainId: 1000006, brandAddress: B, terms: [{mission: tg("-100999")}]},
+    {onchainId: 1000007, brandAddress: "0x0000000000000000000000000000000000000002", terms: [{mission: tg("-100123")}]},
+    {onchainId: 1000008, brandAddress: B, terms: [{mission: dcm("-100123")}]},
+  ];
+  ok("그룹 · 서버 가입만 한 번짜리다", onceTarget(tg("-1")) === "tg:-1" && onceTarget(dcm("9")) === "dc:9" && onceTarget(tweet) === null);
+  const sib = siblingSeasons(camps, {id: 1000005, brand: B}, "tg:-100123");
+  ok("같은 광고주 · 같은 그룹의 다른 시즌만 고른다 (주소 대소문자 무시)", JSON.stringify(sib) === JSON.stringify([1000000]));
+  ok("다른 그룹 · 다른 광고주 · 다른 매체의 같은 id 는 안 고른다", !sib.includes(1000006) && !sib.includes(1000007) && !sib.includes(1000008));
+  ok("자기 캠페인은 안 고른다", siblingSeasons(camps, {id: 1000000, brand: B}, "tg:-100123").join() === "1000005");
+}
+
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);
   process.exit(1);

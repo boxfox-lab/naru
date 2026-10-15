@@ -213,6 +213,7 @@ contract CampaignEscrowV2 is
     error SignatureExpired();
     error BadSignature();
     error UntrustedCampaignAttestor();
+    error DeadlineNotLater();
 
     /*//////////////////////////////////////////////////////////////
                                  EVENTS
@@ -242,6 +243,7 @@ contract CampaignEscrowV2 is
     );
     event Allowlisted(uint256 indexed campaignId, address indexed influencer);
     event Joined(uint256 indexed campaignId, address indexed influencer);
+    event DeadlineExtended(uint256 indexed campaignId, uint64 from, uint64 to);
     /// @dev 실제 적립액. 증명의 units 와 다를 수 있다 (상한 · 예산 절삭)
     event Accrued(
         uint256 indexed campaignId, uint256 indexed termId, address indexed influencer, uint256 amount, bytes32 uid
@@ -423,6 +425,20 @@ contract CampaignEscrowV2 is
 
         _pullExact(c.token, amount);
         emit ToppedUp(campaignId, termId, amount);
+    }
+
+    /**
+     * @notice 마감을 늦춘다. 앞당기지는 못한다 — 참여자가 믿고 시작한 기간을 줄이면 안 된다.
+     * @dev 끝난 시즌은 못 살린다. 마감이 지나면 유예 · 회수 시점이 이미 흘러가고 있어서, 되살리면 그 셈이 흔들린다.
+     *      늦추면 회수도 같이 늦어진다 — 광고주 자기 돈이 묶이는 것뿐이라 상한은 두지 않는다
+     */
+    function extendDeadline(uint256 campaignId, uint64 newDeadline) external {
+        Campaign storage c = _brandCampaign(campaignId);
+        if (c.cancelled) revert CampaignCancelled();
+        if (block.timestamp >= c.deadline) revert DeadlinePassed();
+        if (newDeadline <= c.deadline) revert DeadlineNotLater();
+        emit DeadlineExtended(campaignId, c.deadline, newDeadline);
+        c.deadline = newDeadline;
     }
 
     function addToAllowlist(uint256 campaignId, address[] calldata influencers) external {

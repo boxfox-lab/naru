@@ -552,6 +552,42 @@ contract CampaignEscrowV2Test is Test {
         escrow.topUp(42, 0, 1);
     }
 
+    function test_ExtendDeadlineOnlyLaterAndOnlyBeforeEnd() public {
+        vm.prank(mallory);
+        vm.expectRevert(CampaignEscrowV2.NotBrand.selector);
+        escrow.extendDeadline(cid, deadline + 7 days);
+
+        vm.startPrank(brand);
+        vm.expectRevert(CampaignEscrowV2.DeadlineNotLater.selector);
+        escrow.extendDeadline(cid, deadline);
+        vm.expectRevert(CampaignEscrowV2.DeadlineNotLater.selector);
+        escrow.extendDeadline(cid, deadline - 1 days);
+
+        vm.expectEmit(true, false, false, true);
+        emit CampaignEscrowV2.DeadlineExtended(cid, deadline, deadline + 7 days);
+        escrow.extendDeadline(cid, deadline + 7 days);
+        vm.stopPrank();
+        assertEq(escrow.campaigns(cid).deadline, deadline + 7 days);
+
+        /* 늘린 기간 안에서는 참여 · 적립이 된다 */
+        vm.warp(uint256(deadline) + 1 days);
+        _join(cid, alice);
+        _accrue(cid, 0, alice, 1, "late");
+        assertEq(escrow.campaigns(cid).accrued, 500);
+
+        /* 회수도 같이 늦어진다 */
+        vm.warp(uint256(deadline) + 14 days);
+        vm.prank(brand);
+        vm.expectRevert(CampaignEscrowV2.GraceNotElapsed.selector);
+        escrow.refundUnreleased(cid);
+
+        /* 끝난 시즌은 못 살린다 */
+        vm.warp(uint256(deadline) + 7 days + 1);
+        vm.prank(brand);
+        vm.expectRevert(CampaignEscrowV2.DeadlinePassed.selector);
+        escrow.extendDeadline(cid, deadline + 30 days);
+    }
+
     function test_UpgradeKeepsState() public {
         _join(cid, alice);
         _accrue(cid, 0, alice, 1, "a");
