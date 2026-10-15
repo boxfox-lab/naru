@@ -237,7 +237,11 @@ export function seasonCampaign(s: SeasonInput): Campaign {
 }
 
 /** 예치 전에 막을 것 — 숫자 칸 + 미션 검사. 문장이 아니라 코드다 (화면이 옮긴다) */
-export function seasonProblem(c: Campaign, drafts: MissionDraft[]): string | null {
+/**
+ * @param registered 그 심볼이 우리 목록에서 가리키는 주소 (`deployedTokenAddress`). 심볼이 등록된 것이어도
+ *   주소가 바로 그 토큰이면 막을 이유가 없다 — 새 시즌 화면이 KRWx 를 고른 경우다.
+ */
+export function seasonProblem(c: Campaign, drafts: MissionDraft[], registered = ""): string | null {
   if (!c.title.trim()) return "title";
   if (!Number.isSafeInteger(c.deadlineDays) || c.deadlineDays < 7 || c.deadlineDays > 90) return "days";
   if (drafts.length === 0) return "no_missions";
@@ -264,7 +268,8 @@ export function seasonProblem(c: Campaign, drafts: MissionDraft[]): string | nul
   }
   if (!Number.isSafeInteger(c.eligibility.minFollowers) || c.eligibility.minFollowers < 0) return "min_followers";
   /* 등록된 심볼을 적으면 주소 대신 우리 토큰으로 예치된다 (`tokenTarget`) — 막는다 (M5 리뷰 M3) */
-  if (RESERVED_SYMBOLS.has(c.token.toUpperCase())) return "token_symbol";
+  const sameToken = !!registered && registered.toLowerCase() === (c.tokenAddress ?? "").toLowerCase();
+  if (RESERVED_SYMBOLS.has(c.token.toUpperCase()) && !sameToken) return "token_symbol";
   if (!/^0x[0-9a-fA-F]{40}$/.test(c.tokenAddress ?? "")) return "token_address";
   return missionTermsProblem(c.terms) ?? missionAccessProblem(c.access, c.terms);
 }

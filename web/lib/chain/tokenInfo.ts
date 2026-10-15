@@ -6,7 +6,7 @@ import {evmChain} from "./evmChains";
  *
  * NFT(ERC-721)는 `decimals` 가 없다. 그때는 0 으로 보고 개수로 받는다.
  */
-const ABI = parseAbi(["function decimals() view returns (uint8)", "function symbol() view returns (string)"]);
+const ABI = parseAbi(["function decimals() view returns (uint8)", "function symbol() view returns (string)", "function balanceOf(address) view returns (uint256)"]);
 
 export interface TokenInfo {
   decimals: number;
@@ -32,4 +32,12 @@ export function toRawAmount(amount: string, decimals: number): string {
   } catch {
     return "";
   }
+}
+
+/** 지갑 잔고(최소 단위). 새 시즌 예치 전에 "예치하고 얼마 남는지" 를 보이려고. 못 읽으면 null */
+export async function readTokenBalance(chainId: number, token: string, owner: string): Promise<bigint | null> {
+  const c = evmChain(chainId);
+  if (!c || !/^0x[0-9a-fA-F]{40}$/.test(token) || !/^0x[0-9a-fA-F]{40}$/.test(owner)) return null;
+  const pub = createPublicClient({transport: http(c.rpc, {retryCount: 1})});
+  return pub.readContract({address: token as Address, abi: ABI, functionName: "balanceOf", args: [owner.toLowerCase() as Address]}).catch(() => null);
 }

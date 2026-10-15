@@ -149,6 +149,9 @@ export const CAMPAIGN_META_FROM_BLOCK = BigInt(
 /** MockKRW. 테스트넷에서 누구나 발행할 수 있는 원화 토큰이다 */
 export const MOCK_KRW_ADDRESS = (process.env.NEXT_PUBLIC_TOKEN_ADDRESS ?? "").trim();
 
+/** NPT — 시즌 1 포인트 토큰(GIWA Sepolia). 누구나 발행할 수 있어 순위는 잔고가 아니라 적립으로 센다 (MISSIONS.md) */
+export const NPT_ADDRESS = "0x00B127084a80E4762037ACdc17ccC61F6E075b7B";
+
 /**
  * 심볼 → GIWA Sepolia 주소.
  *
@@ -167,6 +170,11 @@ const DEPLOYED: Record<string, string> = {
   WBTC: (process.env.NEXT_PUBLIC_WBTC_ADDRESS ?? "").trim(),
   WETH: (process.env.NEXT_PUBLIC_WETH_ADDRESS ?? "").trim(),
 };
+
+/** 등록된 심볼의 주소 (없으면 빈 문자열). 새 시즌 검사가 "등록 심볼 = 그 토큰" 인지 본다 */
+export function deployedTokenAddress(symbol: string): string {
+  return DEPLOYED[symbol] ?? "";
+}
 
 export interface TokenTarget {
   address: string;

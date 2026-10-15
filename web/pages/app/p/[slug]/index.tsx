@@ -7,14 +7,13 @@ import {emptyDraft, MissionEditor, TemplatePicker} from "@/components/project/Mi
 import {Button, Field, Input, Select, cx} from "@/components/ui";
 import {MissionIcon} from "@/components/project/MissionIcon";
 import {seasonStats} from "@/lib/core/seasonStats";
-import {useWallet} from "@/hooks/useWallet";
-import {getInjectedProvider, switchToGiwa} from "@/lib/chain";
-import {addMissionTerm, publishCampaignMeta, refundSeason, STALE_TERMS, topUpTerm, UNJUDGED_TERM} from "@/lib/chain/fund";
-import {draftToTerm, seasonCampaign, seasonProblem, type MissionDraft, type RuleCopy} from "@/lib/core/catalog";
+import {getInjectedProvider} from "@/lib/chain";
+import {addMissionTerm, publishCampaignMeta, refundSeason, topUpTerm} from "@/lib/chain/fund";
+import {errorText, onChainToken, readPending, ruleCopy, useSigner, writePending, type PendingSeason} from "@/components/project/admin";
+import {draftToTerm, type MissionDraft} from "@/lib/core/catalog";
 import type {Project} from "@/lib/core/project";
 import {amountText, formatUnits, resolveToken} from "@/lib/core/tokens";
 import type {Campaign} from "@/lib/core/types";
-import {runFunding, type FundStep} from "@/lib/flows/funding";
 import {useT} from "@/lib/i18n";
 import {fetchChainCampaigns, grantMission, readMissionSubmissions, readMyProject} from "@/remotes";
 import type {SubmissionRow} from "@/lib/core/submission";
@@ -38,7 +37,6 @@ export default function ProjectDashboard() {
   const [seasons, setSeasons] = useState<Campaign[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [tick, setTick] = useState(0);
-  const [creating, setCreating] = useState(false);
   /* 시즌별 들어온 제출 수 — 할 일 띠에 올린다 */
   const [subs, setSubs] = useState<Record<number, number>>({});
   /* 띠에서 누른 충전 · 검토를 그 시즌 판이 연다 */
@@ -123,12 +121,12 @@ export default function ProjectDashboard() {
                   {A.editInfo}
                 </Link>
                 {/* 진행 중 시즌이 있으면 보조 버튼 */}
-                <button
-                  onClick={() => setCreating((v) => !v)}
+                <Link
+                  href={`/app/p/${project.slug}/season`}
                   className={cx("inline-flex h-11 items-center rounded-full px-5 text-[14px] font-bold", live.length > 0 ? "bg-surface-2 text-fg hover:bg-fg/10" : "bg-fg text-white hover:bg-fg/90")}
                 >
                   {A.newSeason}
-                </button>
+                </Link>
               </div>
             </div>
 
@@ -142,7 +140,15 @@ export default function ProjectDashboard() {
               </div>
             ) : null}
 
-            {creating || (loaded && seasons.length === 0) ? <NewSeason project={project} onOpened={() => (setCreating(false), refresh())} /> : null}
+            <PendingRepublish project={project} onDone={refresh} />
+            {loaded && seasons.length === 0 ? (
+              <p className="mt-8 text-[14px] text-muted">
+                {A.noSeasons}{" "}
+                <Link href={`/app/p/${project.slug}/season`} className="font-bold text-tide">
+                  {A.newSeason} →
+                </Link>
+              </p>
+            ) : null}
 
             <div className="mt-6 space-y-5">
               {live.map((c) => (
@@ -211,39 +217,7 @@ function Modal({title, onClose, children}: {title: string; onClose: () => void; 
   );
 }
 
-/**
- * 서명할 지갑. `connect` 는 **연결된 뒤의 주소를 돌려준다** — 렌더 때 잡아 둔 값은 연결 전 `null` 이라,
- * 그걸로 예치하면 체인에 안 나가고 성공처럼 보였다 (M5 리뷰 H2). 소유 지갑이 아니면 null.
- */
-function useSigner(owner: string) {
-  const wallet = useWallet();
-  const t = useT();
-  return async (): Promise<{account: string} | {error: string}> => {
-    const provider = getInjectedProvider();
-    if (!provider) return {error: t.auth.wallet.notFound};
-    if (!wallet.account) await wallet.connect();
-    const accounts = (await provider.request({method: "eth_accounts"}).catch(() => [])) as string[];
-    const account = accounts?.[0];
-    if (!account) return {error: t.auth.wallet.notFound};
-    if (account.toLowerCase() !== owner.toLowerCase()) return {error: t.project.admin.wrongWallet(owner)};
-    await switchToGiwa(provider).catch(() => {});
-    return {account};
-  };
-}
 
-function ruleCopy(t: ReturnType<typeof useT>): RuleCopy {
-  return t.project.admin.rule;
-}
-
-/** 우리가 만든 오류 문구만 옮긴다. 나머지는 지갑 · 체인 원문이다 */
-function errorText(t: ReturnType<typeof useT>, error: string): string {
-  if (error === UNJUDGED_TERM) return t.errors.unjudged_term;
-  if (error === STALE_TERMS) return t.project.admin.staleTerms;
-  return error;
-}
-
-/** 관리 작업은 체인의 실제 토큰 주소로 한다 — 메타의 `tokenAddress` 는 광고주가 적은 값이다 */
-const onChainToken = (c: Campaign): Campaign => ({...c, tokenAddress: c.chainToken ?? c.tokenAddress});
 
 /** 시즌 판에서 서명이 필요한 일을 돌리는 공용 틀 — 서명 지갑이 소유 지갑인지 보고, 결과를 한 줄로 */
 function useRunner(owner: string, onChanged: () => void) {
@@ -677,187 +651,45 @@ function GrantPanel({c, initialTerm}: {c: Campaign; initialTerm?: number}) {
   );
 }
 
-/** 예치는 됐는데 메타 발급이 실패한 시즌 — 새로고침해도 다시 올릴 수 있게 남겨 둔다 (M5 리뷰 M1) */
-const PENDING_KEY = (owner: string) => `naru:pending-season:${owner.toLowerCase()}`;
-type PendingSeason = {campaign: Campaign; onchainId: number};
-
-function readPending(owner: string): PendingSeason | null {
-  try {
-    const raw = localStorage.getItem(PENDING_KEY(owner));
-    return raw ? (JSON.parse(raw) as PendingSeason) : null;
-  } catch {
-    return null;
-  }
-}
-function writePending(owner: string, p: PendingSeason | null) {
-  try {
-    if (p) localStorage.setItem(PENDING_KEY(owner), JSON.stringify(p));
-    else localStorage.removeItem(PENDING_KEY(owner));
-  } catch {
-    /* 사생활 보호 모드 — 이 탭에서는 상태로 들고 있다 */
-  }
-}
-
-function NewSeason({project, onOpened}: {project: Project; onOpened: () => void}) {
+/**
+ * 예치는 됐는데 메타 발급이 실패한 시즌 — 새로고침해도 다시 올릴 수 있게 남겨 둔다 (M5 리뷰 M1).
+ * 새 시즌 화면(`./season`)이 남기고, 여기서 다시 올린다.
+ */
+function PendingRepublish({project, onDone}: {project: Project; onDone: () => void}) {
   const t = useT();
   const A = t.project.admin;
   const sign = useSigner(project.owner);
-  const [title, setTitle] = useState("");
-  const [days, setDays] = useState(28);
-  const [minFollowers, setMinFollowers] = useState(10);
-  const [tokenAddress, setTokenAddress] = useState("");
-  const [tokenSymbol, setTokenSymbol] = useState("");
-  /* 칸마다 고정 id — 배열 번호를 key 로 쓰면 하나를 뺄 때 텔레그램 그룹 목록 같은 칸 상태가 옆 칸으로 밀린다 */
-  const nextId = useRef(0);
-  const [drafts, setDrafts] = useState<{id: number; d: MissionDraft}[]>([]);
-  const [step, setStep] = useState<FundStep | null>(null);
-  const [note, setNote] = useState<{ok: boolean; text: string} | null>(null);
   const [pending, setPending] = useState<PendingSeason | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ok: boolean; text: string} | null>(null);
   useEffect(() => setPending(readPending(project.owner)), [project.owner]);
-
-  const list = drafts.map((x) => x.d);
-  const campaign = useMemo(
-    () =>
-      seasonCampaign({
-        brand: project.name,
-        about: project.about,
-        site: project.links.site,
-        title,
-        token: {symbol: tokenSymbol.trim() || "TOKEN", address: tokenAddress.trim(), decimals: 18},
-        days,
-        minFollowers,
-        drafts: list,
-        copy: ruleCopy(t),
-      }),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [project, title, tokenSymbol, tokenAddress, days, minFollowers, drafts, t],
-  );
-  const problem = seasonProblem(campaign, list);
-  const tweetSources = list.flatMap((d, i): [number, string][] => (d.template === "tweet" ? [[i, t.project.template.tweet]] : []));
-  const token = resolveToken(campaign.token, 1);
-  const stepText = step === "approve" ? A.stepApprove : step === "deposit" ? A.stepDeposit : step === "publish" ? A.stepPublish : null;
-
-  /*
-   * 하나를 빼면 뒤 칸 번호가 당겨진다. 초대 · 유지의 기준(트윗 미션 번호)도 같이 당긴다 — 안 그러면
-   * 엉뚱한 트윗을 기준으로 가리킨다 (M5 리뷰 M7). 기준 자체를 뺐으면 남은 첫 트윗으로 옮긴다.
-   */
-  const remove = (i: number) => {
-    const rest = drafts.filter((_, j) => j !== i);
-    const firstTweet = rest.findIndex((x) => x.d.template === "tweet");
-    setDrafts(
-      rest.map((x) => {
-        if (x.d.template !== "referral" && x.d.template !== "keep_post") return x;
-        const src = x.d.source === i ? firstTweet : x.d.source > i ? x.d.source - 1 : x.d.source;
-        return {...x, d: {...x.d, source: src}};
-      }),
-    );
-  };
-
-  if (pending) {
-    return (
-      <section className="mt-12 rounded-xl bg-alert/6 p-4">
-        <p className="text-[13px] text-alert">{A.republishWhy}</p>
-        <p className="mt-1 text-[13px] text-fg">
-          #{pending.onchainId} {pending.campaign.title}
-        </p>
-        <Button
-          className="mt-3"
-          size="sm"
-          disabled={!!step}
-          onClick={async () => {
-            setNote(null);
-            const s = await sign();
-            if ("error" in s) return setNote({ok: false, text: s.error});
-            setStep("publish");
-            const r = await publishCampaignMeta(getInjectedProvider(), s.account, pending.campaign, pending.onchainId);
-            setStep(null);
-            if (r.error) return setNote({ok: false, text: r.error});
-            writePending(project.owner, null);
-            setPending(null);
-            setNote({ok: true, text: A.opened(pending.onchainId)});
-            onOpened();
-          }}
-        >
-          {stepText ?? A.republish}
-        </Button>
-        {note ? <p className={`mt-3 text-[13px] ${note.ok ? "text-tide" : "text-alert"}`}>{note.text}</p> : null}
-      </section>
-    );
-  }
-
+  if (!pending) return null;
   return (
-    <section className="mt-12">
-      <h2 className="text-[18px] font-bold text-fg">{A.newSeason}</h2>
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        <Field label={A.seasonTitle}>
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} />
-        </Field>
-        <Field label={A.days}>
-          <Input type="number" min={7} max={90} value={days} onChange={(e) => setDays(Math.floor(Number(e.target.value) || 0))} />
-        </Field>
-        <Field label={A.tokenAddress}>
-          <Input value={tokenAddress} placeholder="0x…" onChange={(e) => setTokenAddress(e.target.value)} />
-        </Field>
-        <Field label={A.tokenSymbol}>
-          <Input value={tokenSymbol} placeholder="NPT" onChange={(e) => setTokenSymbol(e.target.value)} />
-        </Field>
-        <Field label={A.minFollowers}>
-          <Input type="number" min={0} value={minFollowers} onChange={(e) => setMinFollowers(Math.floor(Number(e.target.value) || 0))} />
-        </Field>
-      </div>
-
-      <div className="mt-4 space-y-3">
-        {drafts.map((x, i) => (
-          <MissionEditor
-            key={x.id}
-            draft={x.d}
-            tweetSources={tweetSources}
-            onChange={(next) => setDrafts(drafts.map((y, j) => (j === i ? {...y, d: next} : y)))}
-            onRemove={() => remove(i)}
-          />
-        ))}
-        <TemplatePicker onPick={(tpl) => setDrafts([...drafts, {id: nextId.current++, d: emptyDraft(tpl, tweetSources[0]?.[0] ?? 0)}])} />
-      </div>
-
-      <p className="tnum mt-4 text-[13px] text-muted">{A.total(amountText(campaign.funded, token))}</p>
-      {problem && drafts.length > 0 ? <p className="mt-2 text-[12px] text-alert">{A.problem[problem] ?? problem}</p> : null}
+    <section className="mt-6 rounded-[22px] bg-alert/8 px-5 py-4">
+      <p className="text-[13px] text-alert">{A.republishWhy}</p>
+      <p className="mt-1 text-[14px] font-bold text-fg">
+        #{pending.onchainId} {pending.campaign.title}
+      </p>
       <Button
         className="mt-3"
-        disabled={!!problem || !!step}
+        size="sm"
+        disabled={busy}
         onClick={async () => {
           setNote(null);
           const s = await sign();
           if ("error" in s) return setNote({ok: false, text: s.error});
-          let funded: number | undefined;
-          const r = await runFunding({
-            provider: getInjectedProvider(),
-            account: s.account,
-            campaign: {...campaign, status: "funding"},
-            onStep: setStep,
-            onFunded: (f) => {
-              funded = f.onchainId;
-            },
-          });
-          setStep(null);
-          if (r.ok && r.onchainId !== undefined) {
-            setNote({ok: true, text: A.opened(r.onchainId)});
-            setDrafts([]);
-            setTitle("");
-            onOpened();
-          } else if (!r.ok && r.stage === "publish" && funded !== undefined) {
-            /* 돈은 묶였다. 다시 예치하지 않게 버튼을 "다시 올리기" 로 바꾼다 */
-            const p = {campaign: {...campaign, status: "active" as const}, onchainId: funded};
-            writePending(project.owner, p);
-            setPending(p);
-          } else {
-            /* 체인에 안 나갔다 (지갑 · 설정). 성공처럼 보이게 두지 않는다 */
-            setNote({ok: false, text: r.ok ? t.auth.wallet.notFound : errorText(t, r.error)});
-          }
+          setBusy(true);
+          const r = await publishCampaignMeta(getInjectedProvider(), s.account, pending.campaign, pending.onchainId);
+          setBusy(false);
+          if (r.error) return setNote({ok: false, text: r.error});
+          writePending(project.owner, null);
+          setPending(null);
+          onDone();
         }}
       >
-        {stepText ?? A.fund}
+        {busy ? A.stepPublish : A.republish}
       </Button>
-      {note ? <p className={`mt-3 text-[13px] ${note.ok ? "text-tide" : "text-alert"}`}>{note.text}</p> : null}
+      {note ? <p className={`mt-2 text-[13px] ${note.ok ? "text-tide" : "text-alert"}`}>{note.text}</p> : null}
     </section>
   );
 }

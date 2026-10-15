@@ -218,6 +218,11 @@ const frac = [{template: "join", reward: 0.4, slots: 10}];
 ok("소수 보상은 막는다", seasonProblem(seasonCampaign({...base, drafts: frac}), frac) === "reward_slots");
 const j1 = [{template: "join", reward: 100, slots: 10}];
 ok("등록 심볼(USDT)은 막는다", seasonProblem(seasonCampaign({...base, token: {...base.token, symbol: "usdt"}, drafts: j1}), j1) === "token_symbol");
+{
+  const usdt = seasonCampaign({...base, token: {...base.token, symbol: "USDT"}, drafts: j1});
+  ok("등록 심볼이어도 주소가 바로 그 토큰이면 통과 (새 시즌에서 KRWx 고르기)", seasonProblem(usdt, j1, usdt.tokenAddress) === null);
+  ok("등록 심볼 + 다른 주소는 여전히 막는다", seasonProblem(usdt, j1, "0x" + "9".repeat(40)) === "token_symbol");
+}
 ok("토큰 주소가 없으면 막는다", seasonProblem(seasonCampaign({...base, token: {...base.token, address: ""}, drafts: j1}), j1) === "token_address");
 
 console.log("13) 초대 — 상한 없음 · 유지 연동 (MISSIONS.md M5)");
