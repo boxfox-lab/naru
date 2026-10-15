@@ -111,6 +111,24 @@ ok("v1 지급 + v2 적립이 같은 토큰이면 합친다", merged.length === 1
   ok("텔레그램: t.me 모양만", projectFieldProblem("telegram", "https://telegram.me/x") === "telegram" && projectFieldProblem("telegram", "https://t.me/bitbake_kr") === null);
 }
 
+/* 관리 대시보드 시즌 합계 (2026-10-15) */
+{
+  const {seasonStats} = await import("../lib/core/seasonStats.js");
+  const D = 86_400_000;
+  const now = Date.UTC(2026, 9, 15);
+  const term = (unitPrice: number, budget: number, spent: number) => ({unitPrice, budget, spent}) as never;
+  const c = {createdAt: now - 10 * D, deadlineDays: 30, status: "active", terms: [term(5000, 1_000_000, 500_000), term(10000, 100_000, 95_000)]} as never;
+  const s = seasonStats(c, now);
+  ok("합계 · 남은 예산", s.budget === 1_100_000 && s.spent === 595_000 && s.left === 505_000);
+  ok("하루 평균 = 적립 ÷ 지난 날", s.perDay === 59_500 && s.daysLeft === 20);
+  ok("예상은 예산을 넘지 않는다", s.projected === 1_100_000 && s.leftAtEnd === 0);
+  ok("항목: 완료 · 상한 · 바닥 임박(10% 밑)", s.terms[0].done === 100 && s.terms[0].cap === 200 && !s.terms[0].low && s.terms[1].low && s.terms[1].left === 5_000);
+  const slow = seasonStats({...(c as object), terms: [term(5000, 1_000_000, 100_000)]} as never, now);
+  ok("느리면 남을 돈이 생긴다", slow.leftAtEnd === 1_000_000 - (100_000 + 10_000 * 20));
+  const ended = seasonStats(c, now + 40 * D);
+  ok("마감 뒤에는 끝남 · 남은 날 0", !ended.active && ended.daysLeft === 0);
+}
+
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);
   process.exit(1);
