@@ -488,10 +488,10 @@ export const project = {
     keepLeft: "남은 기간",
     keepDays: (passed: number, total: number) => `${passed} / ${total}일`,
     keepWarn: "그 사이 글을 지우거나 고치면 보너스가 나가지 않아요.",
-    keepLockedLead: "기준 트윗을 먼저 받아야 열려요.",
+    keepLockedLead: (days: number) => `트윗 미션이 지급되면, ${days}일 뒤 그 글이 그대로 남아 있는지 다시 보고 보너스를 줘요.`,
     keepFirst: "먼저 할 미션",
     keepReady: "기준 글을 다시 확인하고 보너스를 줘요.",
-    openSource: "트윗 미션으로",
+    openSource: "트윗 미션으로 가기",
     accrued: "적립됐어요",
   },
   /** 미션 카드의 행동 — 로그인한 사람에게만 (PROJECT-PAGES.md §6.1) */

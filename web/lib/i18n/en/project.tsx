@@ -468,7 +468,7 @@ export const project: Dict["project"] = {
     keepLeft: "Time left",
     keepDays: (passed: number, total: number) => `${passed} / ${total} days`,
     keepWarn: "Deleting or editing the post in the meantime cancels the bonus.",
-    keepLockedLead: "Opens after the base post mission pays.",
+    keepLockedLead: (days: number) => `Once the base post mission pays, we check ${days} days later that the post is still up, then release the bonus.`,
     keepFirst: "Do this first",
     keepReady: "We re-check the original post and pay the bonus.",
     openSource: "Go to the post mission",

@@ -737,7 +737,7 @@ function KeepBody({mission: ref, viewer, state}: {mission: MissionRef; viewer: V
     const srcAmount = splitAmount(src.unitPrice, ref);
     return (
       <>
-        <Band title={A.keepLocked} lead={M.keepLockedLead} icon="lock" tone="mute" />
+        <Band title={A.keepLocked} lead={M.keepLockedLead(days)} icon="lock" tone="mute" />
         {srcMission ? (
           <Section title={M.keepFirst}>
             <button
