@@ -20,6 +20,16 @@
   --color-lantern: #a8681a;
   --color-alert: #cf3d3d;
 
+  /*
+   * 앰버 — 프로젝트 페이지(`narupay.com/[slug]`) 전용 액센트 (🖥 대시보드 v2 시안).
+   * 랜딩의 초록/라임과 섞지 않는다. `.amber` 스코프 안에서만 중립색이 중성 회색으로 바뀌고
+   * 이 토큰들이 강조 자리에 쓰인다. 값은 HTML 시안(naru-mission-dashboard-v2.html) 그대로.
+   */
+  --color-acc: #e08a1e;
+  --color-acc-2: #f0b24e;
+  --color-acc-deep: #b06710;
+  --color-acc-weak: #fdf2e1;
+
   --font-sans: "Pretendard Variable", Pretendard, -apple-system, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -229,4 +239,195 @@ button.bob:focus-visible {
   .bob {
     animation: none;
   }
+}
+
+/* ───────────────────────────────────────────────────────────────────
+   앰버 스코프 — 프로젝트 페이지(`narupay.com/[slug]`) 전용.
+
+   랜딩은 딥 포레스트 그린이고, 프로젝트 페이지는 앰버다 (🖥 대시보드 v2 시안).
+   이 스코프 안에서만 중립색(fg/muted/dim/line/surface-2)을 중성 회색으로 바꾼다.
+   강조는 위 @theme 의 --color-acc* 가 맡는다. 랜딩은 이 클래스를 안 쓰므로 안 바뀐다.
+   값은 HTML 시안의 :root 그대로 (--t1/t2/t3, --surface-2, --inset, --border).
+   ─────────────────────────────────────────────────────────────────── */
+.amber {
+  --color-fg: #1b1b21;
+  --color-muted: #5a5a66;
+  --color-dim: #9797a1;
+  --color-surface-2: #f0f0f3;
+  --color-inset: #f5f5f7;
+  --color-line: #e9e9ee;
+  --color-line-soft: #f0f0f3;
+  --color-line-strong: #dcdce2;
+}
+
+/* 카드 — 시안은 테두리 + 옅은 그림자. 라임 그림자가 아니라 중성 그림자다 */
+.amber .a-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  box-shadow:
+    0 1px 2px rgba(22, 22, 32, 0.04),
+    0 1px 3px rgba(22, 22, 32, 0.07);
+}
+
+/* 미션 카드 — hover 에 앰버 광원이 좌상단에서 옅게 번진다 (시안 .q::before) */
+.amber .a-quest {
+  position: relative;
+  overflow: hidden;
+  transition:
+    border-color 0.18s,
+    box-shadow 0.18s,
+    transform 0.18s;
+}
+.amber .a-quest::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.18s;
+  background: radial-gradient(420px 150px at 15% -10%, color-mix(in srgb, var(--color-acc) 11%, transparent), transparent 70%);
+  pointer-events: none;
+}
+.amber .a-quest:hover:not(.is-off) {
+  border-color: var(--color-line-strong);
+  box-shadow:
+    0 1px 2px rgba(22, 22, 32, 0.05),
+    0 10px 24px -14px rgba(22, 22, 32, 0.18);
+  transform: translateY(-1px);
+}
+.amber .a-quest:hover:not(.is-off)::before {
+  opacity: 1;
+}
+/* 잠김·소진·완료 — opacity 가 아니라 inset 배경 + 글자 흐림으로 가라앉힌다 */
+.amber .a-quest.is-off {
+  background: var(--color-inset);
+  box-shadow: none;
+}
+
+/* 보상 pill — acc-weak 배경, acc-deep 글자, acc 24% 테두리, mono */
+.amber .a-pill {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 11.5px;
+  color: var(--color-acc-deep);
+  background: var(--color-acc-weak);
+  border: 1px solid color-mix(in srgb, var(--color-acc) 24%, transparent);
+  padding: 5px 10px;
+  border-radius: 999px;
+}
+.amber .a-quest.is-off .a-pill {
+  color: var(--color-dim);
+  background: var(--color-inset);
+  border-color: var(--color-line-strong);
+}
+
+/* 상태 태그 — 배경 없음(투명), 테두리 + 글자색만 */
+.amber .a-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-weight: 700;
+  font-size: 10.5px;
+  padding: 5px 9px;
+  border-radius: 999px;
+}
+.amber .a-tag-ok {
+  color: var(--color-tide);
+  border: 1px solid color-mix(in srgb, var(--color-tide) 42%, transparent);
+}
+.amber .a-tag-prog {
+  color: var(--color-acc-deep);
+  border: 1px solid color-mix(in srgb, var(--color-acc) 34%, transparent);
+  font-family: var(--font-mono);
+}
+.amber .a-tag-mut {
+  color: var(--color-dim);
+  border: 1px solid var(--color-line-strong);
+}
+
+/* 화살표 원 — 평소 중성, 카드 hover 시 앰버 */
+.amber .a-arr {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--color-dim);
+  background: var(--color-surface-2);
+  transition:
+    color 0.18s,
+    background 0.18s;
+}
+.amber .a-quest:hover:not(.is-off) .a-arr {
+  color: var(--color-acc-deep);
+  background: var(--color-acc-weak);
+}
+
+/* 히어로 통계 — 세로 구분선으로 나눈 칸 */
+.amber .a-stat {
+  padding: 0 26px;
+  border-left: 1px solid var(--color-line);
+}
+.amber .a-stat:first-child {
+  padding-left: 0;
+  border-left: none;
+}
+
+/* 받기 버튼 — 앰버 단색, 흰 글자(사용자 피드백: acc-on 대신 흰색), hover 더 진하게 */
+.amber .a-btn-acc {
+  background: var(--color-acc);
+  color: #fff;
+  transition: background 0.16s;
+}
+.amber .a-btn-acc:hover:not(:disabled) {
+  background: var(--color-acc-deep);
+}
+.amber .a-btn-acc:disabled {
+  background: var(--color-surface-2);
+  color: var(--color-dim);
+}
+
+/* ── 프로젝트 전환 탭 (🖥 v2 switch) ────────────────────────────────
+   지금 프로젝트가 활성(앰버 테두리 + acc-weak), 나머지는 예시로 자리만 보여 준다. */
+.amber .a-ptab {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 14px 9px 9px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  border-radius: 12px;
+  white-space: nowrap;
+}
+.amber .a-ptab.is-active {
+  border-color: color-mix(in srgb, var(--color-acc) 55%, transparent);
+  background: var(--color-acc-weak);
+}
+/* 프로젝트 마크 타일 — 28px 라운드. 활성은 앰버, 예시는 중성 */
+.amber .a-ptab-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--color-dim);
+  background: var(--color-inset);
+}
+.amber .a-ptab.is-active .a-ptab-mark {
+  color: #fff;
+  background: var(--color-acc);
+}
+/* 예시 배지 */
+.amber .a-ptab-ex {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--color-dim);
+  background: var(--color-inset);
+  padding: 3px 7px;
+  border-radius: 999px;
 }

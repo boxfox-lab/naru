@@ -27,6 +27,8 @@ export interface Leaderboard {
   /** 표시용 심볼 */
   token: string;
   rows: RankRow[];
+  /** 적립된 크리에이터 전체 수 (상위 20 밖 포함). 표는 상위 20만 그리고 나머지는 "+N명" 으로 센다 */
+  total: number;
 }
 
 export interface ProjectPageData {
@@ -203,5 +205,6 @@ export function buildLeaderboards(
       .sort((a, b) => b[1] - a[1])
       .slice(0, top)
       .map(([address, amount]) => ({address, handle: handles.get(address) ?? null, amount})),
+    total: perAddress.size,
   }));
 }

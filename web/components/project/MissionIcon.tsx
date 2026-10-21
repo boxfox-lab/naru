@@ -77,9 +77,15 @@ export function MissionIcon({template, size = "md"}: {template: MissionTemplateI
 }
 
 /** 화면 곳곳의 작은 선 아이콘 — 같은 선 굵기 */
-export function Glyph({name, className}: {name: "chevron" | "close" | "check" | "x" | "alert" | "external" | "copy" | "info"; className?: string}) {
+export function Glyph({name, className}: {name: "chevron" | "close" | "check" | "x" | "alert" | "external" | "copy" | "info" | "lock"; className?: string}) {
   const d: Record<typeof name, React.ReactNode> = {
     chevron: <path d="M9 6l6 6-6 6" />,
+    lock: (
+      <>
+        <rect x="5" y="11" width="14" height="9" rx="2" />
+        <path d="M8 11V8a4 4 0 018 0v3" />
+      </>
+    ),
     close: <path d="M6 6l12 12M18 6L6 18" />,
     check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
     x: <path d="M7 7l10 10M17 7L7 17" />,

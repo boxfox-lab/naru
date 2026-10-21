@@ -97,15 +97,15 @@ const useLocked = () => useContext(GateCtx).gate !== null;
 
 /* ───────────────────────────── 조각 ───────────────────────────── */
 
-const PRIMARY = "inline-flex h-12 items-center justify-center gap-2 rounded-full bg-fg px-7 text-[15px] font-bold text-white transition-colors hover:bg-fg/90 disabled:bg-fg/15 disabled:text-dim";
+const PRIMARY = "inline-flex h-12 items-center justify-center gap-2 rounded-full bg-acc px-7 text-[15px] font-bold text-white transition-colors hover:bg-acc-deep disabled:bg-surface-2 disabled:text-dim";
 const SOFT = "inline-flex h-12 items-center justify-center gap-2 rounded-full bg-surface-2 px-6 text-[14px] font-bold text-fg transition-colors hover:bg-fg/10 disabled:opacity-40";
-const GHOST = "inline-flex h-12 items-center justify-center gap-1.5 px-3 text-[14px] font-bold text-fg hover:text-tide";
+const GHOST = "inline-flex h-12 items-center justify-center gap-1.5 px-3 text-[14px] font-bold text-fg hover:text-acc-deep";
 
 function Chip({tone = "neutral", dot, children}: {tone?: "neutral" | "good" | "warn" | "info" | "bad"; dot?: boolean; children: React.ReactNode}) {
   const color = {
     neutral: "bg-surface-2 text-muted",
     good: "bg-tide/10 text-tide",
-    warn: "bg-[#fdeedd] text-lantern",
+    warn: "bg-acc-weak text-acc-deep",
     info: "bg-[#e6eefe] text-[#2f5fd0]",
     bad: "bg-alert/10 text-alert",
   }[tone];
@@ -154,11 +154,14 @@ function Note({note}: {note: {ok: boolean; text: string} | null}) {
   );
 }
 
-function Band({title, lead}: {title: string; lead?: string}) {
+function Band({title, lead, icon, tone = "acc"}: {title: string; lead?: string; icon?: "lock"; tone?: "acc" | "mute"}) {
   return (
-    <div className="mx-6 mt-6 rounded-[18px] bg-tide/8 px-4 py-3.5 sm:mx-7">
-      <p className="text-[14px] font-bold text-fg">{title}</p>
-      {lead ? <p className="mt-0.5 text-[13px] text-muted">{lead}</p> : null}
+    <div className={cx("mx-6 mt-6 flex gap-3 rounded-[18px] px-4 py-3.5 sm:mx-7", tone === "mute" ? "bg-surface-2" : "bg-acc-weak")}>
+      {icon ? <Glyph name={icon} className={cx("mt-0.5 size-[18px] shrink-0", tone === "mute" ? "text-muted" : "text-acc-deep")} /> : null}
+      <div className="min-w-0">
+        <p className="text-[14px] font-bold text-fg">{title}</p>
+        {lead ? <p className="mt-0.5 text-[13px] text-muted">{lead}</p> : null}
+      </div>
     </div>
   );
 }
@@ -200,7 +203,7 @@ function Field(props: React.InputHTMLAttributes<HTMLInputElement> & {invalid?: b
       {...rest}
       disabled={locked || rest.disabled}
       aria-invalid={invalid || undefined}
-      className={cx("w-full rounded-[14px] border px-4 py-3 font-mono text-base text-fg outline-none transition-colors sm:text-[13px] disabled:opacity-50", invalid ? "border-alert/40 bg-alert/8 focus:border-alert" : "border-transparent bg-surface-2 focus:border-tide", className)}
+      className={cx("w-full rounded-[14px] border px-4 py-3 font-mono text-base text-fg outline-none transition-colors sm:text-[13px] disabled:opacity-50", invalid ? "border-alert/40 bg-alert/8 focus:border-alert" : "border-transparent bg-surface-2 focus:border-acc", className)}
     />
   );
 }
@@ -276,7 +279,7 @@ export function MissionModal({mission: ref, viewer, next}: {mission: MissionRef;
             </div>
           </div>
           <p className="mt-5 flex items-baseline gap-2">
-            <span className={cx("tnum text-[40px] leading-none font-bold tracking-tight", done ? "text-tide" : "text-fg")}>+{num}</span>
+            <span className={cx("tnum text-[40px] leading-none font-bold tracking-tight", done ? "text-tide" : "text-acc-deep")}>+{num}</span>
             <span className="text-[14px] font-bold text-dim">
               {unit}
               {mission.template === "referral" ? ` · ${M.perFriend}` : ""}
@@ -284,8 +287,10 @@ export function MissionModal({mission: ref, viewer, next}: {mission: MissionRef;
           </p>
           <div className="mt-3 flex flex-wrap gap-1.5">
             <StateChip state={state} />
-            {!done && state.kind !== "exhausted" ? <Chip>{M.slotsLeft(slotsLeft(ref))}</Chip> : null}
-            {mission.template !== "referral" && !done ? <Chip>{P.perPerson(term.perPerson)}</Chip> : null}
+            {/* 1인 N회 — 진행·초대 칩이 이미 횟수를 말하면 생략한다 (🖥 v2: 1/3 적립 옆엔 1인 N회를 또 안 둔다) */}
+            {mission.template !== "referral" && !done && state.kind !== "progress" && state.kind !== "invited" ? <Chip>{P.perPerson(term.perPerson)}</Chip> : null}
+            {/* 남은 자리 — 1인 N회 다음에. 소진·잠김이면 숨긴다 (v2: 잠김 모달엔 자리 칩이 없다) */}
+            {!done && state.kind !== "exhausted" && state.kind !== "locked" ? <Chip>{M.slotsLeft(slotsLeft(ref))}</Chip> : null}
             {mission.template === "tweet" && viewer.inviter && !done ? (
               <Chip tone="warn" dot>
                 {M.inviterChip(viewer.inviter)}
@@ -618,7 +623,7 @@ function DraftCard({draft, handle}: {draft: string; handle: string | null}) {
     <Section title={M.draftTitle} hint={M.draftHint}>
       <div className="rounded-[18px] bg-surface-2 px-4 py-4">
         <div className="flex items-center gap-2.5">
-          <span className="size-7 rounded-full bg-lime" />
+          <span className="size-7 rounded-full bg-acc-weak" />
           <div className="min-w-0 flex-1">
             {handle ? <p className="text-[13px] font-bold text-fg">@{handle}</p> : null}
             <p className="text-[12px] text-dim">{M.draftLabel}</p>
@@ -686,7 +691,7 @@ function ReferralBody({mission: ref, viewer}: {mission: MissionRef; viewer: View
             <ul className="space-y-3">
               {invites.map((r, i) => (
                 <li key={`${r.at}-${i}`} className="flex items-center gap-3">
-                  <span className="flex size-8 items-center justify-center rounded-full bg-lime/50 text-[12px] font-bold text-tide">{(r.handle ?? "?").slice(0, 1).toUpperCase()}</span>
+                  <span className="flex size-8 items-center justify-center rounded-full bg-acc-weak text-[12px] font-bold text-acc-deep">{(r.handle ?? "?").slice(0, 1).toUpperCase()}</span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14px] font-bold text-fg">{r.handle ? `@${r.handle}` : A.inviteUnknown}</span>
                     <span className="tnum block text-[12px] text-dim">{new Date(r.at * 1000).toLocaleDateString()}</span>
@@ -726,11 +731,31 @@ function KeepBody({mission: ref, viewer, state}: {mission: MissionRef; viewer: V
   const {note, done} = useResult(id, ref.termId, viewer);
 
   if (state.kind === "locked") {
+    /* 잠김 — 잠금 밴드 + 먼저 할 미션(기준 트윗) 카드 (🖥 v2). 누르면 기준 미션 모달로 넘어간다 */
+    const src = ref.campaign.terms[source];
+    const srcMission = src?.mission;
+    const srcAmount = splitAmount(src.unitPrice, ref);
     return (
       <>
-        <Section title={M.how}>
-          <p className="text-[14px] text-muted">{M.keepLockedLead}</p>
-        </Section>
+        <Band title={A.keepLocked} lead={M.keepLockedLead} icon="lock" tone="mute" />
+        {srcMission ? (
+          <Section title={M.keepFirst}>
+            <button
+              onClick={() => viewer.open(`${id}-${source}`)}
+              className="flex w-full items-center gap-3 rounded-[18px] bg-surface-2 px-4 py-3 text-left hover:bg-fg/8"
+            >
+              <MissionIcon template={srcMission.template} size="sm" />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] font-bold text-fg">{t.project.template[srcMission.template]}</span>
+                <span className="tnum block text-[12px] text-dim">
+                  +{srcAmount.num}
+                  {srcAmount.unit ? ` ${srcAmount.unit}` : ""}
+                </span>
+              </span>
+              <Glyph name="chevron" className="text-dim" />
+            </button>
+          </Section>
+        ) : null}
         <Foot>
           <button className={PRIMARY} onClick={() => viewer.open(`${id}-${source}`)}>
             {M.openSource}
@@ -751,7 +776,7 @@ function KeepBody({mission: ref, viewer, state}: {mission: MissionRef; viewer: V
         ) : null}
         <Section title={M.keepLeft} hint={M.keepDays(passed, days)}>
           <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-            <div className="h-full rounded-full bg-tide" style={{width: `${Math.min(100, (passed / days) * 100)}%`}} />
+            <div className="h-full rounded-full bg-acc" style={{width: `${Math.min(100, (passed / days) * 100)}%`}} />
           </div>
           <p className="mt-3 text-[14px] text-fg">{A.keepWait(new Date(state.at * 1000).toLocaleDateString())}</p>
           <p className="mt-3 text-[13px] text-[#2f5fd0]">{M.keepWarn}</p>
@@ -940,6 +965,9 @@ function TxBody({id, termId, mission, viewer}: {id: number; termId: number; miss
   const A = t.project.act;
   const M = t.project.modal;
   const [hash, setHash] = useState("");
+  /* 보낸 주소가 세션 지갑과 다를 때 실제 발신자 — 두 주소를 나란히 보여 준다 (🖥 v2 지갑 불일치 패널) */
+  const [mismatch, setMismatch] = useState<string | null>(null);
+  const me = viewer.status?.session?.address ?? null;
   const {busy, run} = useBusy();
   const {note, done} = useResult(id, termId, viewer);
   const to = String(mission.params.to ?? "");
@@ -948,7 +976,7 @@ function TxBody({id, termId, mission, viewer}: {id: number; termId: number; miss
     [M.chain, evmChain(mission.params.chain)?.name ?? "—"],
     [
       M.contract,
-      <a key="c" href={contract} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-tide">
+      <a key="c" href={contract} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-acc-deep">
         {to.slice(0, 6)}…{to.slice(-4)}
         <Glyph name="external" className="size-3.5" />
       </a>,
@@ -964,6 +992,17 @@ function TxBody({id, termId, mission, viewer}: {id: number; termId: number; miss
       <Section title={M.txHashTitle}>
         <Field value={hash} onChange={(e) => setHash(e.target.value)} placeholder="0x…" aria-label={A.txHash} invalid={note?.ok === false} />
         <Note note={note} />
+        {mismatch ? (
+          <div className="mt-3">
+            <InfoRows
+              tone="bad"
+              rows={[
+                [M.txSentBy, <span key="s" className="font-mono">{`${mismatch.slice(0, 6)}…${mismatch.slice(-4)}`}</span>],
+                [M.txLoggedIn, <span key="m" className="font-mono">{me ? `${me.slice(0, 6)}…${me.slice(-4)}` : "—"}</span>],
+              ]}
+            />
+          </div>
+        ) : null}
       </Section>
       <Foot>
         <OutLink href={contract} className={SOFT}>
@@ -974,7 +1013,10 @@ function TxBody({id, termId, mission, viewer}: {id: number; termId: number; miss
           disabled={busy || !hash.trim()}
           onClick={() =>
             run(async () => {
-              if (done(await claimTxMission({campaignId: id, termId, hash: hash.trim()}))) setHash("");
+              const r = await claimTxMission({campaignId: id, termId, hash: hash.trim()});
+              /* 보낸 주소가 다르면 패널을 띄우고, 맞거나 다른 오류면 치운다 */
+              setMismatch(r.code === "tx_not_sender" && r.sender ? r.sender : null);
+              if (done(r)) setHash("");
             })
           }
         >
@@ -1001,7 +1043,7 @@ function HoldBody({mission: ref, viewer}: {mission: MissionRef; viewer: Viewer})
           rows={[
             [
               M.token,
-              <a key="t" href={chainAddressUrl(p.chain, token)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-tide">
+              <a key="t" href={chainAddressUrl(p.chain, token)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-acc-deep">
                 {token.slice(0, 6)}…{token.slice(-4)}
                 <Glyph name="external" className="size-3.5" />
               </a>,
@@ -1085,7 +1127,7 @@ function FarcasterBody({id, termId, mission, viewer}: {id: number; termId: numbe
         <Note note={note} />
         {/* 계정 연결은 프로필에서 한다 — 같은 화면이 X · Farcaster · 텔레그램 채널을 다 묶는다 */}
         {noLink ? (
-          <Link href="/me/profile" className="mt-2 inline-block text-[13px] font-bold text-tide">
+          <Link href="/me/profile" className="mt-2 inline-block text-[13px] font-bold text-acc-deep">
             {A.fcLink} →
           </Link>
         ) : null}

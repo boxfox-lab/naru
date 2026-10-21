@@ -25,9 +25,11 @@ import type {Mission} from "@/lib/core/types";
 
 export type TxVerdict =
   | {ok: true}
+  /* 보낸 주소가 세션 지갑과 다를 땐 실제 보낸 주소도 같이 돌려준다 — 화면이 "이 tx 를 보낸 지갑 vs 로그인한 지갑" 을 나란히 보여 준다 */
+  | {ok: false; code: "tx_not_sender"; sender: string}
   | {
       ok: false;
-      code: "tx_not_found" | "tx_failed" | "tx_not_sender" | "tx_wrong_target" | "tx_no_event" | "tx_too_small" | "tx_too_early" | "tx_too_late" | "tx_unreadable";
+      code: "tx_not_found" | "tx_failed" | "tx_wrong_target" | "tx_no_event" | "tx_too_small" | "tx_too_early" | "tx_too_late" | "tx_unreadable";
     };
 
 export interface TxLog {
@@ -51,7 +53,7 @@ export const isTxHash = (v: unknown): v is Hex => typeof v === "string" && HASH.
 /** 체인을 읽지 않는 판정 — 테스트가 이걸 직접 부른다 */
 export function judgeTx(facts: TxFacts, mission: Mission, recipient: string, deadline: number): TxVerdict {
   if (facts.status !== "success") return {ok: false, code: "tx_failed"};
-  if (facts.from.toLowerCase() !== recipient.toLowerCase()) return {ok: false, code: "tx_not_sender"};
+  if (facts.from.toLowerCase() !== recipient.toLowerCase()) return {ok: false, code: "tx_not_sender", sender: facts.from};
   const target = String(mission.params.to).toLowerCase();
   const fromTarget = facts.logs.filter((l) => l.address.toLowerCase() === target);
   if (facts.to?.toLowerCase() !== target && fromTarget.length === 0) return {ok: false, code: "tx_wrong_target"};

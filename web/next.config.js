@@ -32,6 +32,25 @@ const nextConfig = {
    */
   staticPageGenerationTimeout: 180,
   /**
+   * `node:` 스킴 빌트인을 서버 번들에서 외부화한다.
+   *
+   * dev 에서 `instrumentation.ts → joinCredit → discord` 가 `node:crypto` 를 끌어오면
+   * webpack 이 "Reading from node:crypto is not handled (Unhandled scheme)" 로 **전역 500**
+   * 을 냈다 — 모든 요청이 instrumentation 을 거치므로 어떤 페이지도 로컬에서 안 떴다 (알려진 함정).
+   * 서버 런타임엔 node 빌트인이 그대로 있으니 번들하지 말고 외부화하면 된다. 서버 빌드에만
+   * 걸고 런타임 동작은 바꾸지 않는다 — node 가 `node:crypto` 를 그대로 require 한다.
+   */
+  webpack: (config, {isServer}) => {
+    if (isServer) {
+      const prev = config.externals || [];
+      config.externals = [
+        ...(Array.isArray(prev) ? prev : [prev]),
+        ({request}, cb) => (request && request.startsWith("node:") ? cb(null, `commonjs ${request}`) : cb()),
+      ];
+    }
+    return config;
+  },
+  /**
    * 영어가 기본이고 한국어는 `/ko/…` 에 붙는다 (2026-08-28 뒤집었다).
    *
    * 처음 오는 사람이 어디서 오는지가 바뀌었다 — X·GASOK·GIWA 생태계 디렉터리에서

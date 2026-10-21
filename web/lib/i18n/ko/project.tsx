@@ -28,6 +28,20 @@ export const project = {
     farcaster: "Farcaster",
     discord_join: "디스코드 서버 가입",
   },
+  /** 미션 카드 한 줄 설명 — 무엇을 하면 되는지 (🖥 v2 시안: 카드 본문). 한도는 상태 태그가 말한다 */
+  cardDesc: {
+    tweet: "지정 문구로 트윗을 올려요.",
+    join: "X 계정을 연결하면 참여가 시작돼요.",
+    referral: "초대 링크로 들어온 친구가 미션을 끝내면 적립돼요.",
+    keep_post: "게시물을 정한 기간 이상 유지해요.",
+    telegram_join: "공식 텔레그램 채널에 참여해요.",
+    onchain_tx: "GIWA에서 거래를 한 번 이상 실행해요.",
+    manual: "프로젝트가 안내한 대로 하고 인증해요.",
+    hold: "지정 토큰을 기준 수량 이상 보유해요.",
+    quiz: "프로토콜 퀴즈를 모두 맞혀요.",
+    farcaster: "지정 문구로 캐스트를 올려요.",
+    discord_join: "공식 디스코드 서버에 참여해요.",
+  },
   /** 누가 · 무엇으로 판정하나 (USECASES.md R-E4). 등급은 템플릿에서 나온다 */
   grade: {
     tweet: "공개 글로 판정",
@@ -46,6 +60,7 @@ export const project = {
   /** 기준이 게시 유지인 초대 항목 — "친구가 7일 남기면 한 번 더" */
   referralKeep: {
     title: "친구 유지 보너스",
+    desc: "초대한 친구가 게시물을 유지하면 한 번 더 적립돼요.",
     grade: "친구의 게시 유지 지급으로 판정",
   },
   conditions: "통과 조건",
@@ -53,6 +68,8 @@ export const project = {
   exhausted: "예산 소진 — 충전되면 다시 열려요",
   details: "자세히 보기",
   rankTitle: "순위",
+  rankHead: "크리에이터",
+  rankHeadAmount: "적립",
   rankNote: "이 프로젝트에서 적립된 합계예요. 체인의 적립 · 지급 기록으로 셉니다.",
   rankEmpty: "아직 지급된 미션이 없어요.",
   rankUnreadable: "순위를 지금 읽지 못했어요. 잠시 뒤 다시 열어 주세요.",
@@ -322,8 +339,11 @@ export const project = {
     chip: {
       accrued: "적립됨",
       received: "받음",
+      completed: "완료",
+      open: "진행 가능",
       locked: "잠김",
       exhausted: "예산 소진",
+      soldOut: "소진",
       wait: (days: number) => `D-${days} 확인`,
       invited: (n: number) => `${n}명 초대함`,
       progress: (n: number, max: number) => `${n} / ${max}`,
@@ -347,6 +367,45 @@ export const project = {
     claimRetry: "다시 받기",
     claimWrongWallet: (session: string, current: string) => `로그인한 지갑(${session})으로 서명해 주세요. 지금 지갑은 ${current} 예요.`,
     rankSub: "이번 시즌 적립 합계",
+    /* 상위 20명 표 아래 — 나머지 적립 크리에이터 수 (🖥 v2 "+N명") */
+    rankMore: (n: number) => `+${n.toLocaleString("en-US")}명`,
+    /* 히어로 (🖥 대시보드 v2 시안) */
+    heroTitle: "미션과 순위",
+    statMissions: "미션",
+    statMissionsUnit: "개",
+    statDeadline: "남은 기간",
+    statReward: "총 보상",
+    /* 계정 카드 — 신원 + 받을 보상을 한 판에 */
+    creator: "크리에이터",
+    xLabel: "X 계정",
+    walletLabel: "지갑",
+    verified: "확인됨",
+    claimLabel: "받을 보상",
+    claimLead: "검증이 끝난 보상이 모여요.",
+    /* 참여자 수 — 체인 `Joined` 로그를 센 값(`Campaign.joined`). 못 셌으면 통계에서 뺀다 */
+    statParticipants: "참여자",
+    statParticipantsUnit: "명",
+    /* 받을 보상이 없을 때 큰 0 옆 단위 (🖥 v2 · 받을 보상 없음 상태) */
+    reputationLabel: "평판",
+    reputationPending: "집계 전",
+    /* 프로젝트 전환 — 지금 프로젝트가 활성, 나머지는 예시로 자리를 보여 준다 (🖥 v2 switch) */
+    projectLabel: "프로젝트",
+    projectTabActive: "시즌 진행 중",
+    projectTabExample: "예시 프로젝트",
+    exampleBadge: "예시",
+    exampleA: "Nova Perps",
+    exampleB: "Pulse",
+    /* 파트너십 미션 — 제휴 프로젝트가 올린 미션이 뜰 자리. 지금은 예시 한 줄로 설명한다 */
+    partnerTitle: "파트너십 미션",
+    partnerLead: "제휴 프로젝트가 올린 미션",
+    partnerExTitle: "거래소 가입 미션",
+    partnerExLead: "파트너 프로젝트에서 올린 미션은 이 영역에 노출된다.",
+    /* 시즌 보너스 — 이 시즌에 게시 유지 보너스(M4)가 있을 때만. 없는 "상위 N위 보너스" 는 쓰지 않는다 */
+    bonusTitle: "시즌 보너스",
+    bonusLead: "게시물을 7일 유지하면 보너스를 더 받아요.",
+    /* 프로젝트 페이지 헤더 (🖥 v2 시안 Header). 공유 헤더 대신 이 페이지 전용 */
+    nav: {missions: "미션", rank: "순위", guide: "가이드"},
+    navLogin: "로그인",
   },
   /** 미션 모달 (`?m=<캠페인>-<항목>` · SCREENS-MISSION.md) */
   modal: {
@@ -391,6 +450,8 @@ export const project = {
     since: "보낸 시점",
     sinceValue: (date: string) => `${date} 이후`,
     txHashTitle: "보낸 tx 해시",
+    txSentBy: "이 tx 를 보낸 지갑",
+    txLoggedIn: "로그인한 지갑",
     accruedProgress: (n: number, max: number) => `${n} / ${max} 적립`,
     holdOnly: "이만큼 갖고 있으면 돼요",
     token: "토큰",
@@ -428,6 +489,7 @@ export const project = {
     keepDays: (passed: number, total: number) => `${passed} / ${total}일`,
     keepWarn: "그 사이 글을 지우거나 고치면 보너스가 나가지 않아요.",
     keepLockedLead: "기준 트윗을 먼저 받아야 열려요.",
+    keepFirst: "먼저 할 미션",
     keepReady: "기준 글을 다시 확인하고 보너스를 줘요.",
     openSource: "트윗 미션으로",
     accrued: "적립됐어요",

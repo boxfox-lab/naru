@@ -19,6 +19,12 @@ export default claimHandler("onchain_tx", async (req: NextApiRequest, res: NextA
   if (await workUsed(ctx.chain.id, evidence)) return res.status(200).json({status: "used", code: "work_used"});
 
   const verdict = await checkTxMission({hash, mission: ctx.mission, recipient: ctx.recipient, deadline: ctx.chain.deadline});
-  if (!verdict.ok) return res.status(200).json({status: verdict.code === "tx_unreadable" ? "unavailable" : "rejected", code: verdict.code});
+  if (!verdict.ok)
+    return res.status(200).json({
+      status: verdict.code === "tx_unreadable" ? "unavailable" : "rejected",
+      code: verdict.code,
+      /* 보낸 주소가 다를 때만 실제 발신자를 실어 보낸다 — 화면이 두 주소를 나란히 보여 준다 */
+      ...(verdict.code === "tx_not_sender" ? {sender: verdict.sender} : {}),
+    });
   return payClaim(res, ctx, evidence, "tx");
 });

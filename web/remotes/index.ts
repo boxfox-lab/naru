@@ -380,7 +380,7 @@ export function claimTelegram(args: {campaignId: number; termId: number; auth: u
 
 /** 온체인 tx 미션 청구 — 서버가 GIWA 영수증으로 본다 */
 export function claimTxMission(args: {campaignId: number; termId: number; hash: string}) {
-  return post<{status: string; code?: string; payTx?: string}>("/api/mission/tx", args);
+  return post<{status: string; code?: string; payTx?: string; sender?: string}>("/api/mission/tx", args);
 }
 
 /** 보유 미션 청구 — 세션 지갑의 잔고를 서버가 그 자리에서 읽는다 */
