@@ -130,6 +130,31 @@ export interface Identity {
   uid: Hex;
 }
 
+/*
+ * 방금 이 서버가 발급한 신원 — 색인기가 따라잡을 때까지(30초 틱 + 확정 대기) 읽기에 덧붙인다.
+ * 안 붙이면 텔레그램을 연결하고 바로 그룹에 들어간 사람의 가입 이벤트가 "연결 안 한 사람" 으로 버려지고,
+ * 그 빈 결과가 색인 캐시(5분)에 앉는다. 중복 검사도 그 창 동안 방금 묶인 계정을 못 봐서 두 지갑에 묶을 수 있었다
+ * (2026-10-22 QA). 체인에 들어간 뒤의 일이라 지어낸 값이 아니다. `globalThis` 라 이벤트 소비자 · API 가 같이 본다.
+ */
+const RECENT_MS = 15 * 60_000;
+const recentStore = ((globalThis as {__naruRecentIdentities?: {at: number; id: Identity}[]}).__naruRecentIdentities ??= []);
+
+/** 발급 직후 부른다 (`issueIdentity`). 테스트도 이걸로 넣는다 */
+export function rememberIssuedIdentity(id: Identity, at = Date.now()) {
+  recentStore.push({at, id});
+}
+
+/** 색인 결과에 방금 발급한 것을 덧붙인다 — 이미 들어 있으면(uid 같음) 그대로 */
+export function withRecentIdentities(all: Identity[], address?: Address): Identity[] {
+  const now = Date.now();
+  for (let i = recentStore.length - 1; i >= 0; i--) if (now - recentStore[i].at > RECENT_MS) recentStore.splice(i, 1);
+  const have = new Set(all.map((x) => x.uid.toLowerCase()));
+  const extra = recentStore
+    .map((r) => r.id)
+    .filter((x) => !have.has(x.uid.toLowerCase()) && (!address || x.address.toLowerCase() === address.toLowerCase()));
+  return extra.length ? [...all, ...extra] : all;
+}
+
 function clients() {
   const account = privateKeyToAccount(KEY as Hex, {nonceManager});
   return {
@@ -189,6 +214,8 @@ export async function issueIdentity(input: {
   const logs = parseEventLogs({abi: EAS_ABI, eventName: "Attested", logs: receipt.logs});
   const uid = logs[0]?.args.uid;
   if (!uid) throw new Error("no UID found in the Attested event");
+  rememberIssuedIdentity({
+    address: input.address, platform: input.platform, handle: input.handle, authorId: input.authorId || null, followers: input.followers, verifiedAt: Math.floor(Date.now() / 1000), sourceHash: input.sourceHash, uid});
   return uid;
 }
 
@@ -377,7 +404,7 @@ export async function findIdentities(address: Address): Promise<IdentityLookup> 
   /* 어테스터 설정이 없으면 체인에 아무것도 없다. 못 읽은 것과 다르다 */
   if (!identityReady()) return {status: "ok", identities: []};
   try {
-    const all = await readIdentities(address);
+    const all = withRecentIdentities(await readIdentities(address), address);
     const latest = new Map<string, Identity>();
     /* 오래된 것부터 오므로 나중 것이 이긴다 */
     for (const id of all) latest.set(id.platform.toLowerCase(), id);

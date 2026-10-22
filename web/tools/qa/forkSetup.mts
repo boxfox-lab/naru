@@ -1,0 +1,27 @@
+/** 관리 흐름 · 봇 미션 QA 의 포크 준비 (일회용) */
+import {createTestClient, createPublicClient, createWalletClient, http, parseAbi, parseUnits, type Address} from "viem";
+import {generatePrivateKey, privateKeyToAccount} from "viem/accounts";
+import {writeFileSync} from "node:fs";
+const RPC = "http://127.0.0.1:8547";
+const V2 = "0x431333FF1FacB1224b30d13155FAc87Adf468Aa0" as Address;
+const NPT = "0x00B127084a80E4762037ACdc17ccC61F6E075b7B" as Address;
+const KRW = "0xdB2d41665926CE5Ca1E6d6F6e912Bbc4461F9F3f" as Address;
+const V2_OWNER = "0x27FcceD6B858ACD6d620D72a546C66623cA9755E" as Address;
+const keys = {att: generatePrivateKey(), owner: generatePrivateKey(), other: generatePrivateKey(), nox: generatePrivateKey(), creator: generatePrivateKey(), p1: generatePrivateKey(), p2: generatePrivateKey(), p3: generatePrivateKey()};
+const acc = Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, privateKeyToAccount(v)])) as Record<keyof typeof keys, ReturnType<typeof privateKeyToAccount>>;
+Object.assign(process.env, {NEXT_PUBLIC_GIWA_RPC: RPC, ATTESTOR_PRIVATE_KEY: keys.att, NEXT_PUBLIC_ATTESTOR_ADDRESS: acc.att.address, INDEXER_URL: ""});
+const chain = {id: 91342, name: "fork", nativeCurrency: {name: "E", symbol: "E", decimals: 18}, rpcUrls: {default: {http: [RPC]}}} as const;
+const test = createTestClient({chain, mode: "anvil", transport: http(RPC)});
+const pub = createPublicClient({chain, transport: http(RPC)});
+for (const a of [...Object.values(acc).map((a) => a.address), V2_OWNER]) await test.setBalance({address: a, value: parseUnits("10", 18)});
+await test.impersonateAccount({address: V2_OWNER});
+const ownerW = createWalletClient({account: V2_OWNER, chain, transport: http(RPC)});
+await pub.waitForTransactionReceipt({hash: await ownerW.writeContract({address: V2, abi: parseAbi(["function setTrustedAttestor(address,bool)"]), functionName: "setTrustedAttestor", args: [acc.att.address, true]})});
+const ow = createWalletClient({account: acc.owner, chain, transport: http(RPC)});
+for (const t of [NPT, KRW]) await pub.waitForTransactionReceipt({hash: await ow.writeContract({address: t, abi: parseAbi(["function mint(address,uint256)"]), functionName: "mint", args: [acc.owner.address, parseUnits("10000000", 18)]})});
+const {issueIdentity} = await import("../../lib/server/identity");
+const src = `0x${"11".repeat(32)}` as const;
+await issueIdentity({address: acc.owner.address, platform: "X", handle: "qa_proj", authorId: "1900000000000000001", followers: 1200, sourceHash: src});
+await issueIdentity({address: acc.creator.address, platform: "X", handle: "qa_creator", authorId: "1900000000000000003", followers: 300, sourceHash: src});
+writeFileSync(process.argv[2], JSON.stringify({keys, addr: Object.fromEntries(Object.entries(acc).map(([k, a]) => [k, a.address]))}, null, 2));
+console.log("ok");

@@ -16,7 +16,9 @@ const CLIENT_SECRET = (process.env.DISCORD_CLIENT_SECRET ?? "").trim();
 const BOT_TOKEN = (process.env.DISCORD_BOT_TOKEN ?? "").trim();
 const ID_SECRET = (process.env.DISCORD_ID_SECRET ?? "").trim();
 const STATE_SECRET = (process.env.SESSION_SECRET ?? "").trim();
-const API = "https://discord.com/api/v10";
+/* QA 에서 가짜 API 를 붙일 수 있게 주소만 바꿀 수 있다 (기본값이 실제 디스코드) */
+const API = (process.env.DISCORD_API_BASE ?? "").trim().replace(/\/+$/, "") || "https://discord.com/api/v10";
+const WEB = (process.env.DISCORD_WEB_BASE ?? "").trim().replace(/\/+$/, "") || "https://discord.com";
 
 export const DISCORD_USER_PLATFORM = "DiscordUser";
 
@@ -25,7 +27,7 @@ export function discordReady(): boolean {
 }
 
 /** 봇을 서버에 넣는 링크 — 권한 0. 멤버 조회만 한다 */
-export const discordBotInviteUrl = () => (CLIENT_ID ? `https://discord.com/oauth2/authorize?client_id=${CLIENT_ID}&scope=bot&permissions=0` : null);
+export const discordBotInviteUrl = () => (CLIENT_ID ? `${WEB}/oauth2/authorize?client_id=${CLIENT_ID}&scope=bot&permissions=0` : null);
 
 export function discordIdentityHandle(userId: string, secret = ID_SECRET): string {
   return createHmac("sha256", secret).update(`naru.discord.user.v1:${userId}`).digest("hex");
@@ -72,7 +74,7 @@ export function readState(cookie: string | undefined, nonce: unknown): DiscordSt
 
 /** 참여자 로그인 — `prompt=none` 을 붙이지 않는다. 처음 승인하는 사람에게 동의 화면이 안 뜨면 그대로 실패한다 */
 export const authorizeUrl = (redirectUri: string, nonce: string) =>
-  `https://discord.com/oauth2/authorize?${new URLSearchParams({client_id: CLIENT_ID, response_type: "code", scope: "identify", redirect_uri: redirectUri, state: nonce})}`;
+  `${WEB}/oauth2/authorize?${new URLSearchParams({client_id: CLIENT_ID, response_type: "code", scope: "identify", redirect_uri: redirectUri, state: nonce})}`;
 
 /**
  * 봇 설치 — 프로젝트가 자기 서버에 NARU 봇을 넣는다. 디스코드는 **서버 관리 권한이 있는 사람만** 봇을 넣게 하고,
@@ -80,7 +82,7 @@ export const authorizeUrl = (redirectUri: string, nonce: string) =>
  * 미션을 만든다는 것도 확인된다.
  */
 export const installUrl = (redirectUri: string, nonce: string) =>
-  `https://discord.com/oauth2/authorize?${new URLSearchParams({client_id: CLIENT_ID, scope: "bot", permissions: "0", response_type: "code", redirect_uri: redirectUri, state: nonce})}`;
+  `${WEB}/oauth2/authorize?${new URLSearchParams({client_id: CLIENT_ID, scope: "bot", permissions: "0", response_type: "code", redirect_uri: redirectUri, state: nonce})}`;
 
 /** 코드 → 디스코드 사용자 id. 실패하면 null */
 export async function exchangeCode(code: string, redirectUri: string): Promise<string | null> {

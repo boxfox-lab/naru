@@ -1,5 +1,5 @@
 import type {Address} from "viem";
-import {identityReady, readAllIdentities, type Identity} from "./identity";
+import {identityReady, readAllIdentities, withRecentIdentities, type Identity} from "./identity";
 
 /**
  * 핸들 → 주소 색인.
@@ -24,15 +24,23 @@ import {identityReady, readAllIdentities, type Identity} from "./identity";
 /** 인증은 드물게 일어난다. 캠페인 목록(20초)보다 길게 들고 있어도 된다 */
 const TTL = 5 * 60_000;
 
-let cache: {at: number; data: Identity[]} | null = null;
-/** 마지막으로 **성공한** 읽기. RPC 가 잠깐 흔들려도 인증이 통째로 멎지 않게 하는 바닥 */
-let lastGood: Identity[] | null = null;
-/**
- * 진행 중인 읽기와, 그 읽기가 시작된 시점의 세대.
- * 세대가 바뀌면(= 누가 색인을 버렸으면) 그 읽기 결과는 못 쓴다.
+/*
+ * `globalThis` 에 둔다 — Next 는 공개 페이지와 `pages/api` 를 따로 묶어 모듈이 두 벌 생긴다. 모듈 변수면 API 가
+ * 비운 캐시를 페이지 쪽은 TTL 동안 그대로 써서, 저장 직후 페이지가 옛 값을 그렸다 (2026-10-22 QA).
  */
-let inFlight: {gen: number; p: Promise<Identity[]>} | null = null;
-let generation = 0;
+interface IndexState {
+  cache: {at: number; data: Identity[]} | null;
+  /** 마지막으로 **성공한** 읽기. RPC 가 잠깐 흔들려도 인증이 통째로 멎지 않게 하는 바닥 */
+  lastGood: Identity[] | null;
+  /**
+   * 진행 중인 읽기와, 그 읽기가 시작된 시점의 세대.
+   * 세대가 바뀌면(= 누가 색인을 버렸으면) 그 읽기 결과는 못 쓴다.
+   */
+  inFlight: {gen: number; p: Promise<Identity[]>} | null;
+  generation: number;
+}
+const g = globalThis as {__naruIdentityIndex?: IndexState};
+const st = (g.__naruIdentityIndex ??= {cache: null, lastGood: null, inFlight: null, generation: 0});
 
 /**
  * 인증이 성공하면 색인이 낡는다. 다음 사람이 새 값을 읽게 비운다.
@@ -53,29 +61,30 @@ let generation = 0;
  * 한다.
  */
 export function dropIdentityIndex() {
-  cache = null;
-  lastGood = null;
-  generation += 1;
-  inFlight = null;
+  st.cache = null;
+  st.lastGood = null;
+  st.generation += 1;
+  st.inFlight = null;
 }
 
 function load(): Promise<Identity[]> {
-  if (inFlight) return inFlight.p;
-  const gen = generation;
+  if (st.inFlight) return st.inFlight.p;
+  const gen = st.generation;
   const p = readAllIdentities()
-    .then((data) => {
+    .then((read) => {
+      const data = withRecentIdentities(read);
       /* 읽는 사이에 색인을 버렸으면 이 스냅샷은 이미 낡았다. 앉히지 않는다 */
-      if (gen === generation) {
-        cache = {at: Date.now(), data};
-        lastGood = data;
+      if (gen === st.generation) {
+        st.cache = {at: Date.now(), data};
+        st.lastGood = data;
       }
       return data;
     })
     .finally(() => {
       /* 내가 세운 것만 치운다 — 남의 읽기를 지우면 그 읽기가 두 번 돈다 */
-      if (inFlight?.gen === gen) inFlight = null;
+      if (st.inFlight?.gen === gen) st.inFlight = null;
     });
-  inFlight = {gen, p};
+  st.inFlight = {gen, p};
   return p;
 }
 
@@ -98,15 +107,15 @@ export async function handleOwner(platform: string, handle: string): Promise<Han
   }
 
   let all: Identity[];
-  if (cache && Date.now() - cache.at < TTL) {
-    all = cache.data;
+  if (st.cache && Date.now() - st.cache.at < TTL) {
+    all = st.cache.data;
   } else {
     try {
       all = await load();
     } catch {
       /* 마지막 성공본이 있으면 그걸로 판단한다 — 없는 것보다 낫다 */
-      if (!lastGood) return {status: "unreadable"};
-      all = lastGood;
+      if (!st.lastGood) return {status: "unreadable"};
+      all = st.lastGood;
     }
   }
 
@@ -132,14 +141,14 @@ export async function authorIdOwner(platform: string, authorId: string): Promise
   if (!identityReady() || !authorId) return {status: "ok", owner: null};
 
   let all: Identity[];
-  if (cache && Date.now() - cache.at < TTL) {
-    all = cache.data;
+  if (st.cache && Date.now() - st.cache.at < TTL) {
+    all = st.cache.data;
   } else {
     try {
       all = await load();
     } catch {
-      if (!lastGood) return {status: "unreadable"};
-      all = lastGood;
+      if (!st.lastGood) return {status: "unreadable"};
+      all = st.lastGood;
     }
   }
 
@@ -161,10 +170,10 @@ export async function authorIdOwner(platform: string, authorId: string): Promise
  */
 export async function identitiesForDisplay(): Promise<Identity[]> {
   if (!identityReady()) return [];
-  if (cache && Date.now() - cache.at < TTL) return cache.data;
+  if (st.cache && Date.now() - st.cache.at < TTL) return st.cache.data;
   try {
     return await load();
   } catch {
-    return lastGood ?? [];
+    return st.lastGood ?? [];
   }
 }

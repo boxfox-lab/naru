@@ -16,6 +16,8 @@ import {createHash, createHmac, timingSafeEqual} from "node:crypto";
  */
 
 const BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
+/** 봇 API 주소. QA 에서 가짜 서버나 텔레그램 테스트 서버(`…/bot<토큰>/test/`)를 붙이려고 바꿀 수 있다 */
+export const TELEGRAM_API = (process.env.TELEGRAM_API_BASE ?? "").trim().replace(/\/+$/, "") || "https://api.telegram.org";
 const ID_SECRET = (process.env.TELEGRAM_ID_SECRET ?? "").trim();
 
 /**
@@ -112,7 +114,7 @@ const MEMBER = new Set(["creator", "administrator", "member"]);
  */
 export async function checkMembership(chat: string, userId: number, depth = 0): Promise<Membership> {
   if (!telegramReady()) return {status: "unreadable"};
-  const url = `https://api.telegram.org/bot${BOT_TOKEN}/getChatMember?chat_id=${encodeURIComponent(chat)}&user_id=${userId}`;
+  const url = `${TELEGRAM_API}/bot${BOT_TOKEN}/getChatMember?chat_id=${encodeURIComponent(chat)}&user_id=${userId}`;
   try {
     const res = await fetch(url, {signal: AbortSignal.timeout(10_000)});
     const first = classifyMembership(await res.json());
@@ -185,7 +187,7 @@ export async function listAddedGroups(userId: number): Promise<AddedGroup[] | nu
     const stored = storedBotGroups(userId);
     if (stored) return adminsOnly(stored, userId);
     /* 오래된 것부터 100건이 온다. `my_chat_member` 만 받게 해 두면 그룹 글이 대기열을 채우지 않는다 */
-    const url = `https://api.telegram.org/bot${BOT_TOKEN}/getUpdates?limit=100&allowed_updates=${encodeURIComponent('["my_chat_member"]')}`;
+    const url = `${TELEGRAM_API}/bot${BOT_TOKEN}/getUpdates?limit=100&allowed_updates=${encodeURIComponent('["my_chat_member"]')}`;
     const body = (await (await fetch(url, {signal: AbortSignal.timeout(10_000)})).json()) as {
       ok?: boolean;
       result?: Array<{my_chat_member?: {chat?: {id: number; title?: string; type?: string}; from?: {id: number}; new_chat_member?: {status?: string}}}>;
@@ -215,12 +217,12 @@ async function adminsOnly(list: AddedGroup[], userId: number): Promise<AddedGrou
     const out: AddedGroup[] = [];
     for (const g of list) {
       const r = await fetch(
-        `https://api.telegram.org/bot${BOT_TOKEN}/getChatMember?chat_id=${encodeURIComponent(g.chat)}&user_id=${userId}`,
+        `${TELEGRAM_API}/bot${BOT_TOKEN}/getChatMember?chat_id=${encodeURIComponent(g.chat)}&user_id=${userId}`,
         {signal: AbortSignal.timeout(10_000)},
       ).then((x) => x.json() as Promise<{ok?: boolean; result?: {status?: string}}>);
       if (!(r.ok && (r.result?.status === "creator" || r.result?.status === "administrator"))) continue;
       const botId = BOT_TOKEN.split(":")[0];
-      const b = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/getChatMember?chat_id=${encodeURIComponent(g.chat)}&user_id=${botId}`, {signal: AbortSignal.timeout(10_000)})
+      const b = await fetch(`${TELEGRAM_API}/bot${BOT_TOKEN}/getChatMember?chat_id=${encodeURIComponent(g.chat)}&user_id=${botId}`, {signal: AbortSignal.timeout(10_000)})
         .then((x) => x.json() as Promise<{ok?: boolean; result?: {status?: string}}>)
         .catch(() => null);
       out.push({...g, botAdmin: b?.ok === true && b.result?.status === "administrator"});

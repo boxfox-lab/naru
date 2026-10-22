@@ -1,6 +1,6 @@
 import {mkdirSync, readFileSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
-import type {AddedGroup} from "./telegram";
+import {TELEGRAM_API, type AddedGroup} from "./telegram";
 
 /**
  * 봇 이벤트 소비자 — 그룹 · 서버에 들어가는 순간 적립한다 (TODO.md §3.8 의 3 · 4).
@@ -131,7 +131,7 @@ export function startTelegramPolling(token: string, onJoin: OnJoin) {
   const loop = async () => {
     for (;;) {
       try {
-        const url = `https://api.telegram.org/bot${token}/getUpdates?timeout=50&offset=${offset}&allowed_updates=${encodeURIComponent('["chat_member","my_chat_member"]')}`;
+        const url = `${TELEGRAM_API}/bot${token}/getUpdates?timeout=50&offset=${offset}&allowed_updates=${encodeURIComponent('["chat_member","my_chat_member"]')}`;
         const body = (await (await fetch(url, {signal: AbortSignal.timeout(65_000)})).json()) as {ok?: boolean; result?: {update_id: number}[]; error_code?: number; description?: string};
         if (!body.ok) {
           /* 409 = 다른 곳이 같은 봇을 소비 중(웹훅 · 두 번째 프로세스). 계속 두드리지 않고 길게 쉰다 */
@@ -160,6 +160,7 @@ export function startTelegramPolling(token: string, onJoin: OnJoin) {
 /* ───────────────────────── 디스코드 게이트웨이 ───────────────────────── */
 
 const GUILD_MEMBERS = 1 << 1;
+const DISCORD_GATEWAY = (process.env.DISCORD_GATEWAY_URL ?? "").trim().replace(/\/+$/, "") || "wss://gateway.discord.gg";
 /** 다시 붙으면 안 되는 닫힘 — 토큰 틀림 · 인텐트 안 켬 · 허용 안 된 인텐트 */
 const FATAL = new Set([4004, 4010, 4011, 4012, 4013, 4014]);
 
@@ -168,7 +169,7 @@ export function startDiscordGateway(token: string, onJoin: OnJoin) {
   if (!WS) return console.error("[botEvents] no WebSocket in this Node — discord gateway not started");
   let backoff = 5_000;
   const connect = () => {
-    const ws = new WS("wss://gateway.discord.gg/?v=10&encoding=json");
+    const ws = new WS(`${DISCORD_GATEWAY}/?v=10&encoding=json`);
     let beat: ReturnType<typeof setInterval> | null = null;
     let seq: number | null = null;
     /* 하트비트에 답(op 11)이 안 오면 반쯤 끊긴 연결이다 — 닫힘 이벤트가 안 와서 영영 멈춘다. 직접 닫는다 (리뷰 M5) */

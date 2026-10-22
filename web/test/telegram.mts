@@ -93,6 +93,18 @@ ok("양수 chat id(개인 대화)는 거부", missionProblem(TG("1234567890") as
   ok("다른 시즌 몫은 남는다", takePending("tg", "h", 1000001).join() === "3");
 }
 
+{
+  /* 연결 직후 가입 이벤트 — 색인기가 아직 신원을 모를 때도 방금 묶은 지갑을 찾는다 (2026-10-22 QA) */
+  const {rememberIssuedIdentity, withRecentIdentities} = await import("../lib/server/identity.js");
+  const id = (uid: string, address: string) => ({address: address as `0x${string}`, platform: "TelegramUser", handle: "h1", authorId: "h1", followers: 0, verifiedAt: 0, sourceHash: "0x00" as `0x${string}`, uid: uid as `0x${string}`});
+  rememberIssuedIdentity(id("0xaa", "0x0000000000000000000000000000000000000001"));
+  ok("색인에 없는 방금 발급한 신원을 덧붙인다", withRecentIdentities([]).length === 1);
+  ok("색인에 이미 있으면 겹치지 않는다", withRecentIdentities([id("0xAA", "0x0000000000000000000000000000000000000001")]).length === 1);
+  ok("주소로 거를 때 남의 것은 안 붙인다", withRecentIdentities([], "0x0000000000000000000000000000000000000002").length === 0);
+  rememberIssuedIdentity(id("0xbb", "0x0000000000000000000000000000000000000003"), Date.now() - 16 * 60_000);
+  ok("15분 지난 것은 버린다 (색인기가 따라잡았다)", !withRecentIdentities([]).some((x) => x.uid === "0xbb"));
+}
+
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);
   process.exit(1);
