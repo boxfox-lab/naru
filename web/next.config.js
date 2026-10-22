@@ -97,6 +97,20 @@ const nextConfig = {
       {source: "/demo", destination: "/intro-video", permanent: false},
       {source: "/tour", destination: "/start", permanent: false},
       {source: "/demo-video", destination: "/intro-video", permanent: false},
+      /*
+       * 화면은 narupay.com 하나로 모은다 (2026-10-22). 텔레그램 로그인 위젯은 봇 하나에 도메인 하나라
+       * (BotFather `/setdomain` = narupay.com) www · 배포 호스트로 열면 "Bot domain invalid" 로 연결이 막힌다.
+       * `/api` 는 옮기지 않는다 — 콜백 · 배포 점검이 호스트를 그대로 부른다. 307 이다 (영구 캐시되면 못 되돌린다)
+       */
+      /* `locale: false` 라 경로에 언어가 붙어 온다 — 기본 언어(en)는 접두사 없이, ko 는 그대로 */
+      ...["www.narupay.com", "naru.compounding.co.kr"].flatMap((host) =>
+        [
+          {source: "/en", destination: "https://narupay.com/"},
+          {source: "/en/:path((?!api/|_next/).*)", destination: "https://narupay.com/:path"},
+          {source: "/ko", destination: "https://narupay.com/ko"},
+          {source: "/ko/:path((?!api/|_next/).*)", destination: "https://narupay.com/ko/:path"},
+        ].map((r) => ({...r, has: [{type: "host", value: host}], permanent: false, locale: false})),
+      ),
     ];
   },
 };

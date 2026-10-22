@@ -118,6 +118,8 @@ NEXT_PUBLIC_TELEGRAM_BOT=naru_mission_bot   # 2026-10-05 생성 (t.me/naru_missi
 - BotFather 에서 `/setdomain` 으로 사이트 도메인을 등록해야 위젯이 뜬다. **봇 하나에 도메인 하나뿐이다** —
   참여자가 실제로 여는 도메인(프로젝트 페이지 주소)으로 등록한다. 다른 도메인에서는 버튼이 안 뜬다.
   localhost 는 등록이 안 된다 — 로컬에서는 버튼이 안 보이는 게 정상이다
+  - **지금 등록값은 `narupay.com` 이다** (2026-10-22 · 전에는 `naru.compounding.co.kr` 이라 narupay.com 에서 "Bot domain invalid" 로 막혀 있었다).
+    그래서 `www.narupay.com` · `naru.compounding.co.kr` 의 화면 경로는 narupay.com 으로 307 리다이렉트한다 (`web/next.config.js` · `/api` 는 제외)
 - 봇을 **그룹에 넣어야** 명단을 물을 수 있다 (채널이면 관리자로). 안 넣으면 `getChatMember` 가
   "chat not found" 를 주고, 화면은 "지금 확인하지 못했어요" 를 띄운다 — 참여자 탓으로 돌리지 않는다
 - 비공개 그룹(`t.me/+…`)은 숫자 chat id 가 필요하다: 봇을 넣고 그룹에 메시지 하나 → `web/tools/telegramChats.mts`
