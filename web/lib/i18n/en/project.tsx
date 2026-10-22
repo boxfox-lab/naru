@@ -28,7 +28,7 @@ export const project: Dict["project"] = {
   },
   cardDesc: {
     tweet: "Post the tweet with the required text.",
-    join: "Connect your X account to start.",
+    join: "Join to unlock the other missions.",
     referral: "Earn when a friend from your invite link completes a mission.",
     keep_post: "Keep your post up for the set period.",
     telegram_join: "Join the official Telegram channel.",
