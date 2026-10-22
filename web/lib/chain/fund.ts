@@ -132,6 +132,14 @@ function toRaw(krw: number, rate: number, decimals: number): bigint {
   return (BigInt(Math.round(krw)) * 10n ** BigInt(decimals)) / per;
 }
 
+/**
+ * 예치가 실제로 끌어가는 양(최소 단위) — 항목마다 내린 다음 더한다(아래 승인 금액과 같은 계산).
+ * 화면의 잔고 부족 판정도 이걸 쓴다. 합계를 따로 반올림하면 소수 예산에서 한 단위 어긋난다.
+ */
+export function depositRaw(campaign: Pick<Campaign, "terms" | "tokenRate">, decimals: number): bigint {
+  return campaign.terms.reduce((sum, t) => sum + toRaw(t.budget, campaign.tokenRate, decimals), 0n);
+}
+
 /** `createCampaign` 에 실려 가는 항목 한 줄. 체인에 박히면 바꿀 수 없다 */
 export interface ChainTerm {
   schema: Hex;
@@ -266,7 +274,7 @@ export async function fundCampaign(
      * 1 wei 모자랄 수 있다. 그러면 마지막 항목에서 InsufficientAllowance로 죽는다.
      */
     const budgets = campaign.terms.map((t) => toRaw(t.budget, rate, decimals));
-    const amount = budgets.reduce((sum, b) => sum + b, 0n);
+    const amount = depositRaw(campaign, decimals);
 
     // 1) 이미 승인돼 있으면 건너뛴다 — 서명 한 번과 가스를 아낀다
     const allowanceRaw = (await provider!.request({

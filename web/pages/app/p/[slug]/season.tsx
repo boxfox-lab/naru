@@ -9,7 +9,7 @@ import {emptyDraft, MissionEditor} from "@/components/project/MissionEditor";
 import {Glyph, MissionIcon} from "@/components/project/MissionIcon";
 import {cx} from "@/components/ui";
 import {deployedTokenAddress, getInjectedProvider, GIWA_SEPOLIA, MOCK_KRW_ADDRESS, NPT_ADDRESS} from "@/lib/chain";
-import {WALLET_REJECTED} from "@/lib/chain/fund";
+import {WALLET_REJECTED, depositRaw} from "@/lib/chain/fund";
 import {readTokenBalance, readTokenInfo, type TokenInfo} from "@/lib/chain/tokenInfo";
 import {seasonCampaign, seasonProblem, type MissionDraft} from "@/lib/core/catalog";
 import {amountText, formatUnits, resolveToken} from "@/lib/core/tokens";
@@ -154,7 +154,7 @@ export default function NewSeasonPage() {
   };
 
   const fundingText = funding === "approve" ? A.stepApprove : funding === "deposit" ? A.stepDeposit : funding === "publish" ? A.stepPublish : null;
-  const need = BigInt(Math.round(total)) * 10n ** BigInt(decimals);
+  const need = depositRaw(campaign, decimals);
   /* 잔고가 모자라면 예치 버튼을 막는다 — 누르면 승인까지 받고 예치에서 되돌아간다 (2026-10-22 QA) */
   const short = balance !== null && balance < need;
   const canNext = step === 0 ? picked.length > 0 : step === 1 ? !problem || problem === "title" || problem === "token_address" || problem === "token_symbol" || problem === "days" || problem === "min_followers" : !problem && !!info && info !== "unreadable" && !short;

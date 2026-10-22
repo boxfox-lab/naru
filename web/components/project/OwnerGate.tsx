@@ -23,9 +23,10 @@ export function useOwnedProject(slug: string) {
   const load = useCallback(() => {
     if (!slug) return;
     void readMyProject().then((r) => {
-      if (r?.status === "unreadable") return setState({status: "unreadable"});
+      /* null 은 요청 자체가 실패한 것이다(네트워크 · 본문이 JSON 아님) — 로그인 문제로 보이면 안 된다 */
+      if (!r || r.status === "unreadable") return setState({status: "unreadable"});
       /* 세션이 없으면(401) 본문에 `x` 가 없다 — 만들기 화면과 같은 판정 */
-      if (!r || r.x === undefined) return setState({status: "signed_out"});
+      if (r.x === undefined) return setState({status: "signed_out"});
       const mine = r.project?.slug === slug ? r.project : null;
       setState(mine ? {status: "ok", project: mine} : {status: "not_owner"});
     });
