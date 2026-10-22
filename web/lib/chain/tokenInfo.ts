@@ -1,5 +1,6 @@
 import {createPublicClient, http, parseAbi, parseUnits, type Address} from "viem";
 import {evmChain} from "./evmChains";
+import {GIWA_SEPOLIA, registeredTokenSymbol} from "./index";
 
 /**
  * 미션을 만들 때 토큰의 소수 자릿수 · 심볼을 읽는다 — 화면에서 "100 USDT" 를 최소 단위(`spendRaw` · `minRaw`)로 바꾸려고.
@@ -21,7 +22,8 @@ export async function readTokenInfo(chainId: number, token: string): Promise<Tok
   const symbol = await pub.readContract({address, abi: ABI, functionName: "symbol"}).catch(() => null);
   if (symbol === null) return null;
   const decimals = await pub.readContract({address, abi: ABI, functionName: "decimals"}).catch(() => 0);
-  return {decimals: Number(decimals), symbol};
+  /* GIWA 위 우리 토큰은 제품 이름으로 (`registeredTokenSymbol`) */
+  return {decimals: Number(decimals), symbol: (chainId === GIWA_SEPOLIA.id && registeredTokenSymbol(token)) || symbol};
 }
 
 /** 사람이 적은 양 → 최소 단위 정수 문자열. 못 바꾸면 빈 문자열 */

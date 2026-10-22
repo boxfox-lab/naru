@@ -3,19 +3,20 @@ import Link from "next/link";
 import {useRouter} from "next/router";
 import {useEffect, useMemo, useState} from "react";
 import Header from "@/components/Header";
+import {OwnerGate, useOwnedProject} from "@/components/project/OwnerGate";
 import {errorText, ruleCopy, useSigner, writePending} from "@/components/project/admin";
 import {emptyDraft, MissionEditor} from "@/components/project/MissionEditor";
 import {Glyph, MissionIcon} from "@/components/project/MissionIcon";
 import {cx} from "@/components/ui";
 import {deployedTokenAddress, getInjectedProvider, GIWA_SEPOLIA, MOCK_KRW_ADDRESS, NPT_ADDRESS} from "@/lib/chain";
+import {WALLET_REJECTED} from "@/lib/chain/fund";
 import {readTokenBalance, readTokenInfo, type TokenInfo} from "@/lib/chain/tokenInfo";
 import {seasonCampaign, seasonProblem, type MissionDraft} from "@/lib/core/catalog";
-import type {Project} from "@/lib/core/project";
 import {amountText, formatUnits, resolveToken} from "@/lib/core/tokens";
 import type {Campaign, MissionTemplateId} from "@/lib/core/types";
 import {runFunding, type FundStep} from "@/lib/flows/funding";
 import {useT} from "@/lib/i18n";
-import {fetchChainCampaigns, readMyProject} from "@/remotes";
+import {fetchChainCampaigns} from "@/remotes";
 
 /**
  * 새 시즌 — 3단계 · 오른쪽에 합계 고정 (SCREENS-PROJECT.md §2.3 · 피그마 89:99 · 89:302 · 89:493).
@@ -43,7 +44,8 @@ export default function NewSeasonPage() {
   const S = A.season;
   const router = useRouter();
   const slug = typeof router.query.slug === "string" ? router.query.slug : "";
-  const [project, setProject] = useState<Project | null | "not_owner">(null);
+  const owned = useOwnedProject(slug);
+  const project = owned.state.status === "ok" ? owned.state.project : null;
   const [seasonCount, setSeasonCount] = useState(0);
 
   const [step, setStep] = useState(0);
@@ -58,19 +60,16 @@ export default function NewSeasonPage() {
   const [days, setDays] = useState(28);
   const [minFollowers, setMinFollowers] = useState(10);
   const [funding, setFunding] = useState<FundStep | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+  /* 서명 취소는 고장이 아니다 — 빨강 대신 회색 (SCREENS-CLAIM.md §3 과 같은 규칙) */
+  const [note, setNote] = useState<{text: string; soft?: boolean} | null>(null);
 
+  const owner = project?.owner ?? "";
   useEffect(() => {
-    if (!slug) return;
-    void readMyProject().then(async (r) => {
-      const mine = r?.project?.slug === slug ? r.project : null;
-      setProject(mine ?? "not_owner");
-      if (!mine) return;
-      const list = await fetchChainCampaigns().catch(() => null);
-      setSeasonCount((list?.campaigns ?? []).filter((c) => (c as Campaign).brandAddress?.toLowerCase() === mine.owner.toLowerCase()).length);
-    });
-  }, [slug]);
-  const owner = project && project !== "not_owner" ? project.owner : "";
+    if (!owner) return;
+    void fetchChainCampaigns()
+      .catch(() => null)
+      .then((list) => setSeasonCount((list?.campaigns ?? []).filter((c) => (c as Campaign).brandAddress?.toLowerCase() === owner.toLowerCase()).length));
+  }, [owner]);
   const sign = useSigner(owner);
 
   const address = choice === "KRWx" ? MOCK_KRW_ADDRESS : choice === "NPT" ? NPT_ADDRESS : custom.trim();
@@ -96,7 +95,7 @@ export default function NewSeasonPage() {
   });
   const symbol = info && info !== "unreadable" ? info.symbol : choice === "custom" ? "TOKEN" : choice;
   const decimals = info && info !== "unreadable" ? info.decimals : 18;
-  const name = project && project !== "not_owner" ? project : null;
+  const name = project;
 
   const campaign = useMemo(
     () =>
@@ -118,14 +117,7 @@ export default function NewSeasonPage() {
   const problem = list.length === 0 ? "no_missions" : seasonProblem(campaign, list, deployedTokenAddress(campaign.token));
   const total = campaign.funded;
 
-  if (project === "not_owner") {
-    return (
-      <>
-        <Header />
-        <p className="mx-auto max-w-[1160px] px-6 py-12 text-[14px] text-muted">{A.notOwner}</p>
-      </>
-    );
-  }
+  if (owned.state.status !== "ok" && owned.state.status !== "loading") return <OwnerGate state={owned.state} onLogin={owned.reload} />;
 
   const toggle = (tpl: MissionTemplateId) => {
     setPicked((p) => {
@@ -139,7 +131,7 @@ export default function NewSeasonPage() {
     if (!name) return;
     setNote(null);
     const s = await sign();
-    if ("error" in s) return setNote(s.error);
+    if ("error" in s) return setNote({text: s.error});
     let funded: number | undefined;
     const r = await runFunding({
       provider: getInjectedProvider(),
@@ -158,11 +150,14 @@ export default function NewSeasonPage() {
       return void router.push(`/app/p/${slug}`);
     }
     /* 체인에 안 나갔다 (지갑 · 설정). 성공처럼 보이게 두지 않는다 */
-    setNote(r.ok ? t.auth.wallet.notFound : errorText(t, r.error));
+    setNote(r.ok ? {text: t.auth.wallet.notFound} : {text: errorText(t, r.error), soft: r.error === WALLET_REJECTED});
   };
 
   const fundingText = funding === "approve" ? A.stepApprove : funding === "deposit" ? A.stepDeposit : funding === "publish" ? A.stepPublish : null;
-  const canNext = step === 0 ? picked.length > 0 : step === 1 ? !problem || problem === "title" || problem === "token_address" || problem === "token_symbol" || problem === "days" || problem === "min_followers" : !problem && !!info && info !== "unreadable";
+  const need = BigInt(Math.round(total)) * 10n ** BigInt(decimals);
+  /* 잔고가 모자라면 예치 버튼을 막는다 — 누르면 승인까지 받고 예치에서 되돌아간다 (2026-10-22 QA) */
+  const short = balance !== null && balance < need;
+  const canNext = step === 0 ? picked.length > 0 : step === 1 ? !problem || problem === "title" || problem === "token_address" || problem === "token_symbol" || problem === "days" || problem === "min_followers" : !problem && !!info && info !== "unreadable" && !short;
   const fmt = (krw: number) => {
     const text = formatUnits(krw, token);
     return text.endsWith(` ${token.symbol}`) ? text.slice(0, -token.symbol.length - 1) : text;
@@ -171,7 +166,6 @@ export default function NewSeasonPage() {
     const d = new Date(ms);
     return `${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
   };
-  const need = BigInt(Math.round(total)) * 10n ** BigInt(decimals);
 
   return (
     <>
@@ -366,7 +360,7 @@ export default function NewSeasonPage() {
             {step > 0 && problem && (step === 2 || !["title", "token_address", "token_symbol", "days", "min_followers"].includes(problem)) ? (
               <p className="mt-3 text-[12px] text-alert">{problem === "no_missions" ? S.needOne : (A.problem[problem] ?? problem)}</p>
             ) : null}
-            {note ? <p className="mt-3 text-[12px] text-alert">{note}</p> : null}
+            {note ? <p className={cx("mt-3 text-[12px]", note.soft ? "text-dim" : "text-alert")}>{note.text}</p> : null}
             <Link href={`/app/p/${slug}`} className="mt-4 block text-center text-[13px] text-dim hover:text-fg">
               {t.project.edit.cancel}
             </Link>

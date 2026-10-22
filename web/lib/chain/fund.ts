@@ -25,11 +25,16 @@ import {missionAccessProblem, missionHash, missionsRootHash, missionTermsProblem
  * 여기서 돌려주는 `error` 는 **번역하지 않는다.**
  *
  * 대부분 지갑·체인이 준 원문이고(`err.message`), 그건 우리가 만든 문장이 아니라
- * 옮길 수 있는 대상이 아니다. 우리가 만드는 두 가지만 상수로 둬서, 화면이
+ * 옮길 수 있는 대상이 아니다. 우리가 만드는 것만 상수로 둬서, 화면이
  * 그때만 자기 말로 바꿔 쓸 수 있게 한다.
  */
 export const NO_WALLET = "wallet is not connected";
 export const NOT_MINTABLE = "this token cannot be minted from the screen";
+/** 지갑에서 서명을 거절했다(EIP-1193 4001). 고장이 아니라 사람의 선택이라 화면이 자기 말로 옮긴다 */
+export const WALLET_REJECTED = "the signature was rejected in the wallet";
+
+const txMessage = (err: unknown, fallback: string) =>
+  (err as {code?: number})?.code === 4001 ? WALLET_REJECTED : ((err as {message?: string})?.message ?? fallback).slice(0, 140);
 /** 판정기가 없는 항목이 끼어 있다 — 화면이 사전(`t.errors.unjudged_term`)으로 옮긴다 */
 export const UNJUDGED_TERM = "a term has no judge yet";
 /** 화면이 들고 있는 미션 수와 체인의 미션 수가 다르다 — 새로고침이 필요하다 */
@@ -348,8 +353,7 @@ export async function fundCampaign(
     const onchainId = (await readCampaignId(txHash)) ?? undefined;
     return {txHash, onChain: true, onchainId, decimals};
   } catch (err) {
-    const message = (err as {message?: string})?.message ?? "the transaction failed";
-    return {onChain: false, error: message.slice(0, 140)};
+    return {onChain: false, error: txMessage(err, "the transaction failed")};
   }
 }
 
@@ -420,8 +424,7 @@ export async function publishCampaignMeta(
     await waitMined(provider, txHash);
     return {txHash};
   } catch (err) {
-    const message = (err as {message?: string})?.message ?? "publishing the campaign details failed";
-    return {error: message.slice(0, 140)};
+    return {error: txMessage(err, "publishing the campaign details failed")};
   }
 }
 
@@ -596,7 +599,7 @@ async function sendEscrow(provider: EthereumProvider, account: string, data: Hex
 
 export type ManageResult = {ok: true; txHash: string} | {ok: false; error: string};
 
-const fail = (err: unknown): ManageResult => ({ok: false, error: ((err as {message?: string})?.message ?? "the transaction failed").slice(0, 140)});
+const fail = (err: unknown): ManageResult => ({ok: false, error: txMessage(err, "the transaction failed")});
 
 /**
  * 진행 중인 시즌에 미션 하나를 붙인다. 예산만큼 토큰이 함께 예치된다.
@@ -613,7 +616,7 @@ export async function addMissionTerm(
   campaign: Campaign,
   term: Campaign["terms"][number],
 ): Promise<ManageResult> {
-  if (!provider || !account || campaign.onchainId === undefined) return {ok: false, error: "NO_WALLET"};
+  if (!provider || !account || campaign.onchainId === undefined) return {ok: false, error: NO_WALLET};
   const all = [...campaign.terms, term];
   const problem = missionTermsProblem(all) ?? missionAccessProblem(campaign.access, all);
   if (problem) return {ok: false, error: problem};
@@ -651,7 +654,7 @@ export async function topUpTerm(
   termId: number,
   amount: number,
 ): Promise<ManageResult> {
-  if (!provider || !account || campaign.onchainId === undefined) return {ok: false, error: "NO_WALLET"};
+  if (!provider || !account || campaign.onchainId === undefined) return {ok: false, error: NO_WALLET};
   const token = manageToken(campaign);
   if (!token) return {ok: false, error: "no token address"};
   if (!Number.isSafeInteger(amount) || amount <= 0) return {ok: false, error: "amount must be a positive whole number"};
@@ -670,7 +673,7 @@ export async function topUpTerm(
 
 /** 마감 + 청구 유예가 지난 시즌의 남은 예산을 돌려받는다 */
 export async function refundSeason(provider: EthereumProvider | null, account: string | null, campaign: Campaign): Promise<ManageResult> {
-  if (!provider || !account || campaign.onchainId === undefined) return {ok: false, error: "NO_WALLET"};
+  if (!provider || !account || campaign.onchainId === undefined) return {ok: false, error: NO_WALLET};
   try {
     const data = encodeFunctionData({abi: MANAGE_ABI, functionName: "refundUnreleased", args: [BigInt(campaign.onchainId)]});
     return {ok: true, txHash: await sendEscrow(provider, account, data, escrowFor(campaign.onchainId))};

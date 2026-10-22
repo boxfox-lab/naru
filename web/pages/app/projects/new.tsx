@@ -3,7 +3,7 @@ import Link from "next/link";
 import {useEffect, useState} from "react";
 import Header from "@/components/Header";
 import {Button, Field, Input} from "@/components/ui";
-import {loginWithWalletFlow} from "@/lib/identity/creatorSession";
+import {loginReason, loginWithWalletFlow} from "@/lib/identity/creatorSession";
 import {useT} from "@/lib/i18n";
 import {apiErrorText} from "@/lib/i18n/format";
 import {readMyProject, saveProject, type MyProjectResponse} from "@/remotes";
@@ -22,6 +22,8 @@ export default function NewProjectPage() {
   const [form, setForm] = useState({name: "", about: "", logo: "", site: "", telegram: ""});
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ok: boolean; text: string; slug?: string} | null>(null);
+  /* 로그인이 안 됐을 때 이유 — 전에는 지갑이 없거나 취소해도 버튼만 그대로였다 (2026-10-22 QA) */
+  const [loginNote, setLoginNote] = useState<string | null>(null);
 
   const load = () =>
     void readMyProject().then((r) => {
@@ -49,9 +51,18 @@ export default function NewProjectPage() {
         ) : signedOut || !me ? (
           <div className="mt-8">
             <p className="text-[14px] text-muted">{A.needLogin}</p>
-            <Button className="mt-3" onClick={async () => ((await loginWithWalletFlow()).ok ? load() : undefined)}>
+            <Button
+              className="mt-3"
+              onClick={async () => {
+                setLoginNote(null);
+                const r = await loginWithWalletFlow();
+                if (r.ok) return load();
+                setLoginNote(loginReason(t, r));
+              }}
+            >
               {A.login}
             </Button>
+            {loginNote ? <p className="mt-2 text-[12px] text-dim">{loginNote}</p> : null}
           </div>
         ) : !me.project && !me.x ? (
           <div className="mt-8">

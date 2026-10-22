@@ -145,35 +145,44 @@ async function readEntriesFromRpc(): Promise<ProjectEntry[]> {
 /* ─────────── 색인 — identityIndex 와 같은 모양 (TTL · 마지막 성공본 · 세대) ─────────── */
 
 const TTL = 60_000;
-let cache: {at: number; data: Map<string, Project>} | null = null;
-let lastGood: Map<string, Project> | null = null;
-let inFlight: {gen: number; p: Promise<Map<string, Project>>} | null = null;
-let generation = 0;
+/*
+ * `globalThis` 에 둔다 — Next 는 공개 페이지와 `pages/api` 를 따로 묶어 모듈이 두 벌 생긴다. 모듈 변수면 API 가
+ * 비운 캐시를 페이지 쪽은 TTL 동안 그대로 써서, 저장 직후 페이지가 옛 값을 그렸다 (2026-10-22 QA).
+ */
+const g = globalThis as {
+  __naruProjectIndex?: {
+    cache: {at: number; data: Map<string, Project>} | null;
+    lastGood: Map<string, Project> | null;
+    inFlight: {gen: number; p: Promise<Map<string, Project>>} | null;
+    generation: number;
+  };
+};
+const st = (g.__naruProjectIndex ??= {cache: null, lastGood: null, inFlight: null, generation: 0});
 
 /** 발급하면 색인이 낡는다. 다음 읽기가 새 값을 보게 비운다 (identityIndex 와 같은 이유로 셋 다) */
 export function dropProjectIndex() {
-  cache = null;
-  lastGood = null;
-  generation += 1;
-  inFlight = null;
+  st.cache = null;
+  st.lastGood = null;
+  st.generation += 1;
+  st.inFlight = null;
 }
 
 function load(): Promise<Map<string, Project>> {
-  if (inFlight) return inFlight.p;
-  const gen = generation;
+  if (st.inFlight) return st.inFlight.p;
+  const gen = st.generation;
   const p = readEntries()
     .then((entries) => {
       const data = resolveProjects(entries);
-      if (gen === generation) {
-        cache = {at: Date.now(), data};
-        lastGood = data;
+      if (gen === st.generation) {
+        st.cache = {at: Date.now(), data};
+        st.lastGood = data;
       }
       return data;
     })
     .finally(() => {
-      if (inFlight?.gen === gen) inFlight = null;
+      if (st.inFlight?.gen === gen) st.inFlight = null;
     });
-  inFlight = {gen, p};
+  st.inFlight = {gen, p};
   return p;
 }
 
@@ -199,11 +208,11 @@ export async function readProjects(opts: {allowStale?: boolean; fresh?: boolean}
       return {status: "unreadable"};
     }
   }
-  if (cache && Date.now() - cache.at < TTL) return {status: "ok", projects: cache.data};
+  if (st.cache && Date.now() - st.cache.at < TTL) return {status: "ok", projects: st.cache.data};
   try {
     return {status: "ok", projects: await load()};
   } catch {
-    if (opts.allowStale && lastGood) return {status: "ok", projects: lastGood};
+    if (opts.allowStale && st.lastGood) return {status: "ok", projects: st.lastGood};
     return {status: "unreadable"};
   }
 }

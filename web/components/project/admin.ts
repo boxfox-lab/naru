@@ -1,4 +1,4 @@
-import {STALE_TERMS, UNJUDGED_TERM} from "@/lib/chain/fund";
+import {NO_WALLET, STALE_TERMS, UNJUDGED_TERM, WALLET_REJECTED} from "@/lib/chain/fund";
 import {getInjectedProvider, switchToGiwa} from "@/lib/chain";
 import type {RuleCopy} from "@/lib/core/catalog";
 import type {Campaign} from "@/lib/core/types";
@@ -35,6 +35,8 @@ export function ruleCopy(t: ReturnType<typeof useT>): RuleCopy {
 export function errorText(t: ReturnType<typeof useT>, error: string): string {
   if (error === UNJUDGED_TERM) return t.errors.unjudged_term;
   if (error === STALE_TERMS) return t.project.admin.staleTerms;
+  if (error === WALLET_REJECTED) return t.project.admin.signRejected;
+  if (error === NO_WALLET) return t.auth.wallet.notFound;
   return error;
 }
 

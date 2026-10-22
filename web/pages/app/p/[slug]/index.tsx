@@ -3,19 +3,21 @@ import Link from "next/link";
 import {useRouter} from "next/router";
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import Header from "@/components/Header";
+import {OwnerGate, useOwnedProject} from "@/components/project/OwnerGate";
 import {emptyDraft, MissionEditor, TemplatePicker} from "@/components/project/MissionEditor";
 import {Button, Field, Input, Select, cx} from "@/components/ui";
 import {MissionIcon} from "@/components/project/MissionIcon";
 import {seasonStats} from "@/lib/core/seasonStats";
 import {getInjectedProvider} from "@/lib/chain";
-import {addMissionTerm, publishCampaignMeta, refundSeason, topUpTerm} from "@/lib/chain/fund";
+import {WALLET_REJECTED, addMissionTerm, publishCampaignMeta, refundSeason, topUpTerm} from "@/lib/chain/fund";
 import {errorText, onChainToken, readPending, ruleCopy, useSigner, writePending, type PendingSeason} from "@/components/project/admin";
 import {draftToTerm, type MissionDraft} from "@/lib/core/catalog";
 import type {Project} from "@/lib/core/project";
 import {amountText, formatUnits, resolveToken} from "@/lib/core/tokens";
 import type {Campaign} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
-import {fetchChainCampaigns, grantMission, readMissionSubmissions, readMyProject} from "@/remotes";
+import {fetchChainCampaigns, grantMission, readMissionSubmissions} from "@/remotes";
+import {readCampaign, readRefunded, readTerms} from "@/lib/chain/onchain";
 import type {SubmissionRow} from "@/lib/core/submission";
 import {safeHttpUrl} from "@/lib/utils/url";
 import {apiErrorText} from "@/lib/i18n/format";
@@ -27,45 +29,83 @@ import {apiErrorText} from "@/lib/i18n/format";
  * 돈이 움직이는 일(예치 · 미션 추가 · 충전 · 회수)은 소유자의 브라우저 지갑이 서명한다 — 서버가 대신하지 않는다.
  * 그래서 **서명하는 지갑이 소유 지갑인지** 매번 본다 (M5 리뷰 M4).
  */
+/** 체인에서 바로 읽은 숫자를 들고 있는 시간 — 색인기 틱(30초)과 확정 대기를 넉넉히 넘긴다 */
+const FRESH_MS = 120_000;
+
 export default function ProjectDashboard() {
   const t = useT();
   const A = t.project.admin;
   const D = A.dash;
   const router = useRouter();
   const slug = typeof router.query.slug === "string" ? router.query.slug : "";
-  const [state, setState] = useState<{status: "loading" | "unreadable" | "not_owner"} | {status: "ok"; project: Project}>({status: "loading"});
+  const {state, reload} = useOwnedProject(slug);
   const [seasons, setSeasons] = useState<Campaign[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [tick, setTick] = useState(0);
   /* 시즌별 들어온 제출 수 — 할 일 띠에 올린다 */
   const [subs, setSubs] = useState<Record<number, number>>({});
+  /* 끝난 v2 시즌이 회수한 양 — 체인 튜플이 v1 모양이라 따로 읽는다 (`readRefunded`) */
+  const [refunded, setRefunded] = useState<Record<number, number>>({});
   /* 띠에서 누른 충전 · 검토를 그 시즌 판이 연다 */
   const [ask, setAsk] = useState<{id: number; termId: number; kind: "topup" | "review"} | null>(null);
   const refresh = useCallback(() => setTick((n) => n + 1), []);
-
-  useEffect(() => {
-    if (!slug) return;
-    void readMyProject().then(async (r) => {
-      /* 못 읽은 것과 "주인이 아님" 을 구분한다 — 주인에게 "새로 만드세요" 라고 하지 않게 (M5 리뷰 LOW) */
-      if (r?.status === "unreadable") return setState({status: "unreadable"});
-      const mine = r?.project?.slug === slug ? r.project : null;
-      if (!mine) return setState({status: "not_owner"});
-      setState({status: "ok", project: mine});
-      const list = await fetchChainCampaigns(tick > 0).catch(() => null);
-      const all = (list?.campaigns ?? []) as Campaign[];
-      setSeasons(
-        all
-          .filter((c) => c.brandAddress?.toLowerCase() === mine.owner.toLowerCase())
-          .sort((a, b) => (b.onchainId ?? 0) - (a.onchainId ?? 0)),
-      );
-      setLoaded(true);
+  /*
+   * 방금 tx 를 낸 시즌의 숫자 — 체인에서 바로 읽은 값. 목록은 색인기(`campaign_state`, 30초 틱 + 확정 대기)에서 오므로
+   * 충전 직후 다시 읽어도 한동안 옛 예산이 보였다(같은 충전을 또 누르게 된다 · 2026-10-22 QA). 색인기가 따라잡을 동안만 덮어쓴다.
+   */
+  const [fresh, setFresh] = useState<Record<number, {at: number; funded: number; released: number; terms: {budget: number; spent: number}[]}>>({});
+  const freshen = useCallback((c: Campaign) => {
+    const id = c.onchainId;
+    if (id === undefined) return;
+    const decimals = c.tokenDecimals ?? 18;
+    void readCampaign(id, decimals).then(async (on) => {
+      if (!on) return;
+      const terms = await readTerms(id, on.termCount, decimals);
+      if (terms.length !== on.termCount) return;
+      setFresh((m) => ({...m, [id]: {at: Date.now(), funded: on.funded, released: on.released, terms: terms.map((x) => ({budget: x.budget, spent: x.spent}))}}));
     });
-  }, [slug, tick]);
+  }, []);
+  const changed = (c: Campaign) => () => {
+    refresh();
+    freshen(c);
+  };
+
+  const owner = state.status === "ok" ? state.project.owner : "";
+  useEffect(() => {
+    if (!owner) return;
+    void fetchChainCampaigns(tick > 0)
+      .catch(() => null)
+      .then((list) => {
+        const all = (list?.campaigns ?? []) as Campaign[];
+        setSeasons(all.filter((c) => c.brandAddress?.toLowerCase() === owner.toLowerCase()).sort((a, b) => (b.onchainId ?? 0) - (a.onchainId ?? 0)));
+        setLoaded(true);
+      });
+  }, [owner, tick]);
 
   const project = state.status === "ok" ? state.project : null;
   const now = Date.now();
-  const live = seasons.filter((c) => seasonStats(c, now).active);
-  const ended = seasons.filter((c) => !seasonStats(c, now).active);
+  const shown = seasons.map((c) => {
+    const f = c.onchainId !== undefined ? fresh[c.onchainId] : undefined;
+    if (!f || now - f.at > FRESH_MS) return c;
+    /* 새로 더한 미션은 메타가 붙어야 그릴 수 있다 — 있는 줄만 덮는다 */
+    return {...c, funded: f.funded, released: f.released, terms: c.terms.map((x, i) => (f.terms[i] ? {...x, ...f.terms[i]} : x))};
+  });
+  const live = shown.filter((c) => seasonStats(c, now).active);
+  const ended = shown.filter((c) => !seasonStats(c, now).active);
+  const endedKey = ended.map((c) => `${c.onchainId}:${c.released}`).join(",");
+  useEffect(() => {
+    let alive = true;
+    for (const c of ended) {
+      if (c.onchainId === undefined) continue;
+      void readRefunded(c.onchainId, c.tokenDecimals ?? 18).then((n) => alive && n !== null && setRefunded((m) => (m[c.onchainId!] === n ? m : {...m, [c.onchainId!]: n})));
+    }
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [endedKey, tick]);
+  /* 회수할 수 있는 양 = 예치 − 적립 − 이미 회수한 것 */
+  const refundable = (c: Campaign) => c.funded - c.released - (refunded[c.onchainId ?? -1] ?? 0);
 
   /* 할 일은 위로 (§1 원칙 3) — 검토 대기 · 예산 바닥 임박 · 회수 가능 */
   const todos: {key: string; text: string; onClick: () => void}[] = [];
@@ -81,10 +121,12 @@ export default function ProjectDashboard() {
     });
   }
   for (const c of ended) {
-    if (c.funded > c.released && now > seasonStats(c, now).end + c.claimGraceDays * 86_400_000) {
-      todos.push({key: `r${c.id}`, text: D.todoRefund(amountText(c.funded - c.released, resolveToken(c.token, c.tokenRate))), onClick: () => document.getElementById(`season-${c.id}`)?.scrollIntoView({behavior: "smooth"})});
+    if (refundable(c) > 0 && now > seasonStats(c, now).end + c.claimGraceDays * 86_400_000) {
+      todos.push({key: `r${c.id}`, text: D.todoRefund(amountText(refundable(c), resolveToken(c.token, c.tokenRate))), onClick: () => document.getElementById(`season-${c.id}`)?.scrollIntoView({behavior: "smooth"})});
     }
   }
+
+  if (state.status !== "ok" && state.status !== "loading") return <OwnerGate state={state} onLogin={reload} />;
 
   return (
     <>
@@ -93,16 +135,7 @@ export default function ProjectDashboard() {
       </Head>
       <Header />
       <main className="mx-auto max-w-[1160px] px-4 py-10 sm:px-6">
-        {state.status === "loading" ? null : state.status === "unreadable" ? (
-          <p className="text-[14px] text-muted">{t.errors.project_unreadable}</p>
-        ) : !project ? (
-          <p className="text-[14px] text-muted">
-            {A.notOwner}{" "}
-            <Link href="/app/projects/new" className="font-bold text-tide">
-              {A.createTitle} →
-            </Link>
-          </p>
-        ) : (
+        {!project ? null : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-4">
@@ -156,7 +189,7 @@ export default function ProjectDashboard() {
                   key={c.id}
                   c={c}
                   owner={project.owner}
-                  onChanged={refresh}
+                  onChanged={changed(c)}
                   onSubmissions={(n) => setSubs((m) => (m[c.onchainId!] === n ? m : {...m, [c.onchainId!]: n}))}
                   ask={ask?.id === c.onchainId ? ask : null}
                   onAsked={() => setAsk(null)}
@@ -166,7 +199,7 @@ export default function ProjectDashboard() {
             {ended.length > 0 ? (
               <ul className="mt-5 space-y-3">
                 {ended.map((c) => (
-                  <PastSeason key={c.id} c={c} owner={project.owner} onChanged={refresh} />
+                  <PastSeason key={c.id} c={c} left={refundable(c)} owner={project.owner} onChanged={changed(c)} />
                 ))}
               </ul>
             ) : null}
@@ -224,14 +257,14 @@ function useRunner(owner: string, onChanged: () => void) {
   const t = useT();
   const sign = useSigner(owner);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ok: boolean; text: string} | null>(null);
+  const [note, setNote] = useState<{ok: boolean; text: string; soft?: boolean} | null>(null);
   const run = async (fn: (account: string) => Promise<{ok: boolean; error?: string}>) => {
     setBusy(true);
     setNote(null);
     const s = await sign();
     const r = "error" in s ? {ok: false, error: s.error} : await fn(s.account);
     setBusy(false);
-    setNote(r.ok ? {ok: true, text: t.project.admin.saved} : {ok: false, text: errorText(t, r.error ?? "")});
+    setNote(r.ok ? {ok: true, text: t.project.admin.saved} : {ok: false, text: errorText(t, r.error ?? ""), soft: r.error === WALLET_REJECTED});
     if (r.ok) onChanged();
     return r.ok;
   };
@@ -264,7 +297,8 @@ function SeasonPanel({
   const [adding, setAdding] = useState<MissionDraft | null>(null);
   const [topUp, setTopUp] = useState<number | null>(null);
   const [review, setReview] = useState<number | null>(null);
-  const [subs, setSubs] = useState<number | null>(null);
+  /* 미션(항목)별 제출 수 — 확인 미션이 둘이면 각자 센다 */
+  const [subs, setSubs] = useState<Record<number, number>>({});
   const st = seasonStats(c);
   const token = resolveToken(c.token, c.tokenRate);
   const isMission = c.terms.some((x) => x.mission);
@@ -282,7 +316,9 @@ function SeasonPanel({
     let live = true;
     void readMissionSubmissions(c.onchainId!).then((r) => {
       if (!live || !r.items) return;
-      setSubs(r.items.length);
+      const per: Record<number, number> = {};
+      for (const it of r.items) per[it.termId] = (per[it.termId] ?? 0) + 1;
+      setSubs(per);
       onSubmissions(r.items.length);
     });
     return () => {
@@ -368,12 +404,12 @@ function SeasonPanel({
       </p>
 
       <div className="mt-8 overflow-x-auto">
-        <table className="w-full min-w-[640px] text-[14px]">
+        <table className="w-full text-[14px] sm:min-w-[640px]">
           <thead>
             <tr className="text-left text-[12px] text-dim">
               <th className="pb-2 font-normal">{D.colMission}</th>
-              <th className="pb-2 text-right font-normal">{D.colPrice}</th>
-              <th className="pb-2 pl-6 font-normal">{D.colDone}</th>
+              <th className="hidden pb-2 text-right font-normal sm:table-cell">{D.colPrice}</th>
+              <th className="pb-2 pl-3 font-normal sm:pl-6">{D.colDone}</th>
               <th className="pb-2 text-right font-normal">{D.colLeft}</th>
               <th className="pb-2" />
             </tr>
@@ -385,29 +421,29 @@ function SeasonPanel({
               return (
                 <tr key={term.id}>
                   <td className="py-2.5">
-                    <span className="flex items-center gap-3">
+                    <span className="flex items-center gap-2 sm:gap-3">
                       {term.mission ? <MissionIcon template={term.mission.template} /> : null}
                       <span className="font-bold text-fg">{name}</span>
                     </span>
                   </td>
-                  <td className="tnum py-2.5 text-right text-fg">{numOnly(c, term.unitPrice)}</td>
-                  <td className="py-2.5 pl-6">
+                  <td className="tnum hidden py-2.5 text-right text-fg sm:table-cell">{numOnly(c, term.unitPrice)}</td>
+                  <td className="py-2.5 pl-3 sm:pl-6">
                     <span className="tnum block text-[13px] font-bold text-fg">
                       {x.done.toLocaleString("en-US")} / {x.cap.toLocaleString("en-US")}
                     </span>
-                    <span className="mt-1 block h-1.5 w-44 overflow-hidden rounded-full bg-surface-2">
+                    <span className="mt-1 block h-1.5 w-16 overflow-hidden rounded-full bg-surface-2 sm:w-44">
                       <span className={cx("block h-full rounded-full", x.low ? "bg-lantern" : "bg-tide")} style={{width: `${x.cap ? Math.min(100, (x.done / x.cap) * 100) : 0}%`}} />
                     </span>
                   </td>
                   <td className={cx("tnum py-2.5 text-right", x.low ? "font-bold text-lantern" : "text-fg")}>{numOnly(c, x.left)}</td>
-                  <td className="py-2.5 pl-4 text-right">
+                  <td className="py-2.5 pl-2 text-right sm:pl-4">
                     {term.mission?.template === "manual" ? (
-                      <button onClick={() => setReview(i)} className="h-9 rounded-full bg-surface-2 px-4 text-[13px] font-bold text-fg hover:bg-fg/10">
-                        {D.review(subs ?? 0)}
+                      <button onClick={() => setReview(i)} className="h-9 rounded-full bg-surface-2 px-4 text-[13px] font-bold whitespace-nowrap text-fg hover:bg-fg/10">
+                        {D.review(subs[i] ?? 0)}
                       </button>
                     ) : isMission && Date.now() < refundAt ? (
                       /* 충전은 미션 시즌만 — 옛 캠페인은 단가가 원화 환산이라 입력 단위가 갈린다 */
-                      <button onClick={() => setTopUp(i)} className="h-9 rounded-full bg-surface-2 px-4 text-[13px] font-bold text-fg hover:bg-fg/10">
+                      <button onClick={() => setTopUp(i)} className="h-9 rounded-full bg-surface-2 px-4 text-[13px] font-bold whitespace-nowrap text-fg hover:bg-fg/10">
                         {A.topUp}
                       </button>
                     ) : null}
@@ -438,7 +474,7 @@ function SeasonPanel({
           )}
         </div>
       ) : null}
-      {note ? <p className={`mt-3 text-[13px] ${note.ok ? "text-tide" : "text-alert"}`}>{note.text}</p> : null}
+      {note ? <p className={`mt-3 text-[13px] ${note.ok ? "text-tide" : note.soft ? "text-dim" : "text-alert"}`}>{note.text}</p> : null}
 
       {topUp !== null ? (
         <TopUpModal
@@ -452,7 +488,14 @@ function SeasonPanel({
         />
       ) : null}
       {review !== null ? (
-        <Modal title={t.project.template.manual} onClose={() => setReview(null)}>
+        <Modal
+          title={t.project.template.manual}
+          onClose={() => {
+            /* 지급했으면 완료 수 · 남은 예산이 바뀐다 */
+            setReview(null);
+            onChanged();
+          }}
+        >
           <GrantPanel c={c} initialTerm={review} />
         </Modal>
       ) : null}
@@ -522,14 +565,13 @@ function TopUpModal({c, termId, busy, onClose, onTopUp}: {c: Campaign; termId: n
 }
 
 /** 지난 시즌 — 접힌 줄 하나. 회수할 게 있으면 그 버튼 (§2.2) */
-function PastSeason({c, owner, onChanged}: {c: Campaign; owner: string; onChanged: () => void}) {
+function PastSeason({c, left, owner, onChanged}: {c: Campaign; left: number; owner: string; onChanged: () => void}) {
   const t = useT();
   const A = t.project.admin;
   const D = A.dash;
   const {busy, note, run} = useRunner(owner, onChanged);
   const token = resolveToken(c.token, c.tokenRate);
   const refundAt = seasonStats(c).end + c.claimGraceDays * 86_400_000;
-  const unreleased = c.funded - c.released;
   return (
     <li id={`season-${c.id}`} className="rounded-[22px] bg-surface-2 px-5 py-4 sm:px-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -537,17 +579,17 @@ function PastSeason({c, owner, onChanged}: {c: Campaign; owner: string; onChange
           {c.title} <span className="ml-2 text-[12px] font-normal text-dim">{D.ended}</span>
         </p>
         {/* 다 돌려받았으면 버튼을 거둔다 — 다시 누르면 되돌려진다 */}
-        {unreleased <= 0 ? (
+        {left <= 0 ? (
           <span className="text-[13px] text-dim">{D.refunded}</span>
         ) : Date.now() > refundAt ? (
           <button disabled={busy} onClick={() => run((account) => refundSeason(getInjectedProvider(), account, c))} className="text-[14px] font-bold text-fg hover:text-tide disabled:text-dim">
-            {busy ? A.saving : `${A.refund} · ${amountText(unreleased, token)}`}
+            {busy ? A.saving : `${A.refund} · ${amountText(left, token)}`}
           </button>
         ) : (
           <span className="text-[13px] text-dim">{A.refundFrom(new Date(refundAt).toLocaleDateString())}</span>
         )}
       </div>
-      {note ? <p className={`mt-2 text-[12px] ${note.ok ? "text-tide" : "text-alert"}`}>{note.text}</p> : null}
+      {note ? <p className={`mt-2 text-[12px] ${note.ok ? "text-tide" : note.soft ? "text-dim" : "text-alert"}`}>{note.text}</p> : null}
     </li>
   );
 }
@@ -575,6 +617,19 @@ function GrantPanel({c, initialTerm}: {c: Campaign; initialTerm?: number}) {
       live = false;
     };
   }, [c.onchainId, termId, note]);
+  const grant = async (who: string, why: string) => {
+    setBusy(true);
+    setNote(null);
+    const r = await grantMission({campaignId: c.onchainId!, termId, to: who, ref: why || undefined});
+    setBusy(false);
+    if (r.status === "paid" && r.recipient) {
+      setTo("");
+      setRef("");
+      setNote({ok: true, text: A.granted(r.recipient)});
+    } else {
+      setNote({ok: false, text: apiErrorText(t, r, r.status)});
+    }
+  };
   return (
     <div className="mt-4">
       <p className="text-[14px] font-bold text-fg">{A.grantTitle}</p>
@@ -605,14 +660,8 @@ function GrantPanel({c, initialTerm}: {c: Campaign; initialTerm?: number}) {
                     </a>
                     {s.note ? ` · ${s.note}` : ""}
                   </span>
-                  <button
-                    type="button"
-                    className="shrink-0 font-bold text-tide"
-                    onClick={() => {
-                      setTo(s.address);
-                      setRef(s.url);
-                    }}
-                  >
+                  {/* 이름대로 그 자리에서 지급한다. 전에는 아래 칸만 채워서, 누르고 끝난 줄 알았다 (2026-10-22 QA) */}
+                  <button type="button" disabled={busy} className="shrink-0 font-bold text-tide disabled:text-dim" onClick={() => void grant(s.address, s.url)}>
                     {A.grantThis}
                   </button>
                 </li>
@@ -629,19 +678,7 @@ function GrantPanel({c, initialTerm}: {c: Campaign; initialTerm?: number}) {
         <Button
           size="sm"
           disabled={busy || !to.trim()}
-          onClick={async () => {
-            setBusy(true);
-            setNote(null);
-            const r = await grantMission({campaignId: c.onchainId!, termId, to: to.trim(), ref: ref.trim() || undefined});
-            setBusy(false);
-            if (r.status === "paid" && r.recipient) {
-              setTo("");
-              setRef("");
-              setNote({ok: true, text: A.granted(r.recipient)});
-            } else {
-              setNote({ok: false, text: apiErrorText(t, r, r.status)});
-            }
-          }}
+          onClick={() => void grant(to.trim(), ref.trim())}
         >
           {busy ? A.granting : A.grant}
         </Button>
@@ -661,7 +698,7 @@ function PendingRepublish({project, onDone}: {project: Project; onDone: () => vo
   const sign = useSigner(project.owner);
   const [pending, setPending] = useState<PendingSeason | null>(null);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ok: boolean; text: string} | null>(null);
+  const [note, setNote] = useState<{ok: boolean; text: string; soft?: boolean} | null>(null);
   useEffect(() => setPending(readPending(project.owner)), [project.owner]);
   if (!pending) return null;
   return (
@@ -681,7 +718,7 @@ function PendingRepublish({project, onDone}: {project: Project; onDone: () => vo
           setBusy(true);
           const r = await publishCampaignMeta(getInjectedProvider(), s.account, pending.campaign, pending.onchainId);
           setBusy(false);
-          if (r.error) return setNote({ok: false, text: r.error});
+          if (r.error) return setNote({ok: false, text: errorText(t, r.error), soft: r.error === WALLET_REJECTED});
           writePending(project.owner, null);
           setPending(null);
           onDone();
@@ -689,7 +726,7 @@ function PendingRepublish({project, onDone}: {project: Project; onDone: () => vo
       >
         {busy ? A.stepPublish : A.republish}
       </Button>
-      {note ? <p className={`mt-2 text-[13px] ${note.ok ? "text-tide" : "text-alert"}`}>{note.text}</p> : null}
+      {note ? <p className={`mt-2 text-[13px] ${note.ok ? "text-tide" : note.soft ? "text-dim" : "text-alert"}`}>{note.text}</p> : null}
     </section>
   );
 }

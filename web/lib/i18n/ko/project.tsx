@@ -116,6 +116,7 @@ export const project = {
     refundFrom: (date: string) => `${date}부터 회수할 수 있어요`,
     republish: "미션 정보 다시 올리기",
     wrongWallet: (owner: string) => `프로젝트 소유 지갑(${owner.slice(0, 6)}…${owner.slice(-4)})으로 서명해야 해요. 지갑을 바꿔 주세요.`,
+    signRejected: "서명을 취소했어요.",
     staleTerms: "그 사이 시즌이 바뀌었어요. 새로고침한 뒤 다시 해 주세요.",
     republishWhy: "예치는 됐는데 미션 정보가 체인에 아직 없어요. 올려야 판정돼요.",
     newSeason: "새 시즌 열기",
@@ -388,18 +389,10 @@ export const project = {
     /* 받을 보상이 없을 때 큰 0 옆 단위 (🖥 v2 · 받을 보상 없음 상태) */
     reputationLabel: "평판",
     reputationPending: "집계 전",
-    /* 프로젝트 전환 — 지금 프로젝트가 활성, 나머지는 예시로 자리를 보여 준다 (🖥 v2 switch) */
+    /* 프로젝트 전환 (🖥 v2 switch) */
     projectLabel: "프로젝트",
     projectTabActive: "시즌 진행 중",
-    projectTabExample: "예시 프로젝트",
-    exampleBadge: "예시",
-    exampleA: "Nova Perps",
-    exampleB: "Pulse",
-    /* 파트너십 미션 — 제휴 프로젝트가 올린 미션이 뜰 자리. 지금은 예시 한 줄로 설명한다 */
-    partnerTitle: "파트너십 미션",
-    partnerLead: "제휴 프로젝트가 올린 미션",
-    partnerExTitle: "거래소 가입 미션",
-    partnerExLead: "파트너 프로젝트에서 올린 미션은 이 영역에 노출된다.",
+    projectTabIdle: "열린 시즌 없음",
     /* 시즌 보너스 — 이 시즌에 게시 유지 보너스(M4)가 있을 때만. 없는 "상위 N위 보너스" 는 쓰지 않는다 */
     bonusTitle: "시즌 보너스",
     bonusLead: "게시물을 7일 유지하면 보너스를 더 받아요.",

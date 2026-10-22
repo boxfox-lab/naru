@@ -190,10 +190,10 @@ function BoatMark({className}: {className?: string}) {
 }
 
 /**
- * 프로젝트 전환 (🖥 v2 시안 `switch`). 지금 프로젝트가 활성(앰버), 나머지는 "예시" 자리로 보여 준다 —
- * 아직 다른 프로젝트로 넘어갈 수 없다는 걸 배지로 정직하게 표시한다 (없는 걸 있는 척하지 않는다).
+ * 프로젝트 전환 (🖥 v2 시안 `switch`). 지금은 이 프로젝트 하나뿐이다 — 시안에 있던 "예시" 프로젝트 탭은
+ * 없는 프로젝트라 뺐다 (2026-10-22).
  */
-function ProjectSwitcher({project}: {project: Project}) {
+function ProjectSwitcher({project, live}: {project: Project; live: boolean}) {
   const P = useT().project.page;
   return (
     <div className="flex flex-wrap items-center gap-2.5 pt-7">
@@ -204,21 +204,9 @@ function ProjectSwitcher({project}: {project: Project}) {
         </span>
         <span className="flex flex-col leading-tight">
           <span className="truncate text-[13px] font-bold text-fg">{project.name}</span>
-          <span className="text-[11px] text-acc-deep">{P.projectTabActive}</span>
+          <span className={cx("text-[11px]", live ? "text-acc-deep" : "text-dim")}>{live ? P.projectTabActive : P.projectTabIdle}</span>
         </span>
       </span>
-      {[P.exampleA, P.exampleB].map((name) => (
-        <span key={name} className="a-ptab" aria-disabled>
-          <span className="a-ptab-mark">
-            <BoatMark className="size-[16px]" />
-          </span>
-          <span className="flex flex-col leading-tight">
-            <span className="text-[13px] font-bold text-dim">{name}</span>
-            <span className="text-[11px] text-dim">{P.projectTabExample}</span>
-          </span>
-          <span className="a-ptab-ex ml-1">{P.exampleBadge}</span>
-        </span>
-      ))}
     </div>
   );
 }
@@ -367,7 +355,7 @@ function ProjectBody({
   const layout = (headNode: React.ReactNode) => (
     <>
       {/* 프로젝트 전환 · 머리는 전체 폭 (🖥 v2 시안: switch → hero → cols) */}
-      <ProjectSwitcher project={project} />
+      <ProjectSwitcher project={project} live={open.length > 0} />
       {headNode}
 
       <div className={cx(editing && "pointer-events-none opacity-40 select-none")} aria-hidden={editing || undefined}>
@@ -384,8 +372,6 @@ function ProjectBody({
               <SeasonSection key={c.id} c={c} refs={refs.filter((r) => r.campaign === c)} states={states} viewer={shown} showHeader={seasons.length > 1} />
             ))}
             {legacy.length > 0 ? <LegacyCampaigns list={legacy} /> : null}
-
-            <PartnershipSection />
 
             {past.length > 0 ? (
               <details className="mt-10">
@@ -565,37 +551,6 @@ function MissionCard({mission: ref, state, viewer}: {mission: MissionRef; state:
         </div>
       </button>
     </li>
-  );
-}
-
-/**
- * 파트너십 미션 (🖥 v2 시안 §파트너십). 제휴 프로젝트가 올린 미션이 뜰 자리.
- * 아직 들어온 파트너가 없어 "예시" 한 줄로 이 자리가 무엇인지 설명한다 (없는 걸 있는 척하지 않는다).
- */
-function PartnershipSection() {
-  const P = useT().project.page;
-  return (
-    <section className="mt-12">
-      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-        <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-fg">{P.partnerTitle}</h2>
-        <span className="text-[12.5px] text-dim">{P.partnerLead}</span>
-      </div>
-      <div className="a-card mt-4 flex items-center gap-4 px-5 py-5">
-        <span className="flex size-12 shrink-0 items-center justify-center rounded-[12px] bg-[var(--color-inset)] text-dim">
-          <BoatMark className="size-6" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-bold tracking-wide text-acc-deep uppercase">
-            {P.exampleA.toUpperCase()} · {P.exampleBadge}
-          </p>
-          <p className="mt-1 text-[15px] font-bold text-fg">{P.partnerExTitle}</p>
-          <p className="mt-1 text-[12.5px] text-muted">{P.partnerExLead}</p>
-        </div>
-        <span className="a-arr">
-          <Glyph name="chevron" className="size-[15px]" />
-        </span>
-      </div>
-    </section>
   );
 }
 

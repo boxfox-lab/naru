@@ -176,6 +176,17 @@ export function deployedTokenAddress(symbol: string): string {
   return DEPLOYED[symbol] ?? "";
 }
 
+/**
+ * 우리가 등록한 토큰이면 그 이름. 체인의 `symbol()` 은 배포할 때 붙인 이름이라 제품 이름과 다르다 —
+ * MockKRW 는 `mKRW` 로 배포됐지만 제품에서는 KRWx 다. 새 시즌이 체인 이름을 그대로 메타에 적어
+ * 칩은 KRWx 인데 금액은 mKRW 로 떴다 (2026-10-22 QA). 등록 안 된 주소는 빈 문자열.
+ */
+export function registeredTokenSymbol(address: string): string {
+  const a = address.trim().toLowerCase();
+  if (!a) return "";
+  return Object.entries(DEPLOYED).find(([, addr]) => addr && addr.toLowerCase() === a)?.[0] ?? "";
+}
+
 export interface TokenTarget {
   address: string;
   /** 화면에서 테스트 토큰을 받아갈 수 있는가 — 우리가 올린 대역만 가능하다 */

@@ -40,22 +40,29 @@ const COLD_RETRY_WAITS_MS = BUILDING ? [4_000, 8_000, 16_000, 32_000] : [4_000];
 
 const sleep = (ms: number) => new Promise((f) => setTimeout(f, ms));
 
-let cache: {at: number; data: ChainListed[]} | null = null;
-/** 마지막으로 **성공한** 읽기. RPC 가 흔들려도 화면이 비지 않게 하는 바닥이다 */
-let lastGood: ChainListed[] | null = null;
-/** 동시에 여러 요청이 오면 한 번만 읽는다. 첫 요청이 끝나면 나머지가 같은 결과를 받는다 */
-let inFlight: Promise<ChainListed[]> | null = null;
-
-/**
- * 이 시각까지는 캠페인 번호를 RPC 로 센다. 예치 직후(`/api/campaigns?fresh=1`) 방금 만든 캠페인이 색인기
- * 다음 틱(30초) 전에도 목록에 있어야 한다.
+/*
+ * `globalThis` 에 둔다 — Next 는 공개 페이지와 `pages/api` 를 따로 묶어 모듈이 두 벌 생긴다. 모듈 변수면 API 가
+ * 비운 캐시를 페이지 쪽은 TTL 동안 그대로 써서, 저장 직후 페이지가 옛 값을 그렸다 (2026-10-22 QA).
  */
-let countFromRpcUntil = 0;
+interface CacheState {
+  cache: {at: number; data: ChainListed[]} | null;
+  /** 마지막으로 **성공한** 읽기. RPC 가 흔들려도 화면이 비지 않게 하는 바닥이다 */
+  lastGood: ChainListed[] | null;
+  /** 동시에 여러 요청이 오면 한 번만 읽는다. 첫 요청이 끝나면 나머지가 같은 결과를 받는다 */
+  inFlight: Promise<ChainListed[]> | null;
+  /**
+   * 이 시각까지는 캠페인 번호를 RPC 로 센다. 예치 직후(`/api/campaigns?fresh=1`) 방금 만든 캠페인이 색인기
+   * 다음 틱(30초) 전에도 목록에 있어야 한다.
+   */
+  countFromRpcUntil: number;
+}
+const g = globalThis as {__naruCampaignCache?: CacheState};
+const st = (g.__naruCampaignCache ??= {cache: null, lastGood: null, inFlight: null, countFromRpcUntil: 0});
 const FRESH_WINDOW_MS = 60_000;
 
 export function dropCampaignCache() {
-  cache = null;
-  countFromRpcUntil = Date.now() + FRESH_WINDOW_MS;
+  st.cache = null;
+  st.countFromRpcUntil = Date.now() + FRESH_WINDOW_MS;
 }
 
 /**
@@ -74,13 +81,13 @@ export function dropCampaignCache() {
  * 안 된다 — `dropCampaignCache()` 가 캐시를 비우므로 이 함수는 기다리게 된다.
  */
 export async function loadChainCampaigns(): Promise<ChainListed[]> {
-  if (cache && Date.now() - cache.at < TTL) return cache.data;
+  if (st.cache && Date.now() - st.cache.at < TTL) return st.cache.data;
 
   const refresh = startRefresh();
-  if (cache) {
+  if (st.cache) {
     /* 낡은 값을 주고 끝낸다. 갱신이 실패해도 여기서 터지면 안 된다 */
     void refresh.catch(() => {});
-    return cache.data;
+    return st.cache.data;
   }
   return refresh;
 }
@@ -126,7 +133,7 @@ export function sources(): CampaignSources {
      * 목록에 늦게 뜬다 — 그 캠페인 자체 화면은 `readChainCampaign` 이 RPC 로 읽으므로 바로 열린다.
      */
     ids: async () => {
-      if (Date.now() < countFromRpcUntil) return readCampaignIds();
+      if (Date.now() < st.countFromRpcUntil) return readCampaignIds();
       try {
         return [...(await fetchCampaignStates()).keys()].sort((a, b) => a - b);
       } catch {
@@ -159,22 +166,22 @@ export function sources(): CampaignSources {
 }
 
 function startRefresh(): Promise<ChainListed[]> {
-  if (inFlight) return inFlight;
+  if (st.inFlight) return st.inFlight;
 
-  inFlight = listChainCampaigns(sources())
+  st.inFlight = listChainCampaigns(sources())
     .then((data) => {
       /*
        * 빈 목록도 실패로 본다. 컨트랙트에 캠페인이 하나도 없는 상태는 실제로
        * 있을 수 있지만, 한 번이라도 읽힌 뒤에 비는 건 우리 쪽 문제다 —
        * 캠페인은 사라지지 않는다(취소돼도 목록에는 남는다).
        */
-      if (data.length === 0 && lastGood && lastGood.length > 0) {
+      if (data.length === 0 && st.lastGood && st.lastGood.length > 0) {
         /* 들고 있던 것을 그대로 다시 문다. 시각을 안 올리면 매 요청이 재조회를 깨운다 */
-        cache = {at: Date.now(), data: lastGood};
-        return lastGood;
+        st.cache = {at: Date.now(), data: st.lastGood};
+        return st.lastGood;
       }
-      cache = {at: Date.now(), data};
-      lastGood = data;
+      st.cache = {at: Date.now(), data};
+      st.lastGood = data;
       return data;
     })
     .catch(async (err) => {
@@ -182,9 +189,9 @@ function startRefresh(): Promise<ChainListed[]> {
        * 읽기가 깨졌다. 마지막 성공본을 TTL 만큼 물고 있는다 — 시각을 안 올리면
        * RPC 가 죽어 있는 동안 요청마다 10초짜리 조회를 새로 깨운다.
        */
-      if (lastGood) {
-        cache = {at: Date.now(), data: lastGood};
-        return lastGood;
+      if (st.lastGood) {
+        st.cache = {at: Date.now(), data: st.lastGood};
+        return st.lastGood;
       }
       /*
        * 바닥이 없다 = **한 번도 못 읽었다** (빌드 중이거나 켠 직후). 여기서 던지면
@@ -204,8 +211,8 @@ function startRefresh(): Promise<ChainListed[]> {
         await sleep(wait);
         try {
           const data = await listChainCampaigns(sources());
-          cache = {at: Date.now(), data};
-          lastGood = data;
+          st.cache = {at: Date.now(), data};
+          st.lastGood = data;
           return data;
         } catch (again) {
           last = again;
@@ -214,10 +221,10 @@ function startRefresh(): Promise<ChainListed[]> {
       throw last;
     })
     .finally(() => {
-      inFlight = null;
+      st.inFlight = null;
     });
 
-  return inFlight;
+  return st.inFlight;
 }
 
 /** 화면이 쓰는 모양으로. 체인에서 온 것임을 표시해 로컬 것과 섞이지 않게 한다 */

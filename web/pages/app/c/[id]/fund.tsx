@@ -3,7 +3,7 @@ import {useCallback, useEffect, useState} from "react";
 import AppShell from "@/components/app/AppShell";
 import {Button, Card, Tag, cx} from "@/components/ui";
 import {CHAIN_ENABLED, getInjectedProvider, shortHash, tokenTarget} from "@/lib/chain";
-import {NOT_MINTABLE, NO_WALLET, UNJUDGED_TERM, mintTestTokens, readTokenBalance} from "@/lib/chain/fund";
+import {NOT_MINTABLE, NO_WALLET, UNJUDGED_TERM, WALLET_REJECTED, mintTestTokens, readTokenBalance} from "@/lib/chain/fund";
 import {shortBrief} from "@/lib/core/brief";
 import {RULE_TONE} from "@/lib/core/labels";
 import {useApp, won} from "@/lib/core/store";
@@ -115,7 +115,9 @@ export default function FundPage() {
         ? f.panel.notMintable
         : error === UNJUDGED_TERM
           ? t.errors.unjudged_term
-          : error;
+          : error === WALLET_REJECTED
+            ? t.project.admin.signRejected
+            : error;
 
   const getTokens = async () => {
     setMinting(true);

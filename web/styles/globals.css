@@ -422,12 +422,3 @@ button.bob:focus-visible {
   color: #fff;
   background: var(--color-acc);
 }
-/* 예시 배지 */
-.amber .a-ptab-ex {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--color-dim);
-  background: var(--color-inset);
-  padding: 3px 7px;
-  border-radius: 999px;
-}

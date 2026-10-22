@@ -125,6 +125,20 @@ async function campaignTuple(pub: ReturnType<typeof client>, id: number): Promis
   return [c.brand, c.deadline, V2_ACCESS_TO_V1[c.access] ?? 0, c.cancelled, c.termCount, c.token, c.claimGrace, c.disputeWindow, c.attestor, c.rulesHash, c.funded, c.accrued] as const;
 }
 
+/**
+ * v2 캠페인이 회수한 양(토큰 단위). `campaignTuple` 은 v1 모양이라 이 칸을 버리고, 색인기 `campaign_state` 에도
+ * 없다 — 그래서 "예치 − 적립" 만 보면 회수한 뒤에도 회수할 게 남아 보였다 (2026-10-22 QA). v1 은 0. 못 읽으면 null.
+ */
+export async function readRefunded(id: number, decimals = 18): Promise<number | null> {
+  if (!isV2(id)) return 0;
+  try {
+    const c = await client().readContract({address: ESCROW_V2_ADDRESS as Address, abi: ESCROW_V2_ABI, functionName: "campaigns", args: [BigInt(id)]});
+    return rawToTokenUnits(c.refunded, decimals);
+  } catch {
+    return null;
+  }
+}
+
 async function termTuple(pub: ReturnType<typeof client>, id: number, termId: number): Promise<TermTuple> {
   if (!isV2(id)) {
     return pub.readContract({address: escrowFor(id) as Address, abi: ESCROW_ABI, functionName: "terms", args: [BigInt(id), BigInt(termId)]});
