@@ -546,6 +546,17 @@ export const MANAGE_ABI = [
     inputs: [{name: "campaignId", type: "uint256"}],
     outputs: [],
   },
+  /* v2 2.1.0 부터 (MISSION-GAPS.md C1). v1 에는 없다 */
+  {
+    type: "function",
+    name: "extendDeadline",
+    stateMutability: "nonpayable",
+    inputs: [
+      {name: "campaignId", type: "uint256"},
+      {name: "newDeadline", type: "uint64"},
+    ],
+    outputs: [],
+  },
 ] as const;
 
 /**
@@ -684,6 +695,32 @@ export async function refundSeason(provider: EthereumProvider | null, account: s
   if (!provider || !account || campaign.onchainId === undefined) return {ok: false, error: NO_WALLET};
   try {
     const data = encodeFunctionData({abi: MANAGE_ABI, functionName: "refundUnreleased", args: [BigInt(campaign.onchainId)]});
+    return {ok: true, txHash: await sendEscrow(provider, account, data, escrowFor(campaign.onchainId))};
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+/** v1 캠페인은 마감을 못 늘린다 — 컨트랙트에 함수가 없다 */
+export const NO_EXTEND_V1 = "v1 campaigns cannot extend the deadline";
+
+/**
+ * 마감을 늦춘다 (v2 `extendDeadline` · MISSION-GAPS.md C1). 늦추기만 되고, 이미 끝난 캠페인은 못 살린다 —
+ * 컨트랙트가 막는다(`DeadlineNotLater` · `DeadlinePassed`). 회수 시점도 같이 늦어진다.
+ *
+ * 서명 한 번이다. 충전과 섞지 않는다 — 한 모달에서 서명 둘을 섞으면 무엇에 서명하는지 흐려진다 (피그마 N6b).
+ */
+export async function extendDeadline(
+  provider: EthereumProvider | null,
+  account: string | null,
+  campaign: Campaign,
+  newDeadlineSec: number,
+): Promise<ManageResult> {
+  if (!provider || !account || campaign.onchainId === undefined) return {ok: false, error: NO_WALLET};
+  if (!isV2(campaign.onchainId)) return {ok: false, error: NO_EXTEND_V1};
+  if (!Number.isSafeInteger(newDeadlineSec) || newDeadlineSec <= 0) return {ok: false, error: "deadline must be a unix time in seconds"};
+  try {
+    const data = encodeFunctionData({abi: MANAGE_ABI, functionName: "extendDeadline", args: [BigInt(campaign.onchainId), BigInt(newDeadlineSec)]});
     return {ok: true, txHash: await sendEscrow(provider, account, data, escrowFor(campaign.onchainId))};
   } catch (err) {
     return fail(err);

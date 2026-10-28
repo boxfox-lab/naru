@@ -60,6 +60,24 @@ await test.impersonateAccount({address: OWNER});
 const ownerW = createWalletClient({account: OWNER, chain, transport: http(RPC)});
 await pub.waitForTransactionReceipt({hash: await ownerW.writeContract({address: V2, abi: parseAbi(["function setTrustedAttestor(address,bool)"]), functionName: "setTrustedAttestor", args: [attAcc.address, true]})});
 
+/*
+ * 구현 올리기 (DEPLOY.md · MISSION-GAPS.md C1). `QA_V2_IMPL` 에 포크에 배포한 새 구현 주소를 주면 소유자로
+ * `upgradeToAndCall` 한 뒤 아래 전부를 새 구현으로 돌린다 — 실배포 전에 같은 관통을 새 코드로 한 번 더 보는 것이다.
+ */
+const NEW_IMPL = (process.env.QA_V2_IMPL ?? "").trim() as Address;
+if (NEW_IMPL) {
+  const live = 1_000_000n;
+  const read = parseAbi(["function nextCampaignId() view returns (uint256)", "function VERSION() view returns (string)", "function owed(address) view returns (uint256)", "function upgradeToAndCall(address,bytes)"]);
+  const before = [await pub.readContract({address: V2, abi: read, functionName: "nextCampaignId"}), await pub.readContract({address: V2, abi: read, functionName: "owed", args: [NPT]})];
+  await pub.waitForTransactionReceipt({hash: await ownerW.writeContract({address: V2, abi: read, functionName: "upgradeToAndCall", args: [NEW_IMPL, "0x"]})});
+  const slot = await pub.getStorageAt({address: V2, slot: "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc"});
+  check("upgrade → impl slot", (slot ?? "").toLowerCase().endsWith(NEW_IMPL.slice(2).toLowerCase()), slot ?? "");
+  check("upgrade → VERSION 2.1.0", (await pub.readContract({address: V2, abi: read, functionName: "VERSION"})) === "2.1.0");
+  const after = [await pub.readContract({address: V2, abi: read, functionName: "nextCampaignId"}), await pub.readContract({address: V2, abi: read, functionName: "owed", args: [NPT]})];
+  check("upgrade keeps nextCampaignId · owed(NPT)", before[0] === after[0] && before[1] === after[1], `${after[0]} · ${formatUnits(after[1], 18)}`);
+  void live;
+}
+
 const {fundCampaign, refundSeason} = await import("../lib/chain/fund");
 const att2 = await import("../lib/server/attestor");
 const onchain = await import("../lib/chain/onchain");
@@ -98,6 +116,24 @@ check("fundCampaign → v2", !!funded.onChain && (funded.onchainId ?? 0) >= 1_00
 const cid = funded.onchainId!;
 campaign.onchainId = cid;
 const fundedRaw = parseUnits(String(campaign.funded), 18);
+
+/* 마감 늘리기 — 따로 연 캠페인으로 본다 (이 캠페인은 아래에서 마감 뒤 회수까지 간다) */
+if (NEW_IMPL) {
+  const {extendDeadline} = await import("../lib/chain/fund");
+  const second = {...campaign, id: "cmp_qa2", onchainId: undefined};
+  const f2 = await fundCampaign(provider as any, brand.address, second);
+  second.onchainId = f2.onchainId;
+  const dl = async () => Number((await onchain.readCampaign(second.onchainId!))?.deadline ?? 0);
+  const d0 = await dl();
+  const r = await extendDeadline(provider as any, brand.address, second, d0 + 3 * 86400);
+  check("extendDeadline +3d (brand)", r.ok && (await dl()) === d0 + 3 * 86400, `${d0} → ${await dl()} ${r.ok ? "" : (r as any).error}`);
+  const back = await extendDeadline(provider as any, brand.address, second, d0 + 86400);
+  check("extendDeadline earlier → DeadlineNotLater", !back.ok && /DeadlineNotLater|revert/i.test((back as any).error), (back as any).error?.slice(0, 80));
+  const v1 = await extendDeadline(provider as any, brand.address, {...second, onchainId: 6}, d0 + 9 * 86400);
+  check("extendDeadline v1 → refused locally", !v1.ok);
+  /* writeContract 는 시뮬레이션 없이 보내 anvil 이 실패 tx 를 그냥 캔다 — 시뮬레이션으로 되돌림을 본다 */
+  await expectThrow("extendDeadline by non-brand → NotBrand", () => pub.simulateContract({account: OWNER, address: V2, abi: parseAbi(["function extendDeadline(uint256,uint64)", "error NotBrand()"]), functionName: "extendDeadline", args: [BigInt(second.onchainId!), BigInt(d0 + 9 * 86400)]}), "NotBrand");
+}
 
 const cred = {score: 0, followers: 50, category: "", platform: "X"};
 const snap = keccak256(toHex("snap"));

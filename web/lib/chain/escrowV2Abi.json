@@ -699,6 +699,24 @@
  },
  {
   "type": "function",
+  "name": "extendDeadline",
+  "inputs": [
+   {
+    "name": "campaignId",
+    "type": "uint256",
+    "internalType": "uint256"
+   },
+   {
+    "name": "newDeadline",
+    "type": "uint64",
+    "internalType": "uint64"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
   "name": "freezeForViolation",
   "inputs": [
    {
@@ -1662,6 +1680,31 @@
  },
  {
   "type": "event",
+  "name": "DeadlineExtended",
+  "inputs": [
+   {
+    "name": "campaignId",
+    "type": "uint256",
+    "indexed": true,
+    "internalType": "uint256"
+   },
+   {
+    "name": "from",
+    "type": "uint64",
+    "indexed": false,
+    "internalType": "uint64"
+   },
+   {
+    "name": "to",
+    "type": "uint64",
+    "indexed": false,
+    "internalType": "uint64"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
   "name": "EIP712DomainChanged",
   "inputs": [],
   "anonymous": false
@@ -2018,6 +2061,11 @@
  {
   "type": "error",
   "name": "ClaimWindowClosed",
+  "inputs": []
+ },
+ {
+  "type": "error",
+  "name": "DeadlineNotLater",
   "inputs": []
  },
  {
