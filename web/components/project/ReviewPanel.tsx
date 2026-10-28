@@ -130,8 +130,8 @@ export function ReviewPanel({c, initialTerm, owner}: {c: Campaign; initialTerm?:
       {Array.isArray(subs) && shown.length === 0 ? <p className="mt-4 text-[13px] text-dim">{R.empty[tab]}</p> : null}
 
       {cur ? (
-        <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-          <ul className="max-h-[420px] space-y-1 overflow-y-auto rounded-[18px] border border-line p-2">
+        <div className="mt-4 grid min-w-0 grid-cols-1 gap-4 md:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
+          <ul className="max-h-[420px] min-w-0 space-y-1 overflow-y-auto rounded-[18px] border border-line p-2">
             {shown.map((x) => (
               <li key={x.id}>
                 <button
@@ -151,8 +151,8 @@ export function ReviewPanel({c, initialTerm, owner}: {c: Campaign; initialTerm?:
             ))}
           </ul>
 
-          <div className="rounded-[18px] border border-line p-4">
-            <p className="font-mono text-[14px] font-bold text-fg">{cur.address}</p>
+          <div className="min-w-0 rounded-[18px] border border-line p-4">
+            <p className="font-mono text-[14px] font-bold break-all text-fg">{cur.address}</p>
             <a href={safeHttpUrl(cur.url) ?? "#"} target="_blank" rel="noreferrer noopener" className="mt-2 block font-mono text-[13px] break-all text-tide hover:underline">
               {cur.url} ↗
             </a>
