@@ -2,9 +2,11 @@ import {HttpException, HttpStatus, Injectable} from "@nestjs/common";
 import {InjectRepository} from "@nestjs/typeorm";
 import {Repository} from "typeorm";
 import {verifyMessage} from "viem";
-import {CampaignState, MissionSubmission} from "@entity";
+import {Accrual, CampaignState, MissionSubmission, Payout} from "@entity";
 import {SlidingWindowLimiter} from "./rate-limiter";
 import {
+  decisionMessage,
+  parseDecision,
   parseFilter,
   parseSubmission,
   submissionMessage,
@@ -31,6 +33,13 @@ export interface SubmissionItem {
   note: string;
   /** unix 초 */
   createdAt: number;
+  /**
+   * `paid` 는 체인 적립으로 가른다 — 그 사람이 그 항목에서 받은 건수만큼 오래된 제출부터 지급으로 본다.
+   * 지급은 근거(링크)를 체인에 안 싣기 때문에 어느 링크였는지는 순서로 맞춘다. `rejected` 는 프로젝트가 서명해 넘긴 것
+   */
+  status: "pending" | "paid" | "rejected";
+  reason: string;
+  resubmit: boolean;
 }
 
 const STATUS: Record<SubmissionErrorCode, HttpStatus> = {
@@ -41,6 +50,8 @@ const STATUS: Record<SubmissionErrorCode, HttpStatus> = {
   bad_signature: HttpStatus.BAD_REQUEST,
   no_campaign: HttpStatus.BAD_REQUEST,
   no_term: HttpStatus.BAD_REQUEST,
+  no_submission: HttpStatus.NOT_FOUND,
+  bad_reason: HttpStatus.BAD_REQUEST,
   too_many: HttpStatus.TOO_MANY_REQUESTS,
   rate_limited: HttpStatus.TOO_MANY_REQUESTS,
 };
@@ -67,6 +78,8 @@ export class SubmissionService {
   constructor(
     @InjectRepository(MissionSubmission) private readonly submissions: Repository<MissionSubmission>,
     @InjectRepository(CampaignState) private readonly campaignStates: Repository<CampaignState>,
+    @InjectRepository(Accrual) private readonly accruals: Repository<Accrual>,
+    @InjectRepository(Payout) private readonly payouts: Repository<Payout>,
   ) {}
 
   async submit(body: unknown, nowMs = Date.now()): Promise<SubmitResult> {
@@ -101,7 +114,61 @@ export class SubmissionService {
       order: {createdAt: "DESC", id: "DESC"},
       take: LIST_LIMIT,
     });
-    return {items: rows.map(toItem)};
+    const paid = await this.paidCounts(campaignId, rows);
+    return {items: withPaid(rows, paid)};
+  }
+
+  /**
+   * 프로젝트가 넘긴다(또는 되돌린다). 서명자가 그 캠페인을 예치한 지갑이어야 한다 (`campaign_state.brand`).
+   * 지급된 제출은 못 넘긴다 — 돈은 이미 나갔고, 참여자 화면에 '지급 안 됨' 이 뜨면 거짓이다.
+   */
+  async decide(body: unknown, nowMs = Date.now()): Promise<{ok: true; item: SubmissionItem}> {
+    const parsed = parseDecision(body, Math.floor(nowMs / 1000));
+    if (!parsed.ok) fail(parsed.code);
+    const input = parsed.value;
+    const row = await this.submissions.findOne({where: {id: input.id}});
+    if (!row) fail("no_submission");
+    const state = await this.campaignStates.findOne({where: {campaignId: row.campaignId}, select: {campaignId: true, brand: true}});
+    if (!state) fail("no_campaign");
+    let ok = false;
+    try {
+      ok = await verifyMessage({address: state.brand as `0x${string}`, message: decisionMessage(input), signature: input.signature});
+    } catch {
+      ok = false;
+    }
+    if (!ok) fail("bad_signature");
+    const [paidItem] = withPaid([row], await this.paidCounts(row.campaignId, [row]));
+    if (paidItem.status === "paid" && input.status === "rejected") fail("bad_input");
+    row.status = input.status;
+    row.reason = input.status === "rejected" ? input.reason.trim() : "";
+    row.resubmit = input.status === "rejected" ? input.resubmit : true;
+    row.decidedAt = new Date(nowMs);
+    await this.submissions.save(row);
+    return {ok: true, item: withPaid([row], await this.paidCounts(row.campaignId, [row]))[0]};
+  }
+
+  /** 사람 · 항목마다 체인에 적립된 건수 (v2 `Accrued` + v1 `Paid`) */
+  private async paidCounts(campaignId: number, rows: MissionSubmission[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    if (rows.length === 0) return out;
+    const who = [...new Set(rows.map((r) => r.address))];
+    for (const repo of [this.accruals, this.payouts] as Repository<Accrual | Payout>[]) {
+      const counted: Array<{term_id: number; influencer: string; n: string}> = await repo
+        .createQueryBuilder("a")
+        .select("a.term_id", "term_id")
+        .addSelect("a.influencer", "influencer")
+        .addSelect("COUNT(*)", "n")
+        .where("a.campaign_id = :campaignId", {campaignId})
+        .andWhere("a.influencer IN (:...who)", {who})
+        .groupBy("a.term_id")
+        .addGroupBy("a.influencer")
+        .getRawMany();
+      for (const c of counted) {
+        const k = `${c.term_id}:${c.influencer}`;
+        out.set(k, (out.get(k) ?? 0) + Number(c.n));
+      }
+    }
+    return out;
   }
 
   private async isSignedBy(input: SubmissionInput): Promise<boolean> {
@@ -138,7 +205,7 @@ export class SubmissionService {
   }
 }
 
-function toItem(r: MissionSubmission): SubmissionItem {
+function toItem(r: MissionSubmission, status: SubmissionItem["status"]): SubmissionItem {
   return {
     id: r.id,
     campaignId: r.campaignId,
@@ -147,5 +214,32 @@ function toItem(r: MissionSubmission): SubmissionItem {
     url: r.url,
     note: r.note,
     createdAt: Math.floor(r.createdAt.getTime() / 1000),
+    status,
+    reason: status === "rejected" ? r.reason : "",
+    /* 칸이 생기기 전 행(또는 칸이 빠진 조회)은 다시 낼 수 있는 것으로 본다 */
+    resubmit: r.resubmit !== false,
   };
+}
+
+/**
+ * 받은 건수만큼 **넘기지 않은** 오래된 제출부터 지급으로 본다. 결과는 들어온 순서 그대로 돌려준다.
+ * (넘긴 뒤 다시 지급한 경우 — 넘김이 이긴다. 프로젝트가 넘김을 되돌리면 지급으로 보인다)
+ */
+export function withPaid(rows: MissionSubmission[], paid: Map<string, number>): SubmissionItem[] {
+  const left = new Map(paid);
+  const status = new Map<string, SubmissionItem["status"]>();
+  const oldestFirst = [...rows].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || Number(a.id) - Number(b.id));
+  for (const r of oldestFirst) {
+    if (r.status === "rejected") {
+      status.set(r.id, "rejected");
+      continue;
+    }
+    const k = `${r.termId}:${r.address}`;
+    const n = left.get(k) ?? 0;
+    if (n > 0) {
+      left.set(k, n - 1);
+      status.set(r.id, "paid");
+    } else status.set(r.id, "pending");
+  }
+  return rows.map((r) => toItem(r, status.get(r.id) ?? "pending"));
 }

@@ -34,4 +34,22 @@ export class MissionSubmission {
 
   @Column({name: "created_at", type: "timestamptz", default: () => "CURRENT_TIMESTAMP"})
   createdAt: Date;
+
+  /**
+   * 프로젝트의 판정 — `pending`(대기) · `rejected`(넘김). 지급은 여기 적지 않는다: 체인 적립이 근거다
+   * (`SubmissionService.list` 가 적립 수로 가른다). 넘김은 프로젝트 지갑 서명으로만 바뀐다 (MISSION-GAPS.md C2)
+   */
+  @Column({type: "varchar", length: 12, default: "pending"})
+  status: string;
+
+  /** 넘긴 이유 — 참여자 미션 화면에 그대로 보인다. 프로젝트가 적은 문장이라 번역하지 않는다 */
+  @Column({type: "varchar", length: 300, default: ""})
+  reason: string;
+
+  /** 다시 낼 수 있나. 꺼져 있으면 참여자 화면이 '지급 안 됨' 으로 닫는다 */
+  @Column({type: "boolean", default: true})
+  resubmit: boolean;
+
+  @Column({name: "decided_at", type: "timestamptz", nullable: true})
+  decidedAt: Date | null;
 }

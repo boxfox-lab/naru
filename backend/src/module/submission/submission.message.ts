@@ -17,7 +17,9 @@ export type SubmissionErrorCode =
   | "no_campaign"
   | "no_term"
   | "too_many"
-  | "rate_limited";
+  | "rate_limited"
+  | "no_submission"
+  | "bad_reason";
 
 export interface SubmissionInput {
   campaignId: number;
@@ -120,4 +122,49 @@ export function parseFilter(q: Record<string, unknown>): Parsed<SubmissionFilter
     filter.address = q.address.toLowerCase();
   }
   return {ok: true, value: filter};
+}
+
+/* ───────────── 프로젝트의 판정 (MISSION-GAPS.md C2) ───────────── */
+
+export const REASON_MAX = 300;
+export type DecisionStatus = "rejected" | "pending";
+
+export interface DecisionInput {
+  id: string;
+  status: DecisionStatus;
+  reason: string;
+  resubmit: boolean;
+  issuedAt: number;
+  signature: `0x${string}`;
+}
+
+/**
+ * 넘김 서명 문안. **프로젝트 지갑**(캠페인을 예치한 지갑)이 서명한다 — web 과 나눠 가진 비밀이 없으니
+ * 누가 넘겼는지는 서명으로만 믿는다 (제출과 같은 이유). web 의 `lib/core/submission.ts` 와 한 글자도 달라선 안 된다.
+ */
+export function decisionMessage(i: Pick<DecisionInput, "id" | "status" | "reason" | "resubmit" | "issuedAt">): string {
+  return [
+    "NARU submission decision",
+    `submission: ${i.id}`,
+    `status: ${i.status}`,
+    `reason: ${i.reason}`,
+    `resubmit: ${i.resubmit ? "yes" : "no"}`,
+    `issued: ${i.issuedAt}`,
+  ].join("\n");
+}
+
+export function parseDecision(body: unknown, nowSec: number): Parsed<DecisionInput> {
+  if (typeof body !== "object" || body === null) return {ok: false, code: "bad_input"};
+  const b = body as Record<string, unknown>;
+  if (typeof b.id !== "string" || !/^\d{1,18}$/.test(b.id)) return {ok: false, code: "bad_input"};
+  if (b.status !== "rejected" && b.status !== "pending") return {ok: false, code: "bad_input"};
+  if (typeof b.resubmit !== "boolean") return {ok: false, code: "bad_input"};
+  if (typeof b.signature !== "string" || !HEX_RE.test(b.signature)) return {ok: false, code: "bad_input"};
+  if (typeof b.issuedAt !== "number" || !Number.isSafeInteger(b.issuedAt)) return {ok: false, code: "bad_input"};
+  const reason = typeof b.reason === "string" ? b.reason : "";
+  /* 줄바꿈은 서명 문안의 줄을 위조한다 — 한 줄만 받는다 */
+  if (reason.length > REASON_MAX || /[\u0000-\u001f\u007f]/.test(reason)) return {ok: false, code: "bad_reason"};
+  if (b.status === "rejected" && !reason.trim()) return {ok: false, code: "bad_reason"};
+  if (Math.abs(nowSec - b.issuedAt) > ISSUED_SKEW_SEC) return {ok: false, code: "stale"};
+  return {ok: true, value: {id: b.id, status: b.status, reason, resubmit: b.resubmit, issuedAt: b.issuedAt, signature: b.signature as `0x${string}`}};
 }

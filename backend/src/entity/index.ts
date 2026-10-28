@@ -7,3 +7,4 @@ export * from "./payout.entity";
 export * from "./campaign-state.entity";
 export * from "./mission-submission.entity";
 export * from "./deadline-extension.entity";
+export * from "./store.entity";

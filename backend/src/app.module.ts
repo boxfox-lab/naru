@@ -8,6 +8,7 @@ import {ChainModule} from "@module/chain/chain.module";
 import {IndexerModule} from "@module/indexer/indexer.module";
 import {ReadModule} from "@module/read/read.module";
 import {SubmissionModule} from "@module/submission/submission.module";
+import {StoreModule} from "@module/store/store.module";
 import {HealthController} from "./health.controller";
 
 @Module({
@@ -30,6 +31,7 @@ import {HealthController} from "./health.controller";
     IndexerModule,
     ReadModule,
     SubmissionModule,
+    StoreModule,
   ],
   controllers: [HealthController],
 })

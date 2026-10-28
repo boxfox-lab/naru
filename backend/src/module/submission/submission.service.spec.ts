@@ -1,7 +1,7 @@
 import {HttpException} from "@nestjs/common";
 import {privateKeyToAccount} from "viem/accounts";
 import {MAX_PER_PARTICIPANT, RATE_LIMIT_PER_MIN, SubmissionService} from "./submission.service";
-import {submissionMessage} from "./submission.message";
+import {decisionMessage, submissionMessage} from "./submission.message";
 import {SlidingWindowLimiter} from "./rate-limiter";
 
 /* 테스트 전용 키. 체인에 돈이 없다 */
@@ -19,10 +19,18 @@ async function signed(over: Partial<Body> = {}, signer = alice) {
   return {...b, address: signer.address, signature};
 }
 
-function setup(opts: {terms?: number | null; existingId?: string; count?: number} = {}) {
+/* 적립 수를 세는 저장소 흉내 — getRawMany 가 주는 줄을 정한다 */
+function counter(rows: Array<{term_id: number; influencer: string; n: string}> = []) {
+  const qb: any = {};
+  for (const m of ["select", "addSelect", "where", "andWhere", "groupBy", "addGroupBy"]) qb[m] = () => qb;
+  qb.getRawMany = async () => rows;
+  return {createQueryBuilder: () => qb};
+}
+
+function setup(opts: {terms?: number | null; existingId?: string; count?: number; brand?: string; accrued?: Array<{term_id: number; influencer: string; n: string}>} = {}) {
   const terms = opts.terms === undefined ? 2 : opts.terms;
   const campaignStates = {
-    findOne: jest.fn(async () => (terms === null ? null : {campaignId: 1_000_000, terms: Array.from({length: terms}, () => ({}))})),
+    findOne: jest.fn(async () => (terms === null ? null : {campaignId: 1_000_000, brand: opts.brand ?? alice.address.toLowerCase(), terms: Array.from({length: terms}, () => ({}))})),
   };
   const submissions = {
     findOne: jest.fn(async () => (opts.existingId ? {id: opts.existingId} : null)),
@@ -31,7 +39,7 @@ function setup(opts: {terms?: number | null; existingId?: string; count?: number
     save: jest.fn(async (row: object) => ({...row, id: "7"})),
     find: jest.fn(async () => [] as unknown[]),
   };
-  const svc = new SubmissionService(submissions as any, campaignStates as any);
+  const svc = new SubmissionService(submissions as any, campaignStates as any, counter(opts.accrued) as any, counter() as any);
   return {svc, submissions, campaignStates};
 }
 
@@ -175,7 +183,57 @@ describe("SubmissionService.list", () => {
       order: {createdAt: "DESC", id: "DESC"},
       take: 200,
     });
-    expect(res).toEqual({items: [{id: "2", campaignId: 5, termId: 1, address: "0xab", url: "https://a", note: "", createdAt: 1_800_000_000}]});
+    expect(res).toEqual({
+      items: [{id: "2", campaignId: 5, termId: 1, address: "0xab", url: "https://a", note: "", createdAt: 1_800_000_000, status: "pending", reason: "", resubmit: true}],
+    });
+  });
+
+  it("should mark the oldest submissions paid up to the number accrued on chain, skipping rejected ones", async () => {
+    const {svc, submissions} = setup({accrued: [{term_id: 1, influencer: "0xab", n: "1"}]});
+    const row = (id: string, ms: number, status = "pending") => ({id, campaignId: 5, termId: 1, address: "0xab", url: `https://a/${id}`, note: "", createdAt: new Date(ms), status, reason: status === "rejected" ? "캡처가 안 보여요" : "", resubmit: true});
+    submissions.find.mockResolvedValueOnce([row("3", 3000), row("2", 2000), row("1", 1000, "rejected")]);
+    const res = await svc.list({campaign: "5", term: "1"});
+    expect(res.items.map((i) => [i.id, i.status, i.reason])).toEqual([["3", "pending", ""], ["2", "paid", ""], ["1", "rejected", "캡처가 안 보여요"]]);
+  });
+});
+
+describe("SubmissionService.decide", () => {
+  async function decision(over: Partial<{id: string; status: "rejected" | "pending"; reason: string; resubmit: boolean; issuedAt: number}> = {}, signer = alice) {
+    const b = {id: "4", status: "rejected" as const, reason: "할 일과 다른 화면", resubmit: true, issuedAt: NOW, ...over};
+    return {...b, signature: await signer.signMessage({message: decisionMessage(b)})};
+  }
+  const stored = () => ({id: "4", campaignId: 1_000_000, termId: 0, address: "0xbb", url: "https://x/1", note: "", createdAt: new Date(NOW_MS - 1000), status: "pending", reason: "", resubmit: true, decidedAt: null});
+
+  it("should store a rejection signed by the campaign brand", async () => {
+    const {svc, submissions} = setup();
+    submissions.findOne.mockResolvedValueOnce(stored() as any);
+    const r = await svc.decide(await decision(), NOW_MS);
+    expect(r.item).toMatchObject({id: "4", status: "rejected", reason: "할 일과 다른 화면", resubmit: true});
+    expect(submissions.save).toHaveBeenCalledWith(expect.objectContaining({status: "rejected", reason: "할 일과 다른 화면"}));
+  });
+
+  it("should refuse a decision signed by anyone but the brand", async () => {
+    const {svc, submissions} = setup();
+    submissions.findOne.mockResolvedValueOnce(stored() as any);
+    expect(await codeOf(svc.decide(await decision({}, mallory), NOW_MS))).toEqual({status: 400, code: "bad_signature"});
+    expect(submissions.save).not.toHaveBeenCalled();
+  });
+
+  it("should require a one-line reason to reject", async () => {
+    const {svc} = setup();
+    expect(await codeOf(svc.decide(await decision({reason: ""}), NOW_MS))).toEqual({status: 400, code: "bad_reason"});
+    expect(await codeOf(svc.decide(await decision({reason: "a\nreason: forged"}), NOW_MS))).toEqual({status: 400, code: "bad_reason"});
+  });
+
+  it("should not reject a submission that was already paid on chain", async () => {
+    const {svc, submissions} = setup({accrued: [{term_id: 0, influencer: "0xbb", n: "1"}]});
+    submissions.findOne.mockResolvedValueOnce(stored() as any);
+    expect(await codeOf(svc.decide(await decision(), NOW_MS))).toEqual({status: 400, code: "bad_input"});
+  });
+
+  it("should answer no_submission for an unknown id", async () => {
+    const {svc} = setup();
+    expect(await codeOf(svc.decide(await decision(), NOW_MS))).toEqual({status: 404, code: "no_submission"});
   });
 });
 

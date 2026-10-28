@@ -1,11 +1,11 @@
 import {Module} from "@nestjs/common";
 import {TypeOrmModule} from "@nestjs/typeorm";
-import {CampaignState, MissionSubmission} from "@entity";
+import {Accrual, CampaignState, MissionSubmission, Payout} from "@entity";
 import {SubmissionController} from "./submission.controller";
 import {SubmissionService} from "./submission.service";
 
 @Module({
-  imports: [TypeOrmModule.forFeature([MissionSubmission, CampaignState])],
+  imports: [TypeOrmModule.forFeature([MissionSubmission, CampaignState, Accrual, Payout])],
   controllers: [SubmissionController],
   providers: [SubmissionService],
 })

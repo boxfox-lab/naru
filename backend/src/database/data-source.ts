@@ -2,7 +2,7 @@ import "reflect-metadata";
 import {DataSource} from "typeorm";
 /* `@config/env` 가 들여오는 순간 dotenv 를 돌린다. 그래서 여기서 다시 안 부른다 */
 import {DATABASE_URL} from "../config/env";
-import {Accrual, Attestation, CampaignState, Claim, Cursor, DeadlineExtension, Membership, MissionSubmission, Payout} from "../entity";
+import {Accrual, Attestation, CampaignState, Claim, Cursor, DeadlineExtension, KvEntry, Membership, MissionSubmission, Payout, StoreMember} from "../entity";
 
 /*
  * 마이그레이션 CLI 전용. Nest 가 안 떠 있어도 돈다.
@@ -12,7 +12,7 @@ import {Accrual, Attestation, CampaignState, Claim, Cursor, DeadlineExtension, M
 const AppDataSource = new DataSource({
   type: "postgres",
   url: DATABASE_URL,
-  entities: [Accrual, Attestation, CampaignState, Claim, Cursor, DeadlineExtension, Membership, MissionSubmission, Payout],
+  entities: [Accrual, Attestation, CampaignState, Claim, Cursor, DeadlineExtension, KvEntry, Membership, MissionSubmission, Payout, StoreMember],
   migrations: [__dirname + "/migrations/*.{ts,js}"],
   migrationsTableName: "migrations",
   synchronize: false,

@@ -18,6 +18,13 @@ export class SubmissionController {
     return this.submissions.submit(body);
   }
 
+  /** 넘김 · 되돌림 — 프로젝트 지갑 서명 (MISSION-GAPS.md C2) */
+  @Post("decide")
+  @HttpCode(200)
+  decide(@Body() body: unknown) {
+    return this.submissions.decide(body);
+  }
+
   /** 공개 읽기. 링크는 어차피 공개 게시물이다 */
   @Get()
   list(@Query() query: Record<string, unknown>) {

@@ -73,6 +73,21 @@ v2 2.1.0 의 `DeadlineExtended`. 체인에는 지금 마감만 있어 web 이 �
 서명을 이 서버가 직접 확인한다 (web 과 공유 비밀이 없다). 제출은 지급 근거가 아니다 — 지급은 프로젝트가
 web 관리 화면에서 한다. 서명 문장은 web 의 `lib/core/submission.ts` 와 한 글자도 달라선 안 된다.
 
+### web 서버 상태 (`/v1/store`, 2026-10-28 · MISSION-GAPS.md D2)
+
+재시작하면 잊던 것을 여기 둔다 — 초대 재시도 대기열(`referral-retry`) · 캠페인 참여 전 가입(`pending-join`) ·
+봇을 넣은 텔레그램 그룹(`tg-group`) · 퀴즈 오답 시각(`quiz`) · 매일 체크인 하루 인원(`daily`).
+표는 둘이다: `kv_store`(이름공간 · 열쇠 → JSON · 만료) 와 `store_member`(묶음의 구성원 — 상한이 있는 넣기는 묶음을
+advisory lock 으로 잠그고 센다. 동시 10건에 상한 3 → 정확히 3건, 로컬 실측).
+⚠️ **쓰는 사람을 확인하지 않는다** — `127.0.0.1` 에만 붙는다는 것이 전부다. 그래서 돈의 근거는 두지 않는다:
+여기 값은 거르는 쪽(하루 인원 · 오답)이거나 다시 해 볼 일이고, 적립 여부 · 상한은 체인이 마지막에 판정한다.
+
+### 제출 판정 (`POST /v1/submissions/decide`, C2)
+
+프로젝트 확인 미션의 제출을 **넘긴다**(사유 · 다시 낼 수 있나). 프로젝트 지갑(캠페인 `brand`)의 서명만 받는다 — 제출과
+같은 이유로 web 과 나눈 비밀이 없다. `paid` 는 적지 않는다: 그 사람이 그 항목에서 체인에 적립된 건수만큼 오래된 제출부터
+지급으로 본다(`withPaid`). 서명 문안은 web `lib/core/submission.ts` 의 `decisionMessage` 와 같아야 한다.
+
 ## 옮기는 중
 
 `web/lib/chain/onchain.ts` 의 구간 쪼개기·쿼터 대기 로직을 `src/module/chain/`
