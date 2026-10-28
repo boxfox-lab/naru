@@ -31,6 +31,7 @@ export default function LocaleBanner() {
   }, [active]);
 
   if (!suggest) return null;
+  const onMeTabs = /^\/me(\/|$)/.test(router.pathname);
 
   const t = dictOf(suggest).common.localeHint;
 
@@ -54,22 +55,19 @@ export default function LocaleBanner() {
       aria-label={t.cta}
       className={cx(
         /*
-         * 좁은 화면에서는 바닥에서 한 뼘 띄운다 — `/me/…` 의 하단 탭
-         * (`components/me/MeShell.tsx`, `sm:hidden`)이 바닥을 차지하고 있어서
-         * 붙여 두면 탭을 덮는다. 넓은 화면에는 그 탭이 없어 오른쪽 아래에 붙인다.
+         * 화면 아래 가운데 띠 한 줄 (MISSION-GAPS.md A3 · 피그마 N1). 전에는 카드 모양으로 떠서 모바일에선
+         * 프로젝트 페이지의 `지갑 연결` 버튼을, 데스크톱에선 오른쪽 열 순위표를 덮었다. 띠는 높이가 한 줄이라
+         * 덮는 것이 거의 없고, 페이지들이 바닥에 여백을 둔다.
+         * `/me/…` 는 좁은 화면 하단 탭(`components/me/MeShell.tsx`, `sm:hidden`)이 바닥을 차지해 그 위로 띄운다.
          */
-        "fixed inset-x-3 bottom-[calc(4.25rem+env(safe-area-inset-bottom))] z-50",
-        "sm:inset-x-auto sm:right-4 sm:bottom-4 sm:max-w-sm",
-        "flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3",
-        "shadow-[0_16px_40px_-16px_rgba(13,40,24,0.45)]",
+        "fixed left-1/2 z-50 -translate-x-1/2",
+        onMeTabs ? "bottom-[calc(4.25rem+env(safe-area-inset-bottom))] sm:bottom-4" : "bottom-[calc(0.75rem+env(safe-area-inset-bottom))] sm:bottom-6",
+        "flex w-max max-w-[calc(100vw-24px)] items-center gap-3 rounded-full bg-fg py-2 pr-2 pl-5 text-white",
+        "shadow-[0_16px_40px_-16px_rgba(13,40,24,0.55)]",
       )}
     >
-      <p className="min-w-0 flex-1 text-[13px] leading-snug text-muted">{t.body}</p>
-      <button
-        type="button"
-        onClick={accept}
-        className="shrink-0 rounded-full bg-fg px-3.5 py-1.5 text-[13px] font-semibold whitespace-nowrap text-ink transition-colors hover:bg-fg/90"
-      >
+      <p className="min-w-0 truncate text-[13px] leading-snug text-white/85">{t.body}</p>
+      <button type="button" onClick={accept} className="shrink-0 text-[13px] font-bold whitespace-nowrap text-white hover:underline">
         {t.cta}
       </button>
       <button
@@ -77,7 +75,7 @@ export default function LocaleBanner() {
         onClick={dismiss}
         aria-label={t.dismiss}
         title={t.dismiss}
-        className="-mr-1 shrink-0 rounded-full p-1.5 text-dim transition-colors hover:bg-fg/5 hover:text-fg"
+        className="shrink-0 rounded-full p-1.5 text-white/70 transition-colors hover:bg-white/10 hover:text-white"
       >
         <svg viewBox="0 0 12 12" className="size-3" fill="none" aria-hidden>
           <path d="m3 3 6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
