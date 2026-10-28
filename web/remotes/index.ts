@@ -410,11 +410,17 @@ export function submitMissionWork(args: {campaignId: number; termId: number; url
   return post<{ok: boolean; code?: string; id?: string; duplicate?: boolean}>("/api/mission/submissions", args);
 }
 
-export async function readMissionSubmissions(campaignId: number, termId?: number) {
+export async function readMissionSubmissions(campaignId: number, termId?: number, address?: string) {
   const q = new URLSearchParams({campaign: String(campaignId)});
   if (termId !== undefined) q.set("term", String(termId));
+  if (address) q.set("address", address);
   const r = await fetch(`/api/mission/submissions?${q}`).catch(() => null);
   return ((await r?.json().catch(() => null)) ?? {ok: false}) as {items?: import("@/lib/core/submission").SubmissionRow[]; ok?: boolean; code?: string};
+}
+
+/** 넘김 · 되돌림 (MISSION-GAPS.md C2) — 프로젝트 지갑 서명을 그대로 넘긴다 */
+export function decideSubmission(args: {id: string; status: "rejected" | "pending"; reason: string; resubmit: boolean; issuedAt: number; signature: string}) {
+  return post<{ok: boolean; code?: string; item?: import("@/lib/core/submission").SubmissionRow}>("/api/mission/submissions?decide=1", args);
 }
 
 export function claimFarcasterMission(args: {campaignId: number; termId: number}) {

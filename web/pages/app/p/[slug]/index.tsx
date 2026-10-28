@@ -5,23 +5,22 @@ import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import Header from "@/components/Header";
 import {OwnerGate, useOwnedProject} from "@/components/project/OwnerGate";
 import {emptyDraft, MissionEditor, TemplatePicker} from "@/components/project/MissionEditor";
-import {Button, Field, Input, Select, cx} from "@/components/ui";
+import {Button, cx} from "@/components/ui";
 import {MissionIcon} from "@/components/project/MissionIcon";
 import {seasonStats} from "@/lib/core/seasonStats";
 import {getInjectedProvider, isV2} from "@/lib/chain";
 import {WALLET_REJECTED, addMissionTerm, extendDeadline, publishCampaignMeta, refundSeason, topUpTerm} from "@/lib/chain/fund";
 import {ExtendDeadlineModal} from "@/components/project/ExtendDeadlineModal";
+import {ReviewPanel} from "@/components/project/ReviewPanel";
 import {errorText, onChainToken, readPending, ruleCopy, useSigner, writePending, type PendingSeason} from "@/components/project/admin";
 import {draftToTerm, type MissionDraft} from "@/lib/core/catalog";
 import type {Project} from "@/lib/core/project";
 import {amountText, formatUnits, resolveToken} from "@/lib/core/tokens";
 import type {Campaign} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
-import {fetchChainCampaigns, grantMission, readMissionSubmissions} from "@/remotes";
+import {fetchChainCampaigns, readMissionSubmissions} from "@/remotes";
 import {readCampaign, readRefunded, readTerms} from "@/lib/chain/onchain";
-import type {SubmissionRow} from "@/lib/core/submission";
 import {safeHttpUrl} from "@/lib/utils/url";
-import {apiErrorText} from "@/lib/i18n/format";
 
 /**
  * 프로젝트 관리 — `/app/p/[slug]` (PROJECT-PAGES.md §6.4 · R-P5 · R-P9 · R-A3~A5).
@@ -228,7 +227,7 @@ function numOnly(c: Campaign, krw: number) {
   return text.endsWith(` ${token.symbol}`) ? text.slice(0, -token.symbol.length - 1) : text;
 }
 
-function Modal({title, onClose, children}: {title: string; onClose: () => void; children: React.ReactNode}) {
+function Modal({title, onClose, children, wide}: {title: string; onClose: () => void; children: React.ReactNode; wide?: boolean}) {
   const D = useT().project.admin.dash;
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -238,7 +237,7 @@ function Modal({title, onClose, children}: {title: string; onClose: () => void; 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-6" role="dialog" aria-modal="true">
       <button aria-label={D.close} tabIndex={-1} className="absolute inset-0 cursor-default bg-fg/35" onClick={onClose} />
-      <div className="rise relative max-h-[90vh] w-full overflow-y-auto rounded-t-[28px] bg-surface p-6 sm:max-w-[480px] sm:rounded-[28px]">
+      <div className={cx("rise relative max-h-[90vh] w-full overflow-y-auto rounded-t-[28px] bg-surface p-6 sm:rounded-[28px]", wide ? "sm:max-w-[960px]" : "sm:max-w-[480px]")}>
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-[18px] font-bold text-fg">{title}</h2>
           <button onClick={onClose} aria-label={D.close} className="flex size-9 items-center justify-center rounded-full bg-surface-2 text-muted hover:text-fg">
@@ -312,22 +311,23 @@ function SeasonPanel({
     return `${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
   };
 
-  /* 들어온 제출 수 — 지급한 제출도 남아 있다(넘김 · 지급 상태는 아직 없다 · §2.6). 그래서 "검토 대기" 가 아니라 "제출" 로 센다 */
+  /* 검토 대기 수 — 지급(체인 적립으로 가른다) · 넘김을 뺀 것 (MISSION-GAPS.md C2). 옛 색인 서버는 상태가 없어 전부 대기로 센다 */
   useEffect(() => {
     if (manual < 0) return;
     let live = true;
     void readMissionSubmissions(c.onchainId!).then((r) => {
       if (!live || !r.items) return;
+      const waiting = r.items.filter((it) => (it.status ?? "pending") === "pending");
       const per: Record<number, number> = {};
-      for (const it of r.items) per[it.termId] = (per[it.termId] ?? 0) + 1;
+      for (const it of waiting) per[it.termId] = (per[it.termId] ?? 0) + 1;
       setSubs(per);
-      onSubmissions(r.items.length);
+      onSubmissions(waiting.length);
     });
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [c.onchainId, manual]);
+  }, [c.onchainId, manual, review]);
 
   useEffect(() => {
     if (!ask) return;
@@ -523,14 +523,15 @@ function SeasonPanel({
       ) : null}
       {review !== null ? (
         <Modal
-          title={t.project.template.manual}
+          wide
+          title={A.review.title(t.project.template.manual)}
           onClose={() => {
             /* 지급했으면 완료 수 · 남은 예산이 바뀐다 */
             setReview(null);
             onChanged();
           }}
         >
-          <GrantPanel c={c} initialTerm={review} />
+          <ReviewPanel c={c} initialTerm={review} owner={owner} />
         </Modal>
       ) : null}
     </article>
@@ -625,100 +626,6 @@ function PastSeason({c, left, owner, onChanged}: {c: Campaign; left: number; own
       </div>
       {note ? <p className={`mt-2 text-[12px] ${note.ok ? "text-tide" : note.soft ? "text-dim" : "text-alert"}`}>{note.text}</p> : null}
     </li>
-  );
-}
-
-/**
- * 프로젝트 확인 미션 지급 — 확인한 참여자에게 준다 (`/api/mission/grant`).
- * 서버가 세션 지갑이 이 시즌을 예치한 지갑인지 본다. 지갑 서명은 필요 없다 — 발급 · 가스는 어테스터가 낸다.
- */
-function GrantPanel({c, initialTerm}: {c: Campaign; initialTerm?: number}) {
-  const t = useT();
-  const A = t.project.admin;
-  const manual = c.terms.flatMap((x, i): number[] => (x.mission?.template === "manual" ? [i] : []));
-  const [termId, setTermId] = useState(initialTerm ?? manual[0]);
-  const [to, setTo] = useState("");
-  const [ref, setRef] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<{ok: boolean; text: string} | null>(null);
-  const task = (i: number) => String(c.terms[i]?.mission?.params.task ?? "").slice(0, 40);
-  /* 들어온 제출 — 색인 서버의 공개 목록. 지급한 사람을 지우지는 않는다(지급 여부는 체인이 막는다) */
-  const [subs, setSubs] = useState<SubmissionRow[] | null | "error">(null);
-  useEffect(() => {
-    let live = true;
-    readMissionSubmissions(c.onchainId!, termId).then((r) => live && setSubs(r.items ?? "error"));
-    return () => {
-      live = false;
-    };
-  }, [c.onchainId, termId, note]);
-  const grant = async (who: string, why: string) => {
-    setBusy(true);
-    setNote(null);
-    const r = await grantMission({campaignId: c.onchainId!, termId, to: who, ref: why || undefined});
-    setBusy(false);
-    if (r.status === "paid" && r.recipient) {
-      setTo("");
-      setRef("");
-      setNote({ok: true, text: A.granted(r.recipient)});
-    } else {
-      setNote({ok: false, text: apiErrorText(t, r, r.status)});
-    }
-  };
-  return (
-    <div className="mt-4">
-      <p className="text-[14px] font-bold text-fg">{A.grantTitle}</p>
-      <p className="mt-1 text-[12px] text-dim">{A.grantHow}</p>
-      <div className="mt-3 space-y-3">
-        {manual.length > 1 ? (
-          <Field label={A.grantMission}>
-            <Select value={termId} onChange={(e) => setTermId(Number(e.target.value))}>
-              {manual.map((i) => (
-                <option key={i} value={i}>
-                  #{i + 1} {task(i)}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        ) : null}
-        {subs === "error" ? <p className="text-[12px] text-dim">{A.submissionsUnreadable}</p> : null}
-        {Array.isArray(subs) ? (
-          <div>
-            <p className="text-[12px] font-bold text-muted">{subs.length ? A.submissionsTitle(subs.length) : A.submissionsEmpty}</p>
-            <ul className="mt-1 max-h-64 space-y-1 overflow-y-auto">
-              {subs.map((s) => (
-                <li key={s.id} className="flex items-center justify-between gap-2 text-[12px]">
-                  <span className="min-w-0 truncate text-muted">
-                    {s.address.slice(0, 6)}…{s.address.slice(-4)} ·{" "}
-                    <a href={safeHttpUrl(s.url) ?? "#"} target="_blank" rel="noreferrer noopener" className="text-tide">
-                      {s.url}
-                    </a>
-                    {s.note ? ` · ${s.note}` : ""}
-                  </span>
-                  {/* 이름대로 그 자리에서 지급한다. 전에는 아래 칸만 채워서, 누르고 끝난 줄 알았다 (2026-10-22 QA) */}
-                  <button type="button" disabled={busy} className="shrink-0 font-bold text-tide disabled:text-dim" onClick={() => void grant(s.address, s.url)}>
-                    {A.grantThis}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        ) : null}
-        <Field label={A.grantTo}>
-          <Input value={to} placeholder="0x… / @handle" onChange={(e) => setTo(e.target.value)} />
-        </Field>
-        <Field label={A.grantRef}>
-          <Input value={ref} maxLength={200} onChange={(e) => setRef(e.target.value)} />
-        </Field>
-        <Button
-          size="sm"
-          disabled={busy || !to.trim()}
-          onClick={() => void grant(to.trim(), ref.trim())}
-        >
-          {busy ? A.granting : A.grant}
-        </Button>
-        {note ? <p className={`text-[12px] ${note.ok ? "text-tide" : "text-alert"}`}>{note.text}</p> : null}
-      </div>
-    </div>
   );
 }
 

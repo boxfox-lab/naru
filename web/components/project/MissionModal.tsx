@@ -6,7 +6,7 @@ import {chainAddressUrl, evmChain} from "@/lib/chain/evmChains";
 import {ensureWalletProvider} from "@/lib/chain/walletConnect";
 import {dailyKey, replyTarget, tweetDraft} from "@/lib/core/mission";
 import {campaignEnd} from "@/lib/core/seasonStats";
-import {submissionMessage} from "@/lib/core/submission";
+import {submissionMessage, type SubmissionRow} from "@/lib/core/submission";
 import {formatUnits, resolveToken} from "@/lib/core/tokens";
 import type {Mission} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
@@ -21,6 +21,7 @@ import {
   claimTxMission,
   joinCampaign,
   linkTelegram,
+  readMissionSubmissions,
   requestPayout,
   submitMissionWork,
   type MissionStatusResponse,
@@ -293,6 +294,7 @@ export function MissionModal({mission: ref, viewer, next}: {mission: MissionRef;
             {mission.template !== "referral" && !done && state.kind !== "progress" && state.kind !== "invited" ? <Chip>{P.perPerson(term.perPerson)}</Chip> : null}
             {/* 남은 자리 — 1인 N회 다음에. 소진·잠김이면 숨긴다 (v2: 잠김 모달엔 자리 칩이 없다) */}
             {!done && state.kind !== "exhausted" && state.kind !== "locked" ? <Chip>{M.slotsLeft(slotsLeft(ref))}</Chip> : null}
+            {mission.template === "daily_checkin" ? <Chip dot>{M.dailyLeft(Math.max(0, Math.ceil((campaignEnd(campaign) - Date.now()) / 86_400_000)))}</Chip> : null}
             {mission.template === "tweet" && viewer.inviter && !done ? (
               <Chip tone="warn" dot>
                 {M.inviterChip(viewer.inviter)}
@@ -384,7 +386,7 @@ function Body({mission: ref, viewer, state, next}: {mission: MissionRef; viewer:
     case "farcaster":
       return <FarcasterBody id={id} termId={termId} mission={mission} viewer={viewer} />;
     case "manual":
-      return <ManualBody id={id} termId={termId} mission={mission} />;
+      return <ManualBody id={id} termId={termId} mission={mission} viewer={viewer} />;
     case "daily_checkin":
       return <DailyBody mission={ref} viewer={viewer} state={state} next={next} />;
   }
@@ -1096,7 +1098,6 @@ function DailyBody({mission: ref, viewer, state, next}: {mission: MissionRef; vi
 
   const DAY = 86_400_000;
   const start = ref.campaign.createdAt;
-  const end = campaignEnd(ref.campaign);
   /* 오늘에서 거꾸로 7칸, 첫날 앞으로는 가지 않는다 */
   const cells: {key: string; label: string; isToday: boolean}[] = [];
   for (let i = 6; i >= 0; i--) {
@@ -1109,9 +1110,6 @@ function DailyBody({mission: ref, viewer, state, next}: {mission: MissionRef; vi
 
   return (
     <>
-      <div className="mt-3 px-6 sm:px-7">
-        <Chip dot>{M.dailyLeft(Math.max(0, Math.ceil((end - Date.now()) / DAY)))}</Chip>
-      </div>
       <Section title={M.dailyCount(n)} hint={M.dailyFrom(`${first.slice(4, 6)}.${first.slice(6)}`)}>
         <ol className="grid grid-cols-7 gap-1.5 rounded-[18px] bg-surface-2 px-3 py-4">
           {cells.map((c) => {
@@ -1246,11 +1244,23 @@ function FarcasterBody({id, termId, mission, viewer}: {id: number; termId: numbe
  * 프로젝트 확인 미션 제출 — 지갑으로 서명해 낸다. 서명은 색인 서버가 직접 확인한다 (`/api/mission/submissions`).
  * 적립은 프로젝트가 관리 화면에서 한다 — 여기서는 "냈다" 까지다.
  */
-function ManualBody({id, termId, mission}: {id: number; termId: number; mission: Mission}) {
+function ManualBody({id, termId, mission, viewer}: {id: number; termId: number; mission: Mission; viewer: Viewer}) {
   const t = useT();
   const A = t.project.act;
   const M = t.project.modal;
   const [url, setUrl] = useState("");
+  /* 내가 낸 것 — 대기 · 지급 · 넘김(사유). 프로젝트가 넘기면 그 이유가 여기 그대로 보인다 (MISSION-GAPS.md C2) */
+  const me = viewer.status?.session?.address ?? "";
+  const [mine, setMine] = useState<SubmissionRow[] | null>(null);
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    if (!me) return;
+    let live = true;
+    void readMissionSubmissions(id, termId, me).then((r) => live && setMine(r.items ?? null));
+    return () => {
+      live = false;
+    };
+  }, [id, termId, me, reload]);
   const [memo, setMemo] = useState("");
   const {busy, run} = useBusy();
   const [note, setNote] = useState<{ok: boolean; text: string} | null>(null);
@@ -1270,6 +1280,7 @@ function ManualBody({id, termId, mission}: {id: number; termId: number; mission:
           setNote({ok: true, text: r.duplicate ? A.submittedDup : A.submitted});
           setUrl("");
           setMemo("");
+          setReload((n) => n + 1);
         } else setNote({ok: false, text: apiErrorText(t, r, r.code ?? "")});
       } catch (err) {
         const code = (err as {code?: number | string})?.code;
@@ -1281,6 +1292,28 @@ function ManualBody({id, termId, mission}: {id: number; termId: number; mission:
       {task ? (
         <Section title={M.taskTitle} hint={M.taskHint}>
           <p className="rounded-[18px] bg-surface-2 px-4 py-3.5 text-[14px] leading-relaxed whitespace-pre-line text-fg">{task}</p>
+        </Section>
+      ) : null}
+      {mine && mine.length > 0 ? (
+        <Section title={M.mySubmissions} hint={M.subCount(mine.length)}>
+          <ul className="space-y-2.5">
+            {mine.map((x) => {
+              const st = x.status ?? "pending";
+              return (
+                <li key={x.id} className="rounded-[18px] bg-surface-2 px-4 py-3">
+                  <div className="flex items-center gap-2">
+                    <a href={safeHttpUrl(x.url) ?? "#"} target="_blank" rel="noreferrer noopener" className="min-w-0 flex-1 truncate font-mono text-[12px] text-fg hover:underline">
+                      {x.url.replace(/^https?:\/\//, "")}
+                    </a>
+                    <Chip tone={st === "paid" ? "good" : st === "rejected" ? "bad" : "info"} dot>
+                      {st === "paid" ? M.subPaid : st === "rejected" ? (x.resubmit === false ? M.subFinal : M.subAgain) : M.subPending}
+                    </Chip>
+                  </div>
+                  {st === "rejected" && x.reason ? <p className="mt-2 text-[13px] text-fg">{x.reason}</p> : null}
+                </li>
+              );
+            })}
+          </ul>
         </Section>
       ) : null}
       <Section title={note?.ok ? M.reviewTitle : M.submitTitle}>
