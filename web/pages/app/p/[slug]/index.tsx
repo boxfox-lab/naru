@@ -8,8 +8,9 @@ import {emptyDraft, MissionEditor, TemplatePicker} from "@/components/project/Mi
 import {Button, Field, Input, Select, cx} from "@/components/ui";
 import {MissionIcon} from "@/components/project/MissionIcon";
 import {seasonStats} from "@/lib/core/seasonStats";
-import {getInjectedProvider} from "@/lib/chain";
-import {WALLET_REJECTED, addMissionTerm, publishCampaignMeta, refundSeason, topUpTerm} from "@/lib/chain/fund";
+import {getInjectedProvider, isV2} from "@/lib/chain";
+import {WALLET_REJECTED, addMissionTerm, extendDeadline, publishCampaignMeta, refundSeason, topUpTerm} from "@/lib/chain/fund";
+import {ExtendDeadlineModal} from "@/components/project/ExtendDeadlineModal";
 import {errorText, onChainToken, readPending, ruleCopy, useSigner, writePending, type PendingSeason} from "@/components/project/admin";
 import {draftToTerm, type MissionDraft} from "@/lib/core/catalog";
 import type {Project} from "@/lib/core/project";
@@ -53,7 +54,7 @@ export default function ProjectDashboard() {
    * 방금 tx 를 낸 시즌의 숫자 — 체인에서 바로 읽은 값. 목록은 색인기(`campaign_state`, 30초 틱 + 확정 대기)에서 오므로
    * 충전 직후 다시 읽어도 한동안 옛 예산이 보였다(같은 충전을 또 누르게 된다 · 2026-10-22 QA). 색인기가 따라잡을 동안만 덮어쓴다.
    */
-  const [fresh, setFresh] = useState<Record<number, {at: number; funded: number; released: number; terms: {budget: number; spent: number}[]}>>({});
+  const [fresh, setFresh] = useState<Record<number, {at: number; funded: number; released: number; deadlineAt: number; terms: {budget: number; spent: number}[]}>>({});
   const freshen = useCallback((c: Campaign) => {
     const id = c.onchainId;
     if (id === undefined) return;
@@ -62,7 +63,7 @@ export default function ProjectDashboard() {
       if (!on) return;
       const terms = await readTerms(id, on.termCount, decimals);
       if (terms.length !== on.termCount) return;
-      setFresh((m) => ({...m, [id]: {at: Date.now(), funded: on.funded, released: on.released, terms: terms.map((x) => ({budget: x.budget, spent: x.spent}))}}));
+      setFresh((m) => ({...m, [id]: {at: Date.now(), funded: on.funded, released: on.released, deadlineAt: on.deadline * 1000, terms: terms.map((x) => ({budget: x.budget, spent: x.spent}))}}));
     });
   }, []);
   const changed = (c: Campaign) => () => {
@@ -88,7 +89,7 @@ export default function ProjectDashboard() {
     const f = c.onchainId !== undefined ? fresh[c.onchainId] : undefined;
     if (!f || now - f.at > FRESH_MS) return c;
     /* 새로 더한 미션은 메타가 붙어야 그릴 수 있다 — 있는 줄만 덮는다 */
-    return {...c, funded: f.funded, released: f.released, terms: c.terms.map((x, i) => (f.terms[i] ? {...x, ...f.terms[i]} : x))};
+    return {...c, funded: f.funded, released: f.released, deadlineAt: f.deadlineAt, terms: c.terms.map((x, i) => (f.terms[i] ? {...x, ...f.terms[i]} : x))};
   });
   const live = shown.filter((c) => seasonStats(c, now).active);
   const ended = shown.filter((c) => !seasonStats(c, now).active);
@@ -297,6 +298,7 @@ function SeasonPanel({
   const [adding, setAdding] = useState<MissionDraft | null>(null);
   const [topUp, setTopUp] = useState<number | null>(null);
   const [review, setReview] = useState<number | null>(null);
+  const [extending, setExtending] = useState(false);
   /* 미션(항목)별 제출 수 — 확인 미션이 둘이면 각자 센다 */
   const [subs, setSubs] = useState<Record<number, number>>({});
   const st = seasonStats(c);
@@ -360,8 +362,16 @@ function SeasonPanel({
             {D.active}
           </span>
         </div>
-        <span className="tnum text-[13px] text-dim">
-          {date(c.createdAt)} – {date(st.end)} · {token.symbol}
+        <span className="flex items-center gap-4">
+          <span className="tnum text-[13px] text-dim">
+            {date(c.createdAt)} – {date(st.end)} · {token.symbol}
+          </span>
+          {/* v2 2.1.0 부터 — v1 에는 늘리는 함수가 없다 */}
+          {c.onchainId !== undefined && isV2(c.onchainId) ? (
+            <button onClick={() => setExtending(true)} className="text-[14px] font-bold text-fg hover:text-tide">
+              {D.extend.open}
+            </button>
+          ) : null}
         </span>
       </div>
 
@@ -417,7 +427,9 @@ function SeasonPanel({
           <tbody>
             {c.terms.map((term, i) => {
               const x = st.terms[i];
-              const name = term.mission ? t.project.template[term.mission.template] : term.label;
+              /* 기준이 게시 유지인 초대는 '친구 유지 보너스' — 같은 '친구 초대' 가 두 줄로 보였다 */
+              const keepRef = term.mission?.template === "referral" && c.terms[term.mission.params.source as number]?.mission?.template === "keep_post";
+              const name = term.mission ? (keepRef ? t.project.referralKeep.title : t.project.template[term.mission.template]) : term.label;
               return (
                 <tr key={term.id}>
                   <td className="py-2.5">
@@ -484,6 +496,22 @@ function SeasonPanel({
           onClose={() => setTopUp(null)}
           onTopUp={async (amount) => {
             if (await run((account) => topUpTerm(getInjectedProvider(), account, onChainToken(c), topUp, amount))) setTopUp(null);
+          }}
+        />
+      ) : null}
+      {extending ? (
+        <ExtendDeadlineModal
+          c={c}
+          busy={busy}
+          onClose={() => setExtending(false)}
+          onExtend={async (sec) => {
+            if (await run((account) => extendDeadline(getInjectedProvider(), account, onChainToken(c), sec))) setExtending(false);
+          }}
+          onTopUp={() => {
+            setExtending(false);
+            /* 남은 예산이 가장 적은 미션부터 — 충전은 미션마다다 */
+            const lowest = st.terms.filter((x) => c.terms[x.termId].mission && c.terms[x.termId].mission!.template !== "manual").sort((a, b) => a.left - b.left)[0];
+            if (lowest) setTopUp(lowest.termId);
           }}
         />
       ) : null}

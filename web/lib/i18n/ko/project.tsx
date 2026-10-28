@@ -165,6 +165,27 @@ export const project = {
       addCount: "더할 건수",
       topUpAmount: "충전할 양",
       topUpButton: "충전 · 서명 2번",
+      /** 마감 늘리기 (MISSION-GAPS.md C1 · 피그마 N6b) — 서명 한 번. 충전은 링크로 따로 */
+      extend: {
+        open: "마감 늘리기",
+        title: "마감 늘리기",
+        plus: (days: number) => `+${days}일`,
+        fitBudget: (date: string) => `예산 맞춤 ${date}`,
+        pick: "날짜 고르기",
+        now: "지금 마감",
+        next: "새 마감",
+        left: "남은 예산",
+        nowValue: (date: string, days: number) => `${date} (D-${days})`,
+        nextValue: (date: string, days: number) => `${date} (+${days}일)`,
+        shortTitle: (date: string) => `${date} 까지 가기엔 예산이 모자라요`,
+        shortLead: (perDay: string, runOut: string) => `지금까지 하루 평균 ${perDay} 이면 ${runOut} 부터 참여자 화면에 '예산 소진' 으로 떠요.`,
+        topUpLink: (amount: string) => `약 ${amount} 충전하기 ›`,
+        final: (date: string) => `${date} 로 늘리면 다시 당길 수 없어요. 서명 한 번.`,
+        cancel: "취소",
+        confirm: (date: string) => `${date} 까지 늘리기`,
+        notLater: "지금 마감보다 늦은 날을 골라 주세요.",
+        done: (date: string) => `마감을 ${date} 로 늘렸어요.`,
+      },
     },
     /** 새 시즌 3단계 (SCREENS-PROJECT.md §2.3 · 피그마 89:99 · 89:302 · 89:493) */
     season: {
