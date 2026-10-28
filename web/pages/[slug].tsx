@@ -474,7 +474,8 @@ function SeasonSection({c, refs, states, viewer, showHeader}: {c: Campaign; refs
         </div>
       ) : null}
 
-      <ul className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+      {/* 2열 (🖥 대시보드 v2). 3열이면 `+500 / 명 NPT` 배지가 칩을 밀어 화살표와 겹쳤다 (MISSION-GAPS.md A1) */}
+      <ul className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
         {refs.map((r) => (
           <MissionCard key={missionKey(r)} mission={r} state={states.get(missionKey(r))!} viewer={viewer} />
         ))}
@@ -536,8 +537,8 @@ function MissionCard({mission: ref, state, viewer}: {mission: MissionRef; state:
       >
         <p className={cx("text-[16px] font-extrabold tracking-[-0.01em]", off ? "text-dim" : "text-fg")}>{name}</p>
         <p className={cx("mt-1.5 line-clamp-2 text-[12.5px] leading-relaxed", off ? "text-dim" : "text-muted")}>{desc}</p>
-        <div className="mt-auto flex items-center gap-2 pt-4">
-          <span className="a-pill">
+        <div className="mt-auto flex min-w-0 flex-wrap items-center gap-2 pt-4">
+          <span className="a-pill whitespace-nowrap">
             <span>
               +{num}
               {mission.template === "referral" ? ` ${P.page.perFriend}` : ""}
