@@ -386,3 +386,48 @@ export async function fetchEarnedFor(campaignId: number, who: string, v2: boolea
   requireBackfilled(data, v2 ? "escrow-v2" : "escrow", "지급 내역");
   return data.rows;
 }
+
+/* ─────────── 한 사람의 적립 · 받기 전부 (적립 내역 · MISSION-GAPS.md A11) ─────────── */
+
+export interface PersonEarned extends EarnedRow {
+  campaignId: number;
+  /** true = v2 적립(받기 전일 수 있다) · false = v1 지급(이미 지갑에 갔다) */
+  v2: boolean;
+}
+
+export interface PersonClaim {
+  token: string;
+  amountRaw: string;
+  blockNumber: string;
+  txHash: string;
+}
+
+/**
+ * 이 사람의 v1 지급 · v2 적립 · v2 받기 전부. 계정 단위다 — 받기가 토큰 단위라 다른 프로젝트 몫도 같이 나가므로
+ * 화면이 프로젝트로 자르면 숫자가 안 맞는다 (피그마 N4 검수). 쪽을 끝까지 따라간다(최대 20쪽 · 2만 건).
+ */
+export async function fetchPersonEarnings(who: string): Promise<{earned: PersonEarned[]; claims: PersonClaim[]}> {
+  const pages = async <T>(path: string, stream: string, what: string): Promise<T[]> => {
+    const out: T[] = [];
+    let after: string | null = null;
+    for (let page = 0; page < 20; page++) {
+      const data: {rows: (T & {id: string})[]; hasMore: boolean; nextAfterId: string | null} & IndexedAt = await get(
+        `${path}${path.includes("?") ? "&" : "?"}limit=1000${after ? `&afterId=${after}` : ""}`,
+      );
+      requireBackfilled(data, stream, what);
+      out.push(...data.rows);
+      if (!data.hasMore) return out;
+      after = data.nextAfterId;
+    }
+    throw new Error(`${what}이 2만 건을 넘는다 — 잘린 목록을 주지 않는다`);
+  };
+  const [v1, v2, claims] = await Promise.all([
+    pages<EarnedRow & {campaignId: number}>(`/v1/payouts?influencer=${who}`, "escrow", "지급 내역"),
+    pages<EarnedRow & {campaignId: number}>(`/v1/accruals?influencer=${who}`, "escrow-v2", "적립 내역"),
+    pages<PersonClaim>(`/v1/claims?who=${who}`, "escrow-v2", "받기 내역"),
+  ]);
+  return {
+    earned: [...v1.map((r) => ({...r, v2: false})), ...v2.map((r) => ({...r, v2: true}))],
+    claims,
+  };
+}

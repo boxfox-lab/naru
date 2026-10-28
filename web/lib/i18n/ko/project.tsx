@@ -423,6 +423,23 @@ export const project = {
     nav: {missions: "미션", rank: "순위", guide: "가이드"},
     navLogin: "로그인",
   },
+  /** 적립 내역 (MISSION-GAPS.md A11 · 피그마 N4) — 계정 전체 · 토큰별. 체인 적립 이벤트에서 */
+  earnings: {
+    title: "적립 내역",
+    eyebrow: (symbol: string) => `내 계정 · ${symbol}`,
+    allEarned: "모두 적립",
+    received: (amount: string) => `받음 ${amount}`,
+    waiting: (amount: string) => `받을 수 있음 ${amount}`,
+    chipWaiting: "받기 전",
+    chipReceived: "받음",
+    today: "오늘",
+    legacy: "콘텐츠 게시",
+    claimNote: (symbol: string) => `다른 프로젝트 ${symbol} 도 같이 받아요 · 가스는 NARU 가 내요`,
+    claimButton: (amount: string) => `받기 · ${amount}`,
+    empty: "아직 적립이 없어요. 미션을 끝내면 여기에 쌓여요.",
+    unreadable: "적립 내역을 지금 읽지 못했어요. 잠시 뒤 다시 열어 주세요.",
+    close: "닫기",
+  },
   /** 미션 모달 (`?m=<캠페인>-<항목>` · SCREENS-MISSION.md) */
   modal: {
     close: "닫기",

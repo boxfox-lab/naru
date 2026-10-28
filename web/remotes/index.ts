@@ -490,3 +490,37 @@ export async function prepareClaim(token: string, to?: string): Promise<ClaimPre
 export function submitClaim(body: {token: string; to?: string; deadline: number; signature: string}) {
   return post<{status: string; code?: string; txHash?: string; amountRaw?: string}>("/api/claim", body);
 }
+
+/** 적립 내역 한 줄 (`/api/me/earnings` · MISSION-GAPS.md A11). 금액은 최소 단위 문자열 */
+export interface EarningRowDto {
+  key: string;
+  campaignId: number;
+  termId: number;
+  title: string;
+  template: import("@/lib/core/types").MissionTemplateId | null;
+  keepReferral: boolean;
+  token: string;
+  symbol: string;
+  decimals: number;
+  amountRaw: string;
+  txHash: string;
+  /** 초 */
+  at: number;
+  status: "received" | "waiting";
+}
+
+export interface EarningsResponse {
+  status: "ok" | "unavailable" | "signed_out";
+  code?: string;
+  rows?: EarningRowDto[];
+  tokens?: {token: string; symbol: string; decimals: number; earnedRaw: string; receivedRaw: string; waitingRaw: string}[];
+}
+
+/** 로그인한 지갑의 적립 내역 — 계정 전체 · 토큰별. 못 읽으면 null */
+export async function readEarnings(): Promise<EarningsResponse | null> {
+  try {
+    return await get<EarningsResponse>("/api/me/earnings");
+  } catch {
+    return null;
+  }
+}

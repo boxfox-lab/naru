@@ -87,32 +87,15 @@ type Phase =
   | {kind: "fail"; text: string; soft: boolean};
 
 /**
- * 계정 카드 — 신원 줄 + 받을 보상 + 받기 버튼을 한 판에 (🖥 대시보드 v2 시안).
- *
- * 받은 결과(`done`)는 부르는 쪽이 들고 있는다. 판이 들고 있으면 받은 뒤 잔고가 0 이 되면서
- * "받았어요 · tx" 도 같이 사라져 받혔는지 알 수 없었다 (2026-10-08 화면 QA). 모바일 · 데스크톱에
- * 판이 두 번 그려져도 결과가 하나다.
+ * 받기 — 토큰마다 서명 한 번, 우리가 `claimBySig` 를 낸다 (v2 · ESCROW-V2.md §3.6).
+ * 계정 카드와 적립 내역 시트가 같이 쓴다 — 받는 길이 둘이면 문구 · 실패 처리가 갈린다.
  */
-export function AccountCard({
-  viewer,
-  campaigns,
-  done,
-  onClaimed,
-}: {
-  viewer: Viewer;
-  campaigns: Campaign[];
-  done: {amount: string; tx: string} | null;
-  onClaimed: (amount: string, tx: string) => void;
-}) {
+export function useClaim(viewer: Viewer, campaigns: Campaign[], onClaimed: (amount: string, tx: string) => void) {
   const t = useT();
   const S = t.project.page;
   const A = t.project.act;
   const [phase, setPhase] = useState<Phase>({kind: "idle"});
-  const session = viewer.status?.session;
-  if (!session) return null;
-  const name = viewer.xHandle ? `@${viewer.xHandle}` : short(session.address);
-  /* 받을 보상이 0 일 때도 단위는 보여 준다 (시안). 미션 시즌 토큰을 먼저 쓴다 */
-  const primarySymbol = campaigns.find((c) => c.terms.some((t) => t.mission))?.token ?? campaigns[0]?.token ?? "";
+  const session = viewer.status?.session ?? null;
 
   const rows = (viewer.status?.claimable ?? [])
     .filter((c) => c.raw && c.raw !== "0")
@@ -129,6 +112,7 @@ export function AccountCard({
   };
 
   const claim = async () => {
+    if (!session) return;
     setPhase({kind: "wallet"});
     const claimed: string[] = [];
     let lastTx = "";
@@ -192,6 +176,36 @@ export function AccountCard({
               : rows.length > 1
                 ? S.claimAll
                 : A.claim;
+  return {rows, phase, working, label, claim};
+}
+
+/**
+ * 계정 카드 — 신원 카드 + 받을 보상 판 (🖥 대시보드 v2 시안 · 오른쪽 열).
+ *
+ * 받은 결과(`done`)는 부르는 쪽이 들고 있는다. 판이 들고 있으면 받은 뒤 잔고가 0 이 되면서
+ * "받았어요 · tx" 도 같이 사라져 받혔는지 알 수 없었다 (2026-10-08 화면 QA). 모바일 · 데스크톱에
+ * 판이 두 번 그려져도 결과가 하나다.
+ */
+export function AccountCard({
+  viewer,
+  campaigns,
+  done,
+  onClaimed,
+}: {
+  viewer: Viewer;
+  campaigns: Campaign[];
+  done: {amount: string; tx: string} | null;
+  onClaimed: (amount: string, tx: string) => void;
+}) {
+  const t = useT();
+  const S = t.project.page;
+  const A = t.project.act;
+  const {rows, phase, working, label, claim} = useClaim(viewer, campaigns, onClaimed);
+  const session = viewer.status?.session;
+  if (!session) return null;
+  const name = viewer.xHandle ? `@${viewer.xHandle}` : short(session.address);
+  /* 받을 보상이 0 일 때도 단위는 보여 준다 (시안). 미션 캠페인 토큰을 먼저 쓴다 */
+  const primarySymbol = campaigns.find((c) => c.terms.some((t) => t.mission))?.token ?? campaigns[0]?.token ?? "";
 
   return (
     <>

@@ -49,6 +49,22 @@ ok("늘려도 개설 시점은 그대로", plain.createdAt === longer.createdAt 
 ok("끝은 지금 마감", campaignEnd(longer) === 1_794_814_400_000 && campaignEnd(plain) === 1_793_000_000_000);
 ok("메타의 기간은 그대로 (다시 올릴 때 실린다)", longer.deadlineDays === 30);
 
+/* 적립 내역 — 받은 합계만큼 오래된 적립부터 '받음' (MISSION-GAPS.md A11) */
+{
+  const {buildEarnings} = await import("../lib/core/earnings.js");
+  const NPT = "0x00b127084a80e4762037acdc17ccc61f6e075b7b";
+  const camp = {onchainId: 1_000_000, chainToken: NPT, token: "NPT", tokenDecimals: 18, title: "NARU", terms: [{mission: {template: "join", params: {}, rules: []}}, {mission: {template: "tweet", params: {}, rules: []}}]} as never;
+  const e = (termId: number, amount: bigint, block: number, v2 = true) => ({campaignId: 1_000_000, termId, amountRaw: amount.toString(), blockNumber: String(block), txHash: `0x${block}`, v2});
+  const E18 = 10n ** 18n;
+  const {rows, tokens} = buildEarnings([e(1, 500n * E18, 30), e(0, 100n * E18, 10), e(1, 500n * E18, 20)], [{token: NPT, amountRaw: (600n * E18).toString()}], [camp]);
+  ok("최신이 위", rows.map((r) => r.blockNumber).join() === "30,20,10");
+  ok("받은 600 = 오래된 100 + 500 → 둘은 받음, 마지막 500 은 받기 전", rows.map((r) => r.status).join() === "waiting,received,received");
+  ok("토큰 합계 — 모두 1100 · 받음 600 · 받기 전 500", tokens[0].earnedRaw === 1100n * E18 && tokens[0].receivedRaw === 600n * E18 && tokens[0].waitingRaw === 500n * E18);
+  ok("템플릿 이름을 꺼낼 수 있다", rows[2].template === "join" && rows[0].template === "tweet");
+  const v1 = buildEarnings([e(0, 5n, 1, false)], [], [camp]);
+  ok("v1 지급은 처음부터 받음", v1.rows[0].status === "received");
+}
+
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);
   process.exit(1);
