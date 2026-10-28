@@ -263,6 +263,8 @@ interface CampaignStateRow {
   campaignId: number;
   brand: string;
   deadline: string;
+  /** 마감을 늘린 적이 있으면 원래 마감(초) — 색인기 `deadline_extension` */
+  firstDeadline?: string;
   access: number;
   cancelled: boolean;
   token: string;
@@ -293,6 +295,7 @@ export function toChainCampaign(r: CampaignStateRow): ChainCampaign {
     id: r.campaignId,
     brand: r.brand as Hex,
     deadline: Number(r.deadline),
+    ...(r.firstDeadline ? {firstDeadline: Number(r.firstDeadline)} : {}),
     access: r.access,
     cancelled: r.cancelled,
     token: r.token as Hex,

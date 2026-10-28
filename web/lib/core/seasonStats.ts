@@ -1,6 +1,13 @@
 import type {Campaign} from "./types";
 
 /**
+ * 캠페인이 끝나는 시각(ms). 체인의 마감이 있으면 그것 — 마감을 늘리면(v2 `extendDeadline`) 개설 + 기간과 달라진다.
+ */
+export function campaignEnd(c: Pick<Campaign, "createdAt" | "deadlineDays" | "deadlineAt">): number {
+  return c.deadlineAt ?? c.createdAt + c.deadlineDays * 86_400_000;
+}
+
+/**
  * 관리 대시보드의 시즌 합계 (SCREENS-PROJECT.md §2.2).
  *
  * 전부 체인 값(`budget` · `spent` · 마감)에서 나온다. 하루 평균은 날짜별 적립을 묶은 게 아니라
@@ -39,7 +46,7 @@ export interface SeasonStats {
 export const LOW_BUDGET = 0.1;
 
 export function seasonStats(c: Campaign, now = Date.now()): SeasonStats {
-  const end = c.createdAt + c.deadlineDays * DAY;
+  const end = campaignEnd(c);
   const budget = c.terms.reduce((s, t) => s + t.budget, 0);
   const spent = c.terms.reduce((s, t) => s + Math.min(t.spent, t.budget), 0);
   const elapsed = Math.max(1, Math.ceil((Math.min(now, end) - c.createdAt) / DAY));

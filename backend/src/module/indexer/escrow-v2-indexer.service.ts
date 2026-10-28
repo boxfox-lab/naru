@@ -3,7 +3,7 @@ import {InjectRepository} from "@nestjs/typeorm";
 import {parseEventLogs, type Address, type Log} from "viem";
 import {Repository} from "typeorm";
 import {ESCROW_V2_ADDRESS} from "@config/env";
-import {Accrual, Claim, Membership} from "@entity";
+import {Accrual, Claim, DeadlineExtension, Membership} from "@entity";
 import {ESCROW_V2_EVENTS_ABI} from "@module/chain/abi";
 import {RpcService} from "@module/chain/rpc.service";
 import {insertIgnoring} from "./insert-ignoring";
@@ -13,6 +13,7 @@ export interface EscrowV2Result {
   accrued: number;
   claimed: number;
   joined: number;
+  extended: number;
 }
 
 /**
@@ -35,6 +36,7 @@ export class EscrowV2IndexerService {
     @InjectRepository(Accrual) private readonly accruals: Repository<Accrual>,
     @InjectRepository(Claim) private readonly claims: Repository<Claim>,
     @InjectRepository(Membership) private readonly memberships: Repository<Membership>,
+    @InjectRepository(DeadlineExtension) private readonly extensions: Repository<DeadlineExtension>,
   ) {}
 
   /** `ESCROW_V2_ADDRESS` 가 비어 있으면 이 줄기는 건너뛴다 */
@@ -55,7 +57,8 @@ export class EscrowV2IndexerService {
     const accrued = await insertIgnoring(this.accruals, accrualRows(raw));
     const claimed = await insertIgnoring(this.claims, claimRows(raw));
     const joined = await insertIgnoring(this.memberships, joinedRows(raw));
-    return {accrued, claimed, joined};
+    const extended = await insertIgnoring(this.extensions, deadlineRows(raw));
+    return {accrued, claimed, joined, extended};
   }
 }
 
@@ -92,6 +95,15 @@ export function joinedRows(logs: Log[]) {
   return parseEventLogs({abi: ESCROW_V2_EVENTS_ABI, eventName: "Joined", logs}).map((l) => ({
     campaignId: Number(l.args.campaignId),
     influencer: l.args.influencer.toLowerCase(),
+    ...position(l),
+  }));
+}
+
+export function deadlineRows(logs: Log[]) {
+  return parseEventLogs({abi: ESCROW_V2_EVENTS_ABI, eventName: "DeadlineExtended", logs}).map((l) => ({
+    campaignId: Number(l.args.campaignId),
+    fromDeadline: l.args.from.toString(),
+    toDeadline: l.args.to.toString(),
     ...position(l),
   }));
 }

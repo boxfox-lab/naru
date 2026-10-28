@@ -21,6 +21,8 @@ export const ESCROW_V2_EVENTS_ABI = parseAbi([
   "event Joined(uint256 indexed campaignId, address indexed influencer)",
   "event Accrued(uint256 indexed campaignId, uint256 indexed termId, address indexed influencer, uint256 amount, bytes32 uid)",
   "event Claimed(address indexed who, address indexed token, address to, uint256 amount)",
+  /* 2.1.0 (2026-10-28) — 마감 늘리기. 원래 마감(첫 `from`)으로 개설 시점을 되찾는다 (`DeadlineExtension`) */
+  "event DeadlineExtended(uint256 indexed campaignId, uint64 from, uint64 to)",
 ]);
 
 export const EAS_ABI = parseAbi([

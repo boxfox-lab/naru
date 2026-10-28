@@ -276,6 +276,11 @@ export interface Campaign {
   /** 모집 인원 */
   seats: number;
   deadlineDays: number;
+  /**
+   * 체인의 마감(ms). 체인에서 읽은 캠페인만 있다. 광고주가 마감을 늘리면(v2 `extendDeadline`)
+   * `createdAt + deadlineDays` 와 달라진다 — 끝은 이 값으로 잰다 (`campaignEnd`).
+   */
+  deadlineAt?: number;
   claimGraceDays: number;
   disputeWindowDays: number;
   access: Access;

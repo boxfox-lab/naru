@@ -183,7 +183,7 @@ function myCampaign(state: AppState, campaign: Campaign, meId: string): MyCampai
       .reduce((s, t) => s + Math.max(0, t.term.budget - t.term.spent), 0),
     terms,
     eligibility: {ok: checks.every((c) => c.ok), checks},
-    daysLeft: Math.max(0, campaign.deadlineDays - elapsed),
+    daysLeft: campaign.deadlineAt ? Math.max(0, Math.ceil((campaign.deadlineAt - Date.now()) / 86_400_000)) : Math.max(0, campaign.deadlineDays - elapsed),
     peers: state.participations.filter((p) => p.campaignId === campaign.id).length,
   };
 }
@@ -374,7 +374,7 @@ export function useCampaignView(campaignId: string) {
       budget,
       /** 예치했으나 아직 안 나간 돈 — 미달분은 모집 종료 후 반환된다 */
       remaining: Math.max(0, campaign.funded - campaign.released),
-      daysLeft: Math.max(0, campaign.deadlineDays - elapsedDays),
+      daysLeft: campaign.deadlineAt ? Math.max(0, Math.ceil((campaign.deadlineAt - Date.now()) / 86_400_000)) : Math.max(0, campaign.deadlineDays - elapsedDays),
       pendingReview: participants.filter((p) => p.stage === "review").length,
       awaitingPayout: participants.filter((p) => p.stage === "posted").length,
       unsettledConversions: participants.reduce((s, p) => s + p.unsettled, 0),

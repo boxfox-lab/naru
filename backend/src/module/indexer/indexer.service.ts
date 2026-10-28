@@ -213,9 +213,9 @@ export class IndexerService implements OnApplicationBootstrap {
         scope: this.escrowV2.scope,
         work: async (from, to) => {
           const r = await this.escrowV2.index(from, to);
-          if (r.accrued || r.claimed || r.joined) {
+          if (r.accrued || r.claimed || r.joined || r.extended) {
             this.logger.log(
-              `escrow-v2 ${from}~${to}: 적립 +${r.accrued} · 받기 +${r.claimed} · 참여 +${r.joined}`,
+              `escrow-v2 ${from}~${to}: 적립 +${r.accrued} · 받기 +${r.claimed} · 참여 +${r.joined} · 마감 늘림 +${r.extended}`,
             );
           }
         },

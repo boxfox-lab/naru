@@ -216,6 +216,11 @@ export interface ChainCampaign {
   id: number;
   brand: Hex;
   deadline: number;
+  /**
+   * 원래 마감(초) — 광고주가 마감을 늘렸을 때만 있다 (v2 2.1.0 `DeadlineExtended` 의 첫 `from`, 색인기가 준다).
+   * 개설 시점을 `마감 − 기간` 으로 역산하므로, 늘린 뒤 지금 마감으로 셈하면 개설이 늘린 만큼 뒤로 밀린다.
+   */
+  firstDeadline?: number;
   access: number;
   cancelled: boolean;
   token: Hex;
@@ -249,7 +254,7 @@ export function campaignFromChain(chain: ChainCampaign, meta: CampaignMeta): Cam
   const krw = (raw: bigint) => rawToKrw(raw, rate, dec);
 
   /* 개설 시점 — 체인의 마감에서 역산한다 */
-  const createdAt = (chain.deadline - meta.deadlineDays * 86400) * 1000;
+  const createdAt = ((chain.firstDeadline ?? chain.deadline) - meta.deadlineDays * 86400) * 1000;
 
   const terms: Term[] = chain.terms.map((t, i) => {
     const m = meta.terms[i];
@@ -308,7 +313,9 @@ export function campaignFromChain(chain: ChainCampaign, meta: CampaignMeta): Cam
     tokenDecimals: dec,
     tokenRate: rate,
     seats: meta.seats,
+    /* 메타 값 그대로 — 메타를 다시 올릴 때(미션 추가) 이 값이 실린다. 늘린 마감은 `deadlineAt` 이 든다 */
     deadlineDays: meta.deadlineDays,
+    deadlineAt: chain.deadline * 1000,
     claimGraceDays: Math.round(chain.claimGrace / 86400),
     disputeWindowDays: Math.round(chain.disputeWindow / 86400),
     access: ACCESS_FROM_ONCHAIN[chain.access] ?? "reputation",

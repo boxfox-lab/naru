@@ -1,6 +1,6 @@
 import type {Address, Hex} from "viem";
 import {contractEvent, fakeInsertRepo, makeLog} from "../../../test/logs";
-import {accrualRows, claimRows, EscrowV2IndexerService, joinedRows} from "./escrow-v2-indexer.service";
+import {accrualRows, claimRows, deadlineRows, EscrowV2IndexerService, joinedRows} from "./escrow-v2-indexer.service";
 
 const V2 = "0x431333FF1FacB1224b30d13155FAc87Adf468Aa0" as Address;
 const ALICE = "0xE82820793257AdAbd793b7993c8EeB6e6511b659" as Address;
@@ -21,9 +21,10 @@ const claimed = makeLog(
   {who: ALICE, token: NPT, to: COLD, amount: 600n * 10n ** 18n},
   {address: V2, blockNumber: 12n, logIndex: 3},
 );
+const extended = makeLog(event("DeadlineExtended"), {campaignId: 1_000_000n, from: 1_793_860_625n, to: 1_795_675_199n}, {address: V2, blockNumber: 13n, logIndex: 5});
 /* ABI 에 없는 이벤트(예: TermConfigured) — 같은 응답에 섞여 와도 무시돼야 한다 */
 const foreign = {...joined, topics: [`0x${"99".repeat(32)}`] as [Hex], logIndex: 4};
-const all = [joined, accrued, claimed, foreign];
+const all = [joined, accrued, claimed, extended, foreign];
 
 describe("에스크로 v2 로그 → 행", () => {
   it("should turn Accrued into an accrual row with lowercase addresses when the log is mixed with others", () => {
@@ -51,8 +52,12 @@ describe("에스크로 v2 로그 → 행", () => {
     expect(joinedRows(all)).toEqual([expect.objectContaining({campaignId: 1_000_000, influencer: ALICE.toLowerCase(), blockNumber: "10"})]);
   });
 
+  it("should turn DeadlineExtended into a row keeping the original deadline (from)", () => {
+    expect(deadlineRows(all)).toEqual([expect.objectContaining({campaignId: 1_000_000, fromDeadline: "1793860625", toDeadline: "1795675199", blockNumber: "13", logIndex: 5})]);
+  });
+
   it("should return nothing when there are no known events", () => {
-    expect([...accrualRows([foreign]), ...claimRows([foreign]), ...joinedRows([foreign])]).toEqual([]);
+    expect([...accrualRows([foreign]), ...claimRows([foreign]), ...joinedRows([foreign]), ...deadlineRows([foreign])]).toEqual([]);
   });
 
   it("should keep amounts above 2^53 exact", () => {
@@ -67,14 +72,16 @@ describe("EscrowV2IndexerService.index", () => {
     const accruals = fakeInsertRepo();
     const claims = fakeInsertRepo();
     const members = fakeInsertRepo();
+    const extensions = fakeInsertRepo();
     const getLogs = jest.fn().mockResolvedValue(all);
     const rpc = {client: {getLogs}, getLogsChunked: (f: bigint, t: bigint, fetch: (a: bigint, b: bigint) => Promise<unknown[]>) => fetch(f, t)};
-    const svc = new EscrowV2IndexerService(rpc as any, accruals.repo, claims.repo, members.repo);
+    const svc = new EscrowV2IndexerService(rpc as any, accruals.repo, claims.repo, members.repo, extensions.repo);
 
     const r = await svc.index(5000n, 5100n);
 
     expect(getLogs).toHaveBeenCalledWith({address: V2.toLowerCase(), fromBlock: 5000n, toBlock: 5100n});
-    expect(r).toEqual({accrued: 1, claimed: 1, joined: 1});
+    expect(r).toEqual({accrued: 1, claimed: 1, joined: 1, extended: 1});
+    expect(extensions.inserted.flat()).toHaveLength(1);
     expect(accruals.inserted.flat()).toHaveLength(1);
     expect(claims.inserted.flat()).toHaveLength(1);
     expect(members.inserted.flat()).toHaveLength(1);
@@ -83,12 +90,12 @@ describe("EscrowV2IndexerService.index", () => {
   it("should count only new rows when the overlapped tail returns logs already stored", async () => {
     const accruals = fakeInsertRepo({conflict: () => true});
     const rpc = {client: {getLogs: jest.fn().mockResolvedValue([accrued])}, getLogsChunked: (f: bigint, t: bigint, fetch: any) => fetch(f, t)};
-    const svc = new EscrowV2IndexerService(rpc as any, accruals.repo, fakeInsertRepo().repo, fakeInsertRepo().repo);
-    expect(await svc.index(1n, 2n)).toEqual({accrued: 0, claimed: 0, joined: 0});
+    const svc = new EscrowV2IndexerService(rpc as any, accruals.repo, fakeInsertRepo().repo, fakeInsertRepo().repo, fakeInsertRepo().repo);
+    expect(await svc.index(1n, 2n)).toEqual({accrued: 0, claimed: 0, joined: 0, extended: 0});
   });
 
   it("should expose the lowercase address as its cursor scope", () => {
-    const svc = new EscrowV2IndexerService({} as any, {} as any, {} as any, {} as any);
+    const svc = new EscrowV2IndexerService({} as any, {} as any, {} as any, {} as any, {} as any);
     expect(svc.enabled).toBe(true);
     expect(svc.scope).toBe(V2.toLowerCase());
   });

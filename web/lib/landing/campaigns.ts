@@ -1,3 +1,4 @@
+import {campaignEnd} from "@/lib/core/seasonStats";
 import type {Campaign} from "@/lib/core/types";
 
 /**
@@ -41,10 +42,9 @@ export function seatsLeft(c: Campaign): number {
   return Math.max(0, c.seats - c.joined);
 }
 
-/** 마감까지 남은 일수 — 개설일 + 모집 기간에서 잰다 */
+/** 마감까지 남은 일수 — 체인의 마감에서 잰다 (없으면 개설일 + 모집 기간) */
 export function daysLeft(c: Campaign): number {
-  const end = c.createdAt + c.deadlineDays * 86_400_000;
-  return Math.max(0, Math.ceil((end - Date.now()) / 86_400_000));
+  return Math.max(0, Math.ceil((campaignEnd(c) - Date.now()) / 86_400_000));
 }
 
 /** 화면에 세울 분야 칩 — 실제로 올라와 있는 분야만 만든다 */

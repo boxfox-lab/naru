@@ -2,7 +2,7 @@ import {Injectable} from "@nestjs/common";
 import {InjectRepository} from "@nestjs/typeorm";
 import {Repository, type ObjectLiteral, type SelectQueryBuilder} from "typeorm";
 import {SCHEMA_UIDS, SCHEMA_UIDS_V2} from "@config/env";
-import {Accrual, Attestation, CampaignState, Claim, Membership, Payout} from "@entity";
+import {Accrual, Attestation, CampaignState, Claim, Membership, Payout, DeadlineExtension} from "@entity";
 import {CacheService} from "@shared/cache.service";
 import {CursorService} from "@module/indexer/cursor.service";
 import {IndexerService} from "@module/indexer/indexer.service";
@@ -57,6 +57,7 @@ export class ReadService {
     @InjectRepository(Membership) private readonly memberships: Repository<Membership>,
     @InjectRepository(Attestation) private readonly attestations: Repository<Attestation>,
     @InjectRepository(CampaignState) private readonly campaignStates: Repository<CampaignState>,
+    @InjectRepository(DeadlineExtension) private readonly extensions: Repository<DeadlineExtension>,
     private readonly cursors: CursorService,
     private readonly indexer: IndexerService,
     private readonly cache: CacheService,
@@ -150,15 +151,29 @@ export class ReadService {
    * 캠페인 상태 전부 (`campaign_state`) — v1 · v2, id 순. 캠페인은 수십 건이라 쪽을 나누지 않는다.
    * 모양은 web 의 `ChainCampaign` 과 같고 금액은 10진 문자열이다. 받는 쪽은 `backfilled.campaigns` 를 본다.
    */
-  async campaignStateList(): Promise<{rows: CampaignState[]} & IndexedAt> {
+  async campaignStateList(): Promise<{rows: CampaignStateRow[]} & IndexedAt> {
     const rows = await this.campaignStates.find({order: {campaignId: "ASC"}});
-    return {rows, ...(await this.indexedAt())};
+    const first = await this.firstDeadlines();
+    return {rows: rows.map((r) => withFirstDeadline(r, first)), ...(await this.indexedAt())};
   }
 
   /** 캠페인 한 건. 없으면 `row: null` — 아직 안 찍혔는지는 `backfilled.campaigns` 로 가린다 */
-  async campaignState(id: number): Promise<{row: CampaignState | null} & IndexedAt> {
+  async campaignState(id: number): Promise<{row: CampaignStateRow | null} & IndexedAt> {
     const row = Number.isSafeInteger(id) && id >= 0 ? await this.campaignStates.findOne({where: {campaignId: id}}) : null;
-    return {row, ...(await this.indexedAt())};
+    const first = row ? await this.firstDeadlines(id) : new Map<number, string>();
+    return {row: row ? withFirstDeadline(row, first) : null, ...(await this.indexedAt())};
+  }
+
+  /**
+   * 캠페인마다 **원래 마감** — 첫 `DeadlineExtended` 의 `from`. 늘린 적이 없으면 없다(지금 마감이 원래 마감이다).
+   * web 이 개설 시점을 `원래 마감 − 기간` 으로 역산한다 (`DeadlineExtension` 주석).
+   */
+  private async firstDeadlines(id?: number): Promise<Map<number, string>> {
+    const rows: Array<{campaign_id: number; first: string}> = await this.extensions.query(
+      `SELECT campaign_id, MIN(from_deadline)::text AS first FROM "deadline_extension" ${id !== undefined ? "WHERE campaign_id = $1" : ""} GROUP BY campaign_id`,
+      id !== undefined ? [id] : [],
+    );
+    return new Map(rows.map((r) => [Number(r.campaign_id), r.first]));
   }
 
   /**
@@ -303,4 +318,12 @@ export class ReadService {
     const rows = await qb.getMany();
     return {rows, ...(await this.indexedAt())};
   }
+}
+
+/** `campaign_state` 한 줄 + 원래 마감 (늘린 적이 있을 때만) */
+export type CampaignStateRow = CampaignState & {firstDeadline?: string};
+
+function withFirstDeadline(r: CampaignState, first: Map<number, string>): CampaignStateRow {
+  const f = first.get(r.campaignId);
+  return f ? {...r, firstDeadline: f} : r;
 }

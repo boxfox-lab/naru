@@ -35,7 +35,7 @@ GIWA 는 1초 블록이라 한 달에 260만 블록씩 벌어진다. `eth_getLog
 | 줄기 | 읽는 것 | 시작 블록 | 넣는 표 | 꺼지는 조건 |
 |---|---|---|---|---|
 | `escrow` | v1 에스크로 (`ESCROW_ADDRESS`) | `ESCROW_FROM_BLOCK` | `payout` · `membership` | — |
-| `escrow-v2` | v2 에스크로 (`ESCROW_V2_ADDRESS`) | `ESCROW_V2_FROM_BLOCK` | `accrual` · `claim` · `membership` | 주소가 비면 |
+| `escrow-v2` | v2 에스크로 (`ESCROW_V2_ADDRESS`) | `ESCROW_V2_FROM_BLOCK` | `accrual` · `claim` · `membership` · `deadline_extension` | 주소가 비면 |
 | `eas` | `CAMPAIGN`·`SOCIAL`·`IDENTITY`·`PROJECT`·`PREAPPROVAL`·`CREDENTIAL` | `ESCROW_FROM_BLOCK` | `attestation` | 스키마가 다 비면 |
 | `eas-v2` | `JOIN_V2`·`PERF_V2`·`PREAPPROVAL_V2` | `ESCROW_V2_FROM_BLOCK` | `attestation` | 스키마가 다 비면 |
 
@@ -50,6 +50,13 @@ v2 스키마를 `eas` 에 섞지 않고 `eas-v2` 로 뺀 이유: 섞으면 `eas`
 `eas` 를 처음부터(580덩이) 다시 읽고, 그동안 `backfilled.eas` 가 거짓이라 프로젝트·
 신원 화면이 몇 분간 "못 읽음" 이 된다. v2 스키마는 v2 배포 때 처음 등록됐으므로
 v2 배포 블록부터 읽으면 빠짐이 없다.
+
+### 마감 늘리기 (`deadline_extension`, 2026-10-28)
+
+v2 2.1.0 의 `DeadlineExtended`. 체인에는 지금 마감만 있어 web 이 개설 시점을 `마감 − 메타 기간` 으로 역산하는데,
+늘리면 개설이 뒤로 밀린다. 그래서 `/v1/campaigns` 행에 **원래 마감**(`firstDeadline`, 첫 `from`)을 늘린 캠페인에만 붙인다.
+마이그레이션이 `escrow-v2` 커서를 업그레이드 블록(39,839,413) 앞으로 되감는다 — 그 뒤 구간만 다시 읽는다.
+⚠️ `INDEXER_URL` 이 비어 RPC 로 읽으면 이 값이 없다. 늘린 캠페인의 개설일이 늘린 만큼 늦게 보인다(돈과는 무관).
 
 ## 여기 없는 것
 
