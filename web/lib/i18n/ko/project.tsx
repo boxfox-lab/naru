@@ -372,7 +372,14 @@ export const project = {
   },
   /** 프로젝트 페이지 두 단 배치 (`🖥 대시보드 v2` · DESIGN-SYSTEM.md) */
   page: {
-    seasonOpen: (title: string) => `${title} · 지금 할 수 있는 미션`,
+    namedOpen: (title: string) => `${title} · 지금 할 수 있는 미션`,
+    /* 진척 (A5) — 로그인한 사람에게만 */
+    progress: (total: number, n: number) => `${total}개 중 ${n}개 적립`,
+    perDay: "/ 일",
+    dailySub: (days: number) => `하루 1번 · 최대 ${days}번`,
+    inviteCap: (n: number) => `1인 최대 ${n}명`,
+    /* 오른쪽 열 — 받기 판 밖 (A11 · 피그마 N1) */
+    earningsLink: "적립 내역",
     closedTitle: "끝냈거나 닫힌 미션",
     closedTitleOut: "닫힌 미션",
     otherCampaigns: "글 올리기 캠페인",
@@ -409,35 +416,9 @@ export const project = {
     claimTx: "tx 보기",
     claimRetry: "다시 받기",
     claimWrongWallet: (session: string, current: string) => `로그인한 지갑(${session})으로 서명해 주세요. 지금 지갑은 ${current} 예요.`,
-    rankSub: "이번 시즌 적립 합계",
+    rankSub: (token: string) => `${token} 적립 합계`,
     /* 상위 20명 표 아래 — 나머지 적립 크리에이터 수 (🖥 v2 "+N명") */
     rankMore: (n: number) => `+${n.toLocaleString("en-US")}명`,
-    /* 히어로 (🖥 대시보드 v2 시안) */
-    heroTitle: "미션과 순위",
-    statMissions: "미션",
-    statMissionsUnit: "개",
-    statDeadline: "남은 기간",
-    statReward: "총 보상",
-    /* 계정 카드 — 신원 + 받을 보상을 한 판에 */
-    creator: "크리에이터",
-    xLabel: "X 계정",
-    walletLabel: "지갑",
-    verified: "확인됨",
-    claimLabel: "받을 보상",
-    claimLead: "검증이 끝난 보상이 모여요.",
-    /* 참여자 수 — 체인 `Joined` 로그를 센 값(`Campaign.joined`). 못 셌으면 통계에서 뺀다 */
-    statParticipants: "참여자",
-    statParticipantsUnit: "명",
-    /* 받을 보상이 없을 때 큰 0 옆 단위 (🖥 v2 · 받을 보상 없음 상태) */
-    reputationLabel: "평판",
-    reputationPending: "집계 전",
-    /* 프로젝트 전환 (🖥 v2 switch) */
-    projectLabel: "프로젝트",
-    projectTabActive: "시즌 진행 중",
-    projectTabIdle: "열린 시즌 없음",
-    /* 시즌 보너스 — 이 시즌에 게시 유지 보너스(M4)가 있을 때만. 없는 "상위 N위 보너스" 는 쓰지 않는다 */
-    bonusTitle: "시즌 보너스",
-    bonusLead: "게시물을 7일 유지하면 보너스를 더 받아요.",
     /* 프로젝트 페이지 헤더 (🖥 v2 시안 Header). 공유 헤더 대신 이 페이지 전용 */
     nav: {missions: "미션", rank: "순위", guide: "가이드"},
     navLogin: "로그인",
@@ -580,6 +561,8 @@ export const project = {
     quizSubmit: "답 제출",
     quizWrong: (left: number) => (left > 0 ? `틀렸어요. 한 시간에 ${left}번 더 할 수 있어요.` : "틀렸어요. 한 시간 뒤 다시 할 수 있어요."),
     invitedBy: (handle: string) => `@${handle} 님의 초대로 왔어요. 트윗에 자동으로 태그돼요.`,
+    invitedTitle: (handle: string) => `@${handle} 님의 초대로 왔어요`,
+    invitedLead: "트윗에 자동으로 태그돼요.",
     accrued: "적립됨",
     accruedNote: "적립됐어요. 위의 받기로 지갑에 옮길 수 있어요.",
     claimTitle: (amount: string) => `받을 수 있는 ${amount}`,

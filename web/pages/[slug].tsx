@@ -6,10 +6,10 @@ import type {GetStaticPaths, GetStaticProps} from "next";
 import {ProjectHeader} from "@/components/project/ProjectHeader";
 import {Footer} from "@/components/landing/Page";
 import {cx} from "@/components/ui";
-import {Glyph} from "@/components/project/MissionIcon";
+import {Glyph, MissionIcon} from "@/components/project/MissionIcon";
 import {MissionModal, splitAmount, type Viewer} from "@/components/project/MissionModal";
-import {daysUntil, isSettled, missionKey, missionRefs, missionState, seasonName, type MissionRef, type MissionState} from "@/components/project/missionState";
-import {AccountCard, LoginButton, LoginCard, RankCard, SeasonBonusCard} from "@/components/project/ProjectSide";
+import {daysUntil, earnedUnits, isSettled, missionKey, missionRefs, missionState, orderForVisitor, seasonName, type MissionRef, type MissionState} from "@/components/project/missionState";
+import {AccountCard, LoginButton, LoginCard, RankCard} from "@/components/project/ProjectSide";
 import {EditableHead, EditBar, useProjectEditor} from "@/components/project/ProjectEditor";
 import {readMissionStatus, readSession, type MissionStatusResponse} from "@/remotes";
 import {daysLeft} from "@/lib/landing/campaigns";
@@ -104,110 +104,53 @@ export default function ProjectPage(props: Props) {
 }
 
 /**
- * 히어로 — eyebrow(프로젝트 이름 · 공식 X) + 제목 + 통계 + 3D 나루터 아트 (🖥 대시보드 v2 시안 §7).
- * 통계는 열린 시즌 전체에서 센다: 미션 수 · 가장 가까운 마감 · 보상 풀 합계.
+ * 프로젝트 머리 (MISSION-GAPS.md A7 · 🖥 대시보드 v2). 히어로 문구("미션과 순위 · 성과만큼 에스크로에서…")는 프로토콜 소개라 뺐다 —
+ * 들어온 사람에게는 **누구의 미션인가**가 먼저다. 로고 · 이름 · 공식 X · 한 줄 소개 · 링크. 편집 모드의 머리(`EditableHead`)와 모양이 같다.
+ * 모바일은 마감 · 남은 예산을 이름 밑 한 줄로 (데스크톱은 미션 머리의 칩).
  */
-function Hero({project, season, missions, participants, deadline, reward}: {project: Project; season: string | null; missions: number; participants: number | null; deadline: number | null; reward: string | null}) {
+function ProjectHead({project, sub}: {project: Project; sub: string | null}) {
   const P = useT().project;
+  const logo = safeHttpUrl(project.logo);
   const site = safeHttpUrl(project.links.site);
   const telegram = safeHttpUrl(project.links.telegram);
-  const xUrl = `https://x.com/i/user/${project.xAuthorId}`;
-  const meta: {href: string; label: string; arrow: boolean}[] = [{href: xUrl, label: `@${project.xHandle}`, arrow: false}];
+  const meta: {href: string; label: string; arrow: boolean}[] = [{href: `https://x.com/i/user/${project.xAuthorId}`, label: `@${project.xHandle}`, arrow: false}];
   if (site) meta.push({href: site, label: new URL(site).host.replace(/^www\./, ""), arrow: true});
   if (telegram) meta.push({href: telegram, label: P.telegram, arrow: true});
-
-  const stats: {k: string; v: React.ReactNode}[] = [];
-  stats.push({k: P.page.statMissions, v: <>{missions}<span className="ml-1 font-sans text-[12px] font-bold text-dim">{P.page.statMissionsUnit}</span></>});
-  /* 참여자 — 체인 `Joined` 로그를 센 값. 못 셌으면(null) 통계에서 뺀다 (0 으로 지어내지 않는다) */
-  if (participants !== null)
-    stats.push({
-      k: P.page.statParticipants,
-      v: (
-        <>
-          {participants.toLocaleString("en-US")}
-          <span className="ml-1 font-sans text-[12px] font-bold text-dim">{P.page.statParticipantsUnit}</span>
-        </>
-      ),
-    });
-  if (deadline !== null) stats.push({k: P.page.statDeadline, v: <span className="text-acc-deep">{P.deadline(deadline)}</span>});
-  if (reward) stats.push({k: P.page.statReward, v: reward});
-
   return (
-    <section className="relative pt-12 pb-7 sm:pt-[54px]">
-      {/* eyebrow — 프로젝트 · 시즌 (🖥 v2 시안). 공식 X 검증은 slug 자체가(핸들에서 발급) 보증하므로 시안엔 배지가 없다 */}
-      <p className="text-[12px] font-bold tracking-[0.07em] text-dim uppercase">
-        {project.name}
-        {season ? ` · ${season}` : ""}
-      </p>
-      <h1 className="mt-2 text-[40px] leading-[1.02] font-extrabold tracking-[-0.02em] text-fg sm:text-[50px]">{P.page.heroTitle}</h1>
-      {project.about ? <p className="mt-2.5 max-w-[560px] text-[14px] text-muted">{project.about}</p> : null}
-
-      {stats.length > 0 ? (
-        <div className="mt-6 flex max-w-[560px] flex-wrap gap-y-4">
-          {stats.map((s) => (
-            <div key={s.k} className="a-stat">
-              <p className="text-[11px] font-bold tracking-wide text-dim uppercase">{s.k}</p>
-              <p className="tnum mt-1.5 flex items-baseline gap-1 font-mono text-[21px] font-extrabold tracking-[-0.01em] text-fg">{s.v}</p>
-            </div>
-          ))}
+    <section className="flex items-start gap-4 pt-8 sm:gap-5 sm:pt-12">
+      {logo ? (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img src={logo} alt="" className="size-14 shrink-0 rounded-[18px] object-cover sm:size-[72px] sm:rounded-[22px]" />
+      ) : (
+        <span className="flex size-14 shrink-0 items-center justify-center rounded-[18px] bg-acc-weak text-[22px] font-bold text-acc-deep sm:size-[72px] sm:rounded-[22px] sm:text-[26px]">
+          {project.name.slice(0, 1).toUpperCase()}
+        </span>
+      )}
+      <div className="min-w-0 flex-1 pt-0.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h1 className="text-[22px] leading-tight font-bold text-fg sm:text-[26px]">{project.name}</h1>
+          {/* slug 는 공식 X 핸들에서 발급된다 — 그 계정이 프로젝트 소유 증명이다 */}
+          <span className="inline-flex h-6 items-center rounded-full bg-acc-weak px-2.5 text-[11px] font-bold text-acc-deep">{P.officialX}</span>
         </div>
-      ) : null}
-
-      <p className="mt-4 flex flex-wrap items-center gap-x-1.5 text-[13px] text-muted">
-        {meta.map((m, i) => (
-          <span key={m.href} className="inline-flex items-center gap-1.5">
-            {i > 0 ? <span className="text-dim">·</span> : null}
-            <a href={m.href} target="_blank" rel="noreferrer" className="hover:text-acc-deep">
-              {m.label}
-              {m.arrow ? " ↗" : ""}
-            </a>
-          </span>
-        ))}
-      </p>
-
-      {/* 3D 나루터 — 가장자리를 radial 마스크로 녹인다 (시안 .heroimg) */}
-      <img
-        src="/naru-hero.png"
-        alt=""
-        aria-hidden
-        className="pointer-events-none absolute top-0 right-0 hidden size-[300px] object-contain lg:block"
-        style={{
-          WebkitMaskImage: "radial-gradient(circle at 50% 49%, #000 55%, transparent 73%)",
-          maskImage: "radial-gradient(circle at 50% 49%, #000 55%, transparent 73%)",
-        }}
-      />
+        {sub ? (
+          <p suppressHydrationWarning className="tnum mt-1 text-[13px] text-muted sm:hidden">
+            {sub}
+          </p>
+        ) : null}
+        {project.about ? <p className="mt-1.5 hidden text-[14px] text-muted sm:block">{project.about}</p> : null}
+        <p className="mt-1.5 hidden flex-wrap items-center gap-x-1.5 text-[13px] text-muted sm:flex">
+          {meta.map((m, i) => (
+            <span key={m.href} className="inline-flex items-center gap-1.5">
+              {i > 0 ? <span className="text-dim">·</span> : null}
+              <a href={m.href} target="_blank" rel="noreferrer" className="hover:text-acc-deep">
+                {m.label}
+                {m.arrow ? " ↗" : ""}
+              </a>
+            </span>
+          ))}
+        </p>
+      </div>
     </section>
-  );
-}
-
-/** 돛단배 마크 — NARU 모티프. 프로젝트 탭 타일에 쓴다 (currentColor 로 활성/예시 색이 바뀐다) */
-function BoatMark({className}: {className?: string}) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M12 3 7 12h5V3zM13.5 6l3.5 6h-3.5M4.5 15h15l-2.2 4.1a2 2 0 0 1-1.76 1.05H8.46a2 2 0 0 1-1.76-1.05L4.5 15z" />
-    </svg>
-  );
-}
-
-/**
- * 프로젝트 전환 (🖥 v2 시안 `switch`). 지금은 이 프로젝트 하나뿐이다 — 시안에 있던 "예시" 프로젝트 탭은
- * 없는 프로젝트라 뺐다 (2026-10-22).
- */
-function ProjectSwitcher({project, live}: {project: Project; live: boolean}) {
-  const P = useT().project.page;
-  return (
-    <div className="flex flex-wrap items-center gap-2.5 pt-7">
-      <span className="mr-1 text-[11px] font-bold tracking-wide text-dim uppercase">{P.projectLabel}</span>
-      <span className="a-ptab is-active">
-        <span className="a-ptab-mark">
-          <BoatMark className="size-[16px]" />
-        </span>
-        <span className="flex flex-col leading-tight">
-          <span className="truncate text-[13px] font-bold text-fg">{project.name}</span>
-          <span className={cx("text-[11px]", live ? "text-acc-deep" : "text-dim")}>{live ? P.projectTabActive : P.projectTabIdle}</span>
-        </span>
-      </span>
-    </div>
   );
 }
 
@@ -278,8 +221,8 @@ function ProjectBody({
   }, [idsKey, tick, slug]);
 
   const refs = open.flatMap(missionRefs);
-  /* 미션이 없는 옛 캠페인(매체별 글 캠페인)은 시즌처럼 크게 세우지 않고 아래 한 판에 줄로 */
-  const seasons = open.filter((c) => c.terms.some((x) => x.mission));
+  /* 미션이 없는 옛 캠페인(매체별 글 캠페인)은 미션처럼 크게 세우지 않고 아래 한 판에 줄로 */
+  const missionCampaigns = open.filter((c) => c.terms.some((x) => x.mission));
   const legacy = open.filter((c) => !c.terms.some((x) => x.mission));
   const openKey = typeof router.query.m === "string" ? router.query.m : null;
   const current = refs.find((r) => missionKey(r) === openKey) ?? null;
@@ -325,51 +268,50 @@ function ProjectBody({
     ? (refs.find((r) => r.campaign === current.campaign && r !== current && !isSettled(states.get(missionKey(r))!) && states.get(missionKey(r))!.kind !== "locked") ?? null)
     : null;
 
-  /* 히어로 통계 — 열린 시즌 전체에서 */
-  const token0 = seasons[0] ? resolveToken(seasons[0].token, seasons[0].tokenRate) : null;
-  const totalReward = token0 ? seasons.reduce((s, c) => s + c.terms.reduce((a, t) => a + t.budget, 0), 0) : 0;
-  const soonest = seasons.length ? Math.min(...seasons.map((c) => daysLeft(c))) : null;
-  /* 참여자 — 체인 `Joined` 로그를 센 값(`Campaign.joined`). 못 셌으면(undefined) 통계에서 뺀다 */
-  const joinedVals = seasons.map((c) => c.joined).filter((n): n is number => typeof n === "number");
-  const participants = joinedVals.length ? joinedVals.reduce((a, b) => a + b, 0) : null;
-  /* 시즌 보너스 카드 — 게시 유지 보너스(M4)가 실제로 걸린 시즌에만 (없는 "상위 N위 보너스" 는 안 쓴다) */
-  const hasBonus = seasons.some((c) => c.terms.some((x) => x.mission?.template === "keep_post"));
-  /* eyebrow 시즌 라벨 — 열린 첫 시즌의 캠페인 제목에서 프로젝트 이름을 뗀 나머지 ("… · 시즌 1" → "시즌 1") */
-  const season = seasons[0] ? seasonName(seasons[0].title, project.name) : null;
+  /* 모바일 머리 아래 한 줄 — 첫 미션 캠페인의 마감 · 남은 예산 */
+  const lead = missionCampaigns[0] ?? null;
+  const leadToken = lead ? resolveToken(lead.token, lead.tokenRate) : null;
+  const leadLeft = lead ? lead.terms.reduce((sum, term) => sum + Math.max(0, term.budget - term.spent), 0) : 0;
+  const sub = lead && leadToken ? `${P.deadline(daysLeft(lead))} · ${P.budgetLeft(amountText(leadLeft, leadToken))}` : null;
+  /*
+   * 순위는 한 표 — 지금 미션 캠페인의 정산 토큰 (A4). 옛 글 캠페인(다른 토큰)의 표는 이 페이지에 세우지 않는다.
+   * 미션 캠페인이 없으면 표가 하나뿐일 때만 그 표를 쓴다
+   */
+  const leadTokenAddress = (lead?.chainToken ?? "").toLowerCase();
+  const board = leaderboards.find((b) => b.tokenAddress === leadTokenAddress) ?? (lead ? null : leaderboards.length === 1 ? leaderboards[0] : null);
   const account = <AccountCard viewer={shown} campaigns={[...open, ...past]} done={claimed} onClaimed={(amount, tx) => setClaimed({amount, tx})} />;
-
-  const head = (
-    <Hero
-      project={project}
-      season={season}
-      missions={refs.length}
-      participants={participants}
-      deadline={soonest}
-      reward={token0 ? amountText(totalReward, token0) : null}
-    />
-  );
-
-  const rankCard = <RankCard leaderboards={leaderboards} unreadable={rankUnreadable} status={shown.status} />;
-  const bonusCard = hasBonus ? <SeasonBonusCard /> : null;
+  const earningsLink = shown.status?.session ? (
+    <Link href="/me/earnings" className="inline-flex items-center gap-1 px-1 text-[14px] font-bold text-fg hover:text-acc-deep">
+      {P.page.earningsLink}
+      <Glyph name="chevron" className="size-4" />
+    </Link>
+  ) : null;
+  const rankCard = <RankCard board={board} unreadable={rankUnreadable} status={shown.status} />;
 
   const layout = (headNode: React.ReactNode) => (
     <>
-      {/* 프로젝트 전환 · 머리는 전체 폭 (🖥 v2 시안: switch → hero → cols) */}
-      <ProjectSwitcher project={project} live={open.length > 0} />
       {headNode}
 
       <div className={cx(editing && "pointer-events-none opacity-40 select-none")} aria-hidden={editing || undefined}>
-        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-[26px]">
+        <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-10">
           <div className="min-w-0">
             {/* 모바일은 내 계정 · 받기 판을 머리 바로 아래에 */}
-            <div className="mt-4 lg:hidden">
+            <div className="mt-5 space-y-3 lg:hidden">
               <LoginCard viewer={shown} />
               {account}
+              {earningsLink}
             </div>
 
-            {open.length === 0 ? <p className="mt-6 text-[14px] text-muted">{P.openEmpty}</p> : null}
-            {seasons.map((c) => (
-              <SeasonSection key={c.id} c={c} refs={refs.filter((r) => r.campaign === c)} states={states} viewer={shown} showHeader={seasons.length > 1} />
+            {open.length === 0 ? <p className="mt-8 text-[14px] text-muted">{P.openEmpty}</p> : null}
+            {missionCampaigns.map((c) => (
+              <MissionSection
+                key={c.id}
+                c={c}
+                refs={refs.filter((r) => r.campaign === c)}
+                states={states}
+                viewer={shown}
+                named={missionCampaigns.length > 1}
+              />
             ))}
             {legacy.length > 0 ? <LegacyCampaigns list={legacy} /> : null}
 
@@ -388,19 +330,18 @@ function ProjectBody({
               </details>
             ) : null}
 
-            <div data-rank className="mt-12 space-y-4 scroll-mt-20 lg:hidden">
+            <div data-rank className="mt-12 scroll-mt-20 lg:hidden">
               {rankCard}
-              {bonusCard}
             </div>
           </div>
 
-          <aside className="hidden lg:block lg:sticky lg:top-20 lg:space-y-4">
+          <aside className="hidden lg:sticky lg:top-20 lg:mt-8 lg:block lg:space-y-4 lg:self-start">
             <LoginCard viewer={shown} />
             {account}
+            {earningsLink}
             <div data-rank className="scroll-mt-20">
               {rankCard}
             </div>
-            {bonusCard}
           </aside>
         </div>
       </div>
@@ -418,7 +359,7 @@ function ProjectBody({
     <>
       <ProjectHeader viewer={shown} />
       <main className="amber mx-auto max-w-[1180px] px-5 pb-8 sm:px-7">
-        {editing ? <EditMode project={project} onExit={exitEdit} layout={layout} /> : layout(head)}
+        {editing ? <EditMode project={project} onExit={exitEdit} layout={layout} /> : layout(<ProjectHead project={project} sub={sub} />)}
         <div className="h-16" />
       </main>
     </>
@@ -437,12 +378,13 @@ function EditMode({project, onExit, layout}: {project: Project; onExit: (saved: 
 }
 
 /**
- * 시즌 하나 — 그 시즌의 미션 카드 전부(잠김·소진 포함, 흐리게).
+ * 미션 캠페인 하나 — 머리(지금 할 수 있는 미션 · 마감 · 남은 예산) → 진척 → [초대 · 로그인 안내] → 할 수 있는 미션 카드 →
+ * 끝냈거나 닫힌 미션 (🖥 대시보드 v2 · 피그마 N1).
  *
- * `showHeader` 는 시즌이 둘 이상일 때만 켠다. 시즌이 하나면(🖥 v2 시안) 마감·보상은 이미 히어로
- * 통계에 있어, 그리드 위에 제목·마감·예산 줄을 또 두지 않는다 — 시안에는 그 줄이 없다.
+ * 진척(A5)은 로그인한 사람에게만 — `N개 중 M개 적립`. 로그인 전 카드에는 "진행 가능" 같은 정보 없는 칩을 달지 않는다.
+ * 캠페인이 둘 이상이면 머리에 캠페인 이름을 붙인다 (체인에 적힌 제목이라 번역하지 않는다).
  */
-function SeasonSection({c, refs, states, viewer, showHeader}: {c: Campaign; refs: MissionRef[]; states: Map<string, MissionState>; viewer: Viewer; showHeader: boolean}) {
+function MissionSection({c, refs, states, viewer, named}: {c: Campaign; refs: MissionRef[]; states: Map<string, MissionState>; viewer: Viewer; named: boolean}) {
   const t = useT();
   const P = t.project;
   const A = P.act;
@@ -450,18 +392,30 @@ function SeasonSection({c, refs, states, viewer, showHeader}: {c: Campaign; refs
   const left = c.terms.reduce((sum, term) => sum + Math.max(0, term.budget - term.spent), 0);
   /* 상태를 아직 못 읽었으면(null) 로그인 안내를 띄우지 않는다 — 로그인한 사람에게 깜빡이지 않게 */
   const loggedOut = viewer.status !== null && !viewer.status.session;
+  const loggedIn = !!viewer.status?.session;
+  const stateOf = (r: MissionRef) => states.get(missionKey(r))!;
+  const active = orderForVisitor(refs.filter((r) => !isSettled(stateOf(r))), viewer.status);
+  const settled = refs.filter((r) => isSettled(stateOf(r)));
+  const earned = refs.filter((r) => earnedUnits(r, viewer.status) > 0).length;
 
   return (
-    <section className={showHeader ? "mt-9" : "mt-6"}>
-      {showHeader ? (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-fg">{P.page.seasonOpen(seasonName(c.title, viewer.projectName))}</h2>
-          <div className="flex gap-2">
-            {/* 낡은 ISR 페이지가 날짜 경계에서 하이드레이션되면 하루 차이가 난다 — 경고만 끈다 */}
-            <span suppressHydrationWarning className="tnum inline-flex h-7 items-center rounded-full bg-surface-2 px-3 text-[12px] font-bold text-muted">
-              {P.deadline(daysLeft(c))}
-            </span>
-            <span className="tnum inline-flex h-7 items-center rounded-full bg-surface-2 px-3 text-[12px] font-bold text-muted">{P.budgetLeft(amountText(left, token))}</span>
+    <section className="mt-9">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-[18px] font-bold tracking-[-0.01em] text-fg">{named ? P.page.namedOpen(seasonName(c.title, viewer.projectName)) : P.openTitle}</h2>
+        <div className="hidden gap-2 sm:flex">
+          {/* 낡은 ISR 페이지가 날짜 경계에서 하이드레이션되면 하루 차이가 난다 — 경고만 끈다 */}
+          <span suppressHydrationWarning className="tnum inline-flex h-7 items-center rounded-full bg-surface-2 px-3 text-[12px] font-bold text-muted">
+            {P.deadline(daysLeft(c))}
+          </span>
+          <span className="tnum inline-flex h-7 items-center rounded-full bg-surface-2 px-3 text-[12px] font-bold text-muted">{P.budgetLeft(amountText(left, token))}</span>
+        </div>
+      </div>
+
+      {loggedIn && refs.length > 0 ? (
+        <div className="mt-4">
+          <p className="tnum text-[13px] font-bold text-fg">{P.page.progress(refs.length, earned)}</p>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuemin={0} aria-valuemax={refs.length} aria-valuenow={earned}>
+            <div className="h-full rounded-full bg-acc transition-[width] duration-500" style={{width: `${(earned / refs.length) * 100}%`}} />
           </div>
         </div>
       ) : null}
@@ -469,55 +423,67 @@ function SeasonSection({c, refs, states, viewer, showHeader}: {c: Campaign; refs
       {viewer.inviter || loggedOut ? (
         /* 초대 없이 로그인만 안내할 때는 모바일에서만 — 데스크톱은 오른쪽 열 맨 위가 같은 말을 한다 */
         <div className={cx("mt-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-[14px] bg-acc-weak px-5 py-4", !viewer.inviter && "justify-start lg:hidden")}>
-          {viewer.inviter ? <p className="text-[13px] text-fg">{A.invitedBy(viewer.inviter)}</p> : null}
+          {viewer.inviter ? (
+            <div>
+              <p className="text-[14px] font-bold text-fg">{A.invitedTitle(viewer.inviter)}</p>
+              <p className="mt-0.5 text-[12px] text-muted">{A.invitedLead}</p>
+            </div>
+          ) : null}
           {loggedOut ? <LoginButton viewer={viewer} label={`${A.login} →`} className="text-[13px] font-bold text-acc-deep disabled:text-dim" /> : null}
         </div>
       ) : null}
 
       {/* 2열 (🖥 대시보드 v2). 3열이면 `+500 / 명 NPT` 배지가 칩을 밀어 화살표와 겹쳤다 (MISSION-GAPS.md A1) */}
-      <ul className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-        {refs.map((r) => (
-          <MissionCard key={missionKey(r)} mission={r} state={states.get(missionKey(r))!} viewer={viewer} />
-        ))}
-      </ul>
+      {active.length > 0 ? (
+        <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+          {active.map((r) => (
+            <MissionCard key={missionKey(r)} mission={r} state={stateOf(r)} viewer={viewer} />
+          ))}
+        </ul>
+      ) : null}
+
+      {settled.length > 0 ? (
+        <>
+          <h3 className="mt-9 text-[15px] font-bold text-fg">{loggedIn ? P.page.closedTitle : P.page.closedTitleOut}</h3>
+          <ul className="mt-3 divide-y divide-line rounded-[14px] border border-line bg-surface-2 px-4 sm:px-5">
+            {settled.map((r) => (
+              <ClosedRow key={missionKey(r)} mission={r} state={stateOf(r)} viewer={viewer} />
+            ))}
+          </ul>
+        </>
+      ) : null}
     </section>
   );
 }
 
-/** 상태 태그 — Figma 시안: 보상 pill 옆, 배경 없는 테두리형 */
-function MissionTag({state}: {state: MissionState}) {
+/** 카드 칩 — 정보가 있을 때만. "진행 가능" 은 달지 않는다 (A5) */
+function CardChip({state}: {state: MissionState}) {
   const C = useT().project.page.chip;
-  if (state.kind === "done")
-    return (
-      <span className="a-tag a-tag-ok">
-        <Check />
-        {C.completed}
-      </span>
-    );
-  if (state.kind === "progress" || state.kind === "invited")
-    return (
-      <span className="a-tag a-tag-prog">
-        <span className="size-1.5 rounded-full bg-current" />
-        {state.kind === "invited" ? C.invited(state.n) : C.progress(state.n, state.max)}
-      </span>
-    );
-  if (state.kind === "wait") return <span suppressHydrationWarning className="a-tag a-tag-prog">{C.wait(daysUntil(state.at))}</span>;
+  if (state.kind === "progress") return <span className="a-tag a-tag-prog tnum"><Dot />{C.progress(state.n, state.max)}</span>;
+  if (state.kind === "invited") return <span className="a-tag a-tag-prog"><Dot />{C.invited(state.n)}</span>;
+  if (state.kind === "daily") return <span className={cx("a-tag", state.today ? "a-tag-ok" : "a-tag-prog")}><Dot />{state.today ? C.todayDone : C.todayOpen}</span>;
   if (state.kind === "locked") return <span className="a-tag a-tag-mut">{C.locked}</span>;
-  if (state.kind === "exhausted") return <span className="a-tag a-tag-mut">{C.soldOut}</span>;
-  return <span className="a-tag a-tag-prog">{C.open}</span>;
+  return null;
 }
 
-function Check() {
-  return (
-    <svg viewBox="0 0 16 16" className="size-3" fill="none" aria-hidden>
-      <path d="m3.5 8.5 3 3 6-6.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+function Dot() {
+  return <span className="size-1.5 rounded-full bg-current" />;
+}
+
+/** 카드 둘째 줄 — 몇 번 받을 수 있나 (초대는 1인 상한, 체크인은 하루 한 번) */
+function cardSub(P: ReturnType<typeof useT>["project"], ref: MissionRef): string {
+  const m = ref.term.mission!;
+  if (m.template === "daily_checkin") return P.page.dailySub(ref.term.perPerson);
+  if (m.template === "referral") {
+    const caps = ref.group.map((i) => ref.campaign.terms[i].perPerson);
+    return caps.includes(0) ? P.perPerson(0) : P.page.inviteCap(caps.reduce((a, b) => a + b, 0));
+  }
+  return P.perPerson(ref.term.perPerson);
 }
 
 /**
- * 미션 카드 — 아이콘 없이 제목 · 설명 · 하단 줄(보상 pill + 상태 태그 + 화살표) (🖥 대시보드 v2 §8).
- * 잠김·소진은 inset 배경 + 글자 흐림으로 가라앉힌다. 행동은 누르면 뜨는 모달에서 한다.
+ * 미션 카드 — 아이콘 · 칩 → 이름 → 몇 번 → 보상 · 화살표 (🖥 대시보드 v2 · A6). 모바일은 한 줄(아이콘 · 이름+보상 · 칩 · 화살표).
+ * 행동은 누르면 뜨는 모달에서 한다. 잠김 · 소진은 inset 배경 + 글자 흐림.
  */
 function MissionCard({mission: ref, state, viewer}: {mission: MissionRef; state: MissionState; viewer: Viewer}) {
   const P = useT().project;
@@ -525,31 +491,59 @@ function MissionCard({mission: ref, state, viewer}: {mission: MissionRef; state:
   const keepReferral = mission.template === "referral" && ref.campaign.terms[mission.params.source as number]?.mission?.template === "keep_post";
   const {num, unit} = splitAmount(ref.term.unitPrice, ref);
   const name = keepReferral ? P.referralKeep.title : P.template[mission.template];
-  /* 카드 본문은 "무엇을 하면 되는지" 한 줄 (🖥 v2 시안). 1인 한도는 상태 태그·모달이 말한다 */
-  const desc = keepReferral ? P.referralKeep.desc : P.cardDesc[mission.template];
+  const per = mission.template === "referral" ? ` ${P.page.perFriend}` : mission.template === "daily_checkin" ? ` ${P.page.perDay}` : "";
   const off = state.kind === "locked" || state.kind === "exhausted";
 
   return (
     <li>
-      <button
-        onClick={() => viewer.open(missionKey(ref))}
-        className={cx("a-card a-quest flex h-full min-h-[150px] w-full flex-col px-[18px] pt-5 pb-4 text-left", off && "is-off")}
-      >
-        <p className={cx("text-[16px] font-extrabold tracking-[-0.01em]", off ? "text-dim" : "text-fg")}>{name}</p>
-        <p className={cx("mt-1.5 line-clamp-2 text-[12.5px] leading-relaxed", off ? "text-dim" : "text-muted")}>{desc}</p>
-        <div className="mt-auto flex min-w-0 flex-wrap items-center gap-2 pt-4">
-          <span className="a-pill whitespace-nowrap">
-            <span>
-              +{num}
-              {mission.template === "referral" ? ` ${P.page.perFriend}` : ""}
-            </span>
-            <span className="u font-sans text-[10px] font-bold opacity-80">{unit}</span>
+      <button onClick={() => viewer.open(missionKey(ref))} className={cx("a-card a-quest flex h-full w-full items-center gap-3 px-4 py-4 text-left sm:flex-col sm:items-stretch sm:gap-0 sm:px-5 sm:py-5", off && "is-off")}>
+        <span className="flex items-start justify-between sm:w-full">
+          <MissionIcon template={mission.template} />
+          <span className="hidden sm:inline-flex">
+            <CardChip state={state} />
           </span>
-          <MissionTag state={state} />
-          <span className="a-arr ml-auto">
-            <Glyph name="chevron" className="size-[15px]" />
+        </span>
+        <span className="min-w-0 flex-1 sm:mt-4">
+          <span className={cx("block truncate text-[15px] font-bold sm:text-[16px]", off ? "text-dim" : "text-fg")}>{name}</span>
+          <span className="mt-1 hidden text-[12.5px] text-dim sm:block">{cardSub(P, ref)}</span>
+          <span className={cx("tnum mt-0.5 block text-[14px] font-bold sm:mt-4 sm:text-[15px]", off ? "text-dim" : "text-fg")}>
+            +{num}
+            {per}
+            <span className="ml-1 text-[12px] font-medium text-dim">{unit}</span>
           </span>
-        </div>
+        </span>
+        <span className="flex shrink-0 items-center gap-2 sm:hidden">
+          <CardChip state={state} />
+        </span>
+        <Glyph name="chevron" className={cx("size-[18px] shrink-0 text-fg sm:absolute sm:right-5 sm:bottom-5", off && "text-dim")} />
+      </button>
+    </li>
+  );
+}
+
+/** 끝냈거나 닫힌 미션 한 줄 — 적립됨 · 확인 기다림(D-n) · 예산 소진 */
+function ClosedRow({mission: ref, state, viewer}: {mission: MissionRef; state: MissionState; viewer: Viewer}) {
+  const P = useT().project;
+  const C = P.page.chip;
+  const mission = ref.term.mission!;
+  const keepReferral = mission.template === "referral" && ref.campaign.terms[mission.params.source as number]?.mission?.template === "keep_post";
+  const {num} = splitAmount(ref.term.unitPrice, ref);
+  const off = state.kind === "exhausted";
+  return (
+    <li>
+      <button onClick={() => viewer.open(missionKey(ref))} className="flex w-full items-center gap-3 py-3.5 text-left">
+        <span className={cx(off && "opacity-50")}>
+          <MissionIcon template={mission.template} />
+        </span>
+        <span className={cx("min-w-0 flex-1 truncate text-[14px] font-bold", off ? "text-dim" : "text-fg")}>{keepReferral ? P.referralKeep.title : P.template[mission.template]}</span>
+        {state.kind === "done" ? (
+          <span className="a-tag a-tag-ok"><Dot />{C.accrued}</span>
+        ) : state.kind === "wait" ? (
+          <span suppressHydrationWarning className="a-tag a-tag-prog"><Dot />{C.wait(daysUntil(state.at))}</span>
+        ) : (
+          <span className="text-[12px] text-dim">{C.exhausted}</span>
+        )}
+        <span className={cx("tnum w-20 text-right text-[14px] font-bold", off ? "text-dim" : "text-fg")}>+{num}</span>
       </button>
     </li>
   );
