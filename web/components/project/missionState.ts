@@ -1,4 +1,4 @@
-import {referralGroup, roomLeft} from "@/lib/core/mission";
+import {dailyKey, referralGroup, roomLeft} from "@/lib/core/mission";
 import type {Campaign, Term} from "@/lib/core/types";
 import type {MissionStatusResponse} from "@/remotes";
 
@@ -16,7 +16,9 @@ export type MissionState =
   | {kind: "locked"; why: "keep_source" | "need_x"}
   | {kind: "wait"; at: number}
   | {kind: "done"; n: number; max: number}
-  | {kind: "exhausted"};
+  | {kind: "exhausted"}
+  /** 매일 체크인 — 오늘 했나. 다 채웠으면 `done` */
+  | {kind: "daily"; today: boolean; n: number; max: number};
 
 export interface MissionRef {
   campaign: Campaign;
@@ -59,6 +61,14 @@ export function missionState(ref: MissionRef, status: MissionStatusResponse | nu
   if (claimed !== null && roomLeft(term.perPerson, claimed) === 0) return {kind: "done", n: claimed, max: term.perPerson};
   if (exhausted) return {kind: "exhausted"};
 
+  if (mission.template === "daily_checkin") {
+    /* 로그인 전에는 오늘 했는지 모른다 — 칩 없이 열린 카드 */
+    if (!status?.session || claimed === null) return {kind: "open"};
+    const days = mine?.daily?.[termId];
+    /* 날짜를 못 읽었으면(색인기) 모른다고 둔다 — 했다고 단정하면 오늘 못 누른다 */
+    const today = days ? days.includes(dailyKey(now)) : false;
+    return {kind: "daily", today, n: claimed, max: term.perPerson};
+  }
   if (mission.template === "keep_post") {
     if (!status?.session) return {kind: "locked", why: "keep_source"};
     const at = mine?.keepAvailableAt[termId] ?? null;
@@ -88,4 +98,28 @@ export function daysUntil(at: number, now = Date.now()) {
 export function seasonName(title: string, project: string) {
   const rest = title.startsWith(project) ? title.slice(project.length).replace(/^[\s·:\-—]+/, "") : "";
   return rest || title;
+}
+
+/** 이 미션에서 받은 건수 — 묶인 초대 항목을 합친다. 로그인 전이거나 못 읽었으면 0 */
+export function earnedUnits(ref: MissionRef, status: MissionStatusResponse | null): number {
+  const mine = status?.session ? status.campaigns?.[ref.campaign.onchainId!] : undefined;
+  if (!mine) return 0;
+  return ref.group.reduce((sum, i) => sum + (mine.claimed[i] ?? 0), 0);
+}
+
+/**
+ * 카드 순서 (MISSION-GAPS.md §6 결정 4 · 2026-10-28).
+ *
+ * 프로젝트가 정한 순서(항목 순서)를 기본으로 둔다. 매일 체크인만 자리를 옮긴다:
+ * - 이미 뭔가 받은 사람(다시 온 사람) → 매일 체크인을 맨 앞에. 다시 올 이유가 그것이다
+ * - 처음 온 사람 → 보상이 가장 큰 미션을 맨 앞에, 매일 체크인은 맨 앞에 두지 않는다
+ */
+export function orderForVisitor(refs: MissionRef[], status: MissionStatusResponse | null): MissionRef[] {
+  const daily = refs.filter((r) => r.term.mission?.template === "daily_checkin");
+  const rest = refs.filter((r) => r.term.mission?.template !== "daily_checkin");
+  const returning = refs.some((r) => earnedUnits(r, status) > 0);
+  if (returning) return [...daily, ...rest];
+  if (rest.length === 0) return daily;
+  const top = rest.reduce((best, r) => (r.term.unitPrice > best.term.unitPrice ? r : best), rest[0]);
+  return [top, ...rest.filter((r) => r !== top), ...daily];
 }

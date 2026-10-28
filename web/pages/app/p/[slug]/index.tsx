@@ -480,7 +480,13 @@ function SeasonPanel({
             <details>
               <summary className="cursor-pointer list-none px-1 py-2 text-[14px] font-bold text-fg">{D.addMission}</summary>
               <div className="mt-2">
-                <TemplatePicker onPick={(tpl) => setAdding(emptyDraft(tpl, tweetSources[0]?.[0] ?? 0))} />
+                <TemplatePicker
+                  onPick={(tpl) => {
+                    const d = emptyDraft(tpl, tweetSources[0]?.[0] ?? 0);
+                    /* 진행 중에 넣는 매일 체크인은 남은 날만큼 */
+                    setAdding(d.template === "daily_checkin" ? {...d, days: Math.max(1, st.daysLeft)} : d);
+                  }}
+                />
               </div>
             </details>
           )}

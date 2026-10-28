@@ -26,7 +26,8 @@ export function emptyDraft(template: MissionTemplateId, source = 0): MissionDraf
     case "join":
       return {template, reward: 100, slots: 100};
     case "referral":
-      return {template, reward: 500, slots: 100, source};
+      /* 초대 1인 상한 기본 20 (MISSION-GAPS.md D1) — 0 으로 두면 제한 없음 */
+      return {template, reward: 500, slots: 100, source, perPerson: 20};
     case "keep_post":
       return {template, reward: 300, slots: 100, days: 7, source};
     case "telegram_join":
@@ -44,6 +45,9 @@ export function emptyDraft(template: MissionTemplateId, source = 0): MissionDraf
       return {template, reward: 200, slots: 100, guild: ""};
     case "manual":
       return {template, reward: 1000, slots: 20, perPerson: 1, task: ""};
+    case "daily_checkin":
+      /* 일수는 부르는 쪽이 캠페인 기간으로 덮는다 (새 캠페인 ③ · 진행 중이면 남은 날) */
+      return {template, reward: 100, slots: 1000, days: 30, dailyCap: 0};
   }
 }
 
@@ -169,12 +173,34 @@ export function MissionEditor({
               </Select>
             )}
           </Field>
-          {/* 초대는 1인 상한을 받지 않는다 — 초대할 수 있는 친구 수를 막지 않는다 (MISSIONS.md M5) */}
+          {/* 초대 1인 상한 (MISSION-GAPS.md D1). 0 = 제한 없음. 예치하면 체인에 고정된다 */}
+          {draft.template === "referral" ? (
+            <Field label={F.referralCap}>
+              <Input type="number" min={0} value={draft.perPerson ?? 0} onChange={(e) => set({perPerson: Math.max(0, Math.floor(num(e.target.value)))})} />
+            </Field>
+          ) : null}
           {draft.template === "keep_post" ? (
             <Field label={F.keepDays}>
               <Input type="number" min={1} max={30} value={draft.days} onChange={(e) => set({days: Math.floor(num(e.target.value))})} />
             </Field>
           ) : null}
+        </div>
+      ) : null}
+
+      {draft.template === "referral" ? <p className="mt-2 text-[12px] text-dim">{F.referralCapHow(draft.perPerson ?? 0, draft.reward)}</p> : null}
+
+      {draft.template === "daily_checkin" ? (
+        <div className="mt-3 space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={F.dailyDays}>
+              <Input type="number" min={1} max={90} value={draft.days} onChange={(e) => set({days: Math.floor(num(e.target.value))})} />
+            </Field>
+            {/* 하루 최대 인원은 서버가 지킨다 — 체인 값처럼 보이지 않게 점선 칸 (피그마 N9) */}
+            <Field label={F.dailyCap}>
+              <Input type="number" min={0} value={draft.dailyCap} className="border-dashed" onChange={(e) => set({dailyCap: Math.max(0, Math.floor(num(e.target.value)))})} />
+            </Field>
+          </div>
+          <p className="text-[12px] text-dim">{F.dailyHow(draft.slots, draft.days, draft.dailyCap)}</p>
         </div>
       ) : null}
 
@@ -248,7 +274,7 @@ function TelegramGroupPicker({draft, set}: {draft: Extract<MissionDraft, {templa
 /** 템플릿을 고르는 버튼 줄 */
 export function TemplatePicker({onPick}: {onPick: (template: MissionTemplateId) => void}) {
   const P = useT().project;
-  const list: MissionTemplateId[] = ["join", "tweet", "referral", "keep_post", "telegram_join", "discord_join", "farcaster", "onchain_tx", "hold", "quiz", "manual"];
+  const list: MissionTemplateId[] = ["join", "daily_checkin", "tweet", "referral", "keep_post", "telegram_join", "discord_join", "farcaster", "onchain_tx", "hold", "quiz", "manual"];
   return (
     <div className="flex flex-wrap gap-2">
       {list.map((tpl) => (

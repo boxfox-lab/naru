@@ -62,6 +62,7 @@ const holdApi = (await import("../pages/api/mission/hold")).default;
 const quizApi = (await import("../pages/api/mission/quiz")).default;
 const txApi = (await import("../pages/api/mission/tx")).default;
 const grantApi = (await import("../pages/api/mission/grant")).default;
+const dailyApi = (await import("../pages/api/mission/daily")).default;
 
 const bw = createWalletClient({account: brand, chain, transport: http(RPC)});
 const provider = {
@@ -93,6 +94,8 @@ const drafts: any[] = [
   {template: "quiz", reward: 70, slots: 10, questions: ["체인은?", "돈은 어디에?"], answerHash: lockAnswers(["GIWA", "에스크로"]).answerHash},
   /* 5 tx 조건 — NPT 컨트랙트의 Transfer 이벤트 + NPT 를 3 wei 이상 보냄 */
   {template: "onchain_tx", reward: 20, slots: 10, perPerson: 1, to: NPT, since: now - 60, chain: 91342, event: "Transfer(address,address,uint256)", spendToken: NPT, spendRaw: "3"},
+  /* 6 매일 체크인 — 하루 1명까지(서버) · 1인 최대 7일(체인) */
+  {template: "daily_checkin", reward: 10, slots: 20, days: 7, dailyCap: 1},
 ];
 const season = seasonCampaign({brand: "QA", title: "QA missions", token: {symbol: "NPT", address: NPT, decimals: 18}, days: 7, minFollowers: 0, drafts, copy: COPY});
 check("카탈로그 시즌 검사 통과", seasonProblem(season, drafts) === null, String(seasonProblem(season, drafts)));
@@ -206,12 +209,29 @@ check("tx 조건: 1 wei 만 보냄 → tx_too_small", r.code === "tx_too_small",
 r = await condTx(goodTx3);
 check("tx 조건: Transfer 이벤트 + 3 wei → 적립", r.status === "paid", `${r.status} ${r.code ?? ""}`);
 
+/* 매일 체크인 (MISSION-GAPS.md B1) — 하루는 서버 시계(한국 시간)로 끊는다. 날을 넘기는 건 Date.now 를 밀어서 본다 */
+const daily = (who: Address) => call(dailyApi, who, {campaignId: cid, termId: 6});
+r = await daily(A.address);
+check("체크인: 오늘 처음 → 적립", r.status === "paid" && /^\d{8}$/.test(r.day ?? ""), `${r.status} ${r.code ?? ""} ${r.day ?? ""}`);
+r = await daily(A.address);
+check("체크인: 같은 날 다시 → daily_done_today (체인 workUsed)", r.code === "daily_done_today", r.code);
+r = await daily(B.address);
+check("체크인: 하루 1명 찼다 → daily_full (서버)", r.code === "daily_full", r.code);
+const realNow = Date.now;
+Date.now = () => realNow() + 86_400_000;
+r = await daily(B.address);
+check("체크인: 다음 날 B → 적립", r.status === "paid", `${r.status} ${r.code ?? ""}`);
+r = await daily(A.address);
+check("체크인: 다음 날 A → 그날 자리도 찼다", r.code === "daily_full", r.code);
+Date.now = realNow;
+check("체크인: 체인에 daily:<지갑>:<날> 이 남았다", await onchain.readWorkUsed(cid, (await import("viem")).keccak256((await import("viem")).toHex(`daily:${A.address.toLowerCase()}:${(await import("../lib/core/mission")).dailyKey(Date.now())}`))));
+
 /*
- * 잔고 — 300 × 2 + 1000 + 50 + 70 + 20 + 참여 보상 100.
+ * 잔고 — 300 × 2 + 1000 + 50 + 70 + 20 + 참여 보상 100 + 체크인 10.
  * A 는 /api/join 을 안 거치고 직접 참여시켜 참여 보상이 없었다 — 첫 청구 때 빠진 참여 보상을 메운다 (`openClaim`)
  */
 const cl = await onchain.readClaimable(A.address, NPT);
-check("A 받을 수 있는 잔고 = 1,840 NPT (빠진 참여 보상 100 을 메움)", cl === parseUnits("1840", 18), formatUnits(cl ?? 0n, 18));
+check("A 받을 수 있는 잔고 = 1,850 NPT (빠진 참여 보상 100 을 메움 · 체크인 10)", cl === parseUnits("1850", 18), formatUnits(cl ?? 0n, 18));
 const used = await onchain.readWorkUsed(cid, (await import("viem")).keccak256((await import("viem")).toHex(`tx:${goodTx.toLowerCase()}`)));
 check("체인에 근거 열쇠 tx:<해시> 가 남았다", used);
 

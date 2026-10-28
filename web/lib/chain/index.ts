@@ -24,6 +24,14 @@ export const GIWA_SEPOLIA = {
   currency: {name: "Ether", symbol: "ETH", decimals: 18},
 } as const;
 
+/**
+ * 블록 0 의 시각(초). GIWA 는 OP Stack 이라 블록이 **정확히 1초**마다 나온다 — 블록 1 · 1,000,000 · 38,095,508 · 39,839,413 의
+ * 시각이 전부 `이 값 + 블록 번호` 였다 (2026-10-28 실측). 적립 이벤트에는 블록 번호만 있어(색인기) 시각을 이걸로 낸다 —
+ * 블록마다 RPC 로 묻지 않는다.
+ */
+export const GIWA_GENESIS_TIME = 1_753_345_116;
+export const blockTime = (block: number | bigint | string): number => GIWA_GENESIS_TIME + Number(block);
+
 /** OP Stack predeploy — GIWA에 이미 배포되어 있다 (GIWA-INFRA.md 참조) */
 export const EAS_ADDRESS = "0x4200000000000000000000000000000000000021";
 /*

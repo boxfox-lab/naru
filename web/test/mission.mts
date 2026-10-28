@@ -382,6 +382,39 @@ ok("초대 링크가 디스코드가 아니면 거부", missionProblem({...sDc.t
   ok("자기 캠페인은 안 고른다", siblingSeasons(camps, {id: 1000000, brand: B}, "tg:-100123").join() === "1000005");
 }
 
+console.log("\n[매일 체크인 · 초대 상한 (MISSION-GAPS.md B1 · D1)]");
+{
+  const {dailyKey} = await import("../lib/core/mission.js");
+  const {draftToTerm, seasonCampaign, seasonProblem} = await import("../lib/core/catalog.js");
+  const {orderForVisitor} = await import("../components/project/missionState.js");
+  const NO = {tags: () => "", code: () => "", disclosure: "", noPromise: "", reply: () => "", quote: () => ""};
+  /* 한국 시간 0시에 날이 바뀐다 — UTC 14:59:59 는 그날, 15:00 은 다음 날 */
+  ok("하루는 한국 시간으로 끊는다", dailyKey(Date.UTC(2026, 9, 28, 14, 59, 59)) === "20261028" && dailyKey(Date.UTC(2026, 9, 28, 15, 0, 0)) === "20261029");
+  const daily = draftToTerm({template: "daily_checkin", reward: 100, slots: 900, days: 30, dailyCap: 300}, 0, NO);
+  ok("체크인 1인 상한 = 일수", daily.perPerson === 30 && daily.maxUnits === 900);
+  ok("하루 인원은 미션 값으로 싣는다(판정은 서버)", daily.mission?.params.dailyCap === 300 && missionProblem(daily.mission!) === null);
+  const noCap = draftToTerm({template: "daily_checkin", reward: 100, slots: 900, days: 30, dailyCap: 0}, 0, NO);
+  ok("하루 인원 0 은 칸을 비운다", !("dailyCap" in noCap.mission!.params));
+  ok("체크인 1인 상한 0(무제한)은 막는다", missionTermsProblem([{...daily, perPerson: 0}]) !== null);
+  ok("체크인 1인 상한 91 은 막는다", missionTermsProblem([{...daily, perPerson: 91}]) !== null);
+  ok("체크인은 평판 모집이어야 한다", missionAccessProblem("open", [daily]) !== null && missionAccessProblem("reputation", [daily]) === null);
+  const ref = draftToTerm({template: "referral", reward: 500, slots: 100, source: 1, perPerson: 20}, 2, NO);
+  ok("초대 1인 상한 20 이 체인 상한으로 간다", ref.perPerson === 20);
+  ok("옛 초대 초안(상한 없음)은 그대로 무제한", draftToTerm({template: "referral", reward: 500, slots: 100, source: 1}, 2, NO).perPerson === 0);
+  const s = seasonCampaign({brand: "B", title: "T", token: {symbol: "NPT", address: "0x" + "ab".repeat(20), decimals: 18}, days: 30, minFollowers: 10, copy: NO,
+    drafts: [{template: "daily_checkin", reward: 100, slots: 900, days: 30, dailyCap: 0}, {template: "join", reward: 100, slots: 100}]});
+  ok("체크인이 든 새 캠페인이 예치 검사를 통과한다", seasonProblem(s, [{template: "daily_checkin", reward: 100, slots: 900, days: 30, dailyCap: 0}, {template: "join", reward: 100, slots: 100}]) === null, String(seasonProblem(s, [{template: "daily_checkin", reward: 100, slots: 900, days: 30, dailyCap: 0}])));
+  ok("하루 인원 음수는 예치 전에 막는다", seasonProblem(s, [{template: "daily_checkin", reward: 100, slots: 900, days: 30, dailyCap: -1}]) === "daily_cap");
+
+  /* 카드 순서 (§6 결정 4) — 처음 온 사람: 보상 큰 미션이 먼저, 체크인은 맨 앞이 아니다. 받은 적 있으면 체크인이 먼저 */
+  const camp = {onchainId: 1000099, terms: [daily, {...ref, unitPrice: 500}, {...daily, unitPrice: 50, mission: {template: "join", params: {}, rules: []}}]} as any;
+  const refs = [0, 1, 2].map((i) => ({campaign: camp, term: camp.terms[i], termId: i, group: [i]}));
+  const first = orderForVisitor(refs as any, {session: {address: "0x1", xHandle: null}, campaigns: {1000099: {joined: true, claimed: {}, keepAvailableAt: {}}}} as any);
+  ok("처음 온 사람은 보상이 가장 큰 미션이 먼저 · 체크인은 뒤", first[0].termId === 1 && first[first.length - 1].termId === 0);
+  const back = orderForVisitor(refs as any, {session: {address: "0x1", xHandle: null}, campaigns: {1000099: {joined: true, claimed: {2: 1}, keepAvailableAt: {}}}} as any);
+  ok("받은 적 있는 사람은 체크인이 먼저", back[0].termId === 0);
+}
+
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);
   process.exit(1);

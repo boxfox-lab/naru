@@ -4,7 +4,8 @@ import {cx} from "@/components/ui";
 import {isV2} from "@/lib/chain";
 import {chainAddressUrl, evmChain} from "@/lib/chain/evmChains";
 import {ensureWalletProvider} from "@/lib/chain/walletConnect";
-import {replyTarget, tweetDraft} from "@/lib/core/mission";
+import {dailyKey, replyTarget, tweetDraft} from "@/lib/core/mission";
+import {campaignEnd} from "@/lib/core/seasonStats";
 import {submissionMessage} from "@/lib/core/submission";
 import {formatUnits, resolveToken} from "@/lib/core/tokens";
 import type {Mission} from "@/lib/core/types";
@@ -13,6 +14,7 @@ import {apiErrorText} from "@/lib/i18n/format";
 import {safeHttpUrl} from "@/lib/utils/url";
 import {
   claimFarcasterMission,
+  claimDailyMission,
   claimHoldMission,
   claimQuizMission,
   claimTelegram,
@@ -305,7 +307,7 @@ export function MissionModal({mission: ref, viewer, next}: {mission: MissionRef;
           {done && mission.template !== "referral" ? (
             <DoneBody mission={ref} viewer={viewer} next={next} />
           ) : (
-            <Body mission={ref} viewer={viewer} state={state} />
+            <Body mission={ref} viewer={viewer} state={state} next={next} />
           )}
         </GateCtx.Provider>
       </div>
@@ -345,12 +347,18 @@ function StateChip({state}: {state: MissionState}) {
       return <Chip>{C.exhausted}</Chip>;
     case "locked":
       return <Chip>{C.locked}</Chip>;
+    case "daily":
+      return (
+        <Chip tone={state.today ? "good" : "warn"} dot>
+          {state.today ? C.todayDone : C.todayOpen}
+        </Chip>
+      );
     default:
       return null;
   }
 }
 
-function Body({mission: ref, viewer, state}: {mission: MissionRef; viewer: Viewer; state: MissionState}) {
+function Body({mission: ref, viewer, state, next}: {mission: MissionRef; viewer: Viewer; state: MissionState; next: MissionRef | null}) {
   const id = ref.campaign.onchainId!;
   const termId = ref.termId;
   const mission = ref.term.mission!;
@@ -377,6 +385,8 @@ function Body({mission: ref, viewer, state}: {mission: MissionRef; viewer: Viewe
       return <FarcasterBody id={id} termId={termId} mission={mission} viewer={viewer} />;
     case "manual":
       return <ManualBody id={id} termId={termId} mission={mission} />;
+    case "daily_checkin":
+      return <DailyBody mission={ref} viewer={viewer} state={state} next={next} />;
   }
 }
 
@@ -1059,6 +1069,88 @@ function HoldBody({mission: ref, viewer}: {mission: MissionRef; viewer: Viewer})
         <button className={PRIMARY} disabled={busy} onClick={() => run(async () => void done(await claimHoldMission({campaignId: id, termId: ref.termId})))}>
           {busy ? A.checking : A.holdCheck}
         </button>
+      </Foot>
+    </>
+  );
+}
+
+/**
+ * 매일 체크인 (MISSION-GAPS.md B1 · 피그마 N2 · N3).
+ * 7칸은 요일이 아니라 **날짜**다 — 첫날부터, 오늘이 끝 칸(점선). 연속 출석은 세지 않는다(보상이 없는 연속을 세면 있는 척이 된다).
+ * 받은 날은 체인 적립 이벤트의 블록 시각에서 온다 (`/api/mission/status` 의 `daily`).
+ */
+function DailyBody({mission: ref, viewer, state, next}: {mission: MissionRef; viewer: Viewer; state: MissionState; next: MissionRef | null}) {
+  const t = useT();
+  const M = t.project.modal;
+  const A = t.project.act;
+  const id = ref.campaign.onchainId!;
+  const {busy, run} = useBusy();
+  const {note, done} = useResult(id, ref.termId, viewer);
+  /* 방금 받은 날 — 색인기가 따라잡기 전에도 오늘 칸을 채운다 */
+  const [justNow, setJustNow] = useState<string | null>(null);
+  const mine = viewer.status?.session ? viewer.status.campaigns?.[id] : undefined;
+  const today = dailyKey(Date.now());
+  const days = new Set([...(mine?.daily?.[ref.termId] ?? []), ...(justNow ? [justNow] : [])]);
+  const doneToday = days.has(today) || (state.kind === "daily" && state.today);
+  const n = Math.max(state.kind === "daily" ? state.n : 0, days.size);
+
+  const DAY = 86_400_000;
+  const start = ref.campaign.createdAt;
+  const end = campaignEnd(ref.campaign);
+  /* 오늘에서 거꾸로 7칸, 첫날 앞으로는 가지 않는다 */
+  const cells: {key: string; label: string; isToday: boolean}[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const at = Date.now() - i * DAY;
+    if (dailyKey(at) < dailyKey(start)) continue;
+    const key = dailyKey(at);
+    cells.push({key, label: i === 0 ? M.dailyToday : `${key.slice(4, 6)}.${key.slice(6)}`, isToday: i === 0});
+  }
+  const first = dailyKey(start);
+
+  return (
+    <>
+      <div className="mt-3 px-6 sm:px-7">
+        <Chip dot>{M.dailyLeft(Math.max(0, Math.ceil((end - Date.now()) / DAY)))}</Chip>
+      </div>
+      <Section title={M.dailyCount(n)} hint={M.dailyFrom(`${first.slice(4, 6)}.${first.slice(6)}`)}>
+        <ol className="grid grid-cols-7 gap-1.5 rounded-[18px] bg-surface-2 px-3 py-4">
+          {cells.map((c) => {
+            const hit = days.has(c.key) || (c.isToday && doneToday);
+            return (
+              <li key={c.key} className="flex flex-col items-center gap-1.5">
+                <span
+                  className={cx(
+                    "flex size-9 items-center justify-center rounded-full",
+                    hit ? "bg-tide/12 text-tide" : c.isToday ? "border-2 border-dashed border-tide/60 bg-surface" : "bg-surface",
+                  )}
+                >
+                  {hit ? <Glyph name="check" className="size-4" /> : null}
+                </span>
+                <span className={cx("tnum text-[11px]", c.isToday ? "font-bold text-fg" : "text-dim")}>{c.label}</span>
+              </li>
+            );
+          })}
+        </ol>
+        <p className="mt-3 text-[13px] text-muted">{M.dailyNote}</p>
+        <Note note={note} />
+      </Section>
+      <Foot>
+        {doneToday && next ? (
+          <NextMission mission={next} viewer={viewer} />
+        ) : (
+          <button
+            className={PRIMARY}
+            disabled={busy || doneToday}
+            onClick={() =>
+              run(async () => {
+                const r = await claimDailyMission({campaignId: id, termId: ref.termId});
+                if (done(r)) setJustNow(r.day ?? today);
+              })
+            }
+          >
+            {busy ? A.checking : doneToday ? M.dailyDone : M.dailyCheck}
+          </button>
+        )}
       </Foot>
     </>
   );

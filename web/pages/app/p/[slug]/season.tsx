@@ -19,7 +19,7 @@ import {useT} from "@/lib/i18n";
 import {fetchChainCampaigns} from "@/remotes";
 
 /**
- * 새 시즌 — 3단계 · 오른쪽에 합계 고정 (SCREENS-PROJECT.md §2.3 · 피그마 89:99 · 89:302 · 89:493).
+ * 새 캠페인 — 3단계 · 오른쪽에 합계 고정 (SCREENS-PROJECT.md §2.3 · 피그마 89:99 · 89:302 · 89:493).
  *
  * ① 미션 고르기(확인 방식별 세 묶음) → ② 보상 · 건수(미션마다 카드) → ③ 토큰 · 기간 · 예치.
  * 돈이 나가는 버튼에는 금액과 서명 수를 붙인다(§1 원칙 2). 서명은 소유자의 브라우저 지갑이 한다.
@@ -29,10 +29,10 @@ import {fetchChainCampaigns} from "@/remotes";
 const GROUPS: {key: "chain" | "public" | "bot"; list: MissionTemplateId[]}[] = [
   {key: "chain", list: ["join", "onchain_tx", "hold"]},
   {key: "public", list: ["tweet", "referral", "keep_post", "farcaster"]},
-  {key: "bot", list: ["telegram_join", "discord_join", "quiz", "manual"]},
+  {key: "bot", list: ["daily_checkin", "telegram_join", "discord_join", "quiz", "manual"]},
 ];
 /* 항목 순서 — 트윗이 초대 · 유지보다 앞이어야 그 번호를 기준으로 가리킨다 */
-const ORDER: MissionTemplateId[] = ["join", "tweet", "referral", "keep_post", "telegram_join", "discord_join", "farcaster", "onchain_tx", "hold", "quiz", "manual"];
+const ORDER: MissionTemplateId[] = ["join", "daily_checkin", "tweet", "referral", "keep_post", "telegram_join", "discord_join", "farcaster", "onchain_tx", "hold", "quiz", "manual"];
 const NEEDS_TWEET = new Set<MissionTemplateId>(["referral", "keep_post"]);
 
 type TokenChoice = "KRWx" | "NPT" | "custom";
@@ -60,6 +60,11 @@ export default function NewSeasonPage() {
   const [days, setDays] = useState(28);
   const [minFollowers, setMinFollowers] = useState(10);
   const [funding, setFunding] = useState<FundStep | null>(null);
+  /*
+   * 초대 보상을 언제 주나 (MISSION-GAPS.md D1 · §6 결정 2). 기본은 지금과 같다 — 친구 글이 지급되면 바로.
+   * "7일 남아 있으면" 은 운영자가 고르는 선택지다: 기준을 게시 유지 미션으로 돌리고, 그 미션을 같이 넣는다
+   */
+  const [refWhen, setRefWhen] = useState<"tweet" | "keep">("tweet");
   /* 서명 취소는 고장이 아니다 — 빨강 대신 회색 (SCREENS-CLAIM.md §3 과 같은 규칙) */
   const [note, setNote] = useState<{text: string; soft?: boolean} | null>(null);
 
@@ -88,9 +93,13 @@ export default function NewSeasonPage() {
 
   const ordered = ORDER.filter((x) => picked.includes(x));
   const tweetAt = ordered.indexOf("tweet");
+  const keepAt = ordered.indexOf("keep_post");
   const list: MissionDraft[] = ordered.map((tpl) => {
     const d = drafts[tpl] ?? emptyDraft(tpl, Math.max(0, tweetAt));
-    /* 기준(트윗 미션 번호)은 고른 순서에 따라 바뀐다 — 늘 지금 번호로 */
+    /* 매일 체크인 1인 상한 = 기간(일) — ③ 에서 기간을 바꾸면 다시 맞춘다 */
+    if (d.template === "daily_checkin") return {...d, days};
+    /* 기준(트윗 · 유지 미션 번호)은 고른 순서에 따라 바뀐다 — 늘 지금 번호로 */
+    if (tpl === "referral" && refWhen === "keep" && keepAt >= 0) return {...d, source: keepAt} as MissionDraft;
     return NEEDS_TWEET.has(tpl) ? ({...d, source: Math.max(0, tweetAt)} as MissionDraft) : d;
   });
   const symbol = info && info !== "unreadable" ? info.symbol : choice === "custom" ? "TOKEN" : choice;
@@ -120,6 +129,7 @@ export default function NewSeasonPage() {
   if (owned.state.status !== "ok" && owned.state.status !== "loading") return <OwnerGate state={owned.state} onLogin={owned.reload} />;
 
   const toggle = (tpl: MissionTemplateId) => {
+    if (tpl === "keep_post" && picked.includes("keep_post")) setRefWhen("tweet");
     setPicked((p) => {
       if (p.includes(tpl)) return p.filter((x) => x !== tpl && !(tpl === "tweet" && NEEDS_TWEET.has(x)));
       /* 초대 · 유지는 트윗 미션을 기준으로 센다 — 고르면 트윗도 같이 넣는다 */
@@ -240,10 +250,38 @@ export default function NewSeasonPage() {
                   const expanded = open === tpl || (open === null && i === 0);
                   return (
                     <li key={tpl} className="plate p-4 sm:p-5">
+                      {expanded && tpl === "referral" ? (
+                        <div className="mb-3">
+                          <p className="text-[12px] text-muted">{S.refWhen}</p>
+                          <div className="mt-1.5 flex flex-wrap gap-2">
+                            <button
+                              onClick={() => setRefWhen("tweet")}
+                              className={cx("h-9 rounded-full px-4 text-[13px] font-bold", refWhen === "tweet" ? "bg-fg text-white" : "bg-surface-2 text-fg hover:bg-fg/10")}
+                            >
+                              {S.refWhenTweet}
+                            </button>
+                            <button
+                              onClick={() => {
+                                setRefWhen("keep");
+                                setPicked((p) => (p.includes("keep_post") ? p : [...p, "keep_post"]));
+                              }}
+                              className={cx("h-9 rounded-full px-4 text-[13px] font-bold", refWhen === "keep" ? "bg-fg text-white" : "bg-surface-2 text-fg hover:bg-fg/10")}
+                            >
+                              {S.refWhenKeep(drafts.keep_post?.template === "keep_post" ? drafts.keep_post.days : 7)}
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
                       {expanded ? (
                         <MissionEditor
                           draft={d}
-                          tweetSources={tweetAt >= 0 ? [[tweetAt, t.project.template.tweet]] : []}
+                          tweetSources={
+                            tpl === "referral" && refWhen === "keep" && keepAt >= 0
+                              ? [[keepAt, t.project.template.keep_post]]
+                              : tweetAt >= 0
+                                ? [[tweetAt, t.project.template.tweet]]
+                                : []
+                          }
                           onChange={(next) => setDrafts((m) => ({...m, [tpl]: next}))}
                           onRemove={() => toggle(tpl)}
                         />

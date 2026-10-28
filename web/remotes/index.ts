@@ -339,6 +339,8 @@ export interface MissionStatusResponse {
       keepAvailableAt: Record<number, number | null>;
       /** 내가 받은 초대 — 피초대자 핸들. 못 읽었으면 null */
       invites?: {handle: string | null; termId: number; at: number}[] | null;
+      /** 매일 체크인 항목 → 받은 날(`YYYYMMDD`, 한국 시간) */
+      daily?: Record<number, string[]>;
     }
   >;
   /** v2: 토큰별 받을 수 있는 잔고 (최소 단위 문자열). 못 읽었으면 raw 가 null */
@@ -386,6 +388,11 @@ export function claimTxMission(args: {campaignId: number; termId: number; hash: 
 /** 보유 미션 청구 — 세션 지갑의 잔고를 서버가 그 자리에서 읽는다 */
 export function claimHoldMission(args: {campaignId: number; termId: number}) {
   return post<{status: string; code?: string; balance?: string}>("/api/mission/hold", args);
+}
+
+/** 매일 체크인 (MISSION-GAPS.md B1). `day` 는 한국 시간 날짜 `YYYYMMDD` */
+export function claimDailyMission(args: {campaignId: number; termId: number}) {
+  return post<{status: string; code?: string; day?: string}>("/api/mission/daily", args);
 }
 
 /** 퀴즈 청구. 틀리면 `left` 에 남은 시도 횟수 */

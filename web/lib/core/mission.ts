@@ -62,7 +62,18 @@ export const MISSION_TEMPLATES: readonly MissionTemplateId[] = [
   "quiz",
   "farcaster",
   "discord_join",
+  "daily_checkin",
 ];
+
+/** 매일 체크인 1인 상한(= 일수)의 범위 — 캠페인 기간(7~90일)과 같다 */
+export const DAILY_DAYS = {min: 1, max: 90};
+/** 하루 최대 인원의 상한. 0 은 제한 없음 */
+export const DAILY_CAP_MAX = 1_000_000;
+
+/** 매일 체크인의 하루 — 한국 시간 0시에 바뀐다 (`YYYYMMDD`). 근거 열쇠 · 하루 인원 셈 · 화면 달력이 같이 쓴다 */
+export function dailyKey(ms: number): string {
+  return new Date(ms + 9 * 3_600_000).toISOString().slice(0, 10).replace(/-/g, "");
+}
 
 export const FARCASTER_ACTIONS = ["follow", "recast", "reply"] as const;
 
@@ -135,6 +146,8 @@ export function missionTermsProblem(
 function crossTermProblem(terms: Pick<Term, "mission" | "perPerson">[], i: number): string | null {
   const m = terms[i].mission!;
   if (["join", "telegram_join", "discord_join", "hold", "quiz", "farcaster"].includes(m.template) && terms[i].perPerson !== 1) return `${m.template} is once per person`;
+  /* 상한 0(무제한)이면 하루 한 번이 마감까지 이어져 예산을 혼자 다 가져갈 수 있다 — 일수로 묶는다 */
+  if (m.template === "daily_checkin" && (terms[i].perPerson < DAILY_DAYS.min || terms[i].perPerson > DAILY_DAYS.max)) return `daily_checkin perPerson must be ${DAILY_DAYS.min}..${DAILY_DAYS.max} (days)`;
   if (m.template === "referral" || m.template === "keep_post") {
     const src = m.params.source;
     if (typeof src !== "number" || src === i) return "source must point at another term";
@@ -166,7 +179,8 @@ export function referralGroup(terms: {mission?: Mission}[], source: number): num
  * 아무나(Open) 받으면 지갑만 새로 만들어 참여 보상을 털어 간다. 예치 뒤 못 바꾸므로 여기서 막는다.
  */
 export function missionAccessProblem(access: string, terms: Pick<Term, "mission">[]): string | null {
-  const gated = terms.some((t) => ["join", "referral", "telegram_join", "discord_join"].includes(t.mission?.template ?? ""));
+  /* 매일 체크인도 — 지갑만 바꿔 매일 받아 가는 것을 X 연결이 막는다 */
+  const gated = terms.some((t) => ["join", "referral", "telegram_join", "discord_join", "daily_checkin"].includes(t.mission?.template ?? ""));
   return gated && access !== "reputation" ? "join, referral and telegram missions need reputation access" : null;
 }
 
@@ -245,6 +259,10 @@ export function missionProblem(mission: Mission): string | null {
     if (mission.template === "manual") {
       const task = mission.params.task;
       if (typeof task !== "string" || !task.trim() || task.length > MANUAL_TASK_MAX) return `manual needs task (1..${MANUAL_TASK_MAX} chars)`;
+    }
+    if (mission.template === "daily_checkin") {
+      const cap = mission.params.dailyCap;
+      if (cap !== undefined && (!Number.isSafeInteger(cap) || (cap as number) < 0 || (cap as number) > DAILY_CAP_MAX)) return "daily_checkin dailyCap must be 0.." + DAILY_CAP_MAX;
     }
     if (mission.template === "keep_post") {
       const days = mission.params.days;

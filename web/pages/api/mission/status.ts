@@ -12,7 +12,9 @@ import {readSession} from "@/lib/server/session";
 import {findIdentities} from "@/lib/server/identity";
 import {TELEGRAM_USER_PLATFORM} from "@/lib/server/telegram";
 import {DISCORD_USER_PLATFORM} from "@/lib/server/discord";
-import {fetchProgress, INDEXER_ENABLED} from "@/lib/server/indexer";
+import {fetchEarnedFor, fetchProgress, INDEXER_ENABLED} from "@/lib/server/indexer";
+import {blockTime} from "@/lib/chain";
+import {dailyKey} from "@/lib/core/mission";
 import {sources} from "@/lib/server/campaignCache";
 
 /**
@@ -33,6 +35,11 @@ export interface CampaignStatus {
   keepAvailableAt: Record<number, number | null>;
   /** 내가 받은 초대 보상 — 누구를 데려왔나 (초대 어테스테이션의 refUID). 못 읽었으면 null */
   invites: InviteRow[] | null;
+  /**
+   * 매일 체크인 항목 번호 → 받은 날(`YYYYMMDD` 한국 시간). 체인 적립 이벤트의 블록 시각으로 낸다 (색인기).
+   * 못 읽었으면 그 항목이 없다 — 화면은 받은 건수만 보여 준다
+   */
+  daily?: Record<number, string[]>;
 }
 
 export interface InviteRow {
@@ -111,6 +118,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         invites: [],
       };
       const referralTerms: number[] = [];
+      let earned: Awaited<ReturnType<typeof fetchEarnedFor>> | undefined;
       for (const termId of chain.terms.keys()) {
         const fromIndex = indexed?.units[id]?.[termId];
         if (indexed && !freshFor(id, termId)) status.claimed[termId] = fromIndex ?? 0;
@@ -119,6 +127,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           status.claimed[termId] = onChain === null ? (fromIndex ?? null) : Math.max(onChain, fromIndex ?? 0);
         }
         const mission = verifiedMission(chain, metas, termId);
+        if (mission?.template === "daily_checkin" && INDEXER_ENABLED && isV2(id)) {
+          try {
+            const rows = (earned ??= await fetchEarnedFor(id, who, true)).filter((r) => r.termId === termId);
+            status.daily = {...status.daily, [termId]: rows.map((r) => dailyKey(blockTime(r.blockNumber) * 1000))};
+          } catch {
+            /* 못 읽으면 날짜 없이 — 받은 건수는 위에서 따로 왔다 */
+          }
+        }
         if (mission?.template === "referral") {
           /* 못 읽었으면 "아직 없음" 이 아니라 "못 읽음" 이다 (리뷰 L7) */
           if (status.claimed[termId] === null) status.invites = null;

@@ -17,7 +17,7 @@ export const project = {
   perPerson: (n: number) => (n === 0 ? "1인 제한 없음" : n === 1 ? "1인 1회" : `1인 최대 ${n}회`),
   template: {
     tweet: "트윗 미션",
-    join: "시즌 참여",
+    join: "캠페인 참여",
     referral: "친구 초대",
     keep_post: "게시 유지 보너스",
     telegram_join: "텔레그램 그룹 · 채널 가입",
@@ -27,6 +27,7 @@ export const project = {
     quiz: "퀴즈",
     farcaster: "Farcaster",
     discord_join: "디스코드 서버 가입",
+    daily_checkin: "매일 체크인",
   },
   /** 미션 카드 한 줄 설명 — 무엇을 하면 되는지 (🖥 v2 시안: 카드 본문). 한도는 상태 태그가 말한다 */
   cardDesc: {
@@ -41,6 +42,7 @@ export const project = {
     quiz: "프로토콜 퀴즈를 모두 맞혀요.",
     farcaster: "지정 문구로 캐스트를 올려요.",
     discord_join: "공식 디스코드 서버에 참여해요.",
+    daily_checkin: "하루 한 번 눌러요. 한국 시간 0시에 새로 열려요.",
   },
   /** 누가 · 무엇으로 판정하나 (USECASES.md R-E4). 등급은 템플릿에서 나온다 */
   grade: {
@@ -55,6 +57,7 @@ export const project = {
     quiz: "NARU 서버가 답을 대조 (답은 공개되지 않음)",
     farcaster: "Farcaster 의 서명된 공개 기록으로 판정 (누구나 다시 확인 가능)",
     discord_join: "NARU 봇이 서버 명단을 확인 (공개 기록 아님)",
+    daily_checkin: "NARU 서버가 날짜를 확인 (하루 한 번은 체인이 막아요)",
   },
   fcAction: {follow: "팔로우", recast: "리캐스트", reply: "답글"},
   /** 기준이 게시 유지인 초대 항목 — "친구가 7일 남기면 한 번 더" */
@@ -104,8 +107,8 @@ export const project = {
     editInfo: "정보 고치기",
     notOwner: "이 프로젝트의 소유 지갑으로 로그인해야 관리할 수 있어요.",
     noProject: "이 지갑으로 만든 프로젝트가 없어요.",
-    seasons: "시즌",
-    noSeasons: "아직 시즌이 없어요.",
+    seasons: "캠페인",
+    noSeasons: "아직 캠페인이 없어요.",
     done: (n: number) => `완료 ${n}건`,
     paid: (amount: string) => `지급 ${amount}`,
     left: (amount: string) => `남은 예산 ${amount}`,
@@ -117,10 +120,10 @@ export const project = {
     republish: "미션 정보 다시 올리기",
     wrongWallet: (owner: string) => `프로젝트 소유 지갑(${owner.slice(0, 6)}…${owner.slice(-4)})으로 서명해야 해요. 지갑을 바꿔 주세요.`,
     signRejected: "서명을 취소했어요.",
-    staleTerms: "그 사이 시즌이 바뀌었어요. 새로고침한 뒤 다시 해 주세요.",
+    staleTerms: "그 사이 캠페인이 바뀌었어요. 새로고침한 뒤 다시 해 주세요.",
     republishWhy: "예치는 됐는데 미션 정보가 체인에 아직 없어요. 올려야 판정돼요.",
-    newSeason: "새 시즌 열기",
-    seasonTitle: "시즌 이름",
+    newSeason: "새 캠페인 열기",
+    seasonTitle: "캠페인 이름",
     days: "기간 (일)",
     minFollowers: "참여 조건 — X 팔로워 이상",
     tokenAddress: "정산 토큰 주소",
@@ -132,7 +135,7 @@ export const project = {
     stepApprove: "토큰 사용 승인 서명 중…",
     stepDeposit: "예치 서명 중…",
     stepPublish: "미션 정보 올리는 서명 중…",
-    opened: (id: number) => `시즌 #${id} 을 열었어요.`,
+    opened: (id: number) => `캠페인 #${id} 을 열었어요.`,
     /** 관리 대시보드 (SCREENS-PROJECT.md §2.2 · 피그마 `🛠 프로젝트 관리` 88:3) */
     dash: {
       todoSubmissions: (n: number) => `제출 ${n}건 ›`,
@@ -187,9 +190,9 @@ export const project = {
         done: (date: string) => `마감을 ${date} 로 늘렸어요.`,
       },
     },
-    /** 새 시즌 3단계 (SCREENS-PROJECT.md §2.3 · 피그마 89:99 · 89:302 · 89:493) */
+    /** 새 캠페인 3단계 (SCREENS-PROJECT.md §2.3 · 피그마 89:99 · 89:302 · 89:493) */
     season: {
-      title: (name: string) => `${name} · 새 시즌 열기`,
+      title: (name: string) => `${name} · 새 캠페인 열기`,
       steps: ["미션 고르기", "보상 · 건수", "토큰 · 기간 · 예치"],
       groups: {
         chain: {title: "체인으로 확인", hint: "누구나 다시 확인할 수 있어요"},
@@ -208,6 +211,7 @@ export const project = {
         discord_join: "NARU 봇이 명단 확인",
         quiz: "NARU 서버가 답 대조",
         manual: "프로젝트가 직접 확인",
+        daily_checkin: "NARU 서버가 날짜 확인",
       },
       summary: "합계",
       missions: "미션",
@@ -227,8 +231,11 @@ export const project = {
       sum: "합계",
       wallet: (have: string, after: string) => `내 지갑 ${have} · 예치하고 ${after} 남아요`,
       walletShort: (have: string, need: string) => `내 지갑 ${have} · ${need} 모자라요`,
-      defaultTitle: (n: number) => `시즌 ${n}`,
+      defaultTitle: (n: number) => `캠페인 ${n}`,
       needOne: "미션을 하나 이상 골라 주세요.",
+      refWhen: "초대 보상은 언제 주나요",
+      refWhenTweet: "친구가 글을 올리면 바로",
+      refWhenKeep: (days: number) => `친구 글이 ${days}일 남아 있으면 · 부계정에 강해요`,
     },
     discordInstalled: {
       title: "디스코드 봇 연결",
@@ -258,6 +265,15 @@ export const project = {
       noPromise: "수익 약속 금지",
       source: "기준 트윗 미션",
       keepDays: "유지 기간 (일)",
+      referralCap: "1인 최대 초대 (0 은 제한 없음)",
+      referralCapHow: (cap: number, reward: number) =>
+        cap > 0
+          ? `1인 최대 ${cap}명이면 부계정으로 털려도 한 사람 몫이 ${(cap * reward).toLocaleString("en-US")} 까지예요. 예치하면 못 바꿔요.`
+          : "제한이 없어요 — 부계정 여럿으로 초대 보상을 털어 갈 수 있어요. 예치하면 못 바꿔요.",
+      dailyDays: "1인 최대 (일수)",
+      dailyCap: "하루 최대 인원 (0 은 제한 없음)",
+      dailyHow: (slots: number, days: number, cap: number) =>
+        `체인에는 총 ${slots.toLocaleString("en-US")}건 · 1인 최대 ${days}건으로 들어가요.${cap > 0 ? ` 하루 ${cap.toLocaleString("en-US")}명(점선)은 NARU 서버가 지켜요.` : ""} 한국 시간 0시에 하루가 바뀌어요.`,
       tgGroup: "텔레그램 그룹",
       tgLoad: "봇을 넣은 그룹 불러오기",
       tgHow: "먼저 @naru_mission_bot 을 그룹에 넣거나 채널 관리자로 넣어 주세요(24시간 안). 그다음 텔레그램으로 로그인하면 내가 관리하는 그룹 · 채널이 보여요.",
@@ -269,7 +285,7 @@ export const project = {
       reply: "이 글에 단 답글만 인정 (글 주소 · 선택)",
       quote: "이 글을 인용한 글만 인정 (글 주소 · 선택)",
       txTarget: "대상 컨트랙트 주소",
-      txHow: "참여자 지갑이 보낸 성공한 tx 중, 이 컨트랙트를 불렀거나 이 컨트랙트가 로그를 남긴 것만 인정해요. 시즌을 연 뒤 · 마감 전 tx 만이에요.",
+      txHow: "참여자 지갑이 보낸 성공한 tx 중, 이 컨트랙트를 불렀거나 이 컨트랙트가 로그를 남긴 것만 인정해요. 캠페인을 연 뒤 · 마감 전 tx 만이에요.",
       perPerson: "1인 최대 횟수",
       task: "참여자에게 보여 줄 할 일",
       taskHow: "무엇을 내면 되는지 적어 주세요. 참여자가 링크를 내면 이 관리 화면에 목록으로 떠요. 지급은 여기서 직접 해요.",
@@ -310,7 +326,10 @@ export const project = {
       quote: (id: string) => `x.com/i/status/${id} 를 인용`,
     },
     problem: {
-      title: "시즌 이름을 적어 주세요.",
+      title: "캠페인 이름을 적어 주세요.",
+      daily_days: "매일 체크인 일수는 1~90 이에요.",
+      daily_cap: "하루 최대 인원은 0 이상 정수예요 (0 은 제한 없음).",
+      referral_cap: "1인 최대 초대는 0~10,000 이에요.",
       days: "기간은 7~90일이에요.",
       no_missions: "미션을 하나 이상 넣어 주세요.",
       too_many_missions: "미션은 32개까지예요.",
@@ -369,6 +388,8 @@ export const project = {
       wait: (days: number) => `D-${days} 확인`,
       invited: (n: number) => `${n}명 초대함`,
       progress: (n: number, max: number) => `${n} / ${max}`,
+      todayOpen: "오늘 아직",
+      todayDone: "오늘 끝냄",
     },
     loginTitle: "지갑으로 로그인하고 시작",
     loginLead: "미션을 끝내면 이 프로젝트의 보상이 적립되고, 서명 한 번으로 받아요.",
@@ -428,7 +449,7 @@ export const project = {
     inviterChip: (handle: string) => `@${handle} 초대`,
     perFriend: "1명당",
     loginLead: "로그인해야 확인하고 적립할 수 있어요. 서명 한 번이면 돼요.",
-    joinTitle: "먼저 시즌에 참여해 주세요",
+    joinTitle: "먼저 캠페인에 참여해 주세요",
     joinLead: (amount: string | null) => (amount ? `참여만 해도 ${amount} 가 적립되고, 나머지 미션이 열려요.` : "참여하면 나머지 미션이 열려요."),
     exhaustedTitle: "자리가 다 찼어요",
     exhaustedLead: "충전되면 다시 열려요.",
@@ -506,6 +527,14 @@ export const project = {
     keepFirst: "먼저 할 미션",
     keepReady: "기준 글을 다시 확인하고 보너스를 줘요.",
     openSource: "트윗 미션으로 가기",
+    /* 매일 체크인 (피그마 N2 · N3) — 연속 출석은 세지 않는다. 보상 없는 연속을 세면 있는 척이 된다 */
+    dailyLeft: (days: number) => (days <= 0 ? "오늘 마감" : `마감까지 ${days}일`),
+    dailyCount: (n: number) => `지금까지 ${n}번`,
+    dailyFrom: (date: string) => `첫날 ${date} 부터`,
+    dailyToday: "오늘",
+    dailyNote: "매일 0시(한국 시간)에 새로 열려요.",
+    dailyCheck: "오늘 체크인",
+    dailyDone: "오늘은 했어요 · 내일 0시에 다시 열려요",
     accrued: "적립됐어요",
   },
   /** 미션 카드의 행동 — 로그인한 사람에게만 (PROJECT-PAGES.md §6.1) */
@@ -513,7 +542,7 @@ export const project = {
     login: "지갑으로 로그인하고 시작",
     join: "참여하기",
     joining: "참여 기록 중…",
-    joinFirst: "먼저 시즌에 참여해 주세요",
+    joinFirst: "먼저 캠페인에 참여해 주세요",
     received: "받음",
     progress: (n: number, max: number) => `${n}/${max}`,
     writeTweet: "트윗 쓰기",

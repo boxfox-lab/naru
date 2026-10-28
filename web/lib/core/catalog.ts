@@ -34,8 +34,13 @@ export type MissionDraft =
       quote?: string;
     }
   | {template: "join"; reward: number; slots: number}
-  /** 1인 상한이 없다 — 초대할 수 있는 친구 수를 막지 않는다 (MISSIONS.md M5). 총량은 `slots` 가 막는다 */
-  | {template: "referral"; reward: number; slots: number; source: number}
+  /**
+   * 초대. `perPerson` 은 한 사람이 받을 수 있는 초대 수 — 0 은 제한 없음 (MISSIONS.md M5 의 원래 모양).
+   * 부계정으로 초대를 털어 가는 것을 막으려고 운영자가 정한다 (MISSION-GAPS.md D1 · 새 캠페인 기본 20).
+   * `source` 가 트윗 미션이면 친구 글이 지급될 때, 게시 유지 미션이면 친구 글이 그 기간을 버텼을 때 준다.
+   * 체인에 고정된다 — 예치하면 못 바꾼다
+   */
+  | {template: "referral"; reward: number; slots: number; source: number; perPerson?: number}
   | {template: "keep_post"; reward: number; slots: number; days: number; source: number}
   | {template: "telegram_join"; reward: number; slots: number; chat: string; url?: string}
   /** `since` 는 미션을 만든 시각(초) — 그 전 tx 로는 못 받는다 */
@@ -62,7 +67,12 @@ export type MissionDraft =
   /** 대상은 화면이 미리 풀어 둔다 (`/api/mission/fc-target`) — 사람이 적은 이름 · 주소는 `label` 로만 남는다 */
   | {template: "farcaster"; reward: number; slots: number; action: "follow" | "recast" | "reply"; fid?: number; cast?: string; label?: string}
   | {template: "discord_join"; reward: number; slots: number; guild: string; url?: string}
-  | {template: "manual"; reward: number; slots: number; perPerson: number; task: string};
+  | {template: "manual"; reward: number; slots: number; perPerson: number; task: string}
+  /**
+   * 매일 체크인. `days` 는 1인 상한(= 캠페인 일수, 체인이 지킨다). `dailyCap` 은 하루 최대 인원(0 = 제한 없음) —
+   * **서버가** 지킨다. 체인은 총 건수(`slots`)와 1인 상한만 안다
+   */
+  | {template: "daily_checkin"; reward: number; slots: number; days: number; dailyCap: number};
 
 /** X 글 주소(`x.com/…/status/123`)나 id 에서 id 를 꺼낸다. 아니면 빈 문자열 */
 export function xPostId(input: string | undefined): string {
@@ -93,6 +103,7 @@ const KIND: Record<MissionDraft["template"], TermKind> = {
   quiz: "post",
   farcaster: "post",
   discord_join: "post",
+  daily_checkin: "post",
 };
 
 export function draftMission(d: MissionDraft, copy: RuleCopy): Mission {
@@ -154,12 +165,15 @@ export function draftMission(d: MissionDraft, copy: RuleCopy): Mission {
       return {template: "quiz", params: {questions: d.questions.map((q) => q.trim()), answerHash: d.answerHash ?? ""}, rules: []};
     case "manual":
       return {template: "manual", params: {task: d.task.trim()}, rules: []};
+    case "daily_checkin":
+      return {template: "daily_checkin", params: d.dailyCap > 0 ? {dailyCap: d.dailyCap} : {}, rules: []};
   }
 }
 
 export function draftToTerm(d: MissionDraft, index: number, copy: RuleCopy): Term {
   /* 초대는 0 = 무제한 (컨트랙트 `maxUnitsPerInfluencer`). 나머지는 1인 1회 */
-  const perPerson = d.template === "referral" ? 0 : d.template === "onchain_tx" || d.template === "manual" ? d.perPerson : 1;
+  const perPerson =
+    d.template === "referral" ? (d.perPerson ?? 0) : d.template === "onchain_tx" || d.template === "manual" ? d.perPerson : d.template === "daily_checkin" ? d.days : 1;
   return {
     id: `m${index}_${d.template}`,
     kind: KIND[d.template],
@@ -170,7 +184,7 @@ export function draftToTerm(d: MissionDraft, index: number, copy: RuleCopy): Ter
     source: "",
     /* 우리 봇 · 프로젝트의 말이 근거인 것은 낮다. tx 는 누구나 체인에서 다시 확인한다 */
     trust:
-      d.template === "telegram_join" || d.template === "discord_join" || d.template === "manual" || d.template === "quiz"
+      d.template === "telegram_join" || d.template === "discord_join" || d.template === "manual" || d.template === "quiz" || d.template === "daily_checkin"
         ? "low"
         : d.template === "join" || d.template === "onchain_tx" || d.template === "hold"
           ? "top"
@@ -255,6 +269,9 @@ export function seasonProblem(c: Campaign, drafts: MissionDraft[], registered = 
     if ((d.template === "onchain_tx" || d.template === "manual") && (!Number.isSafeInteger(d.perPerson) || d.perPerson < 1 || d.perPerson > 100)) return "per_person";
     if (d.template === "onchain_tx" && !/^0x[0-9a-fA-F]{40}$/.test(d.to.trim())) return "tx_target";
     if (d.template === "manual" && !d.task.trim()) return "manual_task";
+    if (d.template === "referral" && d.perPerson !== undefined && (!Number.isSafeInteger(d.perPerson) || d.perPerson < 0 || d.perPerson > 10_000)) return "referral_cap";
+    if (d.template === "daily_checkin" && (!Number.isSafeInteger(d.days) || d.days < 1 || d.days > 90)) return "daily_days";
+    if (d.template === "daily_checkin" && (!Number.isSafeInteger(d.dailyCap) || d.dailyCap < 0)) return "daily_cap";
     if (d.template === "onchain_tx" && d.event?.trim() && !/^[A-Za-z_][A-Za-z0-9_]*\([A-Za-z0-9_,\[\]() ]*\)$/.test(d.event.trim())) return "tx_event";
     if (d.template === "onchain_tx" && d.spendToken?.trim() && (!/^0x[0-9a-fA-F]{40}$/.test(d.spendToken.trim()) || !/^[1-9]\d*$/.test(d.spendRaw ?? ""))) return "tx_spend";
     if (d.template === "hold" && (!/^0x[0-9a-fA-F]{40}$/.test(d.token.trim()) || !/^[1-9]\d*$/.test(d.minRaw))) return "hold_token";
