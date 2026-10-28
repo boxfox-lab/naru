@@ -469,7 +469,7 @@ export function saveProject(body: {name: string; about: string; logo?: string; l
 
 /** 내가 관리하는, NARU 봇을 넣은 텔레그램 그룹 (위젯 값으로 확인) */
 export function readTelegramGroups(auth: unknown) {
-  return post<{status: string; code?: string; groups?: {chat: string; title: string; type: string}[]}>("/api/telegram/groups", {auth});
+  return post<{status: string; code?: string; groups?: {chat: string; title: string; type: string; botAdmin?: boolean}[]}>("/api/telegram/groups", {auth});
 }
 
 /* ─────────────────────────── 받기 (v2) ─────────────────────────── */

@@ -345,6 +345,8 @@ export const project: Dict["project"] = {
       daily_days: "Daily check-in days are 1–90.",
       daily_cap: "The daily limit is a whole number, 0 or more (0 means no limit).",
       referral_cap: "Max invites per person is 0–10,000.",
+      tg_chat: "Pick a Telegram group.",
+      tg_not_admin: "Make the NARU bot an admin of that group, then load the groups again. Without admin, joins aren't credited the moment they happen.",
       days: "Duration is 7–90 days.",
       no_missions: "Add at least one mission.",
       too_many_missions: "Up to 32 missions.",

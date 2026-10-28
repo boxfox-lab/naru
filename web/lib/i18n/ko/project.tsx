@@ -356,6 +356,8 @@ export const project = {
       daily_days: "매일 체크인 일수는 1~90 이에요.",
       daily_cap: "하루 최대 인원은 0 이상 정수예요 (0 은 제한 없음).",
       referral_cap: "1인 최대 초대는 0~10,000 이에요.",
+      tg_chat: "텔레그램 그룹을 골라 주세요.",
+      tg_not_admin: "NARU 봇을 그 그룹의 관리자로 올린 뒤 그룹을 다시 불러와 주세요. 관리자가 아니면 들어오는 순간 적립이 안 돼요.",
       days: "기간은 7~90일이에요.",
       no_missions: "미션을 하나 이상 넣어 주세요.",
       too_many_missions: "미션은 32개까지예요.",

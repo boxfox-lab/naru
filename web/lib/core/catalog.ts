@@ -42,7 +42,11 @@ export type MissionDraft =
    */
   | {template: "referral"; reward: number; slots: number; source: number; perPerson?: number}
   | {template: "keep_post"; reward: number; slots: number; days: number; source: number}
-  | {template: "telegram_join"; reward: number; slots: number; chat: string; url?: string}
+  /**
+   * `botAdmin` 은 화면만 쓴다(해시 · 메타에 안 실린다) — 고른 그룹에서 NARU 봇이 관리자인가. 관리자가 아니면 들어오는 순간
+   * 적립(가입 이벤트)이 조용히 안 된다 (MISSION-GAPS.md C7). 그룹 고르기가 채운다
+   */
+  | {template: "telegram_join"; reward: number; slots: number; chat: string; url?: string; botAdmin?: boolean}
   /** `since` 는 미션을 만든 시각(초) — 그 전 tx 로는 못 받는다 */
   | {
       template: "onchain_tx";
@@ -260,28 +264,9 @@ export function seasonProblem(c: Campaign, drafts: MissionDraft[], registered = 
   if (!Number.isSafeInteger(c.deadlineDays) || c.deadlineDays < 7 || c.deadlineDays > 90) return "days";
   if (drafts.length === 0) return "no_missions";
   if (drafts.length > 32) return "too_many_missions";
-  /*
-   * 보상은 **정수**다. 금액은 원화 경로(`toRaw` 가 반올림한다)를 지나서, 0.4 는 단가 0 이 되고
-   * 컨트랙트는 단가 0 을 "units 가 곧 금액" 으로 읽는다 — 1 wei 씩 나간다 (M5 리뷰 M2).
-   */
   for (const d of drafts) {
-    if (!Number.isSafeInteger(d.reward) || d.reward < 1 || !Number.isSafeInteger(d.slots) || d.slots < 1) return "reward_slots";
-    if ((d.template === "onchain_tx" || d.template === "manual") && (!Number.isSafeInteger(d.perPerson) || d.perPerson < 1 || d.perPerson > 100)) return "per_person";
-    if (d.template === "onchain_tx" && !/^0x[0-9a-fA-F]{40}$/.test(d.to.trim())) return "tx_target";
-    if (d.template === "manual" && !d.task.trim()) return "manual_task";
-    if (d.template === "referral" && d.perPerson !== undefined && (!Number.isSafeInteger(d.perPerson) || d.perPerson < 0 || d.perPerson > 10_000)) return "referral_cap";
-    if (d.template === "daily_checkin" && (!Number.isSafeInteger(d.days) || d.days < 1 || d.days > 90)) return "daily_days";
-    if (d.template === "daily_checkin" && (!Number.isSafeInteger(d.dailyCap) || d.dailyCap < 0)) return "daily_cap";
-    if (d.template === "onchain_tx" && d.event?.trim() && !/^[A-Za-z_][A-Za-z0-9_]*\([A-Za-z0-9_,\[\]() ]*\)$/.test(d.event.trim())) return "tx_event";
-    if (d.template === "onchain_tx" && d.spendToken?.trim() && (!/^0x[0-9a-fA-F]{40}$/.test(d.spendToken.trim()) || !/^[1-9]\d*$/.test(d.spendRaw ?? ""))) return "tx_spend";
-    if (d.template === "hold" && (!/^0x[0-9a-fA-F]{40}$/.test(d.token.trim()) || !/^[1-9]\d*$/.test(d.minRaw))) return "hold_token";
-    if (d.template === "quiz" && (d.questions.length === 0 || d.questions.some((q) => !q.trim()))) return "quiz_questions";
-    if (d.template === "quiz" && !d.answerHash) return "quiz_unlocked";
-    if (d.template === "farcaster" && (!d.fid || (d.action !== "follow" && !d.cast))) return "fc_target";
-    if (d.template === "discord_join" && !/^\d{15,25}$/.test(d.guild.trim())) return "discord_guild";
-    /* 권한 없는 봇은 초대 링크를 못 만든다 — 프로젝트가 안 주면 참여자가 들어갈 길이 없다 */
-    if (d.template === "discord_join" && !/^https:\/\/(discord\.gg|discord\.com\/invite)\/[A-Za-z0-9-]+$/.test(d.url?.trim() ?? "")) return "discord_url";
-    if (d.template === "tweet" && ((d.reply?.trim() && !xPostId(d.reply)) || (d.quote?.trim() && !xPostId(d.quote)))) return "post_link";
+    const p = draftProblem(d);
+    if (p) return p;
   }
   if (!Number.isSafeInteger(c.eligibility.minFollowers) || c.eligibility.minFollowers < 0) return "min_followers";
   /* 등록된 심볼을 적으면 주소 대신 우리 토큰으로 예치된다 (`tokenTarget`) — 막는다 (M5 리뷰 M3) */
@@ -289,4 +274,36 @@ export function seasonProblem(c: Campaign, drafts: MissionDraft[], registered = 
   if (RESERVED_SYMBOLS.has(c.token.toUpperCase()) && !sameToken) return "token_symbol";
   if (!/^0x[0-9a-fA-F]{40}$/.test(c.tokenAddress ?? "")) return "token_address";
   return missionTermsProblem(c.terms) ?? missionAccessProblem(c.access, c.terms);
+}
+
+/**
+ * 미션 초안 하나의 문제 — 새 캠페인(`seasonProblem`)과 진행 중 미션 추가(관리 화면)가 같이 쓴다.
+ * 문장이 아니라 코드다 (화면이 `t.project.admin.problem` 으로 옮긴다).
+ */
+export function draftProblem(d: MissionDraft): string | null {
+  /*
+   * 보상은 **정수**다. 금액은 원화 경로(`toRaw` 가 반올림한다)를 지나서, 0.4 는 단가 0 이 되고
+   * 컨트랙트는 단가 0 을 "units 가 곧 금액" 으로 읽는다 — 1 wei 씩 나간다 (M5 리뷰 M2).
+   */
+  if (!Number.isSafeInteger(d.reward) || d.reward < 1 || !Number.isSafeInteger(d.slots) || d.slots < 1) return "reward_slots";
+  if ((d.template === "onchain_tx" || d.template === "manual") && (!Number.isSafeInteger(d.perPerson) || d.perPerson < 1 || d.perPerson > 100)) return "per_person";
+  if (d.template === "onchain_tx" && !/^0x[0-9a-fA-F]{40}$/.test(d.to.trim())) return "tx_target";
+  if (d.template === "manual" && !d.task.trim()) return "manual_task";
+  if (d.template === "referral" && d.perPerson !== undefined && (!Number.isSafeInteger(d.perPerson) || d.perPerson < 0 || d.perPerson > 10_000)) return "referral_cap";
+  if (d.template === "daily_checkin" && (!Number.isSafeInteger(d.days) || d.days < 1 || d.days > 90)) return "daily_days";
+  if (d.template === "daily_checkin" && (!Number.isSafeInteger(d.dailyCap) || d.dailyCap < 0)) return "daily_cap";
+  if (d.template === "onchain_tx" && d.event?.trim() && !/^[A-Za-z_][A-Za-z0-9_]*\([A-Za-z0-9_,\[\]() ]*\)$/.test(d.event.trim())) return "tx_event";
+  if (d.template === "onchain_tx" && d.spendToken?.trim() && (!/^0x[0-9a-fA-F]{40}$/.test(d.spendToken.trim()) || !/^[1-9]\d*$/.test(d.spendRaw ?? ""))) return "tx_spend";
+  if (d.template === "hold" && (!/^0x[0-9a-fA-F]{40}$/.test(d.token.trim()) || !/^[1-9]\d*$/.test(d.minRaw))) return "hold_token";
+  if (d.template === "quiz" && (d.questions.length === 0 || d.questions.some((q) => !q.trim()))) return "quiz_questions";
+  if (d.template === "quiz" && !d.answerHash) return "quiz_unlocked";
+  if (d.template === "farcaster" && (!d.fid || (d.action !== "follow" && !d.cast))) return "fc_target";
+  if (d.template === "discord_join" && !/^\d{15,25}$/.test(d.guild.trim())) return "discord_guild";
+  /* 권한 없는 봇은 초대 링크를 못 만든다 — 프로젝트가 안 주면 참여자가 들어갈 길이 없다 */
+  if (d.template === "discord_join" && !/^https:\/\/(discord\.gg|discord\.com\/invite)\/[A-Za-z0-9-]+$/.test(d.url?.trim() ?? "")) return "discord_url";
+  if (d.template === "tweet" && ((d.reply?.trim() && !xPostId(d.reply)) || (d.quote?.trim() && !xPostId(d.quote)))) return "post_link";
+  if (d.template === "telegram_join" && !d.chat) return "tg_chat";
+  /* 관리자가 아니면 들어오는 순간 적립이 조용히 실패한다 — 만들 때 막는다 (C7). 모르면(안 불러옴) 막는다 */
+  if (d.template === "telegram_join" && d.botAdmin !== true) return "tg_not_admin";
+  return null;
 }

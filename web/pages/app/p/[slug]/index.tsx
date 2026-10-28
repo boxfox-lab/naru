@@ -13,7 +13,7 @@ import {WALLET_REJECTED, addMissionTerm, extendDeadline, publishCampaignMeta, re
 import {ExtendDeadlineModal} from "@/components/project/ExtendDeadlineModal";
 import {ReviewPanel} from "@/components/project/ReviewPanel";
 import {errorText, onChainToken, readPending, ruleCopy, useSigner, writePending, type PendingSeason} from "@/components/project/admin";
-import {draftToTerm, type MissionDraft} from "@/lib/core/catalog";
+import {draftProblem, draftToTerm, type MissionDraft} from "@/lib/core/catalog";
 import type {Project} from "@/lib/core/project";
 import {amountText, formatUnits, resolveToken} from "@/lib/core/tokens";
 import type {Campaign} from "@/lib/core/types";
@@ -340,8 +340,13 @@ function SeasonPanel({
    * 미션 추가 = **메타 먼저, 체인 나중** (M5 리뷰 H1). 메타 발급이 실패하면 아무것도 안 바뀐 것이고,
    * 체인 추가가 실패하면 메타에 체인보다 항목이 하나 더 있을 뿐이다 — 읽는 쪽은 체인 항목만 대조한다.
    */
-  const addMission = (draft: MissionDraft) =>
-    run(async (account) => {
+  const [addProblem, setAddProblem] = useState<string | null>(null);
+  const addMission = (draft: MissionDraft) => {
+    /* 새 캠페인과 같은 검사 — 관리자가 아닌 텔레그램 그룹 같은 것을 진행 중에도 넣지 못하게 (C7) */
+    const p = draftProblem(draft);
+    setAddProblem(p);
+    if (p) return;
+    return run(async (account) => {
       const term = draftToTerm(draft, c.terms.length, ruleCopy(t));
       const updated = onChainToken({...c, terms: [...c.terms, term]});
       const meta = await publishCampaignMeta(getInjectedProvider(), account, updated, c.onchainId!);
@@ -350,6 +355,7 @@ function SeasonPanel({
       if (added.ok) setAdding(null);
       return added;
     });
+  };
 
   const pct = (n: number) => `${st.budget > 0 ? Math.max(0, (n / st.budget) * 100) : 0}%`;
   return (
@@ -472,9 +478,10 @@ function SeasonPanel({
           {adding ? (
             <div className="space-y-3">
               <MissionEditor draft={adding} onChange={setAdding} onRemove={() => setAdding(null)} tweetSources={tweetSources} />
-              <Button size="sm" disabled={busy} onClick={() => addMission(adding)}>
+              <Button size="sm" disabled={busy} onClick={() => void addMission(adding)}>
                 {busy ? A.saving : A.addMission}
               </Button>
+              {addProblem ? <p className="text-[12px] text-alert">{A.problem[addProblem] ?? addProblem}</p> : null}
             </div>
           ) : (
             <details>

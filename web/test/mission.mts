@@ -404,6 +404,14 @@ console.log("\n[매일 체크인 · 초대 상한 (MISSION-GAPS.md B1 · D1)]");
   const s = seasonCampaign({brand: "B", title: "T", token: {symbol: "NPT", address: "0x" + "ab".repeat(20), decimals: 18}, days: 30, minFollowers: 10, copy: NO,
     drafts: [{template: "daily_checkin", reward: 100, slots: 900, days: 30, dailyCap: 0}, {template: "join", reward: 100, slots: 100}]});
   ok("체크인이 든 새 캠페인이 예치 검사를 통과한다", seasonProblem(s, [{template: "daily_checkin", reward: 100, slots: 900, days: 30, dailyCap: 0}, {template: "join", reward: 100, slots: 100}]) === null, String(seasonProblem(s, [{template: "daily_checkin", reward: 100, slots: 900, days: 30, dailyCap: 0}])));
+  {
+    const {draftProblem} = await import("../lib/core/catalog.js");
+    const tgd = {template: "telegram_join" as const, reward: 200, slots: 100, chat: "-100123"};
+    ok("텔레그램: 봇이 관리자가 아니면 막는다 (C7)", draftProblem({...tgd, botAdmin: false}) === "tg_not_admin");
+    ok("텔레그램: 관리자인지 모르면(안 불러옴) 막는다", draftProblem(tgd) === "tg_not_admin");
+    ok("텔레그램: 관리자면 통과", draftProblem({...tgd, botAdmin: true}) === null);
+    ok("텔레그램: botAdmin 은 미션에 안 실린다(해시 밖)", !("botAdmin" in draftToTerm({...tgd, botAdmin: true}, 0, NO).mission!.params));
+  }
   ok("하루 인원 음수는 예치 전에 막는다", seasonProblem(s, [{template: "daily_checkin", reward: 100, slots: 900, days: 30, dailyCap: -1}]) === "daily_cap");
 
   /* 카드 순서 (§6 결정 4) — 처음 온 사람: 보상 큰 미션이 먼저, 체크인은 맨 앞이 아니다. 받은 적 있으면 체크인이 먼저 */

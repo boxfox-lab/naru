@@ -241,7 +241,7 @@ function TelegramGroupPicker({draft, set}: {draft: Extract<MissionDraft, {templa
             const r = await readTelegramGroups(auth);
             if (r.status !== "ok") return setError(apiErrorText(t, r, r.status));
             setGroups(r.groups ?? []);
-            if (r.groups?.length === 1) set({chat: r.groups[0].chat});
+            if (r.groups?.length === 1) set({chat: r.groups[0].chat, botAdmin: r.groups[0].botAdmin === true});
           }}
         />
       ) : (
@@ -250,7 +250,7 @@ function TelegramGroupPicker({draft, set}: {draft: Extract<MissionDraft, {templa
       {groups && groups.length === 0 ? <p className="text-[12px] text-alert">{F.tgNone}</p> : null}
       {groups && groups.length > 0 ? (
         <Field label={F.tgGroup}>
-          <Select value={draft.chat} onChange={(e) => set({chat: e.target.value})}>
+          <Select value={draft.chat} onChange={(e) => set({chat: e.target.value, botAdmin: groups.find((g) => g.chat === e.target.value)?.botAdmin === true})}>
             <option value="">—</option>
             {groups.map((g) => (
               <option key={g.chat} value={g.chat}>
@@ -261,8 +261,11 @@ function TelegramGroupPicker({draft, set}: {draft: Extract<MissionDraft, {templa
           </Select>
         </Field>
       ) : null}
-      {/* 관리자가 아니어도 고를 수는 있다 — 참여자의 "다시 확인" 버튼 경로는 돈다. 들어가는 순간 적립만 안 된다 */}
-      {picked?.botAdmin === false ? <p className="text-[12px] text-lantern">{F.tgNeedAdmin}</p> : null}
+      {/*
+        관리자가 아니면 만들 수 없다 (MISSION-GAPS.md C7) — 들어가는 순간 적립이 조용히 안 된다. 봇을 관리자로 올린 뒤
+        텔레그램으로 다시 불러오면 풀린다
+      */}
+      {picked?.botAdmin === false ? <p className="text-[12px] font-bold text-alert">{F.tgNeedAdmin}</p> : null}
       <Field label={F.tgUrl}>
         <Input value={draft.url ?? ""} placeholder="https://t.me/+" onChange={(e) => set({url: e.target.value.trim() || undefined})} />
       </Field>
