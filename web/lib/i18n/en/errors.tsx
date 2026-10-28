@@ -71,6 +71,7 @@ export const errors: typeof Ko = {
   hold_unreadable: "Couldn't read your balance right now. Try again shortly.",
   quiz_wrong: "Wrong answer.",
   quiz_too_many: "Out of tries. Try again in an hour.",
+  quiz_unreadable: "Couldn't read your tries right now. Try again shortly.",
   daily_done_today: "You already checked in today. It reopens at midnight Korea time.",
   daily_full: "Today's spots are full. It reopens at midnight Korea time.",
   daily_cap_unreadable: "Couldn't count today's spots right now. Try again shortly.",

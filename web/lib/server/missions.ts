@@ -1,3 +1,4 @@
+import {kvDelete, kvList, kvPut} from "./store";
 import {keccak256, toHex, type Address, type Hex} from "viem";
 import {isV2, RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
 import {termVerified, type CampaignMeta, type ChainCampaign} from "@/lib/chain/campaignMeta";
@@ -9,6 +10,7 @@ import {payOnchain, type PayoutResult} from "./attestor";
 import {handleOwner} from "./identityIndex";
 import {alreadyAttested, findPaidEvidence, findPaidPost, markDead} from "./ledger";
 import {withLock} from "./locks";
+import {readChainCampaign} from "./chainCampaign";
 import {loadChainCampaigns, sources} from "@/lib/server/campaignCache";
 
 /**
@@ -244,7 +246,8 @@ const RETRY = {status: "retry"} as const;
  * 그냥 멈췄고, 피초대자가 같은 글을 다시 내야만 다시 셌다 — 피초대자는 그럴 이유가 없다.
  * 발급까지 갔는데 지급만 실패한 것은 여기서 다루지 않는다: 체인에 남아 장부 청소가 줍는다.
  *
- * ⚠️ 재시도 목록은 프로세스 메모리에 있다. 재시작하면 대기 중이던 재시도가 사라진다 (배포 때).
+ * 다시 할 일은 색인기 DB(`referral-retry`)에 적는다 — 전에는 `setTimeout` 이라 재시작(배포)하면 대기 중이던 초대가
+ * 사라졌다 (MISSION-GAPS.md D2). `instrumentation` 의 청소가 1분마다 때가 된 것을 꺼내 다시 판정한다(`runReferralRetries`).
  */
 export function payReferralReliably(input: Parameters<typeof payReferral>[0], attempt = 0): void {
   void payReferral(input)
@@ -253,14 +256,65 @@ export function payReferralReliably(input: Parameters<typeof payReferral>[0], at
       return RETRY;
     })
     .then((outcome) => {
-      if (outcome.status !== "retry") return;
-      const delay = RETRY_DELAYS_MS[attempt];
-      if (delay === undefined) {
-        console.error(`[referral] gave up after ${attempt} retries: campaign ${input.chain.id} post ${input.postId}`);
-        return;
-      }
-      setTimeout(() => payReferralReliably(input, attempt + 1), delay).unref?.();
+      if (outcome.status === "retry") void queueReferralRetry(input, attempt);
     });
+}
+
+/** 다시 할 초대 한 건 — 체인 값(`ChainCampaign` · bigint)은 싣지 않고 번호만. 다시 할 때 새로 읽는다 */
+interface ReferralJob {
+  campaignId: number;
+  sourceTermId: number;
+  invitee: Address;
+  inviteeHandle: string;
+  postText: string;
+  postId: string;
+  sourceUid?: Hex;
+  attempt: number;
+  nextAt: number;
+}
+
+async function queueReferralRetry(input: Parameters<typeof payReferral>[0], attempt: number): Promise<void> {
+  const delay = RETRY_DELAYS_MS[attempt];
+  if (delay === undefined) {
+    console.error(`[referral] gave up after ${attempt} retries: campaign ${input.chain.id} post ${input.postId}`);
+    return;
+  }
+  const job: ReferralJob = {
+    campaignId: input.chain.id,
+    sourceTermId: input.sourceTermId,
+    invitee: input.invitee,
+    inviteeHandle: input.inviteeHandle,
+    postText: input.postText.slice(0, 4000),
+    postId: input.postId,
+    sourceUid: input.sourceUid,
+    attempt: attempt + 1,
+    nextAt: Date.now() + delay,
+  };
+  /* 남은 재시도를 다 기다려도 넘지 않게 — 마지막 6시간 + 여유 */
+  await kvPut("referral-retry", `${job.campaignId}:${job.sourceTermId}:${job.postId}`, job, 2 * 86_400).catch((err: Error) =>
+    console.error("[referral] could not queue a retry:", err.message),
+  );
+}
+
+/**
+ * 때가 된 초대 재시도를 꺼내 다시 판정한다. 꺼낼 때 지운다 — 다시 막히면 `payReferralReliably` 가 다음 시도로 다시 적는다.
+ * PM2 인스턴스 1 전제는 청소(`sweepOrphans`)와 같다. 같은 글은 `withLock` · 장부(`alreadyAttested`)가 한 번만 발급하게 막는다.
+ */
+export async function runReferralRetries(now = Date.now()): Promise<number> {
+  const due = (await kvList<ReferralJob>("referral-retry")).filter((r) => r.value.nextAt <= now);
+  let ran = 0;
+  for (const {key, value: job} of due) {
+    await kvDelete("referral-retry", key);
+    const chain = await readChainCampaign(job.campaignId);
+    if (!chain) {
+      /* 체인을 못 읽었다 — 이 시도는 실패로 치고 다음 간격으로 */
+      await kvPut("referral-retry", key, {...job, attempt: job.attempt + 1, nextAt: now + (RETRY_DELAYS_MS[job.attempt] ?? 0)}, 2 * 86_400);
+      continue;
+    }
+    payReferralReliably({chain, sourceTermId: job.sourceTermId, invitee: job.invitee, inviteeHandle: job.inviteeHandle, postText: job.postText, postId: job.postId, sourceUid: job.sourceUid}, job.attempt);
+    ran++;
+  }
+  return ran;
 }
 /* 1분 · 5분 · 30분 · 2시간 · 6시간. 쿼터(24초) · 색인 서버 재시작(수십 초) · RPC 장애(수십 분)를 넘긴다 */
 const RETRY_DELAYS_MS = [60_000, 5 * 60_000, 30 * 60_000, 2 * 3_600_000, 6 * 3_600_000];

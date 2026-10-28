@@ -184,7 +184,7 @@ export async function listAddedGroups(userId: number): Promise<AddedGroup[] | nu
      * (`botEvents.ts`). 소비자가 없으면(로컬) 전처럼 텔레그램에 직접 묻는다
      */
     const {storedBotGroups} = await import("./botEvents");
-    const stored = storedBotGroups(userId);
+    const stored = await storedBotGroups(userId);
     if (stored) return adminsOnly(stored, userId);
     /* 오래된 것부터 100건이 온다. `my_chat_member` 만 받게 해 두면 그룹 글이 대기열을 채우지 않는다 */
     const url = `${TELEGRAM_API}/bot${BOT_TOKEN}/getUpdates?limit=100&allowed_updates=${encodeURIComponent('["my_chat_member"]')}`;

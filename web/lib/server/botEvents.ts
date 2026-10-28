@@ -1,5 +1,4 @@
-import {mkdirSync, readFileSync, writeFileSync} from "node:fs";
-import {join} from "node:path";
+import {kvDelete, kvList, kvPut} from "./store";
 import {TELEGRAM_API, type AddedGroup} from "./telegram";
 
 /**
@@ -64,51 +63,37 @@ interface BotAdd {
   from: number;
   at: number;
 }
-const DATA_DIR = (process.env.NARU_DATA_DIR ?? "").trim() || join(process.cwd(), ".data");
-const GROUPS_FILE = join(DATA_DIR, "telegram-groups.json");
-/* 봇을 넣은 사람의 user id 를 들고 있는 유일한 자리다 — 그 사람이 미션을 만들 때 자기 그룹을 고르게 하려고. 90일이면 지운다 */
-const KEEP_MS = 90 * 86_400_000;
+/*
+ * 봇을 넣은 사람의 user id 를 들고 있는 유일한 자리다 — 그 사람이 미션을 만들 때 자기 그룹을 고르게 하려고. 90일이면 지운다.
+ * 색인기 DB(`tg-group`)에 둔다 — 전에는 web 서버 디스크 파일(`.data/telegram-groups.json`)이라 Jenkins 워크스페이스를 새로 받으면
+ * 사라질 수 있었다 (MISSION-GAPS.md D2). 열쇠는 chat id 라 같은 그룹은 한 줄이다 (나중 업데이트가 이긴다).
+ */
+const KEEP_SEC = 90 * 86_400;
 /*
  * 소비자는 `instrumentation` 쪽 모듈에서, 읽는 쪽(`listAddedGroups`)은 `pages/api` 쪽 모듈에서 돈다. Next 가 둘을 따로 묶으면
  * 모듈 변수가 두 벌이라 읽는 쪽은 "소비자 없음" 으로 보고 `getUpdates` 를 직접 불러 롱폴링과 부딪힌다 — `globalThis` 에 둔다 (리뷰 H1)
  */
-const G = globalThis as {__naruBot?: {groups: Map<string, BotAdd> | null; polling: boolean}};
-const state = (G.__naruBot ??= {groups: null, polling: false});
+const G = globalThis as {__naruBot?: {polling: boolean}};
+const state = (G.__naruBot ??= {polling: false});
 
-function loadGroups(): Map<string, BotAdd> {
-  if (state.groups) return state.groups;
-  const groups = new Map<string, BotAdd>();
-  state.groups = groups;
+export async function recordBotMembership(e: Extract<TelegramEvent, {kind: "bot"}>, now = Date.now()): Promise<void> {
   try {
-    for (const g of JSON.parse(readFileSync(GROUPS_FILE, "utf8")) as BotAdd[]) groups.set(g.chat, g);
-  } catch {
-    /* 처음이거나 지워졌다 — 봇을 뺐다 다시 넣으면 다시 생긴다 */
-  }
-  return groups;
-}
-
-function saveGroups() {
-  try {
-    mkdirSync(DATA_DIR, {recursive: true});
-    writeFileSync(GROUPS_FILE, JSON.stringify([...loadGroups().values()]));
+    /* 봇을 뺐으면 목록에서 지운다 — 나중 업데이트가 이긴다 */
+    if (e.status === "left" || e.status === "kicked") await kvDelete("tg-group", e.chat);
+    else if (e.type === "group" || e.type === "supergroup" || e.type === "channel") {
+      const row: BotAdd = {chat: e.chat, title: e.title, type: e.type, from: e.from, at: now};
+      await kvPut("tg-group", e.chat, row, KEEP_SEC);
+    }
   } catch (err) {
-    console.error("[botEvents] could not save telegram groups:", (err as Error).message);
+    console.error("[botEvents] could not save telegram group:", (err as Error).message);
   }
-}
-
-export function recordBotMembership(e: Extract<TelegramEvent, {kind: "bot"}>, now = Date.now()) {
-  const g = loadGroups();
-  for (const [k, v] of g) if (now - v.at > KEEP_MS) g.delete(k);
-  /* 봇을 뺐으면 목록에서 지운다 — 나중 업데이트가 이긴다 */
-  if (e.status === "left" || e.status === "kicked") g.delete(e.chat);
-  else if (e.type === "group" || e.type === "supergroup" || e.type === "channel") g.set(e.chat, {chat: e.chat, title: e.title, type: e.type, from: e.from, at: now});
-  saveGroups();
 }
 
 /** 소비자가 돌고 있으면 저장본, 아니면 null (부르는 쪽이 텔레그램에 직접 묻는다) */
-export function storedBotGroups(userId: number): AddedGroup[] | null {
+export async function storedBotGroups(userId: number): Promise<AddedGroup[] | null> {
   if (!state.polling) return null;
-  return [...loadGroups().values()].filter((g) => g.from === userId).map(({chat, title, type}) => ({chat, title, type}));
+  const rows = await kvList<BotAdd>("tg-group");
+  return rows.map((r) => r.value).filter((g) => g.from === userId).map(({chat, title, type}) => ({chat, title, type}));
 }
 
 /* ───────────────────────── 텔레그램 롱폴링 ───────────────────────── */
@@ -124,9 +109,32 @@ const enqueue = (label: string, job: () => Promise<void>) => {
   queue = queue.then(job).catch((err: Error) => console.error(`[botEvents] ${label} join credit failed:`, err.message));
 };
 
+/**
+ * 옛 저장본(`.data/telegram-groups.json`)을 한 번 옮긴다 — 이 판을 처음 배포할 때 이미 봇을 넣은 그룹이 사라지지 않게.
+ * 옮긴 파일은 이름을 바꿔 둔다(다시 옮기지 않게 · 지우지 않는다).
+ */
+async function importLegacyGroups(): Promise<void> {
+  const {existsSync, readFileSync, renameSync} = await import("node:fs");
+  const {join} = await import("node:path");
+  const file = join((process.env.NARU_DATA_DIR ?? "").trim() || join(process.cwd(), ".data"), "telegram-groups.json");
+  if (!existsSync(file)) return;
+  try {
+    const rows = JSON.parse(readFileSync(file, "utf8")) as BotAdd[];
+    for (const g of rows) {
+      const left = KEEP_SEC - Math.floor((Date.now() - g.at) / 1000);
+      if (left > 0) await kvPut("tg-group", g.chat, g, left);
+    }
+    renameSync(file, `${file}.imported`);
+    console.log(`[botEvents] moved ${rows.length} telegram group(s) to the indexer store`);
+  } catch (err) {
+    console.error("[botEvents] could not move the old telegram group file:", (err as Error).message);
+  }
+}
+
 export function startTelegramPolling(token: string, onJoin: OnJoin) {
   if (state.polling) return;
   state.polling = true;
+  void importLegacyGroups();
   let offset = 0;
   const loop = async () => {
     for (;;) {
@@ -143,7 +151,7 @@ export function startTelegramPolling(token: string, onJoin: OnJoin) {
           offset = Math.max(offset, u.update_id + 1);
           const e = parseTelegramUpdate(u);
           if (!e) continue;
-          if (e.kind === "bot") recordBotMembership(e);
+          if (e.kind === "bot") void recordBotMembership(e);
           /* 적립은 기다리지 않는다 — 한 건이 느려도 다음 업데이트를 놓치지 않게. 실패는 로그로 */
           else enqueue("telegram", () => onJoin("tg", e.userId, e.names));
         }

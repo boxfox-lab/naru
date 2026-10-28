@@ -1,3 +1,4 @@
+import {kvPut, kvTake} from "./store";
 import {keccak256, toHex, type Address} from "viem";
 import {RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
 import type {ChainCampaign} from "@/lib/chain/campaignMeta";
@@ -144,36 +145,33 @@ export async function openJoinTargets(platform: JoinPlatform, target?: string | 
   return out;
 }
 
-/* ───────────── 시즌 참여 전에 들어간 가입 — 참여하는 순간 다시 본다 (§3.8 의 6) ───────────── */
+/* ───────────── 캠페인 참여 전에 들어간 가입 — 참여하는 순간 다시 본다 (§3.8 의 6) ───────────── */
 
 /**
- * 연결된 사람이 시즌에 참여하기 전에 그룹에 들어갔다 — 이벤트는 그때 한 번뿐이라 그냥 두면 영영 못 받는다.
+ * 연결된 사람이 캠페인에 참여하기 전에 그룹에 들어갔다 — 이벤트는 그때 한 번뿐이라 그냥 두면 영영 못 받는다.
  * 핸들(HMAC)과 항목만 들고 있다가 그 지갑이 참여하면(`/api/join`) 다시 적립한다. user id 는 들고 있지 않다.
- * 프로세스 메모리다 — 재시작하면 잊는다. 그때는 모달의 "다시 확인"(위젯 · 디스코드 로그인)이 남는다.
+ * 색인기 DB 에 둔다(`pending-join`, 14일) — 전에는 프로세스 메모리라 재시작(배포)하면 잊었다 (MISSION-GAPS.md D2).
+ * 못 적으면 로그만 남긴다 — 모달의 "다시 확인"(위젯 · 디스코드 로그인)이 남는다.
  */
-const PENDING_MS = 14 * 86_400_000;
-type Pending = {platform: JoinPlatform; handle: string; campaignId: number; termId: number; at: number};
-/* `globalThis` — 이벤트 소비자(`instrumentation`)가 넣고 `/api/join` 이 꺼낸다. 모듈이 두 벌이어도 같은 표를 본다 (리뷰 H1) */
-const gp = globalThis as {__naruPendingJoins?: Map<string, Pending>};
-const pending = (gp.__naruPendingJoins ??= new Map<string, Pending>());
+const PENDING_SEC = 14 * 86_400;
+const pendingKey = (platform: JoinPlatform, handle: string, campaignId: number, termId?: number) =>
+  `${platform}:${handle}:${campaignId}:${termId ?? ""}`;
 
-export function rememberPending(platform: JoinPlatform, handle: string, campaignId: number, termId: number, now = Date.now()) {
-  for (const [k, v] of pending) if (now - v.at > PENDING_MS) pending.delete(k);
-  pending.set(`${platform}:${handle}:${campaignId}:${termId}`, {platform, handle, campaignId, termId, at: now});
+export async function rememberPending(platform: JoinPlatform, handle: string, campaignId: number, termId: number): Promise<void> {
+  await kvPut("pending-join", pendingKey(platform, handle, campaignId, termId), {at: Date.now()}, PENDING_SEC).catch((err: Error) =>
+    console.error("[joinCredit] could not remember a pending join:", err.message),
+  );
 }
 
-export function takePending(platform: JoinPlatform, handle: string, campaignId: number) {
-  const out: number[] = [];
-  for (const [k, v] of pending) {
-    if (v.platform === platform && v.handle === handle && v.campaignId === campaignId) {
-      out.push(v.termId);
-      pending.delete(k);
-    }
-  }
-  return out;
+export async function takePending(platform: JoinPlatform, handle: string, campaignId: number): Promise<number[]> {
+  const rows = await kvTake<{at: number}>("pending-join", pendingKey(platform, handle, campaignId)).catch((err: Error) => {
+    console.error("[joinCredit] could not read pending joins:", err.message);
+    return [];
+  });
+  return rows.map((r) => Number(r.key.split(":").pop())).filter((n) => Number.isSafeInteger(n));
 }
 
-/** 시즌 참여 직후 — 이 지갑에 묶인 텔레그램 · 디스코드의 미뤄 둔 가입을 적립한다 */
+/** 캠페인 참여 직후 — 이 지갑에 묶인 텔레그램 · 디스코드의 미뤄 둔 가입을 적립한다 */
 export async function creditPendingAfterJoin(recipient: Address, chain: ChainCampaign): Promise<number> {
   const ids = await findIdentities(recipient);
   if (ids.status !== "ok") return 0;
@@ -181,7 +179,7 @@ export async function creditPendingAfterJoin(recipient: Address, chain: ChainCam
   for (const platform of ["tg", "dc"] as const) {
     const handle = ids.identities.find((i) => i.platform === CFG[platform].platform)?.handle;
     if (!handle) continue;
-    for (const termId of takePending(platform, handle, chain.id)) {
+    for (const termId of await takePending(platform, handle, chain.id)) {
       if ((await creditJoin({platform, handle, recipient, chain, termId})) === "paid") paid++;
     }
   }
@@ -212,7 +210,7 @@ export async function creditOpenJoins(input: {
     });
     if (code === "paid") paid.push({campaignId: t.chain.id, termId: t.termId});
     else if (code === "join_first") {
-      rememberPending(input.platform, input.handle, t.chain.id, t.termId);
+      await rememberPending(input.platform, input.handle, t.chain.id, t.termId);
       waiting++;
     }
   }

@@ -92,6 +92,6 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
 
   /* 검사 · 적립은 연결 · 이벤트 경로와 같은 함수다 (`joinCredit.ts`) */
   const code = await creditJoin({platform: "tg", handle: tgHandle, recipient: recipient as Address, chain, termId});
-  if (code === "join_first") rememberPending("tg", tgHandle, chain.id, termId);
+  if (code === "join_first") await rememberPending("tg", tgHandle, chain.id, termId);
   return res.status(200).json(code === "paid" ? {status: "paid"} : {status: "failed", code});
 }

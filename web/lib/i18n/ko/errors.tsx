@@ -103,6 +103,7 @@ export const errors = {
   hold_unreadable: "지금 잔고를 읽지 못했어요. 잠시 뒤 다시 눌러 주세요.",
   quiz_wrong: "틀렸어요.",
   quiz_too_many: "시도를 다 썼어요. 한 시간 뒤 다시 할 수 있어요.",
+  quiz_unreadable: "지금 시도 횟수를 읽지 못했어요. 잠시 뒤 다시 눌러 주세요.",
   daily_done_today: "오늘은 이미 체크인했어요. 한국 시간 0시에 다시 열려요.",
   daily_full: "오늘 자리가 다 찼어요. 한국 시간 0시에 다시 열려요.",
   daily_cap_unreadable: "지금 오늘 자리를 세지 못했어요. 잠시 뒤 다시 눌러 주세요.",

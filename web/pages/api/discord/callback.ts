@@ -66,7 +66,7 @@ async function claim(recipient: Address, campaignId: number, termId: number, cod
   if (bound === "taken") return "discord_taken";
   /* 검사 · 적립은 연결 · 이벤트 경로와 같은 함수다 (`joinCredit.ts`) */
   const result = await creditJoin({platform: "dc", handle, recipient, chain, termId});
-  if (result === "join_first") rememberPending("dc", handle, chain.id, termId);
+  if (result === "join_first") await rememberPending("dc", handle, chain.id, termId);
   return result;
 }
 

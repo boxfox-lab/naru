@@ -1,7 +1,7 @@
 /**
  * 서버가 뜰 때 한 번 불린다 (Next 15 `instrumentation`).
  *
- * 지급 실패분 청소를 5분마다 돌린다 (`sweepOrphans`). 발급은 됐는데 `pay()` 가 실패한 지급은 체인에
+ * 지급 실패분 청소를 5분마다, 초대 재시도를 1분마다 돌린다 (`sweepOrphans` · `runReferralRetries`). 발급은 됐는데 `pay()` 가 실패한 지급은 체인에
  * 남아 있고, 전에는 받는 사람이 다시 청구해야만 나갔다 — 초대 보상은 받는 사람이 청구하지 않는다.
  *
  * 어테스터 키가 있는 서버(배포)에서만 돈다. 로컬 개발 · 빌드에서는 아무것도 안 한다.
@@ -41,6 +41,23 @@ export async function register() {
     }
   };
   console.log("[sweep] orphan sweep scheduled (every 5 min)");
+
+  /* 초대 재시도 — 색인기 DB 에 적어 둔 것 중 때가 된 것 (MISSION-GAPS.md D2). 재시작해도 이어진다 */
+  const {runReferralRetries} = await import("./lib/server/missions");
+  let retrying = false;
+  const retry = async () => {
+    if (retrying) return;
+    retrying = true;
+    try {
+      const n = await runReferralRetries();
+      if (n > 0) console.log(`[referral] retried ${n} invite(s)`);
+    } catch (err) {
+      console.error("[referral] retry run failed:", (err as Error).message);
+    } finally {
+      retrying = false;
+    }
+  };
+  setInterval(() => void retry(), 60_000).unref?.();
   /* 뜨자마자 돌리지 않는다 — 배포 직후엔 페이지 첫 요청들이 RPC 쿼터를 먼저 써야 한다 */
   setTimeout(() => {
     void sweep();
