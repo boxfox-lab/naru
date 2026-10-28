@@ -90,7 +90,10 @@ type Phase =
  * 받기 — 토큰마다 서명 한 번, 우리가 `claimBySig` 를 낸다 (v2 · ESCROW-V2.md §3.6).
  * 계정 카드와 적립 내역 시트가 같이 쓴다 — 받는 길이 둘이면 문구 · 실패 처리가 갈린다.
  */
-export function useClaim(viewer: Viewer, campaigns: Campaign[], onClaimed: (amount: string, tx: string) => void) {
+/** 받은 결과 — 받은 토큰 → 그때 받은 양(최소 단위). 받은 직후 다시 읽은 잔고가 이 값 그대로면 낡은 읽기다 */
+export type ClaimDone = {amount: string; tx: string; raws?: Record<string, string>};
+
+export function useClaim(viewer: Viewer, campaigns: Campaign[], onClaimed: (done: ClaimDone) => void, done?: ClaimDone | null) {
   const t = useT();
   const S = t.project.page;
   const A = t.project.act;
@@ -99,11 +102,17 @@ export function useClaim(viewer: Viewer, campaigns: Campaign[], onClaimed: (amou
 
   const rows = (viewer.status?.claimable ?? [])
     .filter((c) => c.raw && c.raw !== "0")
+    /*
+     * 받은 직후 다시 읽으면 노드가 몇 블록 뒤처져 받기 전 잔고를 그대로 줄 수 있다 — 그러면 판이 "받았어요" 대신
+     * 같은 금액의 받기 버튼으로 돌아가 한 번 더 누르게 된다 (2026-10-28 실체인 QA). 방금 받은 양과 똑같은 잔고는 감춘다.
+     * 그 사이 새로 적립되면 양이 달라져 다시 보인다
+     */
+    .filter((c) => done?.raws?.[c.token] !== c.raw)
     .map((c) => {
       const owner = campaigns.find((x) => (x.chainToken ?? x.tokenAddress ?? "").toLowerCase() === c.token);
       const decimals = owner?.tokenDecimals ?? 18;
       const num = rawToTokenUnits(BigInt(c.raw!), decimals).toLocaleString("en-US", {maximumFractionDigits: 4});
-      return {token: c.token, num, symbol: owner?.token ?? ""};
+      return {token: c.token, num, symbol: owner?.token ?? "", raw: c.raw!};
     });
 
   const fail = (code?: string) => {
@@ -115,6 +124,7 @@ export function useClaim(viewer: Viewer, campaigns: Campaign[], onClaimed: (amou
     if (!session) return;
     setPhase({kind: "wallet"});
     const claimed: string[] = [];
+    const raws: Record<string, string> = {};
     let lastTx = "";
     try {
       /* 심어진 지갑이 없으면 WalletConnect 시트 — 로그인 때 연결해 뒀으면 그대로 쓴다 */
@@ -149,10 +159,11 @@ export function useClaim(viewer: Viewer, campaigns: Campaign[], onClaimed: (amou
         const res = await submitClaim({token: r.token, to: address, deadline: prep.deadline, signature});
         if (res.status !== "claimed") return fail(res.code);
         claimed.push(`${r.num} ${r.symbol}`);
+        raws[r.token] = r.raw;
         lastTx = res.txHash ?? lastTx;
       }
       setPhase({kind: "idle"});
-      if (lastTx) onClaimed(claimed.join(" · "), lastTx);
+      if (lastTx) onClaimed({amount: claimed.join(" · "), tx: lastTx, raws});
     } catch (err) {
       fail((err as {code?: number})?.code === 4001 ? "rejected" : undefined);
     } finally {
@@ -194,13 +205,13 @@ export function AccountCard({
 }: {
   viewer: Viewer;
   campaigns: Campaign[];
-  done: {amount: string; tx: string} | null;
-  onClaimed: (amount: string, tx: string) => void;
+  done: ClaimDone | null;
+  onClaimed: (done: ClaimDone) => void;
 }) {
   const t = useT();
   const S = t.project.page;
   const A = t.project.act;
-  const {rows, phase, working, label, claim} = useClaim(viewer, campaigns, onClaimed);
+  const {rows, phase, working, label, claim} = useClaim(viewer, campaigns, onClaimed, done);
   const session = viewer.status?.session;
   if (!session) return null;
   const name = viewer.xHandle ? `@${viewer.xHandle}` : short(session.address);

@@ -9,7 +9,7 @@ import {cx} from "@/components/ui";
 import {Glyph, MissionIcon} from "@/components/project/MissionIcon";
 import {MissionModal, splitAmount, type Viewer} from "@/components/project/MissionModal";
 import {daysUntil, earnedUnits, isSettled, missionKey, missionRefs, missionState, orderForVisitor, seasonName, type MissionRef, type MissionState} from "@/components/project/missionState";
-import {AccountCard, LoginButton, LoginCard, RankCard} from "@/components/project/ProjectSide";
+import {AccountCard, LoginButton, LoginCard, RankCard, type ClaimDone} from "@/components/project/ProjectSide";
 import {EarningsSheet} from "@/components/project/EarningsSheet";
 import {EditableHead, EditBar, useProjectEditor} from "@/components/project/ProjectEditor";
 import {readMissionStatus, readSession, type MissionStatusResponse} from "@/remotes";
@@ -184,7 +184,7 @@ function ProjectBody({
   const [xHandle, setXHandle] = useState<string | null>(null);
   const [inviter, setInviter] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
-  const [claimed, setClaimed] = useState<{amount: string; tx: string} | null>(null);
+  const [claimed, setClaimed] = useState<ClaimDone | null>(null);
   /* 방금 행동한 항목 — 그 항목만 체인에서 다시 읽게 한다 (`/api/mission/status` 의 fc · ft) */
   const focus = useRef<{campaignId: number; termId?: number} | null>(null);
   const ids = open.filter((c) => c.terms.some((t) => t.mission)).map((c) => c.onchainId!);
@@ -280,7 +280,7 @@ function ProjectBody({
    */
   const leadTokenAddress = (lead?.chainToken ?? "").toLowerCase();
   const board = leaderboards.find((b) => b.tokenAddress === leadTokenAddress) ?? (lead ? null : leaderboards.length === 1 ? leaderboards[0] : null);
-  const account = <AccountCard viewer={shown} campaigns={[...open, ...past]} done={claimed} onClaimed={(amount, tx) => setClaimed({amount, tx})} />;
+  const account = <AccountCard viewer={shown} campaigns={[...open, ...past]} done={claimed} onClaimed={setClaimed} />;
   /* 적립 내역 — 받기 판 밖 (피그마 N1). 주소(`?earnings=1`)로 연다: 새로고침 · 뒤로 가기에 그대로 */
   const showEarnings = router.query.earnings !== undefined && !!status?.session && !editing;
   const setEarnings = (on: boolean) => {
@@ -354,7 +354,7 @@ function ProjectBody({
       </div>
 
       {current && !editing ? <MissionModal key={openKey} mission={current} viewer={viewer} next={next} /> : null}
-      {showEarnings && !current ? <EarningsSheet viewer={viewer} campaigns={[...open, ...past]} onClose={() => setEarnings(false)} onClaimed={(amount, tx) => setClaimed({amount, tx})} /> : null}
+      {showEarnings && !current ? <EarningsSheet viewer={viewer} campaigns={[...open, ...past]} done={claimed} onClose={() => setEarnings(false)} onClaimed={setClaimed} /> : null}
       {toast ? (
         <p role="status" className="rise fixed bottom-8 left-1/2 z-50 -translate-x-1/2 rounded-full bg-fg px-5 py-3 text-[14px] font-bold text-white shadow-lg">
           {P.edit.saved}

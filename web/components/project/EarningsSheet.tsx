@@ -9,7 +9,7 @@ import {readEarnings, type EarningRowDto, type EarningsResponse} from "@/remotes
 import {Glyph, MissionIcon} from "./MissionIcon";
 import type {Viewer} from "./MissionModal";
 import {seasonName} from "./missionState";
-import {useClaim} from "./ProjectSide";
+import {useClaim, type ClaimDone} from "./ProjectSide";
 
 /**
  * 적립 내역 (MISSION-GAPS.md A11 · 피그마 N4 `적립 내역 (체인 기준 · 기기 바꿔도 같다)`).
@@ -130,15 +130,20 @@ export function EarningsTotals({data}: {data: EarningsResponse | null | "loading
  * 프로젝트 페이지의 시트 (`?earnings=1`) — 모바일은 아래에서 올라오고 데스크톱은 가운데. 받을 것이 있으면 아래에 받기.
  * 받기는 계정 카드와 같은 흐름(`useClaim`)이다.
  */
-export function EarningsSheet({viewer, campaigns, onClose, onClaimed}: {viewer: Viewer; campaigns: Campaign[]; onClose: () => void; onClaimed: (amount: string, tx: string) => void}) {
+export function EarningsSheet({viewer, campaigns, done, onClose, onClaimed}: {viewer: Viewer; campaigns: Campaign[]; done: ClaimDone | null; onClose: () => void; onClaimed: (done: ClaimDone) => void}) {
   const t = useT();
   const E = t.project.earnings;
   const [tick, setTick] = useState(0);
   const data = useEarnings(true, `${tick}`);
-  const {rows, phase, working, label, claim} = useClaim(viewer, campaigns, (a, tx) => {
-    onClaimed(a, tx);
-    setTick((n) => n + 1);
-  });
+  const {rows, phase, working, label, claim} = useClaim(
+    viewer,
+    campaigns,
+    (d) => {
+      onClaimed(d);
+      setTick((n) => n + 1);
+    },
+    done,
+  );
   const boxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
