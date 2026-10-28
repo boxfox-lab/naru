@@ -72,12 +72,20 @@ export function toUnits(krwAmount: number, token: PayToken) {
   return token.krw > 0 ? krwAmount / token.krw : 0;
 }
 
-/** `1,071.43 USDT` — 토큰 수량을 그대로 적는다. 자리수는 토큰마다 다르다 */
+/**
+ * `1,071.43 USDT` — 토큰 수량을 그대로 적는다. 자리수는 토큰마다 다르다.
+ *
+ * **정수면 소수를 안 붙인다** (MISSION-GAPS.md A2). 미션 보상은 거의 정수라 `5,600,000.00 NPT` · `+100.00` 처럼
+ * 같은 0 이 화면마다 붙었고, 카드 배지가 길어져 칩이 잘렸다(A1). 소수가 있으면 토큰 자리수까지 다 적는다 —
+ * `1,071.4` 처럼 자리가 들쭉날쭉하면 금액끼리 비교가 안 된다.
+ */
 export function formatAmount(units: number, token: PayToken) {
   /* 정수 자릿수 구분은 두 언어가 같다(콤마). 로케일을 넘기지 않아도 표기가 갈리지 않는다 */
-  return `${units.toLocaleString("en-US", {
-    minimumFractionDigits: token.decimals,
-    maximumFractionDigits: token.decimals,
+  const shown = Number(units.toFixed(token.decimals));
+  const digits = Number.isInteger(shown) ? 0 : token.decimals;
+  return `${shown.toLocaleString("en-US", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
   })} ${token.symbol}`;
 }
 
