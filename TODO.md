@@ -387,8 +387,8 @@ YouTube 로 올리는 쪽이 낫다 (`web/RECORDING.md` §찍고 나서).
    지난 시즌 참여자를 새 시즌에 대신 참여시킬지(가스 = 참여자 수 × tx) · 그 사람에게 `시즌 참여` 보상을 줄지.
    제안: 새 시즌 미션을 처음 누를 때 그 자리에서 참여시킨다(한 사람 한 tx, 미리 다 하지 않는다). 보상은 시즌마다 준다 — 시즌 참여는 매번 새로 한 일이다
 3. **마감 연장** — `extendDeadline(campaignId, newDeadline)` 을 v2 에 더했다(늦추기만 · 끝난 시즌은 불가 · 이벤트 `DeadlineExtended`).
-   `forge test` 통과. **아직 배포 안 함** — v2 소유자 키(`.env.v2`)로 구현체 배포 + `upgradeToAndCall`. 가스 잔고 먼저.
-   배포 뒤: `lib/chain/escrowV2Abi.json` 갱신 · 관리 화면 `마감 늘리기`(피그마 `🛠 프로젝트 관리`)
+   ~~아직 배포 안 함~~ → **배포했다 (2026-10-28 · 구현 `0x8875EE23…B8E0` · `VERSION` 2.1.0 · `DEPLOY.md` §2.1.0).**
+   `lib/chain/escrowV2Abi.json` · `fund.ts extendDeadline` · 관리 화면 `마감 늘리기` · 도구 `tools/extendDeadline.mts`
 
 ## 4. 덱·문서
 

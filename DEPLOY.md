@@ -423,7 +423,7 @@ curl -s https://narupay.com/api/campaigns | head -c 120           # error 가 �
 | | |
 |---|---|
 | 프록시 | `0x431333FF1FacB1224b30d13155FAc87Adf468Aa0` (verify 완료) |
-| 구현 | `0x7F36c7DB0aaf129240132BDC300F2e4799268640` (verify 완료) · `VERSION` 2.0.0 |
+| 구현 | **`0x8875EE2304AF9436f9d0527Ad4F9c8C99530B8E0`** (verify 완료) · `VERSION` 2.1.0 — 2026-10-28 `upgradeToAndCall` (아래 §2.1.0). 이전 구현 `0x7F36c7DB0aaf129240132BDC300F2e4799268640` (2.0.0) |
 | 배포 블록 | **38,095,508** (색인 · 로그 읽기 시작점) |
 | 소유자 | `0x27FcceD6B858ACD6d620D72a546C66623cA9755E` — 테스트넷용으로 새로 만든 키. **루트 `.env.v2` 에 커밋** (`.env` 와 같은 이유). ⚠️ 메인넷 전에 멀티시그 + 타임락 |
 | 믿는 어테스터 | `0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA` (지금 어테스터 · `setTrustedAttestor`) |
@@ -441,6 +441,31 @@ forge script script/DeployV2.s.sol:DeployV2 --rpc-url giwa_sepolia --broadcast \
 ⚠️ **스키마의 리졸버는 영원히 고정이다.** 프록시를 버리면 위 두 스키마도 버린다 — 구현만 바꿀 때는 `upgradeToAndCall`.
 ⚠️ 관리(`setTrustedAttestor` · `unfreeze` · `setPaused` · 업그레이드)는 `.env.v2` 의 소유자 키로 한다. 배포 키가 아니다.
 ⚠️ v1 `setPaused(true)` 는 웹 · 도구가 v2 로 옮긴 뒤에 한다 (`ESCROW-V2.md` §7).
+
+### 2.1.0 — 마감 늘리기 (`extendDeadline`) · 2026-10-28
+
+구현만 바꿨다. 프록시 · 스키마 · 저장값은 그대로다 (새 저장 칸 없음 — 함수 · 이벤트 `DeadlineExtended` · 오류 `DeadlineNotLater` · `VERSION` 만).
+
+| | |
+|---|---|
+| 새 구현 배포 | `0x8875EE2304AF9436f9d0527Ad4F9c8C99530B8E0` · tx `0xc126102a14530b0f6d6b33ba039c8bfd1c72a9a4488720f8cf5a0ec3e7810d8d` (배포 키) · Blockscout verify 완료 |
+| 소유자 가스 | 소유자 잔고가 0 이었다 — 배포 키에서 0.00001 ETH (tx `0x596186b19437f4d9c0536410a27cdebd8ad83c114b5c8d2bf7610e9569e16ae3`) |
+| `upgradeToAndCall` | tx `0x918e825ec0f5a2a63ba9613285655ecdb3133426786cebe176325cda99abc49a` (블록 39,839,413 · `.env.v2` 소유자 키) |
+| 올리기 전 확인 | `forge test` 전부 · 포크에서 실배포 프록시를 올려 본 `test/GiwaUpgradeV2.t.sol`(#1000000 저장값 동일 · 소유자만 · 광고주만 늘림) · `QA_V2_IMPL=<포크 구현> tools/qaV2Fork.mts` 32/32 · 올린 포크에서 `tools/qaMissionsFork.mts` 35/35 |
+| 올린 뒤 확인 | 구현 슬롯 = 새 구현 · `VERSION` 2.1.0 · `nextCampaignId` 1,000,022 그대로 · #1000000 튜플 그대로 |
+
+```bash
+set -a && . ./.env && set +a
+forge create contracts/CampaignEscrowV2.sol:CampaignEscrowV2 --rpc-url giwa_sepolia --private-key $PRIVATE_KEY --broadcast
+set -a && . ./.env.v2 && set +a
+cast send 0x431333FF1FacB1224b30d13155FAc87Adf468Aa0 "upgradeToAndCall(address,bytes)" <새 구현> 0x \
+  --rpc-url giwa_sepolia --private-key $V2_OWNER_PRIVATE_KEY
+forge verify-contract <새 구현> contracts/CampaignEscrowV2.sol:CampaignEscrowV2 \
+  --chain-id 91342 --verifier blockscout --verifier-url https://sepolia-explorer.giwa.io/api/ --watch
+```
+
+⚠️ **마감을 늘리는 서명은 광고주(캠페인을 예치한 지갑)만 할 수 있다** — 소유자 키가 아니다. NARU 미션 캠페인(#1000000~)의
+광고주는 배포 키 `0x0E26…f4a1` 이다. 화면은 관리 화면 `/app/p/naru` 의 `마감 늘리기`, 도구는 `web/tools/extendDeadline.mts`.
 
 ## 컨트랙트 실배포 (GIWA Sepolia, 2026-07-31)
 

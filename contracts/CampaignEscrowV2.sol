@@ -148,7 +148,7 @@ contract CampaignEscrowV2 is
                                 CONSTANTS
     //////////////////////////////////////////////////////////////*/
 
-    string public constant VERSION = "2.0.0";
+    string public constant VERSION = "2.1.0";
     /// @notice v1 캠페인 id 와 겹치지 않게 v2 는 이 번호부터 센다 (ESCROW-V2.md §7)
     uint256 public constant FIRST_CAMPAIGN_ID = 1_000_000;
     uint32 public constant MIN_CLAIM_GRACE = 3 days;
