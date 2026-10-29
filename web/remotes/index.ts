@@ -346,7 +346,19 @@ export interface MissionStatusResponse {
   /** v2: 토큰별 받을 수 있는 잔고 (최소 단위 문자열). 못 읽었으면 raw 가 null */
   claimable?: {token: string; raw: string | null}[];
   /** 이 프로젝트에서 내 순위 (토큰별). `slug` 를 줬을 때만 */
-  ranks?: {tokenAddress: string; token: string; rank: number | null; amount: number; gap: number | null}[] | null;
+  ranks?:
+    | {
+        tokenAddress: string;
+        token: string;
+        rank: number | null;
+        amount: number;
+        gap: number | null;
+        /** 이번 주 표에서의 자리. 옛 서버 응답엔 없다 */
+        week?: {rank: number | null; amount: number; gap: number | null} | null;
+        /** 참여 번호 — 첫 적립 순서. 적립 전이면 null */
+        member?: number | null;
+      }[]
+    | null;
   /** 텔레그램 · 디스코드 계정을 이 지갑에 묶었나. 못 읽었으면 null */
   linked?: {telegram: boolean; discord: boolean} | null;
 }

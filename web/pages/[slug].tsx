@@ -280,7 +280,9 @@ function ProjectBody({
    */
   const leadTokenAddress = (lead?.chainToken ?? "").toLowerCase();
   const board = leaderboards.find((b) => b.tokenAddress === leadTokenAddress) ?? (lead ? null : leaderboards.length === 1 ? leaderboards[0] : null);
-  const account = <AccountCard viewer={shown} campaigns={[...open, ...past]} done={claimed} onClaimed={setClaimed} />;
+  /* 참여 번호는 순위표와 같은 토큰 묶음에서 센다 — 표가 없으면 번호도 없다 */
+  const member = board ? (shown.status?.ranks?.find((r) => r.tokenAddress === board.tokenAddress)?.member ?? null) : null;
+  const account = <AccountCard viewer={shown} campaigns={[...open, ...past]} done={claimed} onClaimed={setClaimed} member={member} />;
   /* 적립 내역 — 받기 판 밖 (피그마 N1). 주소(`?earnings=1`)로 연다: 새로고침 · 뒤로 가기에 그대로 */
   const showEarnings = router.query.earnings !== undefined && !!status?.session && !editing;
   const setEarnings = (on: boolean) => {

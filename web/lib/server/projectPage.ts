@@ -6,6 +6,7 @@ import type {Campaign} from "@/lib/core/types";
 import {loadChainCampaigns, toCampaigns} from "./campaignCache";
 import {identitiesForDisplay} from "./identityIndex";
 import {readProjects} from "./project";
+import {memberNumbers, standingIn, weekStartBlock, type Standing} from "@/lib/core/ranking";
 
 /**
  * `narupay.com/[slug]` 에 실을 것 (PROJECT-PAGES.md §6.1).
@@ -29,6 +30,11 @@ export interface Leaderboard {
   rows: RankRow[];
   /** 적립된 크리에이터 전체 수 (상위 20 밖 포함). 표는 상위 20만 그리고 나머지는 "+N명" 으로 센다 */
   total: number;
+  /**
+   * 이번 주(한국 시간 월요일 0시부터) 적립만 센 표. 블록 번호로 거른다 (`lib/core/ranking.ts`).
+   * 주 경계를 모르고 만든 표(테스트 등)는 null — 화면은 누적만 보여 준다
+   */
+  week: {rows: RankRow[]; total: number; fromBlock: number} | null;
 }
 
 export interface ProjectPageData {
@@ -106,14 +112,13 @@ async function projectCampaigns(project: Project): Promise<Campaign[]> {
   );
 }
 
-export interface MyRank {
+export interface MyRank extends Standing {
   tokenAddress: string;
   token: string;
-  /** 1부터. 아직 받은 게 없으면 null */
-  rank: number | null;
-  amount: number;
-  /** 바로 위 순위까지 남은 양. 1위거나 순위가 없으면 null */
-  gap: number | null;
+  /** 이번 주 표에서의 자리. 주 표가 없으면 null */
+  week: Standing | null;
+  /** 참여 번호 — 이 토큰으로 처음 적립된 순서. 아직 적립 전이면 null (있는 척하지 않는다) */
+  member: number | null;
 }
 
 /**
@@ -124,41 +129,63 @@ export interface MyRank {
  */
 export async function myRanks(slug: string, address: string): Promise<MyRank[] | null> {
   if (!INDEXER_ENABLED) return null;
-  const boards = await fullBoards(slug);
-  if (!boards) return null;
+  const full = await fullBoards(slug);
+  if (!full) return null;
   const me = address.toLowerCase();
-  return boards.map((b) => {
-    const i = b.rows.findIndex((r) => r.address === me);
-    const amount = i < 0 ? 0 : b.rows[i].amount;
-    /* 동점은 계단이 아니다 — 나보다 **많이** 받은 가장 가까운 사람까지 (리뷰 L7) */
-    const above = i > 0 ? b.rows.slice(0, i).findLast((r) => r.amount > amount) : undefined;
-    return {
-      tokenAddress: b.tokenAddress,
-      token: b.token,
-      rank: i < 0 ? null : b.rows.findIndex((r) => r.amount === amount) + 1,
-      amount,
-      gap: above ? above.amount - amount : null,
-    };
-  });
+  return full.boards.map((b) => ({
+    tokenAddress: b.tokenAddress,
+    token: b.token,
+    ...standingIn(b.rows, me),
+    week: b.week ? standingIn(b.week.rows, me) : null,
+    member: full.members.get(b.tokenAddress)?.get(me) ?? null,
+  }));
 }
 
 /**
  * 프로젝트의 전체 순위 — 잠깐 들고 있는다. 진행 조회는 행동마다(`fresh=1`) 불리는데 그때마다 지급 전체와
  * 캠페인 목록을 다시 읽을 이유가 없다 (리뷰 L7). 슬러그는 아무 문자열이나 올 수 있어 개수를 묶는다.
  */
-const boardMemo = new Map<string, {at: number; boards: Leaderboard[] | null}>();
+interface FullBoards {
+  boards: Leaderboard[];
+  /** 토큰 주소 → (주소 → 참여 번호) */
+  members: Map<string, Map<string, number>>;
+}
+const boardMemo = new Map<string, {at: number; full: FullBoards}>();
 const BOARD_TTL = 30_000;
-async function fullBoards(slug: string): Promise<Leaderboard[] | null> {
+async function fullBoards(slug: string): Promise<FullBoards | null> {
   const hit = boardMemo.get(slug);
-  if (hit && Date.now() - hit.at < BOARD_TTL) return hit.boards;
+  if (hit && Date.now() - hit.at < BOARD_TTL) return hit.full;
   const read = await readProjects({allowStale: true});
   const project = read.status === "ok" ? read.projects.get(slug) : undefined;
-  const boards = project ? buildLeaderboards(await projectCampaigns(project), await fetchAllEarned(), new Map(), Infinity) : null;
   /* 못 읽은 것은 들고 있지 않는다 — 한 번 실패가 30초 동안 "순위 없음" 으로 굳는다 (실배포에서 봤다) */
-  if (!boards) return null;
+  if (!project) return null;
+  const campaigns = await projectCampaigns(project);
+  const paid = await fetchAllEarned();
+  const full = {
+    boards: buildLeaderboards(campaigns, paid, new Map(), Infinity, weekStartBlock(Date.now())),
+    members: buildMemberNumbers(campaigns, paid),
+  };
   if (boardMemo.size > 50) boardMemo.clear();
-  boardMemo.set(slug, {at: Date.now(), boards});
-  return boards;
+  boardMemo.set(slug, {at: Date.now(), full});
+  return full;
+}
+
+/**
+ * 토큰별 참여 번호 — 순위표와 **같은 캠페인 · 같은 토큰 묶음**에서 첫 적립 순서.
+ * 순위표가 내린 캠페인의 적립도 세므로 여기서도 센다 (먼저 온 사람이 번호를 잃지 않는다).
+ */
+export function buildMemberNumbers(
+  campaigns: Campaign[],
+  paid: Pick<PaidEvent, "campaignId" | "influencer" | "blockNumber" | "logIndex">[],
+): Map<string, Map<string, number>> {
+  const byId = new Map(campaigns.map((c) => [c.onchainId, c]));
+  const perToken = new Map<string, typeof paid>();
+  for (const p of paid) {
+    const token = byId.get(p.campaignId)?.chainToken?.toLowerCase();
+    if (!token) continue;
+    perToken.set(token, [...(perToken.get(token) ?? []), p]);
+  }
+  return new Map([...perToken.entries()].map(([token, events]) => [token, memberNumbers(events)]));
 }
 
 async function rank(campaigns: Campaign[]): Promise<Leaderboard[]> {
@@ -172,7 +199,7 @@ async function rank(campaigns: Campaign[]): Promise<Leaderboard[]> {
   for (const id of await identitiesForDisplay()) {
     if (id.platform.toLowerCase() === "x") handles.set(id.address.toLowerCase(), id.handle);
   }
-  return buildLeaderboards(campaigns, paid, handles);
+  return buildLeaderboards(campaigns, paid, handles, TOP, weekStartBlock(Date.now()));
 }
 
 /**
@@ -183,28 +210,37 @@ async function rank(campaigns: Campaign[]): Promise<Leaderboard[]> {
  */
 export function buildLeaderboards(
   campaigns: Campaign[],
-  paid: Pick<PaidEvent, "campaignId" | "influencer" | "amountRaw">[],
+  paid: (Pick<PaidEvent, "campaignId" | "influencer" | "amountRaw"> & {blockNumber?: bigint})[],
   handles: Map<string, string>,
   top = TOP,
+  /** 이번 주 첫 블록. 주면 주간 표도 만든다. 블록 번호가 없는 지급은 주간 표에 넣지 않는다 */
+  weekFrom: number | null = null,
 ): Leaderboard[] {
   const byId = new Map(campaigns.map((c) => [c.onchainId, c]));
-  const totals = new Map<string, {symbol: string; perAddress: Map<string, number>}>();
+  const totals = new Map<string, {symbol: string; all: Map<string, number>; week: Map<string, number>}>();
   for (const p of paid) {
     const c = byId.get(p.campaignId);
     if (!c || !c.chainToken) continue;
     const key = c.chainToken.toLowerCase();
-    const bucket = totals.get(key) ?? {symbol: c.token, perAddress: new Map<string, number>()};
+    const bucket = totals.get(key) ?? {symbol: c.token, all: new Map<string, number>(), week: new Map<string, number>()};
     const who = p.influencer.toLowerCase();
-    bucket.perAddress.set(who, (bucket.perAddress.get(who) ?? 0) + rawToTokenUnits(p.amountRaw, c.tokenDecimals ?? 18));
+    const units = rawToTokenUnits(p.amountRaw, c.tokenDecimals ?? 18);
+    bucket.all.set(who, (bucket.all.get(who) ?? 0) + units);
+    if (weekFrom !== null && p.blockNumber !== undefined && p.blockNumber >= BigInt(weekFrom)) {
+      bucket.week.set(who, (bucket.week.get(who) ?? 0) + units);
+    }
     totals.set(key, bucket);
   }
-  return [...totals.entries()].map(([tokenAddress, {symbol, perAddress}]) => ({
-    tokenAddress,
-    token: symbol,
-    rows: [...perAddress.entries()]
+  const table = (perAddress: Map<string, number>) =>
+    [...perAddress.entries()]
       .sort((a, b) => b[1] - a[1])
       .slice(0, top)
-      .map(([address, amount]) => ({address, handle: handles.get(address) ?? null, amount})),
-    total: perAddress.size,
+      .map(([address, amount]) => ({address, handle: handles.get(address) ?? null, amount}));
+  return [...totals.entries()].map(([tokenAddress, {symbol, all, week}]) => ({
+    tokenAddress,
+    token: symbol,
+    rows: table(all),
+    total: all.size,
+    week: weekFrom === null ? null : {rows: table(week), total: week.size, fromBlock: weekFrom},
   }));
 }

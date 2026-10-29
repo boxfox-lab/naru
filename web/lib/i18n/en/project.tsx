@@ -620,4 +620,13 @@ export const project: Dict["project"] = {
     invitesEmpty: "None yet. They show up here once a friend's intro post is paid.",
     inviteUnknown: "Friend (still resolving)",
   },
+  ranking: {
+    week: "This week",
+    all: "All time",
+    weekSub: (token: string) => `${token} earned since Monday 00:00 KST`,
+    weekEmpty: "Nothing earned this week yet. The weekly board restarts every Monday 00:00 KST.",
+    weekMineNone: "You haven't earned anything this week yet.",
+    member: (n: number) => `Member #${n.toLocaleString("en-US")}`,
+    memberHint: "The order of your first reward on this project, counted from on-chain records.",
+  },
 };

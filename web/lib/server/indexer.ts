@@ -78,6 +78,8 @@ interface PayoutRow {
   influencer: string;
   amountRaw: string;
   blockNumber: string;
+  /** 엔티티를 그대로 내보내므로 실려 온다. 옛 색인기면 없을 수 있다 */
+  logIndex?: number;
 }
 
 interface PayoutPage extends IndexedAt {
@@ -107,6 +109,7 @@ export async function fetchAllPaid(): Promise<PaidEvent[]> {
         influencer: r.influencer as Address,
         amountRaw: BigInt(r.amountRaw),
         blockNumber: BigInt(r.blockNumber),
+        logIndex: r.logIndex,
       });
     }
     if (!data.hasMore) return out;
@@ -135,6 +138,7 @@ export async function fetchAllAccrued(): Promise<PaidEvent[]> {
         influencer: r.influencer as Address,
         amountRaw: BigInt(r.amountRaw),
         blockNumber: BigInt(r.blockNumber),
+        logIndex: r.logIndex,
       });
     }
     if (!data.hasMore) return out;

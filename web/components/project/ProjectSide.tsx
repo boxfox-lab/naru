@@ -202,11 +202,14 @@ export function AccountCard({
   campaigns,
   done,
   onClaimed,
+  member = null,
 }: {
   viewer: Viewer;
   campaigns: Campaign[];
   done: ClaimDone | null;
   onClaimed: (done: ClaimDone) => void;
+  /** 참여 번호 — 순위표 토큰으로 처음 적립된 순서. 적립 전이거나 못 읽었으면 null 이고 아무것도 안 그린다 */
+  member?: number | null;
 }) {
   const t = useT();
   const S = t.project.page;
@@ -228,6 +231,11 @@ export function AccountCard({
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[16px] font-bold text-fg">{name}</span>
           {viewer.xHandle ? <span className="block font-mono text-[12px] text-dim">{short(session.address)}</span> : null}
+          {member ? (
+            <span title={t.project.ranking.memberHint} className="tnum mt-1 inline-flex h-6 items-center rounded-full bg-acc-weak px-2.5 text-[12px] font-bold text-acc-deep">
+              {t.project.ranking.member(member)}
+            </span>
+          ) : null}
         </span>
         {viewer.xHandle ? (
           <span className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-tide/10 px-3 text-[12px] font-bold text-tide">
@@ -305,38 +313,65 @@ export function AccountCard({
  */
 export function RankCard({board, unreadable, status}: {board: Leaderboard | null; unreadable: boolean; status: MissionStatusResponse | null}) {
   const P = useT().project;
+  const R = P.ranking;
+  /* 기본은 이번 주 — 늦게 온 사람도 1위를 노릴 수 있는 표가 먼저다. 주 표가 없으면(주 경계를 몰랐다) 누적만 */
+  const [tab, setTab] = useState<"week" | "all">("week");
   const me = status?.session?.address?.toLowerCase() ?? null;
-  const mine = board ? (status?.ranks?.find((r) => r.tokenAddress === board.tokenAddress) ?? null) : null;
+  const mineAll = board ? (status?.ranks?.find((r) => r.tokenAddress === board.tokenAddress) ?? null) : null;
+  const weekly = tab === "week" && board?.week ? board.week : null;
+  const table = weekly ?? (board ? {rows: board.rows, total: board.total} : null);
+  /* 옛 서버 응답엔 주간 자리가 없다 — 그때는 내 줄을 그리지 않는다(누적 자리를 이번 주 자리로 보이게 하지 않는다) */
+  const mine = weekly ? (mineAll?.week ?? null) : mineAll;
   const amount = (n: number) => n.toLocaleString("en-US", {maximumFractionDigits: 2});
+  const tabButton = (key: "week" | "all", label: string) => (
+    <button
+      role="tab"
+      aria-selected={tab === key}
+      onClick={() => setTab(key)}
+      className={cx("h-7 rounded-full px-3 text-[12px] font-bold transition-colors", tab === key ? "bg-fg text-white" : "bg-surface-2 text-muted hover:text-fg")}
+    >
+      {label}
+    </button>
+  );
   return (
     <div className="a-card px-5 py-5">
-      <div className="flex items-baseline justify-between gap-3">
+      <div className="flex items-center justify-between gap-3">
         <h2 className="text-[16px] font-bold text-fg">{P.rankTitle}</h2>
-        {board ? <span className="text-[12px] text-dim">{P.page.rankSub(board.token)}</span> : null}
+        {board?.week && !unreadable ? (
+          <div role="tablist" className="flex gap-1">
+            {tabButton("week", R.week)}
+            {tabButton("all", R.all)}
+          </div>
+        ) : null}
       </div>
+      {board ? <p className="mt-1 text-[12px] text-dim">{weekly ? R.weekSub(board.token) : P.page.rankSub(board.token)}</p> : null}
       {unreadable ? (
         <p className="mt-4 text-[13px] text-muted">{P.rankUnreadable}</p>
-      ) : !board || board.rows.length === 0 ? (
+      ) : !board || !table || board.rows.length === 0 ? (
         <p className="mt-4 text-[13px] text-muted">{P.rankEmpty}</p>
       ) : (
         <>
           {me && mine ? (
             <div className="mt-4 rounded-[12px] bg-surface-2 px-4 py-3">
-              <p className="tnum text-[14px] font-bold text-fg">{mine.rank ? P.rankMine(mine.rank, `${amount(mine.amount)} ${board.token}`) : P.rankMineNone}</p>
+              <p className="tnum text-[14px] font-bold text-fg">{mine.rank ? P.rankMine(mine.rank, `${amount(mine.amount)} ${board.token}`) : weekly ? R.weekMineNone : P.rankMineNone}</p>
               {mine.gap !== null ? <p className="tnum mt-0.5 text-[12px] text-dim">{P.rankGap(`${amount(mine.gap)} ${board.token}`)}</p> : null}
             </div>
           ) : null}
-          <ol className="mt-2">
-            {board.rows.map((row) => (
-              /* 동점은 같은 순위 — 내 순위 판(`myRanks`)과 같은 셈 */
-              <RankLine key={row.address} rank={board.rows.findIndex((r) => r.amount === row.amount) + 1} handle={row.handle} address={row.address} amount={amount(row.amount)} isMe={row.address === me} you={P.rankYou} />
-            ))}
-            {me && mine?.rank && !board.rows.some((r) => r.address === me) ? (
-              <RankLine rank={mine.rank} handle={status?.session?.xHandle?.replace(/^@/, "") ?? null} address={me} amount={amount(mine.amount)} isMe you={P.rankYou} />
-            ) : null}
-          </ol>
+          {table.rows.length === 0 ? (
+            <p className="mt-4 text-[13px] text-muted">{R.weekEmpty}</p>
+          ) : (
+            <ol className="mt-2">
+              {table.rows.map((row) => (
+                /* 동점은 같은 순위 — 내 순위 판(`myRanks`)과 같은 셈 */
+                <RankLine key={row.address} rank={table.rows.findIndex((r) => r.amount === row.amount) + 1} handle={row.handle} address={row.address} amount={amount(row.amount)} isMe={row.address === me} you={P.rankYou} />
+              ))}
+              {me && mine?.rank && !table.rows.some((r) => r.address === me) ? (
+                <RankLine rank={mine.rank} handle={status?.session?.xHandle?.replace(/^@/, "") ?? null} address={me} amount={amount(mine.amount)} isMe you={P.rankYou} />
+              ) : null}
+            </ol>
+          )}
           {/* 표에 안 뜬 나머지 적립 크리에이터 수 — 체인 적립 기록으로 센 실제 인원이다 */}
-          {board.total > board.rows.length ? <p className="tnum mt-2 text-[12px] text-dim">{P.page.rankMore(board.total - board.rows.length)}</p> : null}
+          {table.total > table.rows.length ? <p className="tnum mt-2 text-[12px] text-dim">{P.page.rankMore(table.total - table.rows.length)}</p> : null}
         </>
       )}
     </div>
