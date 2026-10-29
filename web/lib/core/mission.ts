@@ -259,8 +259,15 @@ const X_LINK = 23;
  * 씨앗은 핸들이나 지갑 주소. 같은 사람이 두 미션에서 같은 번호만 받지 않게 미션 해시를 섞는다
  */
 export function draftTextIndex(mission: Mission, seed: string): number {
-  const n = draftTexts(mission).length;
+  const all = draftTexts(mission);
+  const n = all.length;
   if (n <= 1) return 0;
+  /*
+   * 트윗은 영어로 한다(2026-10-29 사용자 결정). #1000024 주간 트윗은 체인에 한국어 2 · 영어 1 로 고정돼 있어
+   * 무작위로 고르면 셋 중 둘이 한국어로 열린다 — 영어 후보가 있으면 그것을 먼저. 나머지는 "다른 문구" 로 고른다
+   */
+  const english = all.findIndex((t) => !/[\u3131-\uD79D]/.test(t));
+  if (english >= 0 && all.some((t) => /[\u3131-\uD79D]/.test(t))) return english;
   const key = `${seed.toLowerCase()}|${missionHash(mission)}`;
   let h = 0;
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
@@ -577,8 +584,13 @@ export function tweetDraft(mission: Mission, inviter: string | null, me: string 
   if (quote) lines.push(`https://x.com/i/status/${quote}`);
   const body = lines.join("\n");
   const targeted = mission.rules.some((r) => TARGETED_CHECKS.has(r.check ?? ""));
-  if (invite && !targeted && body.length + 1 + X_LINK <= X_LIMIT) return `${body}\n${invite}`;
-  return body;
+  if (!invite || targeted || body.length + 1 + X_LINK > X_LIMIT) return body;
+  /*
+   * 본문이 있으면 링크를 본문 바로 아래에 — 본문이 "…with me:" 처럼 링크로 이어지는 문장이다. 끝에 두면 콜론 다음이
+   * 코드(NARU-M1)가 돼 어색했다. 코드는 세 번째 줄이 되어 "앞 세 줄 안" 규칙(`code_in_head`)을 그대로 지킨다
+   */
+  if (texts.length > 0) return [lines[0], invite, ...lines.slice(1)].join("\n");
+  return `${body}\n${invite}`;
 }
 
 /** 작성자 기준 인용 · 답글 미션이면 그 규칙의 대상 — 모달이 "이 계정 글을 인용 · 답글" 안내를 그린다 */

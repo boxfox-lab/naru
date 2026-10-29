@@ -646,9 +646,20 @@ console.log("\n✓ 미션 항목 전부 통과");
   const lines = d.split("\n");
   ok("기본 본문이 첫 줄", m.DEFAULT_TWEET_TEXTS.includes(lines[0]), lines[0]);
   ok("코드가 앞 세 줄 안", lines.slice(0, 3).some((l: string) => l.includes(String(intro.params.code))), d);
-  ok("초대 링크가 마지막 줄", lines.at(-1) === link);
+  ok("초대 링크가 본문 바로 아래", lines[1] === link);
   ok("후보 셋 — 다른 문구로 바꿀 수 있다", m.draftTexts(intro).length === 3);
   ok("X 길이 280 안 (링크 23)", d.length - link.length + 23 <= 280, String(d.length));
   const engage = {...intro, rules: [...INTRO.rules, {id: "e", kind: "must", text: "x", check: "engages_author", params: {authorId: "1", handle: "narupay_com", kinds: ["quote"]}}]} as any;
   ok("인용 · 답글 미션엔 기본 본문 · 링크 없음", m.draftTexts(engage).length === 0 && !m.tweetDraft(engage, null, "alice", 0, link).includes(link));
+}
+
+{
+  console.log("\n셀프 리뷰 반영 — 링크는 본문 바로 아래 · 영어 후보 먼저 (2026-10-29)");
+  const m = await import("../lib/core/mission.js");
+  const link = "https://narupay.com/naru?ref=alice";
+  const lines = m.tweetDraft({...INTRO, template: "tweet"} as any, null, "alice", 0, link).split("\n");
+  ok("본문 다음 줄이 초대 링크", lines[1] === link, lines.join(" | "));
+  ok("코드는 세 번째 줄 — 앞 세 줄 안", lines[2] === "NARU-S1");
+  const mixed = {...INTRO, template: "tweet", params: {...INTRO.params, texts: ["한국어 하나", "한국어 둘", "English one"]}} as any;
+  ok("한국어 · 영어 섞이면 영어가 첫 후보", m.draftTextIndex(mixed, "anyone") === 2 && m.draftTextIndex(mixed, "someone-else") === 2);
 }
