@@ -74,9 +74,11 @@ export const PREAPPROVAL_V2_SCHEMA_UID = "0x6129028349364d805d7a858b82e65e293351
  * 매체별 캠페인(#11~#14)도 v2 #1000001~#1000004 로 새로 예치하고 내렸다 (2026-10-08 · 지급 0건이었다).
  * v2 #1000000(시즌 1)도 내렸다 (2026-10-29) — 시즌제를 하지 않기로 했다. v2 에는 마감 전에 닫는 함수가 없어서
  * 체인 마감(11/05)까지는 우리 어테스터가 판정을 안 내는 것으로 막는다.
+ * 매체별 KRWx 글 캠페인(v2 #1000001~#1000004)도 내렸다 (2026-10-29) — 가치 없는 테스트 토큰이고 소개 트윗 미션과 겹친다.
+ * 지급 0건이었다. 미션은 v2 #1000023 하나로 모은다 (MISSIONS.md §개편).
  * 예치금은 그대로 묶여 있다가 유예가 지나면 환불한다 (`refundUnreleased`). 이미 받은 돈은 그대로다.
  */
-export const RETIRED_CAMPAIGN_IDS: ReadonlySet<number> = new Set([11, 12, 13, 14, 15, 1_000_000]);
+export const RETIRED_CAMPAIGN_IDS: ReadonlySet<number> = new Set([11, 12, 13, 14, 15, 1_000_000, 1_000_001, 1_000_002, 1_000_003, 1_000_004]);
 
 /** 이 캠페인은 v2(적립 · 받기)인가 — id 대역으로 가른다 */
 export const isV2 = (campaignId: number | bigint) => Number(campaignId) >= V2_FIRST_CAMPAIGN_ID;
