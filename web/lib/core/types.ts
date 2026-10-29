@@ -120,6 +120,13 @@ export type RuleCheckKind =
   | "replies_to"
   /** `params.post` 를 인용한 글인가 (인용, 또는 본문에 그 글 링크) */
   | "quotes"
+  /**
+   * `params.authorId` 계정의 글을 인용(`quote`)하거나 그 글에 답글(`reply`)을 달았는가 — `params.kinds` 중 하나.
+   * 대상 글은 **미션 기간(opensAt~closesAt) 안에 쓴 것**이어야 한다. 고정 글 id 가 아니라 작성자로 보므로
+   * 아직 안 올린(예약해 둔) 공지 글에도 미션을 미리 붙일 수 있다 (MISSIONS.md §개편 · 2026-10-29).
+   * 기간이 없는 미션에는 못 쓴다 — 옛 글을 인용해 돌려쓴다
+   */
+  | "engages_author"
   /** 기계가 판정할 수 없다 — 광고주 검수나 시간이 필요하다 */
   | "manual"
   | "retention";
@@ -145,6 +152,12 @@ export interface RuleParams {
   min?: number;
   /** `replies_to` · `quotes` 의 대상 X 글 id (숫자 문자열) */
   post?: string;
+  /** `engages_author` — 대상 계정의 X 숫자 id (핸들은 바뀌어도 이건 안 바뀐다) */
+  authorId?: string;
+  /** `engages_author` — 화면에 보일 핸들 (@ 포함). 판정에는 안 쓴다 */
+  handle?: string;
+  /** `engages_author` — 인정하는 방식 */
+  kinds?: Array<"quote" | "reply">;
 }
 
 /**

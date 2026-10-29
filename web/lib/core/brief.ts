@@ -89,6 +89,37 @@ export interface PostContext {
   platform: string;
   replyTo?: string | null;
   quoted?: string | null;
+  /**
+   * 인용 · 답글 **대상 글**의 작성자와 작성 시각 — `engages_author` 가 본다. 서버가 대상 글을 한 번 더 관측해서 채운다
+   * (`lib/server/engage.ts`). 대상이 없으면 null, 관측을 안 했으면 undefined.
+   */
+  engage?: {quote?: EngageTarget | null; reply?: EngageTarget | null};
+  /** 판정하는 미션의 기간(초). `engages_author` 의 대상 글이 이 안에 쓰였어야 한다 */
+  window?: {opensAt?: number; closesAt?: number};
+}
+
+export interface EngageTarget {
+  authorId: string;
+  createdAt: number | null;
+}
+
+/** 작성자 기준 인용 · 답글. 대상 글이 그 계정 것이고 기간 안에 쓴 것이어야 한다 */
+function judgeEngage(rule: BriefRule, post: PostContext | undefined): RuleCheck["state"] {
+  const authorId = rule.params?.authorId ?? "";
+  const kinds = rule.params?.kinds ?? [];
+  if (!/^\d{1,25}$/.test(authorId) || kinds.length === 0) return "fail";
+  if (!post) return "later";
+  if (post.platform !== "x") return "fail";
+  const opensAt = post.window?.opensAt;
+  const closesAt = post.window?.closesAt;
+  /* 기간을 모르면 옛 글로도 통과한다 — 통과시키지 않는다 */
+  if (opensAt === undefined || closesAt === undefined) return "fail";
+  return kinds.some((k) => {
+    const t = k === "quote" ? post.engage?.quote : post.engage?.reply;
+    return !!t && t.authorId === authorId && t.createdAt !== null && t.createdAt >= opensAt && t.createdAt <= closesAt;
+  })
+    ? "pass"
+    : "fail";
 }
 
 /** 본문에 `x.com/…/status/<id>` 링크가 있는가. X 는 글 링크를 붙이면 인용 카드로 그린다 */
@@ -173,6 +204,10 @@ function checkRules(body: string, rules: BriefRule[], discountCode: string, post
       case "replies_to":
       case "quotes": {
         const state = judgePost(rule, body, post);
+        return {...base, state, note: state === "later" ? {code: "afterPost"} : undefined};
+      }
+      case "engages_author": {
+        const state = judgeEngage(rule, post);
         return {...base, state, note: state === "later" ? {code: "afterPost"} : undefined};
       }
       /* 톤·비방은 기계가 못 본다. 광고주가 초안 검수에서 판정하고, 승인하면 거기서 끝난다 */

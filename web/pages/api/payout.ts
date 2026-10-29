@@ -2,7 +2,8 @@ import type {NextApiRequest, NextApiResponse} from "next";
 import type {Address} from "viem";
 import {b32ToString, campaignFromChain, metaVerified, termVerified} from "@/lib/chain/campaignMeta";
 import {isAddress} from "@/lib/chain";
-import {checkBrief} from "@/lib/core/brief";
+import {checkBrief, type PostContext} from "@/lib/core/brief";
+import {resolveEngage} from "@/lib/server/engage";
 import {missionHash, POST_TEMPLATES, postInWindow, windowUnpayable} from "@/lib/core/mission";
 import {findPaidPost, payOrphans, postWorkKey} from "@/lib/server/ledger";
 import {checkKeepPost, payReferralReliably, termUnpayable} from "@/lib/server/missions";
@@ -301,7 +302,20 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
    */
   const judgeTerm = mission?.template === "keep_post" ? (mission.params.source as number) : termId;
   /* 답글 · 인용 규칙은 본문 밖(관측한 글의 답글 대상 · 인용 대상)을 본다 — 지급에서는 항상 넘긴다 */
-  const post = {platform: seen.observation.platform, replyTo: seen.observation.replyTo, quoted: seen.observation.quoted};
+  const post: PostContext = {platform: seen.observation.platform, replyTo: seen.observation.replyTo, quoted: seen.observation.quoted};
+  /* 작성자 기준 인용 · 답글 — 대상 글을 한 번 더 관측해 작성자 · 시각을 붙인다. 기간은 판정하는 미션의 것 */
+  const judged = mission ? missionMeta?.terms[judgeTerm]?.mission : undefined;
+  if (judged) {
+    const eng = await resolveEngage(judged.rules, {quoted: seen.observation.quoted, replyTo: seen.observation.replyTo});
+    if (eng.status === "unavailable") return res.status(200).json({status: "unavailable", code: "engage_unverifiable"});
+    if (eng.status === "ok") {
+      post.engage = eng.engage;
+      post.window = {
+        opensAt: typeof judged.params.opensAt === "number" ? judged.params.opensAt : undefined,
+        closesAt: typeof judged.params.closesAt === "number" ? judged.params.closesAt : undefined,
+      };
+    }
+  }
   const checks = checkBrief(seen.observation.restored, campaign, mission ? judgeTerm : undefined, post);
   const failed = checks.filter((c) => c.state === "fail");
   if (failed.length > 0) {

@@ -83,7 +83,7 @@ const intro = base.terms[1]?.mission?.template;
 const keep = base.terms[3]?.mission?.template;
 if (intro !== "tweet" || keep !== "keep_post") throw new Error(`기준 항목이 예상과 다르다: 1=${intro} 3=${keep}`);
 
-const NO_COPY = {tags: () => "", code: () => "", disclosure: "", noPromise: "", reply: () => "", quote: () => ""};
+const NO_COPY = {tags: () => "", code: () => "", disclosure: "", noPromise: "", reply: () => "", quote: () => "", engage: () => ""};
 const additions = [
   draftToTerm({template: "referral", reward: 500, slots: 200, source: 1}, 5, NO_COPY),
   draftToTerm({template: "referral", reward: 100, slots: 300, source: 3}, 6, NO_COPY),

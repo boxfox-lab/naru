@@ -64,12 +64,15 @@ export function MissionEditor({
   tweetSources,
   /** 이 캠페인의 매일 체크인 — 연속 보너스의 기준. [항목 번호, 이름] */
   dailySources = [],
+  /** 프로젝트 공식 X — 작성자 기준 인용 · 답글(`engages_author`)의 대상. 없으면 그 칸을 안 보인다 */
+  officialX = null,
 }: {
   draft: MissionDraft;
   onChange: (d: MissionDraft) => void;
   onRemove?: () => void;
   tweetSources: [number, string][];
   dailySources?: [number, string][];
+  officialX?: {authorId: string; handle: string} | null;
 }) {
   const t = useT();
   const P = t.project;
@@ -127,6 +130,7 @@ export function MissionEditor({
           <Field label={F.quote}>
             <Input value={draft.quote ?? ""} placeholder="https://x.com/…/status/…" onChange={(e) => set({quote: e.target.value})} />
           </Field>
+          {officialX ? <EngageField draft={draft} officialX={officialX} onChange={(engage) => set({engage})} /> : null}
         </div>
       ) : null}
 
@@ -619,6 +623,41 @@ function DiscordFields({draft, set}: {draft: Extract<MissionDraft, {template: "d
       <Field label={F.dcUrl}>
         <Input value={draft.url ?? ""} placeholder="https://discord.gg/" onChange={(e) => set({url: e.target.value.trim() || undefined})} />
       </Field>
+    </div>
+  );
+}
+
+/**
+ * 공식 X 의 **기간 안 글**을 인용 · 답글 (`engages_author`). 글 id 를 몰라도 미리 붙일 수 있다 — 예약해 둔 공지 글용.
+ * 기간(공개 시작 · 마감)을 같이 정해야 저장된다 (`draftProblem` 의 `engage_window`)
+ */
+function EngageField({
+  draft,
+  officialX,
+  onChange,
+}: {
+  draft: Extract<MissionDraft, {template: "tweet"}>;
+  officialX: {authorId: string; handle: string};
+  onChange: (engage: Extract<MissionDraft, {template: "tweet"}>["engage"]) => void;
+}) {
+  const F = useT().project.admin.field;
+  const kinds = draft.engage?.kinds ?? [];
+  const toggle = (k: "quote" | "reply", on: boolean) => {
+    const next = (["quote", "reply"] as const).filter((x) => (x === k ? on : kinds.includes(x)));
+    onChange(next.length > 0 ? {authorId: officialX.authorId, handle: officialX.handle, kinds: next} : undefined);
+  };
+  return (
+    <div className="rounded-lg bg-surface-2 p-3">
+      <p className="text-[13px] font-bold text-fg">{F.engage(`@${officialX.handle.replace(/^@/, "")}`)}</p>
+      <p className="mt-1 text-[12px] text-dim">{F.engageHint}</p>
+      <div className="mt-2 flex gap-4">
+        {(["quote", "reply"] as const).map((k) => (
+          <label key={k} className="flex items-center gap-2 text-[13px] text-muted">
+            <input type="checkbox" checked={kinds.includes(k)} onChange={(e) => toggle(k, e.target.checked)} />
+            {F.engageKind[k]}
+          </label>
+        ))}
+      </div>
     </div>
   );
 }

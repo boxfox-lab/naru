@@ -558,6 +558,65 @@ console.log("\n[연속 출석 보너스 daily_streak]");
   ok("초안 검사 — 정상", draftProblem(draft) === null, String(draftProblem(draft)));
 }
 
+{
+  console.log("작성자 기준 인용 · 답글 (engages_author)");
+  const {draftMission: dm, draftProblem: dp} = await import("../lib/core/catalog.js");
+  const {resolveEngage} = await import("../lib/server/engage.js");
+  const NARU = "1747592444491997184";
+  const win = {opensAt: 1_000, closesAt: 2_000};
+  const ENGAGE = {id: "t7", kind: "must" as const, text: "인용", check: "engages_author" as const, params: {authorId: NARU, handle: "@narupay_com", kinds: ["quote", "reply"] as Array<"quote" | "reply">}};
+  const mission = {template: "tweet" as const, params: {code: "NARU-Q1", ...win}, rules: [{id: "t2", kind: "must" as const, text: "코드", check: "code_in_head" as const}, ENGAGE]};
+  ok("기간 있는 engages_author 는 통과", missionProblem(mission) === null, String(missionProblem(mission)));
+  ok("기간 없는 engages_author 는 막는다", (missionProblem({...mission, params: {code: "NARU-Q1"}}) ?? "").includes("opensAt"));
+  ok("authorId 가 숫자가 아니면 막는다", missionProblem({...mission, rules: [{...ENGAGE, params: {...ENGAGE.params, authorId: "narupay"}}]}) !== null);
+  ok("kinds 가 비면 막는다", missionProblem({...mission, rules: [{...ENGAGE, params: {...ENGAGE.params, kinds: []}}]}) !== null);
+  ok("모르는 kind 는 막는다", missionProblem({...mission, rules: [{...ENGAGE, params: {...ENGAGE.params, kinds: ["retweet"] as any}}]}) !== null);
+  ok("engages_author 만으로도 기계 판정 규칙이 된다", missionProblem({...mission, params: {...win}, rules: [ENGAGE]}) === null);
+
+  const camp = {terms: [{mission}], rules: [], discountCode: ""} as any;
+  const judge = (engage: any, window: any = win, platform = "x") => {
+    const r = checkBrief("NARU-Q1\n#ad", camp, 0, {platform, engage, window: window ?? undefined});
+    return r.find((c: any) => c.ruleId === "t7")?.state;
+  };
+  ok("기간 안 공식 글 인용 → 통과", judge({quote: {authorId: NARU, createdAt: 1_500}, reply: null}) === "pass");
+  ok("기간 안 공식 글 답글 → 통과", judge({quote: null, reply: {authorId: NARU, createdAt: 1_999}}) === "pass");
+  ok("다른 계정 글 → 탈락", judge({quote: {authorId: "42", createdAt: 1_500}, reply: null}) === "fail");
+  ok("기간 전 공식 글 → 탈락", judge({quote: {authorId: NARU, createdAt: 999}, reply: null}) === "fail");
+  ok("기간 뒤 공식 글 → 탈락", judge({quote: {authorId: NARU, createdAt: 2_001}, reply: null}) === "fail");
+  ok("대상 시각을 모르면 탈락", judge({quote: {authorId: NARU, createdAt: null}, reply: null}) === "fail");
+  ok("인용도 답글도 아니면 탈락", judge({quote: null, reply: null}) === "fail");
+  ok("관측 정보가 없으면 탈락", judge(undefined) === "fail");
+  ok("기간을 모르면 탈락", judge({quote: {authorId: NARU, createdAt: 1_500}}, null) === "fail");
+  ok("X 가 아니면 탈락", judge({quote: {authorId: NARU, createdAt: 1_500}}, win, "telegram") === "fail");
+  ok("초안 검수(관측 전)는 나중", checkBrief("NARU-Q1", camp, 0).find((c: any) => c.ruleId === "t7")?.state === "later");
+  const quoteOnly = {...camp, terms: [{mission: {...mission, rules: [{...ENGAGE, params: {...ENGAGE.params, kinds: ["quote"]}}]}}]};
+  ok("인용만 받는 미션에 답글 → 탈락", checkBrief("x", quoteOnly, 0, {platform: "x", window: win, engage: {quote: null, reply: {authorId: NARU, createdAt: 1_500}}})[0].state === "fail");
+
+  /* 서버가 대상 글을 한 번 더 관측한다 */
+  const obs = (map: Record<string, any>) => async (id: string) => map[id] ?? {status: "deleted", postId: id};
+  const okObs = (authorId: string, createdAt: number) => ({status: "ok", observation: {authorId, createdAt}});
+  const r1 = await resolveEngage([ENGAGE], {quoted: "11", replyTo: null}, obs({"11": okObs(NARU, 1_500)}) as any);
+  ok("인용 대상의 작성자 · 시각을 채운다", r1.status === "ok" && (r1 as any).engage.quote?.authorId === NARU && (r1 as any).engage.reply === null);
+  const r2 = await resolveEngage([ENGAGE], {quoted: "11"}, async () => ({status: "unavailable", reason: "429"}) as any);
+  ok("관측이 안 되면 unavailable (미달 아님)", r2.status === "unavailable");
+  const r3 = await resolveEngage([ENGAGE], {quoted: "11"}, obs({}) as any);
+  ok("지워진 대상은 null", r3.status === "ok" && (r3 as any).engage.quote === null);
+  const r4 = await resolveEngage([{id: "x", kind: "must", text: "x", check: "ad_disclosure"}], {quoted: "11"});
+  ok("규칙이 없으면 관측하지 않는다", r4.status === "none");
+
+  /* 관리 화면 초안 */
+  const COPY = {tags: (h: string[]) => h.join(" "), code: (c: string) => c, disclosure: "#ad", noPromise: "", reply: () => "", quote: () => "", engage: (h: string, k: string[]) => `${h}:${k.join("+")}`};
+  const d = {template: "tweet" as const, reward: 1000, slots: 100, tags: [], minTags: 1, code: "NARU-Q1", disclosure: true, noPromise: false, engage: {authorId: NARU, handle: "narupay_com", kinds: ["reply", "quote"] as Array<"quote" | "reply">}, ...win};
+  const built = dm(d, COPY);
+  const rule = built.rules.find((r: any) => r.check === "engages_author");
+  ok("초안이 engages_author 규칙을 만든다(핸들 @ · kinds 순서 고정)", rule?.params?.handle === "@narupay_com" && JSON.stringify(rule?.params?.kinds) === JSON.stringify(["quote", "reply"]) && rule?.text === "@narupay_com:quote+reply");
+  ok("초안 검사 — 기간 없으면 engage_window", dp({...d, opensAt: undefined, closesAt: undefined}) === "engage_window");
+  ok("초안 검사 — 대상 id 가 이상하면 engage_target", dp({...d, engage: {...d.engage, authorId: "abc"}}) === "engage_target");
+  ok("초안 검사 — 정상", dp(d) === null, String(dp(d)));
+  ok("만든 미션이 검증을 통과", missionProblem(built) === null, String(missionProblem(built)));
+  ok("초안엔 코드 · #ad 만 (대상 링크 없음)", tweetDraft(built, null, null) === "NARU-Q1\n#ad", JSON.stringify(tweetDraft(built, null, null)));
+}
+
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);
   process.exit(1);

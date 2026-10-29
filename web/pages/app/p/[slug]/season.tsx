@@ -288,6 +288,7 @@ export default function NewSeasonPage() {
                                 : []
                           }
                           dailySources={dailyAt >= 0 ? [[dailyAt, t.project.template.daily_checkin]] : []}
+                          officialX={project?.xAuthorId ? {authorId: project.xAuthorId, handle: project.xHandle} : null}
                           onChange={(next) => setDrafts((m) => ({...m, [tpl]: next}))}
                           onRemove={() => toggle(tpl)}
                         />

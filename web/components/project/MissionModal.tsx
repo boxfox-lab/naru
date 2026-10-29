@@ -4,7 +4,7 @@ import {cx} from "@/components/ui";
 import {isV2} from "@/lib/chain";
 import {chainAddressUrl, evmChain} from "@/lib/chain/evmChains";
 import {ensureWalletProvider} from "@/lib/chain/walletConnect";
-import {dailyKey, draftTextIndex, draftTexts, missionWindow, replyTarget, tweetDraft} from "@/lib/core/mission";
+import {dailyKey, draftTextIndex, draftTexts, engageTarget, missionWindow, replyTarget, tweetDraft} from "@/lib/core/mission";
 import {campaignEnd} from "@/lib/core/seasonStats";
 import {submissionMessage, type SubmissionRow} from "@/lib/core/submission";
 import {formatUnits, resolveToken} from "@/lib/core/tokens";
@@ -587,7 +587,15 @@ function TweetBody({id, termId, mission, viewer}: {id: number; termId: number; m
   const draft = tweetDraft(mission, viewer.inviter, viewer.xHandle, pick);
   /* 답글 미션은 작성 창을 그 글의 답글로 연다 — 새 글로 쓰면 답글 판정에서 떨어진다 */
   const reply = replyTarget(mission);
-  const intent = `https://x.com/intent/post?text=${encodeURIComponent(draft)}${reply ? `&in_reply_to=${reply}` : ""}`;
+  /*
+   * 작성자 기준 인용 · 답글 — 대상 글 id 를 모르니 작성 창을 미리 채워 열 수 없다. 그 계정 프로필을 열어 주고,
+   * 인용 · 답글 칸에 넣을 것(코드 · #ad)만 초안으로 보여 준다 (MISSIONS.md §개편 · 2026-10-29)
+   */
+  const engage = engageTarget(mission);
+  const engageHandle = engage ? engage.handle.replace(/^@/, "") : "";
+  const intent = engage
+    ? `https://x.com/${engageHandle}`
+    : `https://x.com/intent/post?text=${encodeURIComponent(draft)}${reply ? `&in_reply_to=${reply}` : ""}`;
   const rules = mission.rules.filter((r) => r.kind === "must" || r.kind === "forbid");
   const [stage, setStage] = useState<"write" | "submit">(store.get(postKey(id, termId)) ? "submit" : "write");
   const [url, setUrl] = useState(store.get(postKey(id, termId)));
@@ -626,6 +634,11 @@ function TweetBody({id, termId, mission, viewer}: {id: number; termId: number; m
   return (
     <>
       <TopicSection mission={mission} />
+      {engage ? (
+        <Section title={M.engageTitle}>
+          <p className="text-[14px] text-muted">{M.engageLead(`@${engageHandle}`, engage.kinds)}</p>
+        </Section>
+      ) : null}
       {stage === "write" ? <DraftCard draft={draft} handle={viewer.xHandle} onOther={texts.length > 1 ? () => setPick((n) => n + 1) : undefined} editable={texts.length > 0} /> : null}
       {stage === "submit" ? (
         <Section title={M.postedTitle}>
@@ -655,12 +668,12 @@ function TweetBody({id, termId, mission, viewer}: {id: number; termId: number; m
               {M.alreadyPosted}
             </button>
             <a href={intent} target="_blank" rel="noreferrer" className={PRIMARY} onClick={() => setStage("submit")}>
-              {M.writeStep} ↗
+              {engage ? M.engageOpen(`@${engageHandle}`) : M.writeStep} ↗
             </a>
           </>
         ) : (
           <>
-            {safeHttpUrl(url.trim()) ? <OutLink href={url.trim()}>{M.openPost}</OutLink> : <OutLink href={intent}>{M.writeStep}</OutLink>}
+            {safeHttpUrl(url.trim()) ? <OutLink href={url.trim()}>{M.openPost}</OutLink> : <OutLink href={intent}>{engage ? M.engageOpen(`@${engageHandle}`) : M.writeStep}</OutLink>}
             <button className={PRIMARY} disabled={busy || !url.trim()} onClick={submit}>
               {busy ? A.checking : note?.ok === false ? M.retry : M.check}
             </button>

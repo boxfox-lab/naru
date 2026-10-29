@@ -139,6 +139,7 @@ export const errors = {
   mission_closed: "이 미션은 기간이 끝났어요.",
   post_before_window: "미션이 열리기 전에 쓴 글이에요. 미션 기간 안에 새로 올려 주세요.",
   post_after_window: "미션 기간이 끝난 뒤에 쓴 글이에요.",
+  engage_unverifiable: "인용하거나 답글을 단 원래 글을 지금 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.",
   post_time_unknown: "글을 쓴 시각을 확인하지 못했어요. 기간이 있는 미션은 시각이 확인돼야 받을 수 있어요.",
   tg_unreadable: "지금 텔레그램을 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.",
   telegram_disabled: "텔레그램 확인이 아직 설정되지 않았어요.",

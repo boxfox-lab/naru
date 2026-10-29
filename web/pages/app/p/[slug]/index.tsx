@@ -194,6 +194,7 @@ export default function ProjectDashboard() {
                   onSubmissions={(n) => setSubs((m) => (m[c.onchainId!] === n ? m : {...m, [c.onchainId!]: n}))}
                   ask={ask?.id === c.onchainId ? ask : null}
                   onAsked={() => setAsk(null)}
+                  officialX={project.xAuthorId ? {authorId: project.xAuthorId, handle: project.xHandle} : null}
                 />
               ))}
             </div>
@@ -283,6 +284,7 @@ function SeasonPanel({
   onSubmissions,
   ask,
   onAsked,
+  officialX,
 }: {
   c: Campaign;
   owner: string;
@@ -290,6 +292,8 @@ function SeasonPanel({
   onSubmissions: (n: number) => void;
   ask: {termId: number; kind: "topup" | "review"} | null;
   onAsked: () => void;
+  /** 프로젝트 공식 X — 작성자 기준 인용 · 답글 미션의 대상 */
+  officialX: {authorId: string; handle: string} | null;
 }) {
   const t = useT();
   const A = t.project.admin;
@@ -480,7 +484,7 @@ function SeasonPanel({
         <div className="mt-4">
           {adding ? (
             <div className="space-y-3">
-              <MissionEditor draft={adding} onChange={setAdding} onRemove={() => setAdding(null)} tweetSources={tweetSources} dailySources={dailySources} />
+              <MissionEditor draft={adding} onChange={setAdding} onRemove={() => setAdding(null)} tweetSources={tweetSources} dailySources={dailySources} officialX={officialX} />
               <Button size="sm" disabled={busy} onClick={() => void addMission(adding)}>
                 {busy ? A.saving : A.addMission}
               </Button>

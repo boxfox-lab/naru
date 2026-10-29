@@ -370,7 +370,8 @@ export function missionAccessProblem(access: string, terms: Pick<Term, "mission"
 
 const HANDLE = /^@[A-Za-z0-9_]{1,15}$/;
 /** 기계가 통과·탈락을 가르는 규칙. 이게 하나도 없으면 아무 글이나 돈이 나간다 */
-const MACHINE_MUST = new Set(["mentions_any", "code_in_head", "ad_disclosure", "vegan_mention", "replies_to", "quotes"]);
+const MACHINE_MUST = new Set(["mentions_any", "code_in_head", "ad_disclosure", "vegan_mention", "replies_to", "quotes", "engages_author"]);
+export const ENGAGE_KINDS = ["quote", "reply"] as const;
 
 /**
  * 미션 하나가 판정할 수 있는 모양인가. 예치 전에도, 지급 때(`termVerified`)도 본다.
@@ -498,6 +499,17 @@ export function missionProblem(mission: Mission): string | null {
       /* 대상 글이 없으면 영영 통과 못 한다 — 예산이 마감까지 묶인다 */
       if (typeof r.params?.post !== "string" || !/^\d{1,25}$/.test(r.params.post)) return `rule ${r.id}: ${r.check} needs params.post (X post id)`;
     }
+    if (r.check === "engages_author") {
+      const p = r.params ?? {};
+      if (typeof p.authorId !== "string" || !/^\d{1,25}$/.test(p.authorId)) return `rule ${r.id}: engages_author needs params.authorId (X user id)`;
+      if (typeof p.handle !== "string" || !HANDLE.test(p.handle)) return `rule ${r.id}: engages_author needs params.handle (@handle)`;
+      const kinds = p.kinds;
+      if (!Array.isArray(kinds) || kinds.length === 0 || !kinds.every((k) => (ENGAGE_KINDS as readonly string[]).includes(k)) || new Set(kinds).size !== kinds.length) {
+        return `rule ${r.id}: engages_author kinds must be quote and/or reply`;
+      }
+      /* 기간이 없으면 그 계정의 아무 옛 글이나 인용해 계속 낼 수 있다 — 기간 미션에만 쓴다 */
+      if (typeof mission.params.opensAt !== "number" || typeof mission.params.closesAt !== "number") return `rule ${r.id}: engages_author needs opensAt and closesAt`;
+    }
     if (r.check === "code_in_head") {
       const code = mission.params.code;
       if (typeof code !== "string" || !code.trim()) return `rule ${r.id}: code_in_head needs params.code`;
@@ -527,6 +539,12 @@ export function tweetDraft(mission: Mission, inviter: string | null, me: string 
   const quote = mission.rules.find((r) => r.check === "quotes")?.params?.post;
   if (quote) lines.push(`https://x.com/i/status/${quote}`);
   return lines.join("\n");
+}
+
+/** 작성자 기준 인용 · 답글 미션이면 그 규칙의 대상 — 모달이 "이 계정 글을 인용 · 답글" 안내를 그린다 */
+export function engageTarget(mission: Mission): {authorId: string; handle: string; kinds: Array<"quote" | "reply">} | null {
+  const p = mission.rules.find((r) => r.check === "engages_author")?.params;
+  return p?.authorId && p.handle && p.kinds?.length ? {authorId: p.authorId, handle: p.handle, kinds: p.kinds} : null;
 }
 
 /** 답글 미션이면 그 대상 글 id — 작성 창(`intent/post`)에 `in_reply_to` 로 실어 답글로 열게 한다 */

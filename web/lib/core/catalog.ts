@@ -47,6 +47,11 @@ export type MissionDraftBody =
       texts?: string[];
       /** 이 X 글을 인용해야 한다 — 글 주소나 id. 비우면 안 건다 */
       quote?: string;
+      /**
+       * 이 계정의 **기간 안 글**을 인용 · 답글해야 한다 (`engages_author`). 글 id 를 몰라도 미리 붙일 수 있다 —
+       * 예약해 둔 공지 글용. 기간(opensAt · closesAt)이 꼭 있어야 한다. 기본값은 프로젝트 공식 X (`xAuthorId`)
+       */
+      engage?: {authorId: string; handle: string; kinds: Array<"quote" | "reply">};
     }
   | {template: "join"; reward: number; slots: number}
   /**
@@ -113,10 +118,12 @@ export interface RuleCopy {
   noPromise: string;
   reply: (postId: string) => string;
   quote: (postId: string) => string;
+  /** `engages_author` 규칙 문장 — 체인 메타에 실린다 */
+  engage: (handle: string, kinds: Array<"quote" | "reply">) => string;
 }
 
 /** 초안 길이만 잴 때 쓰는 빈 문장 — 규칙 문장은 초안에 안 들어간다 (`tweetDraft`) */
-const NO_COPY: RuleCopy = {tags: () => "-", code: () => "-", disclosure: "-", noPromise: "-", reply: () => "-", quote: () => "-"};
+const NO_COPY: RuleCopy = {tags: () => "-", code: () => "-", disclosure: "-", noPromise: "-", reply: () => "-", quote: () => "-", engage: () => "-"};
 
 const KIND: Record<MissionDraft["template"], TermKind> = {
   tweet: "post",
@@ -163,6 +170,11 @@ function baseMission(d: MissionDraft, copy: RuleCopy): Mission {
       if (reply) rules.push({id: "t5", kind: "must", text: copy.reply(reply), check: "replies_to", params: {post: reply}});
       const quote = xPostId(d.quote);
       if (quote) rules.push({id: "t6", kind: "must", text: copy.quote(quote), check: "quotes", params: {post: quote}});
+      if (d.engage?.authorId) {
+        const handle = `@${d.engage.handle.trim().replace(/^@/, "")}`;
+        const kinds = (["quote", "reply"] as const).filter((k) => d.engage!.kinds.includes(k));
+        rules.push({id: "t7", kind: "must", text: copy.engage(handle, kinds), check: "engages_author", params: {authorId: d.engage.authorId.trim(), handle, kinds}});
+      }
       return {template: "tweet", params: d.code.trim() ? {code: d.code.trim()} : {}, rules};
     }
     case "join":
@@ -342,6 +354,11 @@ export function draftProblem(d: MissionDraft): string | null {
   if (d.template === "onchain_tx" && d.event?.trim() && !/^[A-Za-z_][A-Za-z0-9_]*\([A-Za-z0-9_,\[\]() ]*\)$/.test(d.event.trim())) return "tx_event";
   if (d.template === "onchain_tx" && d.spendToken?.trim() && (!/^0x[0-9a-fA-F]{40}$/.test(d.spendToken.trim()) || !/^[1-9]\d*$/.test(d.spendRaw ?? ""))) return "tx_spend";
   if (d.template === "hold" && (!/^0x[0-9a-fA-F]{40}$/.test(d.token.trim()) || !/^[1-9]\d*$/.test(d.minRaw))) return "hold_token";
+  /* 작성자 기준 인용 · 답글은 기간이 있어야 한다 — 없으면 그 계정의 옛 글로 계속 낸다 (`missionProblem`) */
+  if (d.template === "tweet" && d.engage) {
+    if (!/^\d{1,25}$/.test(d.engage.authorId.trim()) || !/^@?[A-Za-z0-9_]{1,15}$/.test(d.engage.handle.trim()) || d.engage.kinds.length === 0) return "engage_target";
+    if (!d.opensAt || !d.closesAt) return "engage_window";
+  }
   if (d.template === "quiz" && (d.questions.length === 0 || d.questions.some((q) => !q.trim()))) return "quiz_questions";
   if (d.template === "quiz" && !d.answerHash) return "quiz_unlocked";
   if (d.template === "farcaster" && (!d.fid || (d.action !== "follow" && !d.cast))) return "fc_target";

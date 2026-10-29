@@ -107,6 +107,7 @@ export const errors: typeof Ko = {
   mission_closed: "This mission's window has ended.",
   post_before_window: "This post was written before the mission opened. Post a new one within the window.",
   post_after_window: "This post was written after the mission closed.",
+  engage_unverifiable: "We couldn't check the post you quoted or replied to right now. Please try again in a moment.",
   post_time_unknown: "We couldn't confirm when this post was written. Missions with a window need that time.",
   tg_unreadable: "Couldn't check Telegram right now. Try again shortly.",
   telegram_disabled: "Telegram verification isn't set up yet.",
