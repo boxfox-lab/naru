@@ -29,10 +29,10 @@ import {fetchChainCampaigns} from "@/remotes";
 const GROUPS: {key: "chain" | "public" | "bot"; list: MissionTemplateId[]}[] = [
   {key: "chain", list: ["join", "onchain_tx", "hold"]},
   {key: "public", list: ["tweet", "referral", "keep_post", "farcaster"]},
-  {key: "bot", list: ["daily_checkin", "telegram_join", "discord_join", "quiz", "manual"]},
+  {key: "bot", list: ["daily_checkin", "daily_streak", "telegram_join", "discord_join", "quiz", "manual"]},
 ];
 /* 항목 순서 — 트윗이 초대 · 유지보다 앞이어야 그 번호를 기준으로 가리킨다 */
-const ORDER: MissionTemplateId[] = ["join", "daily_checkin", "tweet", "referral", "keep_post", "telegram_join", "discord_join", "farcaster", "onchain_tx", "hold", "quiz", "manual"];
+const ORDER: MissionTemplateId[] = ["join", "daily_checkin", "daily_streak", "tweet", "referral", "keep_post", "telegram_join", "discord_join", "farcaster", "onchain_tx", "hold", "quiz", "manual"];
 const NEEDS_TWEET = new Set<MissionTemplateId>(["referral", "keep_post"]);
 
 type TokenChoice = "KRWx" | "NPT" | "custom";
@@ -94,10 +94,13 @@ export default function NewSeasonPage() {
   const ordered = ORDER.filter((x) => picked.includes(x));
   const tweetAt = ordered.indexOf("tweet");
   const keepAt = ordered.indexOf("keep_post");
+  const dailyAt = ordered.indexOf("daily_checkin");
   const list: MissionDraft[] = ordered.map((tpl) => {
     const d = drafts[tpl] ?? emptyDraft(tpl, Math.max(0, tweetAt));
     /* 매일 체크인 1인 상한 = 기간(일) — ③ 에서 기간을 바꾸면 다시 맞춘다 */
     if (d.template === "daily_checkin") return {...d, days};
+    /* 연속 보너스는 체크인을 기준으로 센다. 마감까지 다 받을 수 있게 1인 상한 = 기간 ÷ 연속 일수 */
+    if (d.template === "daily_streak") return {...d, source: Math.max(0, dailyAt), perPerson: Math.max(1, Math.floor(days / d.days))};
     /* 기준(트윗 · 유지 미션 번호)은 고른 순서에 따라 바뀐다 — 늘 지금 번호로 */
     if (tpl === "referral" && refWhen === "keep" && keepAt >= 0) return {...d, source: keepAt} as MissionDraft;
     return NEEDS_TWEET.has(tpl) ? ({...d, source: Math.max(0, tweetAt)} as MissionDraft) : d;
@@ -131,7 +134,9 @@ export default function NewSeasonPage() {
   const toggle = (tpl: MissionTemplateId) => {
     if (tpl === "keep_post" && picked.includes("keep_post")) setRefWhen("tweet");
     setPicked((p) => {
-      if (p.includes(tpl)) return p.filter((x) => x !== tpl && !(tpl === "tweet" && NEEDS_TWEET.has(x)));
+      if (p.includes(tpl)) return p.filter((x) => x !== tpl && !(tpl === "tweet" && NEEDS_TWEET.has(x)) && !(tpl === "daily_checkin" && x === "daily_streak"));
+      /* 연속 보너스는 체크인 기록으로 센다 — 고르면 체크인도 같이 넣는다 */
+      if (tpl === "daily_streak" && !p.includes("daily_checkin")) return [...p, tpl, "daily_checkin"];
       /* 초대 · 유지는 트윗 미션을 기준으로 센다 — 고르면 트윗도 같이 넣는다 */
       return NEEDS_TWEET.has(tpl) && !p.includes("tweet") ? [...p, tpl, "tweet"] : [...p, tpl];
     });
@@ -282,6 +287,7 @@ export default function NewSeasonPage() {
                                 ? [[tweetAt, t.project.template.tweet]]
                                 : []
                           }
+                          dailySources={dailyAt >= 0 ? [[dailyAt, t.project.template.daily_checkin]] : []}
                           onChange={(next) => setDrafts((m) => ({...m, [tpl]: next}))}
                           onRemove={() => toggle(tpl)}
                         />

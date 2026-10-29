@@ -182,7 +182,12 @@ export type MissionTemplateId =
    * 매일 체크인 — 하루(한국 시간) 한 번 누르면 준다 (MISSION-GAPS.md B1). 근거 열쇠 `daily:<지갑>:<YYYYMMDD>` 라 하루 한 번은
    * 체인이 막고, 1인 상한(= 캠페인 일수)도 체인이 막는다. `dailyCap`(하루 최대 인원)은 **서버가** 색인기 DB 로 센다 — 체인은 모른다
    */
-  | "daily_checkin";
+  | "daily_checkin"
+  /**
+   * 연속 출석 보너스 — 기준 체크인(`source`)을 `days` 일 연속으로 하면 그날 한 번 준다. 근거 열쇠 `streak:<지갑>:<YYYYMMDD>`.
+   * 체크인을 받는 자리(`/api/mission/daily`)가 같이 판정한다 — 따로 청구하는 버튼이 없다
+   */
+  | "daily_streak";
 
 /**
  * 항목 하나가 미션이면 붙는다. 이게 있는 항목은 **규칙이 캠페인이 아니라 항목에** 있고,

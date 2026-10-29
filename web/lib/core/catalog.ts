@@ -1,4 +1,4 @@
-import {missionAccessProblem, missionTermsProblem} from "./mission";
+import {missionAccessProblem, missionTermsProblem, STREAK_DAYS} from "./mission";
 import {PAY_TOKENS} from "./tokens";
 
 const RESERVED_SYMBOLS = new Set(PAY_TOKENS.map((t) => t.symbol.toUpperCase()));
@@ -76,7 +76,12 @@ export type MissionDraft =
    * 매일 체크인. `days` 는 1인 상한(= 캠페인 일수, 체인이 지킨다). `dailyCap` 은 하루 최대 인원(0 = 제한 없음) —
    * **서버가** 지킨다. 체인은 총 건수(`slots`)와 1인 상한만 안다
    */
-  | {template: "daily_checkin"; reward: number; slots: number; days: number; dailyCap: number};
+  | {template: "daily_checkin"; reward: number; slots: number; days: number; dailyCap: number}
+  /**
+   * 연속 출석 보너스. `source` 는 기준 체크인 항목, `days` 는 연속 일수(7 이면 7일째 · 14일째 … 받는다).
+   * `perPerson` 은 한 사람이 받을 수 있는 보너스 수 — 체크인 일수 ÷ 연속 일수면 마감까지 다 받는다
+   */
+  | {template: "daily_streak"; reward: number; slots: number; days: number; source: number; perPerson: number};
 
 /** X 글 주소(`x.com/…/status/123`)나 id 에서 id 를 꺼낸다. 아니면 빈 문자열 */
 export function xPostId(input: string | undefined): string {
@@ -108,6 +113,7 @@ const KIND: Record<MissionDraft["template"], TermKind> = {
   farcaster: "post",
   discord_join: "post",
   daily_checkin: "post",
+  daily_streak: "post",
 };
 
 export function draftMission(d: MissionDraft, copy: RuleCopy): Mission {
@@ -171,13 +177,21 @@ export function draftMission(d: MissionDraft, copy: RuleCopy): Mission {
       return {template: "manual", params: {task: d.task.trim()}, rules: []};
     case "daily_checkin":
       return {template: "daily_checkin", params: d.dailyCap > 0 ? {dailyCap: d.dailyCap} : {}, rules: []};
+    case "daily_streak":
+      return {template: "daily_streak", params: {source: d.source, days: d.days}, rules: []};
   }
 }
 
 export function draftToTerm(d: MissionDraft, index: number, copy: RuleCopy): Term {
   /* 초대는 0 = 무제한 (컨트랙트 `maxUnitsPerInfluencer`). 나머지는 1인 1회 */
   const perPerson =
-    d.template === "referral" ? (d.perPerson ?? 0) : d.template === "onchain_tx" || d.template === "manual" ? d.perPerson : d.template === "daily_checkin" ? d.days : 1;
+    d.template === "referral"
+      ? (d.perPerson ?? 0)
+      : d.template === "onchain_tx" || d.template === "manual" || d.template === "daily_streak"
+        ? d.perPerson
+        : d.template === "daily_checkin"
+          ? d.days
+          : 1;
   return {
     id: `m${index}_${d.template}`,
     kind: KIND[d.template],
@@ -188,7 +202,7 @@ export function draftToTerm(d: MissionDraft, index: number, copy: RuleCopy): Ter
     source: "",
     /* 우리 봇 · 프로젝트의 말이 근거인 것은 낮다. tx 는 누구나 체인에서 다시 확인한다 */
     trust:
-      d.template === "telegram_join" || d.template === "discord_join" || d.template === "manual" || d.template === "quiz" || d.template === "daily_checkin"
+      d.template === "telegram_join" || d.template === "discord_join" || d.template === "manual" || d.template === "quiz" || d.template === "daily_checkin" || d.template === "daily_streak"
         ? "low"
         : d.template === "join" || d.template === "onchain_tx" || d.template === "hold"
           ? "top"
@@ -292,6 +306,8 @@ export function draftProblem(d: MissionDraft): string | null {
   if (d.template === "referral" && d.perPerson !== undefined && (!Number.isSafeInteger(d.perPerson) || d.perPerson < 0 || d.perPerson > 10_000)) return "referral_cap";
   if (d.template === "daily_checkin" && (!Number.isSafeInteger(d.days) || d.days < 1 || d.days > 90)) return "daily_days";
   if (d.template === "daily_checkin" && (!Number.isSafeInteger(d.dailyCap) || d.dailyCap < 0)) return "daily_cap";
+  if (d.template === "daily_streak" && (!Number.isSafeInteger(d.days) || d.days < STREAK_DAYS.min || d.days > STREAK_DAYS.max)) return "streak_days";
+  if (d.template === "daily_streak" && (!Number.isSafeInteger(d.perPerson) || d.perPerson < 1 || d.perPerson > 90)) return "per_person";
   if (d.template === "onchain_tx" && d.event?.trim() && !/^[A-Za-z_][A-Za-z0-9_]*\([A-Za-z0-9_,\[\]() ]*\)$/.test(d.event.trim())) return "tx_event";
   if (d.template === "onchain_tx" && d.spendToken?.trim() && (!/^0x[0-9a-fA-F]{40}$/.test(d.spendToken.trim()) || !/^[1-9]\d*$/.test(d.spendRaw ?? ""))) return "tx_spend";
   if (d.template === "hold" && (!/^0x[0-9a-fA-F]{40}$/.test(d.token.trim()) || !/^[1-9]\d*$/.test(d.minRaw))) return "hold_token";

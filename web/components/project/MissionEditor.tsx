@@ -48,6 +48,9 @@ export function emptyDraft(template: MissionTemplateId, source = 0): MissionDraf
     case "daily_checkin":
       /* 일수는 부르는 쪽이 캠페인 기간으로 덮는다 (새 캠페인 ③ · 진행 중이면 남은 날) */
       return {template, reward: 100, slots: 1000, days: 30, dailyCap: 0};
+    case "daily_streak":
+      /* 기준(체크인 항목)과 1인 상한은 부르는 쪽이 덮는다 — 체크인 번호 · 기간 ÷ 연속 일수 */
+      return {template, reward: 1000, slots: 1000, days: 7, source, perPerson: 4};
   }
 }
 
@@ -59,11 +62,14 @@ export function MissionEditor({
   onRemove,
   /** 이 시즌의 트윗 미션 — 초대 · 유지의 기준으로 고른다. [항목 번호, 이름] */
   tweetSources,
+  /** 이 캠페인의 매일 체크인 — 연속 보너스의 기준. [항목 번호, 이름] */
+  dailySources = [],
 }: {
   draft: MissionDraft;
   onChange: (d: MissionDraft) => void;
   onRemove?: () => void;
   tweetSources: [number, string][];
+  dailySources?: [number, string][];
 }) {
   const t = useT();
   const P = t.project;
@@ -204,6 +210,33 @@ export function MissionEditor({
         </div>
       ) : null}
 
+      {draft.template === "daily_streak" ? (
+        <div className="mt-3 space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={F.source}>
+              {dailySources.length === 0 ? (
+                <p className="text-[12px] text-alert">{F.streak.noSource}</p>
+              ) : (
+                <Select value={draft.source} onChange={(e) => set({source: Number(e.target.value)})}>
+                  {dailySources.map(([i, name]) => (
+                    <option key={i} value={i}>
+                      #{i + 1} {name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <Field label={F.streak.days}>
+              <Input type="number" min={2} max={30} value={draft.days} onChange={(e) => set({days: Math.floor(num(e.target.value))})} />
+            </Field>
+          </div>
+          <Field label={F.streak.perPerson}>
+            <Input type="number" min={1} max={90} value={draft.perPerson} onChange={(e) => set({perPerson: Math.max(1, Math.floor(num(e.target.value)))})} />
+          </Field>
+          <p className="text-[12px] text-dim">{F.streak.how(draft.days, draft.perPerson)}</p>
+        </div>
+      ) : null}
+
       {draft.template === "telegram_join" ? <TelegramGroupPicker draft={draft} set={set} /> : null}
 
       {draft.template === "hold" ? (
@@ -277,7 +310,7 @@ function TelegramGroupPicker({draft, set}: {draft: Extract<MissionDraft, {templa
 /** 템플릿을 고르는 버튼 줄 */
 export function TemplatePicker({onPick}: {onPick: (template: MissionTemplateId) => void}) {
   const P = useT().project;
-  const list: MissionTemplateId[] = ["join", "daily_checkin", "tweet", "referral", "keep_post", "telegram_join", "discord_join", "farcaster", "onchain_tx", "hold", "quiz", "manual"];
+  const list: MissionTemplateId[] = ["join", "daily_checkin", "daily_streak", "tweet", "referral", "keep_post", "telegram_join", "discord_join", "farcaster", "onchain_tx", "hold", "quiz", "manual"];
   return (
     <div className="flex flex-wrap gap-2">
       {list.map((tpl) => (

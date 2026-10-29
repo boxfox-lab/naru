@@ -28,6 +28,7 @@ export const project = {
     farcaster: "Farcaster",
     discord_join: "디스코드 서버 가입",
     daily_checkin: "매일 체크인",
+    daily_streak: "연속 출석 보너스",
   },
   /** 미션 카드 한 줄 설명 — 무엇을 하면 되는지 (🖥 v2 시안: 카드 본문). 한도는 상태 태그가 말한다 */
   cardDesc: {
@@ -43,6 +44,7 @@ export const project = {
     farcaster: "지정 문구로 캐스트를 올려요.",
     discord_join: "공식 디스코드 서버에 참여해요.",
     daily_checkin: "하루 한 번 눌러요. 한국 시간 0시에 새로 열려요.",
+    daily_streak: "매일 체크인을 며칠 연속으로 하면 한 번 더 적립돼요.",
   },
   /** 누가 · 무엇으로 판정하나 (USECASES.md R-E4). 등급은 템플릿에서 나온다 */
   grade: {
@@ -58,6 +60,7 @@ export const project = {
     farcaster: "Farcaster 의 서명된 공개 기록으로 판정 (누구나 다시 확인 가능)",
     discord_join: "NARU 봇이 서버 명단을 확인 (공개 기록 아님)",
     daily_checkin: "NARU 서버가 날짜를 확인 (하루 한 번은 체인이 막아요)",
+    daily_streak: "체인의 체크인 기록으로 연속 일수를 셈",
   },
   fcAction: {follow: "팔로우", recast: "리캐스트", reply: "답글"},
   /** 기준이 게시 유지인 초대 항목 — "친구가 7일 남기면 한 번 더" */
@@ -65,6 +68,17 @@ export const project = {
     title: "친구 유지 보너스",
     desc: "초대한 친구가 게시물을 유지하면 한 번 더 적립돼요.",
     grade: "친구의 게시 유지 지급으로 판정",
+  },
+  /** 연속 출석 보너스 (`daily_streak`) — 카드 · 모달 · 체크인 직후 */
+  streak: {
+    sub: (days: number) => `${days}일 연속마다`,
+    chip: (count: number, days: number) => `연속 ${count}/${days}일`,
+    title: (days: number) => `${days}일 연속 체크인`,
+    progress: (count: number, days: number) => `지금 ${count}일째 · 다음 보너스까지 ${days - count}일`,
+    unknown: "지금 연속 일수를 읽지 못했어요. 체크인은 그대로 할 수 있어요.",
+    note: "보너스는 체크인을 누르는 순간 같이 적립돼요. 하루라도 거르면 1일부터 다시 세요.",
+    goCheckIn: "체크인하러 가기",
+    paid: (days: number) => `${days}일 연속 보너스도 적립됐어요.`,
   },
   conditions: "통과 조건",
   join: "참여하기",
@@ -212,6 +226,7 @@ export const project = {
         quiz: "NARU 서버가 답 대조",
         manual: "프로젝트가 직접 확인",
         daily_checkin: "NARU 서버가 날짜 확인",
+        daily_streak: "체인의 체크인 기록",
       },
       summary: "합계",
       missions: "미션",
@@ -341,6 +356,12 @@ export const project = {
       dcGuild: "서버 id",
       dcFound: (name: string) => `확인됨 · ${name}`,
       dcUrl: "참여자가 들어올 초대 링크 (discord.gg/… · 만료 없음으로)",
+      streak: {
+        days: "연속 일수",
+        perPerson: "1인 최대 보너스 (번)",
+        noSource: "매일 체크인 미션을 먼저 넣어 주세요.",
+        how: (days: number, n: number) => `체크인을 ${days}일 연속으로 할 때마다 한 번 적립돼요 (${days}일째 · ${days * 2}일째 …). 1인 최대 ${n}번. 예치하면 못 바꿔요.`,
+      },
     },
     /** 체인에 실리는 규칙 문장 — 만드는 사람의 언어로 실리고 번역하지 않는다 */
     rule: {
@@ -355,6 +376,7 @@ export const project = {
       title: "캠페인 이름을 적어 주세요.",
       daily_days: "매일 체크인 일수는 1~90 이에요.",
       daily_cap: "하루 최대 인원은 0 이상 정수예요 (0 은 제한 없음).",
+      streak_days: "연속 일수는 2~30 이에요.",
       referral_cap: "1인 최대 초대는 0~10,000 이에요.",
       tg_chat: "텔레그램 그룹을 골라 주세요.",
       tg_not_admin: "NARU 봇을 그 그룹의 관리자로 올린 뒤 그룹을 다시 불러와 주세요. 관리자가 아니면 들어오는 순간 적립이 안 돼요.",

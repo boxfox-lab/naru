@@ -470,8 +470,14 @@ function CardChip({state}: {state: MissionState}) {
   if (state.kind === "progress") return <span className="a-tag a-tag-prog tnum"><Dot />{C.progress(state.n, state.max)}</span>;
   if (state.kind === "invited") return <span className="a-tag a-tag-prog"><Dot />{C.invited(state.n)}</span>;
   if (state.kind === "daily") return <span className={cx("a-tag", state.today ? "a-tag-ok" : "a-tag-prog")}><Dot />{state.today ? C.todayDone : C.todayOpen}</span>;
+  if (state.kind === "streak" && state.count !== null) return <StreakChip count={state.count} days={state.days} />;
   if (state.kind === "locked") return <span className="a-tag a-tag-mut">{C.locked}</span>;
   return null;
+}
+
+function StreakChip({count, days}: {count: number; days: number}) {
+  const S = useT().project.streak;
+  return <span className="a-tag a-tag-prog tnum"><Dot />{S.chip(count, days)}</span>;
 }
 
 function Dot() {
@@ -482,6 +488,7 @@ function Dot() {
 function cardSub(P: ReturnType<typeof useT>["project"], ref: MissionRef): string {
   const m = ref.term.mission!;
   if (m.template === "daily_checkin") return P.page.dailySub(ref.term.perPerson);
+  if (m.template === "daily_streak") return P.streak.sub(Number(m.params.days));
   if (m.template === "referral") {
     const caps = ref.group.map((i) => ref.campaign.terms[i].perPerson);
     return caps.includes(0) ? P.perPerson(0) : P.page.inviteCap(caps.reduce((a, b) => a + b, 0));

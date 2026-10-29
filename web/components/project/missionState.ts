@@ -18,7 +18,9 @@ export type MissionState =
   | {kind: "done"; n: number; max: number}
   | {kind: "exhausted"}
   /** 매일 체크인 — 오늘 했나. 다 채웠으면 `done` */
-  | {kind: "daily"; today: boolean; n: number; max: number};
+  | {kind: "daily"; today: boolean; n: number; max: number}
+  /** 연속 출석 보너스 — 다음 보너스까지 쌓인 날. 못 읽었으면 `count` 가 null */
+  | {kind: "streak"; count: number | null; days: number};
 
 export interface MissionRef {
   campaign: Campaign;
@@ -69,6 +71,11 @@ export function missionState(ref: MissionRef, status: MissionStatusResponse | nu
     const today = days ? days.includes(dailyKey(now)) : false;
     return {kind: "daily", today, n: claimed, max: term.perPerson};
   }
+  if (mission.template === "daily_streak") {
+    if (!status?.session || claimed === null) return {kind: "open"};
+    const days = Number(mission.params.days);
+    return {kind: "streak", count: mine?.streak?.[termId]?.count ?? null, days};
+  }
   if (mission.template === "keep_post") {
     if (!status?.session) return {kind: "locked", why: "keep_source"};
     const at = mine?.keepAvailableAt[termId] ?? null;
@@ -115,8 +122,10 @@ export function earnedUnits(ref: MissionRef, status: MissionStatusResponse | nul
  * - 처음 온 사람 → 보상이 가장 큰 미션을 맨 앞에, 매일 체크인은 맨 앞에 두지 않는다
  */
 export function orderForVisitor(refs: MissionRef[], status: MissionStatusResponse | null): MissionRef[] {
-  const daily = refs.filter((r) => r.term.mission?.template === "daily_checkin");
-  const rest = refs.filter((r) => r.term.mission?.template !== "daily_checkin");
+  /* 연속 보너스는 체크인 옆에 붙어 다닌다 */
+  const isDaily = (r: MissionRef) => r.term.mission?.template === "daily_checkin" || r.term.mission?.template === "daily_streak";
+  const daily = refs.filter(isDaily);
+  const rest = refs.filter((r) => !isDaily(r));
   const returning = refs.some((r) => earnedUnits(r, status) > 0);
   if (returning) return [...daily, ...rest];
   if (rest.length === 0) return daily;

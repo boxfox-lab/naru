@@ -19,12 +19,15 @@ const TONE: Record<MissionTemplateId, string> = {
   farcaster: "bg-[#855dcd] text-white",
   discord_join: "bg-[#5865f2] text-white",
   daily_checkin: "bg-lime/40 text-tide",
+  daily_streak: "bg-[#fdeedd] text-lantern",
 };
 
 /* 선 1.75 · 24 격자 (DESIGN-SYSTEM.md 아이콘 규칙) */
 const PATH: Record<MissionTemplateId, React.ReactNode> = {
   /* 도는 화살표 둘 — 매일 돌아온다 (피그마 N1 · N2) */
   daily_checkin: <path d="M5 9a7 7 0 0112.2-3.3L19 8M19 4v4h-4M19 15a7 7 0 01-12.2 3.3L5 16M5 20v-4h4" />,
+  /* 불꽃 — 연속 출석 */
+  daily_streak: <path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.4 2.5-5.4 3.6-8.3.4 1.9 1.4 3 2.6 3.5C11.4 7 12.6 4.6 14.6 3c.2 3.3 3.9 5.6 3.9 11.2 0 3.9-2.6 6.8-6.5 6.8zM12 21c-1.6 0-2.7-1.2-2.7-2.8 0-1.9 1.6-2.8 2.2-4.5 1.3 1.2 3.2 2.4 3.2 4.6 0 1.6-1.1 2.7-2.7 2.7z" />,
   join: <path d="M6 21V4m0 0h10l-2 4 2 4H6" />,
   tweet: <path d="M5 4l14 16M19 4L5 20" />,
   referral: (
