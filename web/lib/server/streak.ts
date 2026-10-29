@@ -56,7 +56,7 @@ export async function payStreaks(chain: ChainCampaign, dailyTermId: number, reci
   const who = recipient.toLowerCase();
   const outcomes: StreakOutcome[] = [];
   for (const s of terms) {
-    const closed = termUnpayable(chain, s.termId);
+    const closed = termUnpayable(chain, s.termId, s.mission);
     if (closed) {
       outcomes.push({status: "skipped", termId: s.termId, code: closed});
       continue;

@@ -51,7 +51,7 @@ async function claim(recipient: Address, campaignId: number, termId: number, cod
   if (!metas) return "brief_missing";
   const mission = verifiedMission(chain, metas, termId);
   if (mission?.template !== "discord_join") return "wrong_template";
-  const closed = termUnpayable(chain, termId);
+  const closed = termUnpayable(chain, termId, mission);
   if (closed) return closed;
 
   const userId = await exchangeCode(code, redirect);

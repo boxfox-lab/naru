@@ -3,7 +3,7 @@ import type {Address} from "viem";
 import {b32ToString, campaignFromChain, metaVerified, termVerified} from "@/lib/chain/campaignMeta";
 import {isAddress} from "@/lib/chain";
 import {checkBrief} from "@/lib/core/brief";
-import {missionHash, POST_TEMPLATES} from "@/lib/core/mission";
+import {missionHash, POST_TEMPLATES, postInWindow, windowUnpayable} from "@/lib/core/mission";
 import {findPaidPost, payOrphans, postWorkKey} from "@/lib/server/ledger";
 import {checkKeepPost, payReferralReliably, termUnpayable} from "@/lib/server/missions";
 import {
@@ -279,6 +279,18 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   /* 게시물로 판정하는 미션만 이 입구로 받는다 — 트윗, 그리고 그 트윗의 게시 유지 보너스 */
   if (mission && !POST_TEMPLATES.includes(mission.template)) {
     return res.status(200).json({status: "wrong_template", code: "wrong_template"});
+  }
+  if (mission) {
+    /* 공개 기간 — 주간 미션은 그 주에만. 글도 그 주에 쓴 것이어야 한다 (지난주 글을 이번 주 미션에 내지 못하게) */
+    const win = windowUnpayable(mission, Date.now() / 1000);
+    if (win) return res.status(200).json({status: win, code: win});
+    if (mission.template === "tweet") {
+      const when = postInWindow(mission, seen.observation.createdAt);
+      if (when !== "ok") {
+        const code = when === "too_early" ? "post_before_window" : when === "too_late" ? "post_after_window" : "post_time_unknown";
+        return res.status(200).json({status: code, code});
+      }
+    }
   }
 
   const campaign = campaignFromChain(chain, verifiedMeta);

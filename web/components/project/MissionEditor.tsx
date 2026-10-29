@@ -1,7 +1,7 @@
 import {useEffect, useState} from "react";
 import {Button, Field, Input, Select} from "@/components/ui";
 import type {MissionDraft} from "@/lib/core/catalog";
-import {MANUAL_TASK_MAX, QUIZ_LIMITS} from "@/lib/core/mission";
+import {kstWeekWindow, MANUAL_TASK_MAX, QUIZ_LIMITS} from "@/lib/core/mission";
 import {DEFAULT_MISSION_CHAIN, EVM_CHAINS} from "@/lib/chain/evmChains";
 import {readTokenInfo, toRawAmount, type TokenInfo} from "@/lib/chain/tokenInfo";
 import type {MissionTemplateId} from "@/lib/core/types";
@@ -250,6 +250,81 @@ export function MissionEditor({
       {draft.template === "quiz" ? <QuizFields draft={draft} set={set} /> : null}
       {draft.template === "farcaster" ? <FarcasterFields draft={draft} set={set} /> : null}
       {draft.template === "discord_join" ? <DiscordFields draft={draft} set={set} /> : null}
+
+      <WindowFields draft={draft} set={set} />
+    </div>
+  );
+}
+
+/* `datetime-local` 은 시간대가 없다 — 한국 시간으로 읽고 쓴다. 주간 미션이 한국 시간 월~일이라서다 */
+const KST_MS = 9 * 3_600_000;
+function toKstInput(sec?: number): string {
+  return sec ? new Date(sec * 1000 + KST_MS).toISOString().slice(0, 16) : "";
+}
+function fromKstInput(v: string): number | undefined {
+  if (!v) return undefined;
+  const ms = Date.parse(`${v}:00Z`);
+  return Number.isFinite(ms) ? Math.floor((ms - KST_MS) / 1000) : undefined;
+}
+
+/** 공개 기간 — 비우면 바로 열리고 캠페인 마감까지. 이번 주 · 다음 주 단추는 한국 시간 월 0시 ~ 일 23:59:59 */
+function WindowFields({draft, set}: {draft: MissionDraft; set: (p: Partial<MissionDraft>) => void}) {
+  const F = useT().project.admin.field;
+  const W = F.window;
+  const week = (offset: number) => set(kstWeekWindow(Date.now(), offset));
+  return (
+    <div className="mt-4 space-y-3 border-t border-line-soft pt-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[13px] font-bold text-fg">{W.title}</p>
+        <span className="flex gap-1.5">
+          <button type="button" className="rounded-full bg-surface-2 px-2.5 py-1 text-[12px] font-bold text-muted hover:text-fg" onClick={() => week(0)}>
+            {W.thisWeek}
+          </button>
+          <button type="button" className="rounded-full bg-surface-2 px-2.5 py-1 text-[12px] font-bold text-muted hover:text-fg" onClick={() => week(1)}>
+            {W.nextWeek}
+          </button>
+          {draft.opensAt || draft.closesAt ? (
+            <button type="button" className="px-1.5 text-[12px] text-dim hover:text-alert" onClick={() => set({opensAt: undefined, closesAt: undefined})}>
+              {W.clear}
+            </button>
+          ) : null}
+        </span>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label={W.opens}>
+          <Input type="datetime-local" value={toKstInput(draft.opensAt)} onChange={(e) => set({opensAt: fromKstInput(e.target.value)})} />
+        </Field>
+        <Field label={W.closes}>
+          <Input type="datetime-local" value={toKstInput(draft.closesAt)} onChange={(e) => set({closesAt: fromKstInput(e.target.value)})} />
+        </Field>
+      </div>
+      {draft.template === "tweet" ? (
+        <>
+          <Field label={F.topic}>
+            <Input value={draft.topic ?? ""} maxLength={200} onChange={(e) => set({topic: e.target.value} as Partial<MissionDraft>)} />
+          </Field>
+          <Field label={F.texts}>
+            <div className="space-y-2">
+              {[0, 1, 2].map((i) => (
+                <textarea
+                  key={i}
+                  rows={2}
+                  maxLength={220}
+                  value={draft.texts?.[i] ?? ""}
+                  onChange={(e) => {
+                    const next = [...(draft.texts ?? []), "", "", ""].slice(0, 3);
+                    next[i] = e.target.value;
+                    set({texts: next} as Partial<MissionDraft>);
+                  }}
+                  className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-[14px] text-fg"
+                />
+              ))}
+            </div>
+          </Field>
+          <p className="text-[12px] text-dim">{F.textsHint}</p>
+        </>
+      ) : null}
+      <p className="text-[12px] text-dim">{W.hint}</p>
     </div>
   );
 }

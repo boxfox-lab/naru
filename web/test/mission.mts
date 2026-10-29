@@ -469,6 +469,95 @@ console.log("\n[연속 출석 보너스 daily_streak]");
   ok("체크인 + 보너스 캠페인이 예치 검사를 통과", seasonProblem(s, drafts) === null, String(seasonProblem(s, drafts)));
 }
 
+{
+  console.log("\n공개 기간 · 주제 · 본문 후보 (2026-10-29)");
+  const m = await import("../lib/core/mission.js");
+  const {draftMission, draftProblem} = await import("../lib/core/catalog.js");
+  const AD = {id: "m3", kind: "must" as const, text: "#ad", check: "ad_disclosure" as const};
+  const weekly = (params: Record<string, unknown>) => ({...INTRO, params: {...INTRO.params, ...params}, rules: [...INTRO.rules, AD]}) as any;
+
+  /* KST 주 경계 — 2026-11-04(수) 12:00 KST 의 이번 주는 11/02 00:00 ~ 11/08 23:59:59 KST */
+  const wed = Date.UTC(2026, 10, 4, 3, 0, 0);
+  const w0 = m.kstWeekWindow(wed, 0);
+  ok("이번 주 시작 = 월 0시 KST", w0.opensAt === Date.UTC(2026, 10, 1, 15, 0, 0) / 1000, String(w0.opensAt));
+  ok("이번 주 끝 = 일 23:59:59 KST", w0.closesAt === Date.UTC(2026, 10, 8, 14, 59, 59) / 1000);
+  const w1 = m.kstWeekWindow(wed, 1);
+  ok("다음 주는 7일 뒤", w1.opensAt - w0.opensAt === 7 * 86400);
+  const sunLate = Date.UTC(2026, 10, 8, 14, 30, 0); // 일 23:30 KST
+  ok("일요일 밤도 같은 주", m.kstWeekWindow(sunLate, 0).opensAt === w0.opensAt);
+  const monEarly = Date.UTC(2026, 10, 8, 15, 0, 0); // 월 0:00 KST
+  ok("월 0시는 새 주", m.kstWeekWindow(monEarly, 0).opensAt === w1.opensAt);
+
+  const win = weekly({opensAt: w0.opensAt, closesAt: w0.closesAt});
+  ok("기간 미션 검사 통과", m.missionProblem(win) === null, String(m.missionProblem(win)));
+  ok("공개 전 = scheduled", m.missionPhase(win, w0.opensAt - 1) === "scheduled");
+  ok("공개 순간 = open", m.missionPhase(win, w0.opensAt) === "open");
+  ok("마감 순간까지 open", m.missionPhase(win, w0.closesAt) === "open");
+  ok("마감 뒤 = ended", m.missionPhase(win, w0.closesAt + 1) === "ended");
+  ok("기간 없는 미션은 언제나 open", m.missionPhase(INTRO as any, 1) === "open" && m.windowUnpayable(INTRO as any, 9e9) === null);
+  ok("공개 전 지급 거절", m.windowUnpayable(win, w0.opensAt - 1) === "not_open");
+  ok("마감 뒤 지급 거절", m.windowUnpayable(win, w0.closesAt + 1) === "mission_closed");
+  ok("글 작성 시각 — 기간 안", m.postInWindow(win, w0.opensAt + 10) === "ok");
+  ok("글 작성 시각 — 지난주 글", m.postInWindow(win, w0.opensAt - 10) === "too_early");
+  ok("글 작성 시각 — 마감 뒤 글", m.postInWindow(win, w0.closesAt + 10) === "too_late");
+  ok("글 작성 시각 — 모르면 거절", m.postInWindow(win, null) === "unknown");
+  ok("기간 없는 미션은 작성 시각을 안 본다", m.postInWindow(INTRO as any, null) === "ok");
+  ok("기간 순서가 거꾸로면 막는다", m.missionProblem(weekly({opensAt: 200, closesAt: 100})) !== null);
+  ok("기간이 정수 초가 아니면 막는다", m.missionProblem(weekly({opensAt: 1.5})) !== null && m.missionProblem(weekly({closesAt: "x"})) !== null);
+  ok("기간은 해시에 들어간다", m.missionHash(win) !== m.missionHash(weekly({})));
+
+  ok("주제 검사 통과", m.missionProblem(weekly({topic: "좋아하는 GIWA 프로젝트 / Your favorite GIWA project"})) === null);
+  ok("주제 201자는 막는다", m.missionProblem(weekly({topic: "가".repeat(201)})) !== null);
+  ok("주제는 트윗 미션만", m.missionProblem({template: "join", params: {topic: "x"}, rules: []} as any) !== null);
+
+  /* 기간 미션은 다른 미션의 기준이 될 수 없다 — 기준이 닫히면 유지 · 초대가 영영 못 받는다 */
+  const T = (mission: any, perPerson = 1) => ({mission, perPerson, requirePreApproval: false});
+  const keepOnWeekly = [T(win), T({template: "keep_post", params: {source: 0, days: 7}, rules: []})];
+  ok("기간 미션을 기준으로 한 유지 보너스는 막는다", (m.missionTermsProblem(keepOnWeekly as any) ?? "").includes("scheduled"));
+  const keepOnIntro = [T(INTRO), T({template: "keep_post", params: {source: 0, days: 7}, rules: []})];
+  ok("기간 없는 트윗 기준은 그대로", m.missionTermsProblem(keepOnIntro as any) === null, String(m.missionTermsProblem(keepOnIntro as any)));
+
+  /* 본문 후보 */
+  const texts = ["NARU 로 미션하고 바로 적립 받았다 🚢", "성과만큼 나가는 광고, NARU 써 봤어요", "GIWA 에서 NARU 미션 하는 중"];
+  const withTexts = weekly({texts});
+  ok("본문 후보 검사 통과", m.missionProblem(withTexts) === null, String(m.missionProblem(withTexts)));
+  for (let i = 0; i < texts.length; i++) {
+    const d = m.tweetDraft(withTexts, "inviter_handle", "me", i);
+    const lines = d.split("\n");
+    ok(`초안 ${i + 1} — 본문이 첫 줄`, lines[0] === texts[i]);
+    ok(`초안 ${i + 1} — 코드가 앞 세 줄 안`, lines.slice(0, 3).includes("NARU-S1"));
+    ok(`초안 ${i + 1} — 태그 · 초대자 · #ad`, d.includes("@narupay_com") && d.includes("@inviter_handle") && d.includes("#ad"));
+    ok(`초안 ${i + 1} — 280자 안`, [...d].length <= m.TWEET_MAX);
+  }
+  ok("후보 번호는 돌아간다", m.tweetDraft(withTexts, null, null, 4).startsWith(texts[1]));
+  ok("후보 없으면 옛 초안 그대로", m.tweetDraft(INTRO as any, null, null).startsWith("NARU-S1"));
+  const a = m.draftTextIndex(withTexts, "alice");
+  ok("같은 사람은 같은 후보", a === m.draftTextIndex(withTexts, "ALICE") && a >= 0 && a < 3);
+  const spread = new Set(["a", "b", "c", "d", "e", "f", "g", "h"].map((x) => m.draftTextIndex(withTexts, x)));
+  ok("사람마다 후보가 갈린다", spread.size > 1);
+  ok("후보 4개는 막는다", m.missionProblem(weekly({texts: [...texts, "넷"]})) !== null);
+  ok("후보 221자는 막는다", m.missionProblem(weekly({texts: ["가".repeat(221)]})) !== null);
+  ok("빈 후보는 막는다", m.missionProblem(weekly({texts: [" "]})) !== null);
+  ok("세 줄 후보는 막는다 (코드가 앞 세 줄을 벗어난다)", m.missionProblem(weekly({texts: ["1\n2\n3"]})) !== null);
+  /* 220자 본문 + 코드 + 태그 + 초대자 + #ad 가 280 을 넘는다 */
+  /* 220자 본문 + 코드 + 태그 + 초대자(15자) + #ad = 262 — 아직 안 넘는다. 인용 링크(42자)가 붙으면 넘는다 */
+  ok("220자 후보도 링크 없으면 통과", m.missionProblem(weekly({texts: ["가".repeat(220)]})) === null);
+  const QUOTE = {id: "m5", kind: "must" as const, text: "인용", check: "quotes" as const, params: {post: "1234567890123456789"}};
+  const quoted = {...weekly({texts: ["가".repeat(220)]}), rules: [...INTRO.rules, AD, QUOTE]};
+  ok("초안이 280자를 넘으면 막는다", (m.missionProblem(quoted) ?? "").includes("280"), String(m.missionProblem(quoted)));
+  ok("후보는 트윗 미션만", m.missionProblem({template: "join", params: {texts: ["x"]}, rules: []} as any) !== null);
+
+  /* 관리 화면 초안 → 미션 */
+  const NO = {tags: (h: string[]) => h.join(" "), code: (c: string) => c, disclosure: "#ad", noPromise: "", reply: () => "", quote: () => ""};
+  const draft = {template: "tweet" as const, reward: 1500, slots: 3000, tags: ["@narupay_com"], minTags: 1, code: "NARU-W1", disclosure: true, noPromise: false, topic: " 주제 ", texts: [" 하나 ", "", "둘"], ...w0};
+  const built = draftMission(draft, NO);
+  ok("초안의 기간 · 주제 · 후보가 params 로", built.params.opensAt === w0.opensAt && built.params.closesAt === w0.closesAt && built.params.topic === "주제" && JSON.stringify(built.params.texts) === JSON.stringify(["하나", "둘"]));
+  ok("기간 없는 초안은 params 가 그대로", !("opensAt" in draftMission({...draft, opensAt: undefined, closesAt: undefined, topic: "", texts: []}, NO).params));
+  ok("초안 검사 — 기간 거꾸로", draftProblem({...draft, opensAt: 200, closesAt: 100}) === "window");
+  ok("초안 검사 — 너무 긴 후보", draftProblem({...draft, texts: ["가".repeat(220)], quote: "https://x.com/a/status/1234567890123456789"}) === "texts");
+  ok("초안 검사 — 정상", draftProblem(draft) === null, String(draftProblem(draft)));
+}
+
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);
   process.exit(1);

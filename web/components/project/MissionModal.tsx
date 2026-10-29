@@ -4,12 +4,12 @@ import {cx} from "@/components/ui";
 import {isV2} from "@/lib/chain";
 import {chainAddressUrl, evmChain} from "@/lib/chain/evmChains";
 import {ensureWalletProvider} from "@/lib/chain/walletConnect";
-import {dailyKey, replyTarget, tweetDraft} from "@/lib/core/mission";
+import {dailyKey, draftTextIndex, draftTexts, missionWindow, replyTarget, tweetDraft} from "@/lib/core/mission";
 import {campaignEnd} from "@/lib/core/seasonStats";
 import {submissionMessage, type SubmissionRow} from "@/lib/core/submission";
 import {formatUnits, resolveToken} from "@/lib/core/tokens";
 import type {Mission} from "@/lib/core/types";
-import {useT} from "@/lib/i18n";
+import {useLocale, useT} from "@/lib/i18n";
 import {apiErrorText} from "@/lib/i18n/format";
 import {safeHttpUrl} from "@/lib/utils/url";
 import {
@@ -27,7 +27,7 @@ import {
   type MissionStatusResponse,
 } from "@/remotes";
 import {Glyph, MissionIcon} from "./MissionIcon";
-import {daysUntil, missionKey, missionState, seasonName, slotsLeft, type MissionRef, type MissionState} from "./missionState";
+import {daysUntil, kstClosesLabel, missionKey, missionState, seasonName, slotsLeft, type MissionRef, type MissionState} from "./missionState";
 import {LoginButton} from "./ProjectSide";
 import {TelegramLogin, telegramLoginReady} from "./TelegramLogin";
 
@@ -258,6 +258,9 @@ export function MissionModal({mission: ref, viewer, next}: {mission: MissionRef;
     } else if (state.kind === "exhausted") {
       band = {title: M.exhaustedTitle, lead: M.exhaustedLead};
       gate = <button className={PRIMARY} disabled>{P.page.chip.exhausted}</button>;
+    } else if (state.kind === "ended") {
+      band = {title: M.endedTitle, lead: M.endedLead};
+      gate = <button className={PRIMARY} disabled>{P.page.chip.ended}</button>;
     }
   }
 
@@ -347,6 +350,8 @@ function StateChip({state}: {state: MissionState}) {
       );
     case "exhausted":
       return <Chip>{C.exhausted}</Chip>;
+    case "ended":
+      return <Chip>{C.ended}</Chip>;
     case "locked":
       return <Chip>{C.locked}</Chip>;
     case "daily":
@@ -550,11 +555,36 @@ function JoinBody({mission: ref, viewer}: {mission: MissionRef; viewer: Viewer})
   );
 }
 
+/**
+ * 이번 주 주제 · 마감 — 주간 트윗 미션. 주제는 체인 메타의 원문이라 번역하지 않는다 (`topic`).
+ * 판정은 하지 않는다 — 기계 규칙(태그 · 코드)은 아래 규칙 목록 그대로다
+ */
+function TopicSection({mission}: {mission: Mission}) {
+  const M = useT().project.modal;
+  const locale = useLocale();
+  const topic = typeof mission.params.topic === "string" ? mission.params.topic : null;
+  const closes = missionWindow(mission).closesAt;
+  if (!topic && closes === null) return null;
+  return (
+    <Section title={M.topicTitle}>
+      {topic ? <p className="text-[15px] font-bold leading-relaxed text-fg">{topic}</p> : null}
+      {closes !== null ? (
+        <p suppressHydrationWarning className="mt-1.5 text-[13px] text-muted">
+          {M.closesLead(kstClosesLabel(closes, locale))}
+        </p>
+      ) : null}
+    </Section>
+  );
+}
+
 function TweetBody({id, termId, mission, viewer}: {id: number; termId: number; mission: Mission; viewer: Viewer}) {
   const t = useT();
   const A = t.project.act;
   const M = t.project.modal;
-  const draft = tweetDraft(mission, viewer.inviter, viewer.xHandle);
+  /* 본문 후보 — 사람마다 고정된 첫 후보, "다른 문구" 로 다음 후보 (`draftTextIndex`) */
+  const texts = draftTexts(mission);
+  const [pick, setPick] = useState(() => draftTextIndex(mission, viewer.xHandle ?? viewer.status?.session?.address ?? ""));
+  const draft = tweetDraft(mission, viewer.inviter, viewer.xHandle, pick);
   /* 답글 미션은 작성 창을 그 글의 답글로 연다 — 새 글로 쓰면 답글 판정에서 떨어진다 */
   const reply = replyTarget(mission);
   const intent = `https://x.com/intent/post?text=${encodeURIComponent(draft)}${reply ? `&in_reply_to=${reply}` : ""}`;
@@ -595,7 +625,8 @@ function TweetBody({id, termId, mission, viewer}: {id: number; termId: number; m
 
   return (
     <>
-      {stage === "write" ? <DraftCard draft={draft} handle={viewer.xHandle} /> : null}
+      <TopicSection mission={mission} />
+      {stage === "write" ? <DraftCard draft={draft} handle={viewer.xHandle} onOther={texts.length > 1 ? () => setPick((n) => n + 1) : undefined} editable={texts.length > 0} /> : null}
       {stage === "submit" ? (
         <Section title={M.postedTitle}>
           <Field value={url} onChange={(e) => setUrl(e.target.value)} placeholder="x.com/…/status/…" aria-label={A.postUrl} invalid={note?.ok === false} />
@@ -641,11 +672,22 @@ function TweetBody({id, termId, mission, viewer}: {id: number; termId: number; m
 }
 
 /** 미리 채운 트윗 초안 — 꼭 넣을 것(코드 · 태그 · 광고 표기)만 담는다. 문장은 쓰는 사람이 채운다 */
-function DraftCard({draft, handle}: {draft: string; handle: string | null}) {
+function DraftCard({draft, handle, onOther, editable = false}: {draft: string; handle: string | null; onOther?: () => void; editable?: boolean}) {
   const M = useT().project.modal;
   if (!draft) return null;
   return (
-    <Section title={M.draftTitle} hint={M.draftHint}>
+    <Section
+      title={M.draftTitle}
+      hint={
+        onOther ? (
+          <button type="button" onClick={onOther} className="font-bold text-acc-deep hover:underline">
+            {M.draftOther} ↻
+          </button>
+        ) : (
+          M.draftHint
+        )
+      }
+    >
       <div className="rounded-[18px] bg-surface-2 px-4 py-4">
         <div className="flex items-center gap-2.5">
           <span className="size-7 rounded-full bg-acc-weak" />
@@ -657,6 +699,7 @@ function DraftCard({draft, handle}: {draft: string; handle: string | null}) {
         </div>
         <p className="mt-3 text-[14px] leading-relaxed font-bold whitespace-pre-line text-tide">{draft}</p>
       </div>
+      {editable ? <p className="mt-2 text-[12px] text-dim">{M.draftEditable}</p> : null}
     </Section>
   );
 }

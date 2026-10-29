@@ -87,7 +87,7 @@ export async function creditJoin(input: {platform: JoinPlatform; handle: string;
     if (mission?.template !== c.template) return "wrong_template";
     /* 텔레그램은 확인된 사람(평판 모집)에게만 — 예치 검사가 막지만 다른 경로로 만든 캠페인도 막는다 */
     if (platform === "tg" && chain.access !== 2) return "wrong_template";
-    const closed = termUnpayable(chain, termId);
+    const closed = termUnpayable(chain, termId, mission);
     if (closed) return closed;
     if (platform === "tg" || chain.access === 2) {
       const m = await readMembership(chain.id, recipient);

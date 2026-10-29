@@ -1,4 +1,4 @@
-import {dailyKey, referralGroup, roomLeft} from "@/lib/core/mission";
+import {dailyKey, missionPhase, referralGroup, roomLeft} from "@/lib/core/mission";
 import type {Campaign, Term} from "@/lib/core/types";
 import type {MissionStatusResponse} from "@/remotes";
 
@@ -17,6 +17,8 @@ export type MissionState =
   | {kind: "wait"; at: number}
   | {kind: "done"; n: number; max: number}
   | {kind: "exhausted"}
+  /** 공개 기간(`closesAt`)이 지났다 — 주간 미션 */
+  | {kind: "ended"}
   /** 매일 체크인 — 오늘 했나. 다 채웠으면 `done` */
   | {kind: "daily"; today: boolean; n: number; max: number}
   /** 연속 출석 보너스 — 다음 보너스까지 쌓인 날. 못 읽었으면 `count` 가 null */
@@ -31,10 +33,12 @@ export interface MissionRef {
 }
 
 /** 화면에 그릴 미션 — 같은 기준의 초대 항목은 첫 항목 하나로 묶는다 (#15) */
-export function missionRefs(c: Campaign): MissionRef[] {
+export function missionRefs(c: Campaign, now = Date.now()): MissionRef[] {
   const out: MissionRef[] = [];
   c.terms.forEach((term, termId) => {
     if (!term.mission) return;
+    /* 공개 전 미션은 어디에도 세우지 않는다 — 목록 · 진척 · 개수 모두 이 목록에서 나온다 (2026-10-29 사용자 결정: 완전히 숨김) */
+    if (missionPhase(term.mission, now / 1000) === "scheduled") return;
     if (term.mission.template !== "referral") return out.push({campaign: c, term, termId, group: [termId]});
     const group = referralGroup(c.terms, term.mission.params.source as number);
     if (group[0] === termId) out.push({campaign: c, term, termId, group});
@@ -50,6 +54,11 @@ export function missionState(ref: MissionRef, status: MissionStatusResponse | nu
   const members = group.map((i) => campaign.terms[i]);
   const exhausted = members.every((t) => t.budget - t.spent < t.unitPrice);
   const mine = status?.session ? status.campaigns?.[campaign.onchainId!] : undefined;
+
+  if (missionPhase(mission, now / 1000) === "ended") {
+    const got = group.reduce((sum, i) => sum + (mine?.claimed[i] ?? 0), 0);
+    return got > 0 ? {kind: "done", n: got, max: term.perPerson} : {kind: "ended"};
+  }
 
   if (mission.template === "referral") {
     if (status?.session && !xHandle) return {kind: "locked", why: "need_x"};
@@ -87,7 +96,7 @@ export function missionState(ref: MissionRef, status: MissionStatusResponse | nu
 }
 
 /** "끝냈거나 닫힌 미션" 쪽에 갈 상태 — 지금 누를 게 없는 것 */
-export const isSettled = (s: MissionState) => s.kind === "done" || s.kind === "exhausted" || s.kind === "wait";
+export const isSettled = (s: MissionState) => s.kind === "done" || s.kind === "exhausted" || s.kind === "wait" || s.kind === "ended";
 
 /** 남은 자리 — 묶인 항목을 합친다 */
 export function slotsLeft(ref: MissionRef): number {
@@ -131,4 +140,16 @@ export function orderForVisitor(refs: MissionRef[], status: MissionStatusRespons
   if (rest.length === 0) return daily;
   const top = rest.reduce((best, r) => (r.term.unitPrice > best.term.unitPrice ? r : best), rest[0]);
   return [top, ...rest.filter((r) => r !== top), ...daily];
+}
+
+/**
+ * 마감 시각 표시 — 한국 시간. 일주일 안이면 요일 · 시각("일 23:59"), 그보다 멀면 날짜("11/30").
+ * 주간 미션은 한국 시간 월~일이라 화면도 한국 시간으로 쓴다 (`closesLead` 가 그렇게 밝힌다)
+ */
+export function kstClosesLabel(closesAtSec: number, locale: string, now = Date.now()): string {
+  const far = closesAtSec * 1000 - now > 6 * 86_400_000;
+  const opts: Intl.DateTimeFormatOptions = far
+    ? {timeZone: "Asia/Seoul", month: "numeric", day: "numeric"}
+    : {timeZone: "Asia/Seoul", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false};
+  return new Intl.DateTimeFormat(locale, opts).format(new Date(closesAtSec * 1000));
 }
