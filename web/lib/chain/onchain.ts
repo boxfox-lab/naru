@@ -354,6 +354,8 @@ export interface PaidEvent {
   influencer: Address;
   amountRaw: bigint;
   blockNumber: bigint;
+  /** 같은 블록 안의 순서 — 참여 번호(첫 적립 순서)가 쓴다 (`lib/core/ranking.ts`) */
+  logIndex?: number;
 }
 
 /**
@@ -378,6 +380,7 @@ export async function readAllPaid(): Promise<PaidEvent[]> {
     influencer: l.args.influencer,
     amountRaw: l.args.amount,
     blockNumber: l.blockNumber,
+    logIndex: l.logIndex,
   }));
   /* v2 는 지급 대신 적립이다. 순위는 "번 만큼" 이라 적립을 같이 센다 (받았는지와 무관) */
   const v2 = (await readV2Accruals()).map(({txHash: _tx, ...rest}) => rest);
@@ -402,6 +405,7 @@ export async function readV2Accruals(): Promise<AccruedEvent[]> {
     influencer: l.args.influencer,
     amountRaw: l.args.amount,
     blockNumber: l.blockNumber,
+    logIndex: l.logIndex,
     txHash: l.transactionHash,
   }));
 }

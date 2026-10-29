@@ -640,4 +640,13 @@ export const project = {
     invitesEmpty: "아직 없어요. 친구의 소개 트윗이 지급되면 여기에 떠요.",
     inviteUnknown: "확인 중인 친구",
   },
+  ranking: {
+    week: "이번 주",
+    all: "전체",
+    weekSub: (token: string) => `월요일 0시(한국 시간)부터 적립된 ${token}`,
+    weekEmpty: "이번 주에는 아직 적립이 없어요. 순위는 월요일 0시(한국 시간)에 새로 셉니다.",
+    weekMineNone: "이번 주에는 아직 받은 적립이 없어요.",
+    member: (n: number) => `#${n.toLocaleString("en-US")}번째 멤버`,
+    memberHint: "이 프로젝트에서 처음 적립된 순서예요. 체인 기록으로 셉니다.",
+  },
 };
