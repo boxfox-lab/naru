@@ -217,7 +217,7 @@ for (const [i, w] of WEEKS.entries()) {
       tags: ["@narupay_com"],
       minTags: 1,
       code: `NARU-W${i + 1}`,
-      disclosure: true,
+      disclosure: false /* 미션은 #ad 를 요구하지 않는다 (2026-10-29). #1000024 는 true 로 예치됐고 서버가 무시한다 — enforcedRules */,
       noPromise: true,
       texts: w.tweet,
       opensAt,

@@ -1,6 +1,6 @@
 import {keccak256, toHex} from "viem";
 import type {BriefRule, Campaign, RuleCheck} from "./types";
-import {firstPostTermId, isMissionCampaign} from "./mission";
+import {enforcedRules, firstPostTermId, isMissionCampaign} from "./mission";
 
 /**
  * 브리프 검사기 — **돈이 나가는 판정이 여기서 난다.**
@@ -74,7 +74,7 @@ export function checkBrief(body: string, campaign: Campaign, termId?: number, po
   const mission = idx >= 0 ? campaign.terms[idx]?.mission : undefined;
   if (mission) {
     const code = typeof mission.params.code === "string" ? mission.params.code : "";
-    return checkRules(body, mission.rules, code, post);
+    return checkRules(body, enforcedRules(mission), code, post);
   }
   return checkRules(body, campaign.rules, campaign.discountCode, post);
 }

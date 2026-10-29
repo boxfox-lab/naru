@@ -4,7 +4,7 @@ import {cx} from "@/components/ui";
 import {isV2} from "@/lib/chain";
 import {chainAddressUrl, evmChain} from "@/lib/chain/evmChains";
 import {ensureWalletProvider} from "@/lib/chain/walletConnect";
-import {dailyKey, draftTextIndex, draftTexts, engageTarget, missionWindow, replyTarget, tweetDraft} from "@/lib/core/mission";
+import {dailyKey, draftTextIndex, draftTexts, enforcedRules, engageTarget, missionWindow, replyTarget, tweetDraft} from "@/lib/core/mission";
 import {campaignEnd} from "@/lib/core/seasonStats";
 import {submissionMessage, type SubmissionRow} from "@/lib/core/submission";
 import {formatUnits, resolveToken} from "@/lib/core/tokens";
@@ -446,7 +446,7 @@ function DoneBody({mission: ref, viewer, next}: {mission: MissionRef; viewer: Vi
   const t = useT();
   const M = t.project.modal;
   const mission = ref.term.mission!;
-  const rules = mission.rules.filter((r) => r.kind === "must" || r.kind === "forbid");
+  const rules = enforcedRules(mission).filter((r) => r.kind === "must" || r.kind === "forbid");
   const referral = ref.campaign.terms.find((x) => x.mission?.template === "referral");
   const [copied, setCopied] = useState(false);
   return (
@@ -596,7 +596,7 @@ function TweetBody({id, termId, mission, viewer}: {id: number; termId: number; m
   const intent = engage
     ? `https://x.com/${engageHandle}`
     : `https://x.com/intent/post?text=${encodeURIComponent(draft)}${reply ? `&in_reply_to=${reply}` : ""}`;
-  const rules = mission.rules.filter((r) => r.kind === "must" || r.kind === "forbid");
+  const rules = enforcedRules(mission).filter((r) => r.kind === "must" || r.kind === "forbid");
   const [stage, setStage] = useState<"write" | "submit">(store.get(postKey(id, termId)) ? "submit" : "write");
   const [url, setUrl] = useState(store.get(postKey(id, termId)));
   const [failed, setFailed] = useState<string[] | null>(null);

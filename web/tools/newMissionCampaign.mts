@@ -123,7 +123,7 @@ if (!CHAIN_ENABLED) throw new Error("NEXT_PUBLIC_ESCROW_ADDRESS 가 없다 — �
 const answerHash = await lockQuiz();
 const drafts: MissionDraft[] = [
   /* 0 */ {template: "join", reward: 500, slots: 10_000},
-  /* 1 */ {template: "tweet", reward: 2_000, slots: 5_000, tags: ["@narupay_com"], minTags: 1, code: CODE, disclosure: true, noPromise: true},
+  /* 1 */ {template: "tweet", reward: 2_000, slots: 5_000, tags: ["@narupay_com"], minTags: 1, code: CODE, disclosure: false /* 미션은 #ad 를 요구하지 않는다 (2026-10-29). #1000024 는 true 로 예치됐고 서버가 무시한다 — enforcedRules */, noPromise: true},
   /* 2 */ {template: "referral", reward: 2_000, slots: 5_000, source: 1, perPerson: 20},
   /* 3 */ {template: "keep_post", reward: 1_000, slots: 5_000, days: 7, source: 1},
   /* 4 */ {template: "referral", reward: 500, slots: 5_000, source: 3, perPerson: 20},

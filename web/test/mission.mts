@@ -526,7 +526,7 @@ console.log("\n[연속 출석 보너스 daily_streak]");
     const lines = d.split("\n");
     ok(`초안 ${i + 1} — 본문이 첫 줄`, lines[0] === texts[i]);
     ok(`초안 ${i + 1} — 코드가 앞 세 줄 안`, lines.slice(0, 3).includes("NARU-S1"));
-    ok(`초안 ${i + 1} — 태그 · 초대자 · #ad`, d.includes("@narupay_com") && d.includes("@inviter_handle") && d.includes("#ad"));
+    ok(`초안 ${i + 1} — 태그 · 초대자, #ad 없음`, d.includes("@narupay_com") && d.includes("@inviter_handle") && !d.includes("#ad"));
     ok(`초안 ${i + 1} — 280자 안`, [...d].length <= m.TWEET_MAX);
   }
   ok("후보 번호는 돌아간다", m.tweetDraft(withTexts, null, null, 4).startsWith(texts[1]));
@@ -614,7 +614,7 @@ console.log("\n[연속 출석 보너스 daily_streak]");
   ok("초안 검사 — 대상 id 가 이상하면 engage_target", dp({...d, engage: {...d.engage, authorId: "abc"}}) === "engage_target");
   ok("초안 검사 — 정상", dp(d) === null, String(dp(d)));
   ok("만든 미션이 검증을 통과", missionProblem(built) === null, String(missionProblem(built)));
-  ok("초안엔 코드 · #ad 만 (대상 링크 없음)", tweetDraft(built, null, null) === "NARU-Q1\n#ad", JSON.stringify(tweetDraft(built, null, null)));
+  ok("초안엔 코드만 (대상 링크 · #ad 없음)", tweetDraft(built, null, null) === "NARU-Q1", JSON.stringify(tweetDraft(built, null, null)));
 }
 
 if (fail > 0) {
@@ -622,3 +622,17 @@ if (fail > 0) {
   process.exit(1);
 }
 console.log("\n✓ 미션 항목 전부 통과");
+
+{
+  console.log("\n미션은 #ad 를 요구하지 않는다 (2026-10-29)");
+  const m = await import("../lib/core/mission.js");
+  const {checkBrief} = await import("../lib/core/brief.js");
+  const AD = {id: "m3", kind: "must" as const, text: "#ad", check: "ad_disclosure" as const};
+  const withAd = {...INTRO, rules: [...INTRO.rules, AD]} as any;
+  ok("enforcedRules 가 #ad 규칙을 뺀다", m.enforcedRules(withAd).every((r: any) => r.check !== "ad_disclosure") && m.enforcedRules(withAd).length === INTRO.rules.length);
+  ok("작성 창 초안에 #ad 가 없다", !m.tweetDraft(withAd, null, null).includes("#ad"));
+  const camp = {terms: [{mission: withAd, kind: "post"}], rules: [], discountCode: ""} as any;
+  const body = m.tweetDraft(withAd, null, null);
+  const failed = checkBrief(body, camp, 0).filter((r: any) => !r.pass && r.kind === "must");
+  ok("#ad 없이 쓴 글이 판정을 통과한다", failed.length === 0, JSON.stringify(failed));
+}

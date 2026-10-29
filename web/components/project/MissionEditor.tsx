@@ -22,7 +22,7 @@ import {TelegramLogin, telegramLoginReady} from "./TelegramLogin";
 export function emptyDraft(template: MissionTemplateId, source = 0): MissionDraft {
   switch (template) {
     case "tweet":
-      return {template, reward: 500, slots: 100, tags: [], minTags: 1, code: "", disclosure: true, noPromise: true};
+      return {template, reward: 500, slots: 100, tags: [], minTags: 1, code: "", disclosure: false, noPromise: true};
     case "join":
       return {template, reward: 100, slots: 100};
     case "referral":
@@ -116,10 +116,7 @@ export function MissionEditor({
               <Input value={draft.code} maxLength={24} onChange={(e) => set({code: e.target.value})} />
             </Field>
           </div>
-          <label className="flex items-center gap-2 text-[13px] text-muted">
-            <input type="checkbox" checked={draft.disclosure} onChange={(e) => set({disclosure: e.target.checked})} />
-            {F.disclosure}
-          </label>
+          {/* 광고 표기(#ad) 칸은 뺐다 — 미션은 표기를 요구하지 않는다 (`enforcedRules`, 2026-10-29) */}
           <label className="flex items-center gap-2 text-[13px] text-muted">
             <input type="checkbox" checked={draft.noPromise} onChange={(e) => set({noPromise: e.target.checked})} />
             {F.noPromise}
