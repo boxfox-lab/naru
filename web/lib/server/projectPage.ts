@@ -6,6 +6,7 @@ import type {Campaign} from "@/lib/core/types";
 import {loadChainCampaigns, toCampaigns} from "./campaignCache";
 import {identitiesForDisplay} from "./identityIndex";
 import {readProjects} from "./project";
+import {campaignEnd} from "@/lib/core/seasonStats";
 import {memberNumbers, standingIn, weekStartBlock, type Standing} from "@/lib/core/ranking";
 
 /**
@@ -47,7 +48,31 @@ export interface ProjectPageData {
   leaderboards: Leaderboard[];
   /** 순위를 못 읽었다 — 빈 순위표와 구분한다 */
   rankUnreadable: boolean;
+  /** 허브(`/naru`)에만 — 지금 미션이 열린 파트너 프로젝트. 다른 페이지는 빈 배열 */
+  partners: PartnerMissions[];
 }
+
+/** 파트너 대시보드로 가는 카드 한 장 (MISSIONS.md §개편 · 파트너) */
+export interface PartnerMissions {
+  slug: string;
+  name: string;
+  about: string;
+  logo: string | null;
+  xHandle: string;
+  /** 열린 미션 수 */
+  missions: number;
+  /** 가장 늦게 끝나는 캠페인의 마감(ms) */
+  endsAt: number;
+}
+
+/**
+ * 파트너 미션을 모아 보여 주는 페이지. NARU 미션과 파트너 미션을 한 곳에서 고르게 한다.
+ * 파트너 미션의 판정 · 순위는 각자 대시보드(`/<slug>`)에 있다 — 토큰이 달라 순위를 합치지 않는다
+ */
+export const HUB_SLUG = "naru";
+
+const isMission = (c: Campaign) => c.terms.some((t) => t.mission);
+const isRetired = (c: Campaign) => c.onchainId !== undefined && RETIRED_CAMPAIGN_IDS.has(c.onchainId);
 
 const TOP = 20;
 
@@ -60,10 +85,9 @@ export async function loadProjectPage(slug: string): Promise<ProjectPageResult> 
   if (!project) return {status: "not_found"};
 
   const mine = await projectCampaigns(project);
-  const isMission = (c: Campaign) => c.terms.some((t) => t.mission);
   const byNewest = (a: Campaign, b: Campaign) => (b.onchainId ?? 0) - (a.onchainId ?? 0);
   /* 내린 캠페인(v2 로 옮긴 시즌)은 "지금 할 수 있는 미션" 에서 뺀다. 순위표에는 받은 만큼 그대로 남는다 */
-  const retired = (c: Campaign) => c.onchainId !== undefined && RETIRED_CAMPAIGN_IDS.has(c.onchainId);
+  const retired = isRetired;
   const open = mine
     .filter((c) => c.status === "active" && !retired(c))
     .sort((a, b) => Number(isMission(b)) - Number(isMission(a)) || byNewest(a, b));
@@ -101,7 +125,34 @@ export async function loadProjectPage(slug: string): Promise<ProjectPageResult> 
     rankUnreadable = true;
   }
 
-  return {status: "ok", data: {project, open, past, leaderboards, rankUnreadable}};
+  const partners = slug === HUB_SLUG ? await partnerMissions(read.projects, project.owner) : [];
+  return {status: "ok", data: {project, open, past, leaderboards, rankUnreadable, partners}};
+}
+
+/** 미션이 열린 다른 프로젝트. 못 읽으면 빈 배열 — 허브 페이지 자체를 깨뜨리지 않는다 */
+async function partnerMissions(projects: Map<string, Project>, hubOwner: string): Promise<PartnerMissions[]> {
+  try {
+    const all = toCampaigns(await loadChainCampaigns()).filter((c) => !c.foreignAttestor && !c.metaMissing && c.status === "active" && !isRetired(c) && isMission(c));
+    const out: PartnerMissions[] = [];
+    for (const p of projects.values()) {
+      if (p.slug === HUB_SLUG || p.owner.toLowerCase() === hubOwner.toLowerCase()) continue;
+      const open = all.filter((c) => c.brandAddress?.toLowerCase() === p.owner.toLowerCase());
+      if (open.length === 0) continue;
+      out.push({
+        slug: p.slug,
+        name: p.name,
+        about: p.about,
+        logo: p.logo ?? null,
+        xHandle: p.xHandle,
+        missions: open.reduce((n, c) => n + c.terms.filter((t) => t.mission).length, 0),
+        endsAt: Math.max(...open.map(campaignEnd)),
+      });
+    }
+    return out.sort((a, b) => b.missions - a.missions || a.name.localeCompare(b.name));
+  } catch (err) {
+    console.error("[projectPage] 파트너 미션 읽기 실패", err);
+    return [];
+  }
 }
 
 /* 캠페인은 "소유 지갑이 연 것" 이다 (§2.3). 우리가 판정할 수 없는 캠페인은 권하지 않는다 */

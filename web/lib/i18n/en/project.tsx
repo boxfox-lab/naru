@@ -396,6 +396,11 @@ export const project: Dict["project"] = {
     closedTitle: "Done or closed",
     closedTitleOut: "Closed",
     otherCampaigns: "Post campaigns",
+    partners: {
+      title: "Partner missions",
+      sub: "Missions from GIWA partner projects. Rankings and rewards live on each project's page.",
+      missions: (n: number) => `${n} mission${n === 1 ? "" : "s"}`,
+    },
     perFriend: "/ friend",
     chip: {
       accrued: "Earned",

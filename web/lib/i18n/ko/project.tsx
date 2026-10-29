@@ -411,6 +411,11 @@ export const project = {
     closedTitle: "끝냈거나 닫힌 미션",
     closedTitleOut: "닫힌 미션",
     otherCampaigns: "글 올리기 캠페인",
+    partners: {
+      title: "파트너 미션",
+      sub: "GIWA 파트너 프로젝트의 미션도 여기서 고를 수 있어요. 순위와 보상은 각 프로젝트 페이지에 있어요.",
+      missions: (n: number) => `미션 ${n}개`,
+    },
     perFriend: "/ 명",
     chip: {
       accrued: "적립됨",

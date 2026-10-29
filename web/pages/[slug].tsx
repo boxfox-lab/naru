@@ -19,7 +19,7 @@ import {amountText, resolveToken} from "@/lib/core/tokens";
 import type {Campaign} from "@/lib/core/types";
 import {useT} from "@/lib/i18n";
 import {safeHttpUrl} from "@/lib/utils/url";
-import type {Leaderboard, ProjectPageData} from "@/lib/server/projectPage";
+import type {Leaderboard, PartnerMissions, ProjectPageData} from "@/lib/server/projectPage";
 
 /**
  * 프로젝트 페이지 — `narupay.com/[slug]` (PROJECT-PAGES.md §6.1 · 🖥 대시보드 v2 앰버 시안).
@@ -88,7 +88,7 @@ export default function ProjectPage(props: Props) {
       </>
     );
   }
-  const {project, open, past, leaderboards, rankUnreadable} = props.data;
+  const {project, open, past, leaderboards, rankUnreadable, partners} = props.data;
   const P = t.project;
 
   return (
@@ -98,7 +98,7 @@ export default function ProjectPage(props: Props) {
         <meta name="description" content={P.metaDescription(project.name)} />
       </Head>
       {/* 헤더는 ProjectBody 안에서 그린다 — 로그인 버튼이 이 페이지의 세션(`viewer`)과 같이 움직여야 한다 */}
-      <ProjectBody project={project} open={open} past={past} leaderboards={leaderboards} rankUnreadable={rankUnreadable} />
+      <ProjectBody project={project} open={open} past={past} leaderboards={leaderboards} rankUnreadable={rankUnreadable} partners={partners ?? []} />
       <Footer width="narrow" links={[{href: "/", label: "NARU"}]} />
     </>
   );
@@ -170,12 +170,14 @@ function ProjectBody({
   past,
   leaderboards,
   rankUnreadable,
+  partners,
 }: {
   project: Project;
   open: Campaign[];
   past: Campaign[];
   leaderboards: Leaderboard[];
   rankUnreadable: boolean;
+  partners: PartnerMissions[];
 }) {
   const P = useT().project;
   const router = useRouter();
@@ -322,6 +324,7 @@ function ProjectBody({
                 named={missionCampaigns.length > 1}
               />
             ))}
+            {partners.length > 0 ? <PartnerMissionList list={partners} /> : null}
             {legacy.length > 0 ? <LegacyCampaigns list={legacy} /> : null}
 
             {past.length > 0 ? (
@@ -560,6 +563,36 @@ function ClosedRow({mission: ref, state, viewer}: {mission: MissionRef; state: M
 }
 
 /** 미션이 없는 옛 캠페인 — 글을 올리고 받는 캠페인 상세(`/me/c/[id]`)로 보낸다 */
+/** 파트너 대시보드로 보내는 줄 — 허브(`/naru`)에만 (MISSIONS.md §개편 · 파트너) */
+function PartnerMissionList({list}: {list: PartnerMissions[]}) {
+  const P = useT().project;
+  return (
+    <section className="mt-12">
+      <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-fg">{P.page.partners.title}</h2>
+      <p className="mt-1 text-[13px] text-dim">{P.page.partners.sub}</p>
+      <ul className="a-card mt-4 divide-y divide-line px-5">
+        {list.map((p) => {
+          const days = Math.max(0, Math.ceil((p.endsAt - Date.now()) / 86_400_000));
+          return (
+            <li key={p.slug}>
+              <Link href={`/${p.slug}`} className="group flex items-center gap-3 py-4">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-bold text-fg">{p.name}</span>
+                  {p.about ? <span className="mt-0.5 block truncate text-[12px] text-muted">{p.about}</span> : null}
+                  <span suppressHydrationWarning className="tnum mt-0.5 block text-[12px] text-dim">
+                    {P.page.partners.missions(p.missions)} · {P.deadline(days)}
+                  </span>
+                </span>
+                <Glyph name="chevron" className="text-dim transition-transform group-hover:translate-x-0.5" />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 function LegacyCampaigns({list}: {list: Campaign[]}) {
   const P = useT().project;
   return (
