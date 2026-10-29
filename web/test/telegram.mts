@@ -87,10 +87,13 @@ ok("양수 chat id(개인 대화)는 거부", missionProblem(TG("1234567890") as
 }
 {
   const {rememberPending, takePending} = await import("../lib/server/joinCredit.js");
-  rememberPending("tg", "h", 1000000, 3, 0);
-  rememberPending("tg", "h", 1000001, 3, 0);
-  ok("시즌 참여 전 가입은 그 시즌 참여 때 꺼낸다", takePending("tg", "h", 1000000).join() === "3" && takePending("tg", "h", 1000000).length === 0);
-  ok("다른 시즌 몫은 남는다", takePending("tg", "h", 1000001).join() === "3");
+  /* 색인기 DB 로 옮기면서 비동기가 됐다 (MISSION-GAPS.md D2) — INDEXER_URL 이 비면 메모리 판으로 돈다 */
+  await rememberPending("tg", "h", 1000000, 3);
+  await rememberPending("tg", "h", 1000001, 3);
+  const first = await takePending("tg", "h", 1000000);
+  const again = await takePending("tg", "h", 1000000);
+  ok("참여 전 가입은 그 캠페인 참여 때 꺼낸다", first.join() === "3" && again.length === 0);
+  ok("다른 캠페인 몫은 남는다", (await takePending("tg", "h", 1000001)).join() === "3");
 }
 
 {
