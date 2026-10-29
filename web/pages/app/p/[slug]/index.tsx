@@ -16,8 +16,9 @@ import {errorText, onChainToken, readPending, ruleCopy, useSigner, writePending,
 import {draftProblem, draftToTerm, type MissionDraft} from "@/lib/core/catalog";
 import type {Project} from "@/lib/core/project";
 import {amountText, formatUnits, resolveToken} from "@/lib/core/tokens";
-import type {Campaign} from "@/lib/core/types";
-import {useT} from "@/lib/i18n";
+import type {Campaign, Mission} from "@/lib/core/types";
+import {missionPhase, missionWindow} from "@/lib/core/mission";
+import {useLocale, useT} from "@/lib/i18n";
 import {fetchChainCampaigns, readMissionSubmissions} from "@/remotes";
 import {readCampaign, readRefunded, readTerms} from "@/lib/chain/onchain";
 import {safeHttpUrl} from "@/lib/utils/url";
@@ -443,6 +444,7 @@ function SeasonPanel({
                     <span className="flex items-center gap-2 sm:gap-3">
                       {term.mission ? <MissionIcon template={term.mission.template} /> : null}
                       <span className="font-bold text-fg">{name}</span>
+                      {term.mission ? <WindowTag mission={term.mission} /> : null}
                     </span>
                   </td>
                   <td className="tnum hidden py-2.5 text-right text-fg sm:table-cell">{numOnly(c, term.unitPrice)}</td>
@@ -680,5 +682,26 @@ function PendingRepublish({project, onDone}: {project: Project; onDone: () => vo
       </Button>
       {note ? <p className={`mt-2 text-[13px] ${note.ok ? "text-tide" : note.soft ? "text-dim" : "text-alert"}`}>{note.text}</p> : null}
     </section>
+  );
+}
+
+/**
+ * 공개 기간 표시 — 운영자는 공개 전 미션도 봐야 한다 (참여자 화면에선 숨는다).
+ * 공개 전 "예약됨 · 11/3", 열려 있고 마감이 있으면 "~ 11/9", 지났으면 "기간 끝남"
+ */
+function WindowTag({mission}: {mission: Mission}) {
+  const P = useT().project;
+  const locale = useLocale();
+  const {opensAt, closesAt} = missionWindow(mission);
+  if (opensAt === null && closesAt === null) return null;
+  const phase = missionPhase(mission, Date.now() / 1000);
+  const day = (sec: number) => new Intl.DateTimeFormat(locale, {timeZone: "Asia/Seoul", month: "numeric", day: "numeric"}).format(new Date(sec * 1000));
+  const text =
+    phase === "scheduled" ? P.admin.dash.scheduled(day(opensAt!)) : phase === "ended" ? P.page.chip.ended : closesAt !== null ? P.admin.dash.until(day(closesAt)) : null;
+  if (!text) return null;
+  return (
+    <span suppressHydrationWarning className={cx("rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap", phase === "scheduled" ? "bg-acc-weak text-acc-deep" : "bg-surface-2 text-muted")}>
+      {text}
+    </span>
   );
 }

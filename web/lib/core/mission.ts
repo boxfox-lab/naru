@@ -160,6 +160,111 @@ export const POST_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "keep_post
 /** 게시 유지 기간의 범위(일). 길면 시즌이 끝나 청구 기한(마감 + 유예)을 넘긴다 */
 export const KEEP_DAYS = {min: 1, max: 30};
 
+/* ─────────────────────── 공개 기간 (2026-10-29) ─────────────────────── */
+
+/**
+ * 미션의 공개 기간 — 모든 템플릿에 붙일 수 있는 선택 칸 `opensAt` · `closesAt`(unix 초).
+ *
+ * 주간 미션을 미리 한꺼번에 `addTerm` 으로 붙여 두고 그 주에만 열기 위한 것이다 (MISSIONS.md §개편 · 주간 새 미션).
+ * params 라 `missionHash` 에 들어가 체인에 고정된다 — 나중에 기간을 바꿔 지급을 거부할 수 없다.
+ * ⚠️ 체인 메타(EAS)는 공개라 문항 · 주제는 누구나 읽을 수 있다. 화면에서 숨기는 것이지 비밀이 아니다.
+ */
+export interface MissionWindow {
+  opensAt: number | null;
+  closesAt: number | null;
+}
+
+export function missionWindow(m: Pick<Mission, "params">): MissionWindow {
+  const num = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null);
+  return {opensAt: num(m.params?.opensAt), closesAt: num(m.params?.closesAt)};
+}
+
+export const hasWindow = (m: Pick<Mission, "params">) => {
+  const w = missionWindow(m);
+  return w.opensAt !== null || w.closesAt !== null;
+};
+
+/** 지금 이 미션은 — 공개 전(`scheduled`) · 열림 · 닫힘(`ended`). 화면과 서버가 같이 쓴다 */
+export type MissionPhase = "scheduled" | "open" | "ended";
+
+export function missionPhase(m: Pick<Mission, "params">, nowSec: number): MissionPhase {
+  const {opensAt, closesAt} = missionWindow(m);
+  if (opensAt !== null && nowSec < opensAt) return "scheduled";
+  if (closesAt !== null && nowSec > closesAt) return "ended";
+  return "open";
+}
+
+/** 지급을 막을 이유 — 공개 전이면 `not_open`, 닫혔으면 `mission_closed`. 열려 있으면 null */
+export function windowUnpayable(m: Pick<Mission, "params">, nowSec: number): "not_open" | "mission_closed" | null {
+  const phase = missionPhase(m, nowSec);
+  return phase === "scheduled" ? "not_open" : phase === "ended" ? "mission_closed" : null;
+}
+
+/**
+ * 게시물이 기간 안에 쓰였나 — 기간이 있는 트윗 미션은 **글 작성 시각**도 기간 안이어야 한다.
+ * 지난주에 써 둔 글을 이번 주 미션에 내지 못하게. 작성 시각을 모르면(`null`) 기간이 있는 미션은 받지 않는다
+ */
+export function postInWindow(m: Pick<Mission, "params">, createdAtSec: number | null): "ok" | "too_early" | "too_late" | "unknown" {
+  const {opensAt, closesAt} = missionWindow(m);
+  if (opensAt === null && closesAt === null) return "ok";
+  if (createdAtSec === null) return "unknown";
+  if (opensAt !== null && createdAtSec < opensAt) return "too_early";
+  if (closesAt !== null && createdAtSec > closesAt) return "too_late";
+  return "ok";
+}
+
+/** 트윗 미션의 이번 주 주제 — 체인 메타에 실리고 번역하지 않는다. 판정에는 안 쓴다 */
+export const TOPIC_MAX = 200;
+
+/**
+ * 트윗 미션의 본문 후보 (`texts`) — 우리가 써 둔 문장을 작성 창에 미리 채운다. 참여자가 창작할 부담을 없앤다.
+ * 후보를 여러 개 두는 이유: 같은 문장을 여러 명이 그대로 올리면 X 가 중복 · 스팸으로 볼 수 있다.
+ * 사람마다 다른 후보가 먼저 나오게 고르고(`draftTextIndex`), 모달에서 다음 후보로 바꿀 수 있다
+ */
+export const DRAFT_TEXTS = {max: 3, length: 220};
+/** X 한 글의 글자 수 상한. 초안(본문 + 코드 + 태그 + 초대자 + #ad + 인용 링크)이 이걸 넘으면 예치 전에 막는다 */
+export const TWEET_MAX = 280;
+/** 초안 길이를 잴 때 초대자 자리에 넣는 가장 긴 핸들 (X 핸들은 15자까지) */
+const LONGEST_INVITER = "x".repeat(15);
+
+export function draftTexts(mission: Pick<Mission, "params">): string[] {
+  const texts = mission.params?.texts;
+  return Array.isArray(texts) ? texts.filter((t): t is string => typeof t === "string" && !!t.trim()) : [];
+}
+
+/**
+ * 이 사람에게 먼저 보일 후보 — 사람 · 미션마다 고정이다. 열 때마다 바뀌면 "아까 그 문장" 을 못 찾는다.
+ * 씨앗은 핸들이나 지갑 주소. 같은 사람이 두 미션에서 같은 번호만 받지 않게 미션 해시를 섞는다
+ */
+export function draftTextIndex(mission: Mission, seed: string): number {
+  const n = draftTexts(mission).length;
+  if (n <= 1) return 0;
+  const key = `${seed.toLowerCase()}|${missionHash(mission)}`;
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0;
+  return h % n;
+}
+
+/** 이번 주(한국 시간 월요일 0시 ~ 일요일 23:59:59)의 기간. `weekOffset` 1 은 다음 주 */
+export function kstWeekWindow(nowMs: number, weekOffset = 0): {opensAt: number; closesAt: number} {
+  const KST = 9 * 3_600_000;
+  const local = new Date(nowMs + KST);
+  const dow = (local.getUTCDay() + 6) % 7; // 월 0 … 일 6
+  const mondayLocal = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() - dow + weekOffset * 7);
+  const opensAt = Math.floor((mondayLocal - KST) / 1000);
+  return {opensAt, closesAt: opensAt + 7 * 86_400 - 1};
+}
+
+function windowProblem(params: Mission["params"]): string | null {
+  for (const k of ["opensAt", "closesAt"] as const) {
+    const v = params[k];
+    if (v !== undefined && (typeof v !== "number" || !Number.isSafeInteger(v) || v <= 0)) return `${k} must be unix seconds`;
+  }
+  const {opensAt, closesAt} = params as {opensAt?: number; closesAt?: number};
+  if (opensAt !== undefined && closesAt !== undefined && opensAt >= closesAt) return "opensAt must be before closesAt";
+  return null;
+}
+
 export function isMissionCampaign(terms: Pick<Term, "mission">[]): boolean {
   return terms.some((t) => !!t.mission);
 }
@@ -215,6 +320,13 @@ function crossTermProblem(terms: Pick<Term, "mission" | "perPerson">[], i: numbe
   if (["join", "telegram_join", "discord_join", "hold", "quiz", "farcaster"].includes(m.template) && terms[i].perPerson !== 1) return `${m.template} is once per person`;
   /* 상한 0(무제한)이면 하루 한 번이 마감까지 이어져 예산을 혼자 다 가져갈 수 있다 — 일수로 묶는다 */
   if (m.template === "daily_checkin" && (terms[i].perPerson < DAILY_DAYS.min || terms[i].perPerson > DAILY_DAYS.max)) return `daily_checkin perPerson must be ${DAILY_DAYS.min}..${DAILY_DAYS.max} (days)`;
+  /*
+   * 기간이 있는 미션은 다른 미션의 기준이 될 수 없다. 기준이 닫히면 게시 유지 · 초대 · 연속 보너스가 영영 못 받거나,
+   * 기간 밖에서 기준을 다시 세는 일이 생긴다. 주간 미션은 그 주에 끝나는 한 건짜리로 둔다
+   */
+  if (typeof m.params.source === "number" && terms[m.params.source]?.mission && hasWindow(terms[m.params.source].mission!)) {
+    return "source cannot be a scheduled mission";
+  }
   if (m.template === "daily_streak") {
     const src = m.params.source;
     if (typeof src !== "number" || src === i || terms[src]?.mission?.template !== "daily_checkin") return "source must be a daily_checkin mission";
@@ -277,6 +389,24 @@ export function missionProblem(mission: Mission): string | null {
     stableJson(mission);
   } catch (err) {
     return (err as Error).message;
+  }
+  const win = windowProblem(mission.params);
+  if (win) return win;
+  if (mission.params.texts !== undefined) {
+    if (mission.template !== "tweet") return "texts are for tweet missions";
+    const texts = mission.params.texts;
+    if (!Array.isArray(texts) || texts.length < 1 || texts.length > DRAFT_TEXTS.max) return `texts needs 1..${DRAFT_TEXTS.max} lines`;
+    if (!texts.every((t) => typeof t === "string" && t.trim() && t.length <= DRAFT_TEXTS.length)) return `each text is 1..${DRAFT_TEXTS.length} chars`;
+    /* 코드는 본문 다음 줄이라 "앞 세 줄" 안에 들어가야 한다 — 본문이 두 줄을 넘으면 코드 규칙에서 떨어진다 */
+    if (texts.some((t) => (t as string).trim().split("\n").length > 2)) return "each text is up to 2 lines (the code must stay in the first 3)";
+    for (let i = 0; i < texts.length; i++) {
+      if ([...tweetDraft(mission, LONGEST_INVITER, null, i)].length > TWEET_MAX) return `text ${i + 1}: the draft would exceed ${TWEET_MAX} chars`;
+    }
+  }
+  if (mission.params.topic !== undefined) {
+    if (mission.template !== "tweet") return "topic is for tweet missions";
+    const topic = mission.params.topic;
+    if (typeof topic !== "string" || !topic.trim() || topic.length > TOPIC_MAX) return `topic is 1..${TOPIC_MAX} chars`;
   }
   /* 게시물이 아닌 미션은 규칙 문장이 없다 — 판정 근거가 체인(참여 · 지급 기록)이다 */
   if (mission.template !== "tweet") {
@@ -378,8 +508,11 @@ export function missionProblem(mission: Mission): string | null {
 }
 
 /** 트윗 초안. 미션이 요구한 것(코드 · 태그 · 광고 표기)과 초대자를 미리 넣는다 */
-export function tweetDraft(mission: Mission, inviter: string | null, me: string | null): string {
+export function tweetDraft(mission: Mission, inviter: string | null, me: string | null, textIndex = 0): string {
   const lines: string[] = [];
+  /* 본문 후보가 있으면 맨 앞에 — 코드는 "앞 세 줄 안" 이면 되므로 본문 바로 다음 줄에 둔다 */
+  const texts = draftTexts(mission);
+  if (texts.length > 0) lines.push(texts[((textIndex % texts.length) + texts.length) % texts.length].trim());
   if (typeof mission.params.code === "string" && mission.params.code) lines.push(mission.params.code);
   const tags: string[] = [];
   for (const r of mission.rules) {

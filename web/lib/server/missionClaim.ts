@@ -66,7 +66,7 @@ export async function openClaim(req: NextApiRequest, res: NextApiResponse, templ
   const mission = verifiedMission(chain, metas, termId);
   if (mission?.template !== template) return fail("wrong_template", "wrong_template");
 
-  const closed = termUnpayable(chain, termId);
+  const closed = termUnpayable(chain, termId, mission);
   if (closed) return fail(closed, closed);
 
   /*

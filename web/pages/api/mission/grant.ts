@@ -60,7 +60,7 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   const mission = verifiedMission(chain, metas, termId);
   if (mission?.template !== "manual") return res.status(200).json({status: "wrong_template", code: "wrong_template"});
 
-  const closed = termUnpayable(chain, termId);
+  const closed = termUnpayable(chain, termId, mission);
   if (closed) return res.status(200).json({status: closed, code: closed});
 
   const recipient = await resolveRecipient(to);

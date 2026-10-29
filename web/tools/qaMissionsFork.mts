@@ -98,6 +98,10 @@ const drafts: any[] = [
   {template: "daily_checkin", reward: 10, slots: 20, days: 7, dailyCap: 1},
   /* 7 연속 보너스 — 체크인(6) 2일 연속마다 5 · 1인 최대 3번 */
   {template: "daily_streak", reward: 5, slots: 10, days: 2, source: 6, perPerson: 3},
+  /* 8 예약 미션 — 1시간 뒤 열려 2시간 뒤 닫힌다 (공개 기간 · 서버 시계로 판정) */
+  {template: "manual", reward: 7, slots: 5, perPerson: 2, task: "예약 미션", opensAt: Math.floor(Date.now() / 1000) + 3600, closesAt: Math.floor(Date.now() / 1000) + 7200},
+  /* 9 닫힌 미션 — 이미 기간이 지났다 */
+  {template: "manual", reward: 9, slots: 5, perPerson: 2, task: "닫힌 미션", opensAt: Math.floor(Date.now() / 1000) - 7200, closesAt: Math.floor(Date.now() / 1000) - 3600},
 ];
 const season = seasonCampaign({brand: "QA", title: "QA missions", token: {symbol: "NPT", address: NPT, decimals: 18}, days: 7, minFollowers: 0, drafts, copy: COPY});
 check("카탈로그 시즌 검사 통과", seasonProblem(season, drafts) === null, String(seasonProblem(season, drafts)));
@@ -186,6 +190,33 @@ await att.joinOnchain({campaignId: cid, influencer: B.address, credential: cred}
 r = await call(holdApi, B.address, {campaignId: cid, termId: 3});
 check("보유: 잔고 없음 → hold_too_small", r.code === "hold_too_small", r.code);
 
+/* 공개 기간 — 공개 전 · 열림 · 닫힘 (2026-10-29) */
+r = await grant(brand.address, A.address, "w1", 8);
+check("예약 미션: 공개 전 → not_open", r.code === "not_open", `${r.status} ${r.code ?? ""}`);
+r = await grant(brand.address, A.address, "w1", 9);
+check("닫힌 미션: 기간 뒤 → mission_closed", r.code === "mission_closed", `${r.status} ${r.code ?? ""}`);
+{
+  const realNow0 = Date.now;
+  Date.now = () => realNow0() + 5400_000;
+  r = await grant(brand.address, A.address, "w1", 8);
+  check("예약 미션: 열린 뒤 → 적립", r.status === "paid", `${r.status} ${r.code ?? ""}`);
+  Date.now = realNow0;
+}
+{
+  /* 입구가 기간을 빠뜨려도 마지막 관문(payMission)이 막는다 */
+  const {payMission} = await import("../lib/server/missions");
+  const chainNow0 = await (await import("../lib/server/chainCampaign")).readChainCampaign(cid);
+  const metas0 = await onchain.readCampaignMetasFor(chainNow0!);
+  const m8 = metas0!.find((m: any) => m.terms[8]?.mission)!.terms[8].mission!;
+  let err = "";
+  try {
+    await payMission({chain: chainNow0!, termId: 8, recipient: B.address, mission: m8, evidence: "manual:qa:direct"});
+  } catch (e) {
+    err = (e as Error).message;
+  }
+  check("payMission 직접 호출도 공개 전이면 던진다", err === "not_open", err);
+}
+
 /* 퀴즈 */
 const quiz = (who: Address, answers: string[]) => call(quizApi, who, {campaignId: cid, termId: 4, answers});
 r = await quiz(B.address, ["giwa", "몰라"]);
@@ -244,7 +275,7 @@ check("체크인: 체인에 daily:<지갑>:<날> 이 남았다", await onchain.r
  * A 는 /api/join 을 안 거치고 직접 참여시켜 참여 보상이 없었다 — 첫 청구 때 빠진 참여 보상을 메운다 (`openClaim`)
  */
 const cl = await onchain.readClaimable(A.address, NPT);
-check("A 받을 수 있는 잔고 = 1,850 NPT (빠진 참여 보상 100 을 메움 · 체크인 10)", cl === parseUnits("1850", 18), formatUnits(cl ?? 0n, 18));
+check("A 받을 수 있는 잔고 = 1,857 NPT (빠진 참여 보상 100 을 메움 · 체크인 10 · 예약 미션 7)", cl === parseUnits("1857", 18), formatUnits(cl ?? 0n, 18));
 const used = await onchain.readWorkUsed(cid, (await import("viem")).keccak256((await import("viem")).toHex(`tx:${goodTx.toLowerCase()}`)));
 check("체인에 근거 열쇠 tx:<해시> 가 남았다", used);
 

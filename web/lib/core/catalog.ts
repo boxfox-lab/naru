@@ -1,4 +1,4 @@
-import {missionAccessProblem, missionTermsProblem, STREAK_DAYS} from "./mission";
+import {missionAccessProblem, missionProblem, missionTermsProblem, STREAK_DAYS, TOPIC_MAX} from "./mission";
 import {PAY_TOKENS} from "./tokens";
 
 const RESERVED_SYMBOLS = new Set(PAY_TOKENS.map((t) => t.symbol.toUpperCase()));
@@ -12,7 +12,18 @@ import type {BriefRule, Campaign, Mission, Term, TermKind} from "./types";
  * 갈라진다. 문장은 만드는 사람의 언어로 체인에 실리고 번역하지 않는다 (`CLAUDE.md` §화면 문구).
  */
 
-export type MissionDraft =
+export type MissionDraft = MissionDraftBody & DraftWindow;
+
+/**
+ * 공개 기간 (선택 · unix 초). 주간 미션을 미리 붙여 두고 그 주에만 연다 (MISSIONS.md §개편).
+ * 체인에 고정된다 — 미션 params 로 들어가 `missionHash` 에 묶인다
+ */
+export interface DraftWindow {
+  opensAt?: number;
+  closesAt?: number;
+}
+
+export type MissionDraftBody =
   | {
       template: "tweet";
       reward: number;
@@ -30,6 +41,10 @@ export type MissionDraft =
       noPromise: boolean;
       /** 이 X 글에 단 답글이어야 한다 — 글 주소나 id. 비우면 안 건다 */
       reply?: string;
+      /** 이번 주 주제 — 모달에 보인다. 판정에 안 쓰고 번역하지 않는다 */
+      topic?: string;
+      /** 본문 후보 1~3개 — 작성 창에 미리 채운다 (`DRAFT_TEXTS`) */
+      texts?: string[];
       /** 이 X 글을 인용해야 한다 — 글 주소나 id. 비우면 안 건다 */
       quote?: string;
     }
@@ -100,6 +115,9 @@ export interface RuleCopy {
   quote: (postId: string) => string;
 }
 
+/** 초안 길이만 잴 때 쓰는 빈 문장 — 규칙 문장은 초안에 안 들어간다 (`tweetDraft`) */
+const NO_COPY: RuleCopy = {tags: () => "-", code: () => "-", disclosure: "-", noPromise: "-", reply: () => "-", quote: () => "-"};
+
 const KIND: Record<MissionDraft["template"], TermKind> = {
   tweet: "post",
   join: "post",
@@ -117,6 +135,19 @@ const KIND: Record<MissionDraft["template"], TermKind> = {
 };
 
 export function draftMission(d: MissionDraft, copy: RuleCopy): Mission {
+  const base = baseMission(d, copy);
+  const extra: Mission["params"] = {};
+  if (d.opensAt) extra.opensAt = d.opensAt;
+  if (d.closesAt) extra.closesAt = d.closesAt;
+  if (d.template === "tweet" && d.topic?.trim()) extra.topic = d.topic.trim();
+  if (d.template === "tweet") {
+    const texts = (d.texts ?? []).map((x) => x.trim()).filter(Boolean);
+    if (texts.length > 0) extra.texts = texts;
+  }
+  return Object.keys(extra).length > 0 ? {...base, params: {...base.params, ...extra}} : base;
+}
+
+function baseMission(d: MissionDraft, copy: RuleCopy): Mission {
   switch (d.template) {
     case "tweet": {
       const rules: BriefRule[] = [];
@@ -318,6 +349,9 @@ export function draftProblem(d: MissionDraft): string | null {
   /* 권한 없는 봇은 초대 링크를 못 만든다 — 프로젝트가 안 주면 참여자가 들어갈 길이 없다 */
   if (d.template === "discord_join" && !/^https:\/\/(discord\.gg|discord\.com\/invite)\/[A-Za-z0-9-]+$/.test(d.url?.trim() ?? "")) return "discord_url";
   if (d.template === "tweet" && ((d.reply?.trim() && !xPostId(d.reply)) || (d.quote?.trim() && !xPostId(d.quote)))) return "post_link";
+  if (d.opensAt !== undefined && d.closesAt !== undefined && d.opensAt >= d.closesAt) return "window";
+  if (d.template === "tweet" && (d.topic?.length ?? 0) > TOPIC_MAX) return "topic";
+  if (d.template === "tweet" && d.texts?.some((x) => x.trim()) && missionProblem(draftMission(d, NO_COPY))?.includes("text")) return "texts";
   if (d.template === "telegram_join" && !d.chat) return "tg_chat";
   /* 관리자가 아니면 들어오는 순간 적립이 조용히 실패한다 — 만들 때 막는다 (C7). 모르면(안 불러옴) 막는다 */
   if (d.template === "telegram_join" && d.botAdmin !== true) return "tg_not_admin";

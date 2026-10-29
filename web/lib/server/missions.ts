@@ -4,7 +4,7 @@ import {isV2, RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
 import {termVerified, type CampaignMeta, type ChainCampaign} from "@/lib/chain/campaignMeta";
 import {readCampaignMetasFor, readMembership, readUnitsClaimed, readWorkUsed} from "@/lib/chain/onchain";
 import {taggedHandles} from "@/lib/core/brief";
-import {missionHash, onceTarget, referralGroup, roomLeft, siblingSeasons} from "@/lib/core/mission";
+import {missionHash, onceTarget, referralGroup, roomLeft, siblingSeasons, windowUnpayable} from "@/lib/core/mission";
 import type {Mission} from "@/lib/core/types";
 import {payOnchain, type PayoutResult} from "./attestor";
 import {handleOwner} from "./identityIndex";
@@ -54,6 +54,9 @@ export async function payMission(input: {
   evidence: string;
   refUID?: Hex;
 }): Promise<PayoutResult> {
+  /* 모든 미션 지급이 여기를 지난다 — 입구가 기간을 빠뜨려도 공개 전 · 닫힌 미션으로 돈이 나가지 않게 마지막에 한 번 더 */
+  const win = windowUnpayable(input.mission, Date.now() / 1000);
+  if (win) throw new Error(win);
   return payOnchain({
     campaignId: input.chain.id,
     termId: input.termId,
@@ -116,7 +119,7 @@ export async function payJoinMissions(chain: ChainCampaign, recipient: Address):
   for (const termId of chain.terms.keys()) {
     const mission = verifiedMission(chain, metas, termId);
     if (mission?.template !== "join") continue;
-    if (termUnpayable(chain, termId)) continue;
+    if (termUnpayable(chain, termId, mission)) continue;
     if (!(await hasRoom(chain.id, termId, recipient, 1))) continue;
     out.push(await payMission({chain, termId, recipient, mission, evidence: `join:${recipient.toLowerCase()}`}));
   }
@@ -194,7 +197,7 @@ export async function payReferral(input: {
      */
     return withLock(`referral-inviter:${chain.id}:${inviter.toLowerCase()}`, async () => {
       for (const termId of group) {
-        if (termUnpayable(chain, termId)) continue;
+        if (termUnpayable(chain, termId, verifiedMission(chain, metas, termId))) continue;
         const room = await roomOf(chain.id, termId, inviter, Number(chain.terms[termId].maxUnits));
         /* 못 읽으면 멈춘다. 넘어가면 앞 항목에 자리가 있는데 뒤 예산을 쓴다 */
         if (room === "unreadable") return RETRY;
@@ -406,8 +409,17 @@ export async function checkKeepPost(input: {
  * 그걸 모르고 발급하면 신원 · 성과 어테스테이션 가스만 쓰고, 그 어테스테이션은 장부에 남아
  * 계속 재지급을 시도한다.
  */
-export function termUnpayable(chain: ChainCampaign, termId: number): "campaign_closed" | "budget_exhausted" | null {
+export function termUnpayable(
+  chain: ChainCampaign,
+  termId: number,
+  /** 넘기면 미션의 공개 기간(`opensAt` · `closesAt`)도 본다 — 주간 미션은 그 주에만 받는다 */
+  mission?: Mission | null,
+): "campaign_closed" | "budget_exhausted" | "not_open" | "mission_closed" | null {
   if (chain.cancelled || Date.now() / 1000 > chain.deadline + chain.claimGrace) return "campaign_closed";
+  if (mission) {
+    const win = windowUnpayable(mission, Date.now() / 1000);
+    if (win) return win;
+  }
   /* v2 로 옮겨 내린 v1 캠페인 — 새 지급을 내지 않는다 (ESCROW-V2.md D4) */
   if (RETIRED_CAMPAIGN_IDS.has(chain.id)) return "campaign_closed";
   const t = chain.terms[termId];

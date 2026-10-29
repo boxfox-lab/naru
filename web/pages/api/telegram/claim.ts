@@ -77,7 +77,7 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (mission?.template !== "telegram_join") return res.status(200).json({status: "wrong_template", code: "wrong_template"});
 
   /* 마감 · 소진은 신원 발급 전에 — 닫힌 항목에 발급 가스를 쓰지 않는다 (리뷰 M4). 참여 · 상한은 `creditJoin` 이 본다 */
-  const closed = termUnpayable(chain, termId);
+  const closed = termUnpayable(chain, termId, mission);
   if (closed) return res.status(200).json({status: closed, code: closed});
 
   /* 그룹부터 본다. 안 들어간 사람에게 신원 발급 가스를 쓰지 않는다 */

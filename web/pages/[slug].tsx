@@ -8,16 +8,17 @@ import {Footer} from "@/components/landing/Page";
 import {cx} from "@/components/ui";
 import {Glyph, MissionIcon} from "@/components/project/MissionIcon";
 import {MissionModal, splitAmount, type Viewer} from "@/components/project/MissionModal";
-import {daysUntil, earnedUnits, isSettled, missionKey, missionRefs, missionState, orderForVisitor, seasonName, type MissionRef, type MissionState} from "@/components/project/missionState";
+import {daysUntil, earnedUnits, isSettled, kstClosesLabel, missionKey, missionRefs, missionState, orderForVisitor, seasonName, type MissionRef, type MissionState} from "@/components/project/missionState";
 import {AccountCard, LoginButton, LoginCard, RankCard, type ClaimDone} from "@/components/project/ProjectSide";
 import {EarningsSheet} from "@/components/project/EarningsSheet";
 import {EditableHead, EditBar, useProjectEditor} from "@/components/project/ProjectEditor";
 import {readMissionStatus, readSession, type MissionStatusResponse} from "@/remotes";
 import {daysLeft} from "@/lib/landing/campaigns";
 import {slugProblem, type Project} from "@/lib/core/project";
+import {missionWindow} from "@/lib/core/mission";
 import {amountText, resolveToken} from "@/lib/core/tokens";
 import type {Campaign} from "@/lib/core/types";
-import {useT} from "@/lib/i18n";
+import {useLocale, useT} from "@/lib/i18n";
 import {safeHttpUrl} from "@/lib/utils/url";
 import type {Leaderboard, PartnerMissions, ProjectPageData} from "@/lib/server/projectPage";
 
@@ -515,6 +516,8 @@ function MissionCard({mission: ref, state, viewer}: {mission: MissionRef; state:
   const name = keepReferral ? P.referralKeep.title : P.template[mission.template];
   const per = mission.template === "referral" ? ` ${P.page.perFriend}` : mission.template === "daily_checkin" ? ` ${P.page.perDay}` : "";
   const off = state.kind === "locked" || state.kind === "exhausted";
+  const closes = missionWindow(mission).closesAt;
+  const locale = useLocale();
 
   return (
     <li>
@@ -528,6 +531,12 @@ function MissionCard({mission: ref, state, viewer}: {mission: MissionRef; state:
         <span className="min-w-0 flex-1 sm:mt-4">
           <span className={cx("block truncate text-[15px] font-bold sm:text-[16px]", off ? "text-dim" : "text-fg")}>{name}</span>
           <span className="mt-1 hidden text-[12.5px] text-dim sm:block">{cardSub(P, ref)}</span>
+          {closes !== null && state.kind === "open" ? (
+            <span suppressHydrationWarning className="mt-1.5 inline-flex a-tag a-tag-prog tnum">
+              <Dot />
+              {P.page.chip.closes(kstClosesLabel(closes, locale))}
+            </span>
+          ) : null}
           <span className={cx("tnum mt-0.5 block text-[14px] font-bold sm:mt-4 sm:text-[15px]", off ? "text-dim" : "text-fg")}>
             +{num}
             {per}
@@ -550,7 +559,7 @@ function ClosedRow({mission: ref, state, viewer}: {mission: MissionRef; state: M
   const mission = ref.term.mission!;
   const keepReferral = mission.template === "referral" && ref.campaign.terms[mission.params.source as number]?.mission?.template === "keep_post";
   const {num} = splitAmount(ref.term.unitPrice, ref);
-  const off = state.kind === "exhausted";
+  const off = state.kind === "exhausted" || state.kind === "ended";
   return (
     <li>
       <button onClick={() => viewer.open(missionKey(ref))} className="flex w-full items-center gap-3 py-3.5 text-left">
@@ -563,7 +572,7 @@ function ClosedRow({mission: ref, state, viewer}: {mission: MissionRef; state: M
         ) : state.kind === "wait" ? (
           <span suppressHydrationWarning className="a-tag a-tag-prog"><Dot />{C.wait(daysUntil(state.at))}</span>
         ) : (
-          <span className="text-[12px] text-dim">{C.exhausted}</span>
+          <span className="text-[12px] text-dim">{state.kind === "ended" ? C.ended : C.exhausted}</span>
         )}
         <span className={cx("tnum w-20 text-right text-[14px] font-bold", off ? "text-dim" : "text-fg")}>+{num}</span>
       </button>

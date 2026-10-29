@@ -7,6 +7,7 @@ import {loadChainCampaigns, toCampaigns} from "./campaignCache";
 import {identitiesForDisplay} from "./identityIndex";
 import {readProjects} from "./project";
 import {campaignEnd} from "@/lib/core/seasonStats";
+import {missionPhase} from "@/lib/core/mission";
 import {memberNumbers, standingIn, weekStartBlock, type Standing} from "@/lib/core/ranking";
 
 /**
@@ -88,10 +89,12 @@ export async function loadProjectPage(slug: string): Promise<ProjectPageResult> 
   const byNewest = (a: Campaign, b: Campaign) => (b.onchainId ?? 0) - (a.onchainId ?? 0);
   /* 내린 캠페인(v2 로 옮긴 시즌)은 "지금 할 수 있는 미션" 에서 뺀다. 순위표에는 받은 만큼 그대로 남는다 */
   const retired = isRetired;
+  const now = Date.now() / 1000;
   const open = mine
     .filter((c) => c.status === "active" && !retired(c))
-    .sort((a, b) => Number(isMission(b)) - Number(isMission(a)) || byNewest(a, b));
-  const past = mine.filter((c) => c.status !== "active" || retired(c)).sort(byNewest);
+    .sort((a, b) => Number(isMission(b)) - Number(isMission(a)) || byNewest(a, b))
+    .map((c) => hideScheduled(c, now));
+  const past = mine.filter((c) => c.status !== "active" || retired(c)).sort(byNewest).map((c) => hideScheduled(c, now));
 
   let leaderboards: Leaderboard[] = [];
   let rankUnreadable = false;
@@ -138,13 +141,16 @@ async function partnerMissions(projects: Map<string, Project>, hubOwner: string)
       if (p.slug === HUB_SLUG || p.owner.toLowerCase() === hubOwner.toLowerCase()) continue;
       const open = all.filter((c) => c.brandAddress?.toLowerCase() === p.owner.toLowerCase());
       if (open.length === 0) continue;
+      const missions = open.reduce((n, c) => n + c.terms.filter((t) => t.mission && missionPhase(t.mission, Date.now() / 1000) === "open").length, 0);
+      /* 미션이 전부 공개 전이면 아직 세우지 않는다 */
+      if (missions === 0) continue;
       out.push({
         slug: p.slug,
         name: p.name,
         about: p.about,
         logo: p.logo ?? null,
         xHandle: p.xHandle,
-        missions: open.reduce((n, c) => n + c.terms.filter((t) => t.mission).length, 0),
+        missions,
         endsAt: Math.max(...open.map(campaignEnd)),
       });
     }
@@ -153,6 +159,23 @@ async function partnerMissions(projects: Map<string, Project>, hubOwner: string)
     console.error("[projectPage] 파트너 미션 읽기 실패", err);
     return [];
   }
+}
+
+/**
+ * 공개 전 미션의 내용(주제 · 규칙 · 문항)을 페이지 데이터에서 뺀다. 템플릿과 기간만 남겨 항목 번호는 그대로 둔다 —
+ * 화면은 기간으로 그 미션을 거른다(`missionRefs`). 정적 페이지가 공개 시각 뒤에 다시 만들어지면 내용이 실린다.
+ * ⚠️ 체인 메타(EAS)는 원래 공개다. 여기서 빼는 것은 화면에 미리 드러내지 않으려는 것이지 비밀 보장이 아니다
+ */
+function hideScheduled(c: Campaign, nowSec: number): Campaign {
+  if (!c.terms.some((t) => t.mission && missionPhase(t.mission, nowSec) === "scheduled")) return c;
+  return {
+    ...c,
+    terms: c.terms.map((t) => {
+      if (!t.mission || missionPhase(t.mission, nowSec) !== "scheduled") return t;
+      const {opensAt, closesAt} = t.mission.params;
+      return {...t, mission: {template: t.mission.template, params: {opensAt, ...(closesAt !== undefined ? {closesAt} : {})}, rules: []}};
+    }),
+  };
 }
 
 /* 캠페인은 "소유 지갑이 연 것" 이다 (§2.3). 우리가 판정할 수 없는 캠페인은 권하지 않는다 */
