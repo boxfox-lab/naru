@@ -52,8 +52,13 @@ export function LoginButton({viewer, label, className}: {viewer: Viewer; label: 
 }
 
 /** 로그인 전 — 보트 타일 + 안내 + 앰버 연결 버튼. 상태를 아직 못 읽었으면 그리지 않는다(깜빡임 방지) */
-export function LoginCard({viewer}: {viewer: Viewer}) {
-  const S = useT().project.page;
+/**
+ * @param nextMember 지금 시작해 첫 적립을 받으면 몇 번째 멤버인가 — 순위표(전체)의 적립자 수 + 1.
+ *   순위를 못 읽었으면 null 이고 그 줄을 그리지 않는다 (MISSIONS.md §개편 · "초기 멤버가 됐다")
+ */
+export function LoginCard({viewer, nextMember = null}: {viewer: Viewer; nextMember?: number | null}) {
+  const t = useT().project;
+  const S = t.page;
   if (viewer.status === null || viewer.status.session) return null;
   return (
     <div className="a-card px-5 py-5">
@@ -63,6 +68,9 @@ export function LoginCard({viewer}: {viewer: Viewer}) {
       </span>
       <p className="mt-4 text-[18px] font-bold text-fg">{S.loginTitle}</p>
       <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{S.loginLead}</p>
+      {nextMember ? (
+        <p className="tnum mt-3 rounded-[12px] bg-acc-weak px-3 py-2 text-[13px] font-bold text-acc-deep">{t.ranking.nextMember(nextMember)}</p>
+      ) : null}
       <div className="mt-5">
         <LoginButton
           viewer={viewer}

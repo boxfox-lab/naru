@@ -674,6 +674,7 @@ export const project = {
     weekEmpty: "이번 주에는 아직 적립이 없어요. 순위는 월요일 0시(한국 시간)에 새로 셉니다.",
     weekMineNone: "이번 주에는 아직 받은 적립이 없어요.",
     member: (n: number) => `#${n.toLocaleString("en-US")}번째 멤버`,
+    nextMember: (n: number) => `지금 시작하면 #${n.toLocaleString("en-US")}번째 멤버예요`,
     memberHint: "이 프로젝트에서 처음 적립된 순서예요. 체인 기록으로 셉니다.",
   },
 };

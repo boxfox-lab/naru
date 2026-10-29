@@ -8,7 +8,11 @@
  * 로그인해서 `/api/mission/quiz-lock` 을 부른다. 답은 `QUIZ_ANSWERS`(쉼표)로 넘기고 파일에 남기지 않는다.
  *
  *   cd web && set -a && . ../.env && set +a
- *   QUIZ_ANSWERS=B,C,A DRY=1 npx tsx tools/newMissionCampaign.mts
+ *   NEXT_PUBLIC_ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 \
+ *   NEXT_PUBLIC_ATTESTOR_ADDRESS=0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA \
+ *   QUIZ_ANSWERS=… DRY=1 npx tsx tools/newMissionCampaign.mts
+ *
+ * ⚠️ 두 주소가 없으면 `CHAIN_ENABLED` 가 꺼져 예치가 "온체인으로 나가지 않았습니다" 로 끝난다 (2026-10-29 실제로 겪었다)
  *
  * 마감은 `deadlineDays` 로 먼저 잡고 예치 뒤 `extendDeadline` 으로 12/31 23:59:59 KST 에 맞춘다
  * (컨트랙트는 기간만 받는다).
@@ -16,7 +20,7 @@
 import {createPublicClient, createWalletClient, encodeFunctionData, http, parseAbi, parseUnits} from "viem";
 import {privateKeyToAccount} from "viem/accounts";
 import type {EthereumProvider} from "../lib/chain";
-import {GIWA_SEPOLIA} from "../lib/chain";
+import {CHAIN_ENABLED, GIWA_SEPOLIA} from "../lib/chain";
 import {campaignRulesHash, extendDeadline, fundCampaign, publishCampaignMeta} from "../lib/chain/fund";
 import {seasonCampaign, seasonProblem, type MissionDraft} from "../lib/core/catalog";
 import {missionAccessProblem, missionHash, missionTermsProblem} from "../lib/core/mission";
@@ -114,6 +118,7 @@ const CODE = "NARU-M1";
 const TG_CHAT = "-5240350189";
 const TG_URL = "https://t.me/+v7UsTRF2viczYmY1";
 
+if (!CHAIN_ENABLED) throw new Error("NEXT_PUBLIC_ESCROW_ADDRESS 가 없다 — 사용법 참고");
 const answerHash = await lockQuiz();
 const drafts: MissionDraft[] = [
   /* 0 */ {template: "join", reward: 500, slots: 10_000},

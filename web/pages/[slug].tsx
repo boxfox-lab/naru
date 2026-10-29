@@ -297,6 +297,8 @@ function ProjectBody({
       <Glyph name="chevron" className="size-4" />
     </button>
   ) : null;
+  /* 순위표(전체)의 적립자 수 + 1 — 지금 시작하면 몇 번째 멤버인가. 못 읽었으면 안 보인다 */
+  const nextMember = board && !rankUnreadable ? board.total + 1 : null;
   const rankCard = <RankCard board={board} unreadable={rankUnreadable} status={shown.status} />;
 
   const layout = (headNode: React.ReactNode) => (
@@ -308,7 +310,7 @@ function ProjectBody({
           <div className="min-w-0">
             {/* 모바일은 내 계정 · 받기 판을 머리 바로 아래에 */}
             <div className="mt-5 space-y-3 lg:hidden">
-              <LoginCard viewer={shown} />
+              <LoginCard viewer={shown} nextMember={nextMember} />
               {account}
               {earningsLink}
             </div>
@@ -348,7 +350,7 @@ function ProjectBody({
           </div>
 
           <aside className="hidden lg:sticky lg:top-20 lg:mt-8 lg:block lg:space-y-4 lg:self-start">
-            <LoginCard viewer={shown} />
+            <LoginCard viewer={shown} nextMember={nextMember} />
             {account}
             {earningsLink}
             <div data-rank className="scroll-mt-20">

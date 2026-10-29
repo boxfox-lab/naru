@@ -654,6 +654,7 @@ export const project: Dict["project"] = {
     weekEmpty: "Nothing earned this week yet. The weekly board restarts every Monday 00:00 KST.",
     weekMineNone: "You haven't earned anything this week yet.",
     member: (n: number) => `Member #${n.toLocaleString("en-US")}`,
+    nextMember: (n: number) => `Start now and you'll be member #${n.toLocaleString("en-US")}`,
     memberHint: "The order of your first reward on this project, counted from on-chain records.",
   },
 };
