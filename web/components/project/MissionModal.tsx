@@ -584,7 +584,8 @@ function TweetBody({id, termId, mission, viewer}: {id: number; termId: number; m
   /* 본문 후보 — 사람마다 고정된 첫 후보, "다른 문구" 로 다음 후보 (`draftTextIndex`) */
   const texts = draftTexts(mission);
   const [pick, setPick] = useState(() => draftTextIndex(mission, viewer.xHandle ?? viewer.status?.session?.address ?? ""));
-  const draft = tweetDraft(mission, viewer.inviter, viewer.xHandle, pick);
+  /* 내 초대 링크까지 채워 연다 — Carrot 의 초대 트윗처럼 (로그인 · X 연결 전이면 핸들이 없어 안 붙는다) */
+  const draft = tweetDraft(mission, viewer.inviter, viewer.xHandle, pick, viewer.xHandle ? inviteLink(viewer) : null);
   /* 답글 미션은 작성 창을 그 글의 답글로 연다 — 새 글로 쓰면 답글 판정에서 떨어진다 */
   const reply = replyTarget(mission);
   /*

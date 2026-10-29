@@ -227,10 +227,32 @@ export const TWEET_MAX = 280;
 /** 초안 길이를 잴 때 초대자 자리에 넣는 가장 긴 핸들 (X 핸들은 15자까지) */
 const LONGEST_INVITER = "x".repeat(15);
 
-export function draftTexts(mission: Pick<Mission, "params">): string[] {
+/**
+ * 본문 후보가 체인에 없는 트윗 미션의 기본 본문 — 소개 트윗(#1000024 항목 1)처럼 `texts` 기능 전에 예치된 미션.
+ * 이게 없으면 작성 창에 코드 · 태그만 열려 유저가 본문을 지어내야 했다 (2026-10-29, Carrot 의 초대 트윗처럼 문장째 채운다).
+ * 판정은 태그 · 코드만 보므로 본문은 판정 밖이다 — 체인 메타가 아니라 여기 둬도 된다.
+ * 유저 계정에 올라가는 트윗이라 영어로 쓴다(사용자 결정). Gemini 가 쓴 후보를 골랐다. 수익 · 보상 약속은 넣지 않는다
+ */
+export const DEFAULT_TWEET_TEXTS: readonly string[] = [
+  "Grabbed my NARU member number on GIWA testnet. Run through the missions with me to start earning NPT points:",
+  "Testing out the daily check-ins and quizzes on NARU (GIWA testnet). Come join the Crew and stack NPT points with me \u26f5",
+  "Just locked in my spot in the NARU Crew on GIWA testnet. Come test the missions and earn NPT points with me \u26f5",
+];
+
+/** 인용 · 답글처럼 대상 글이 정해진 미션 — 기본 본문을 넣지 않는다(대상에 대한 말이어야 한다) */
+const TARGETED_CHECKS = new Set(["quotes", "replies_to", "engages_author"]);
+
+export function draftTexts(mission: Pick<Mission, "params"> & Partial<Pick<Mission, "template" | "rules">>): string[] {
   const texts = mission.params?.texts;
-  return Array.isArray(texts) ? texts.filter((t): t is string => typeof t === "string" && !!t.trim()) : [];
+  const own = Array.isArray(texts) ? texts.filter((t): t is string => typeof t === "string" && !!t.trim()) : [];
+  if (own.length > 0) return own;
+  const plainTweet = mission.template === "tweet" && !(mission.rules ?? []).some((r) => TARGETED_CHECKS.has(r.check ?? ""));
+  return plainTweet ? [...DEFAULT_TWEET_TEXTS] : [];
 }
+
+/** X 가 세는 길이 — 링크는 몇 자든 23. 본문은 영어라 글자 수 그대로 친다 */
+const X_LIMIT = 280;
+const X_LINK = 23;
 
 /**
  * 이 사람에게 먼저 보일 후보 — 사람 · 미션마다 고정이다. 열 때마다 바뀌면 "아까 그 문장" 을 못 찾는다.
@@ -532,7 +554,11 @@ export function enforcedRules(mission: Pick<Mission, "rules">): Mission["rules"]
 }
 
 /** 트윗 초안. 미션이 요구한 것(코드 · 태그 · 광고 표기)과 초대자를 미리 넣는다 */
-export function tweetDraft(mission: Mission, inviter: string | null, me: string | null, textIndex = 0): string {
+/**
+ * @param invite 내 초대 링크(`narupay.com/<slug>?ref=<내 핸들>`). 넣으면 맨 끝 줄에 붙는다 — 친구가 그 링크로 오면 친구 글에
+ *   내 @핸들이 자동으로 붙어 초대 보상으로 이어진다. 인용 · 답글 미션엔 안 붙이고, 붙여서 280 을 넘으면 뺀다
+ */
+export function tweetDraft(mission: Mission, inviter: string | null, me: string | null, textIndex = 0, invite: string | null = null): string {
   const lines: string[] = [];
   /* 본문 후보가 있으면 맨 앞에 — 코드는 "앞 세 줄 안" 이면 되므로 본문 바로 다음 줄에 둔다 */
   const texts = draftTexts(mission);
@@ -549,7 +575,10 @@ export function tweetDraft(mission: Mission, inviter: string | null, me: string 
   /* 인용 미션 — 글 링크를 붙이면 X 가 인용 카드로 그리고, 판정도 그 링크를 인정한다 (`brief.ts` `quotes`) */
   const quote = mission.rules.find((r) => r.check === "quotes")?.params?.post;
   if (quote) lines.push(`https://x.com/i/status/${quote}`);
-  return lines.join("\n");
+  const body = lines.join("\n");
+  const targeted = mission.rules.some((r) => TARGETED_CHECKS.has(r.check ?? ""));
+  if (invite && !targeted && body.length + 1 + X_LINK <= X_LIMIT) return `${body}\n${invite}`;
+  return body;
 }
 
 /** 작성자 기준 인용 · 답글 미션이면 그 규칙의 대상 — 모달이 "이 계정 글을 인용 · 답글" 안내를 그린다 */

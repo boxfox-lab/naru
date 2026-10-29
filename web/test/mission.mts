@@ -170,7 +170,7 @@ ok("참여 · 초대 보상은 평판 모집만", missionAccessProblem("open", s
 ok("구 화면은 참여 보상이 아니라 첫 트윗 미션으로 청구", firstPostTermId(season as any) === 1);
 ok("옛 캠페인은 첫 post 항목", firstPostTermId([{kind: "referral"}, {kind: "post"}] as any) === 1);
 const draft = tweetDraft(INTRO as any, "friend_a", "me");
-ok("트윗 초안에 코드 · 필수 태그 · 초대자", draft.startsWith("NARU-S1") && draft.includes("@narupay_com") && draft.includes("@friend_a"));
+ok("트윗 초안에 코드(앞 세 줄 안) · 필수 태그 · 초대자", draft.split("\n").slice(0, 3).includes("NARU-S1") && draft.includes("@narupay_com") && draft.includes("@friend_a"));
 ok("자기 자신은 초대자로 넣지 않는다", !tweetDraft(INTRO as any, "me", "me").includes("@me"));
 ok("답글 앞 자동 @ 를 뺀다", visibleText("@kachidotxyz @flizyapp 좋아요", [23, 26]) === "좋아요");
 ok("이모지가 있어도 코드 포인트로 자른다", visibleText("@a 🎉 hi", [5, 7]) === "hi");
@@ -530,7 +530,7 @@ console.log("\n[연속 출석 보너스 daily_streak]");
     ok(`초안 ${i + 1} — 280자 안`, [...d].length <= m.TWEET_MAX);
   }
   ok("후보 번호는 돌아간다", m.tweetDraft(withTexts, null, null, 4).startsWith(texts[1]));
-  ok("후보 없으면 옛 초안 그대로", m.tweetDraft(INTRO as any, null, null).startsWith("NARU-S1"));
+  ok("후보 없는 소개 트윗은 기본 본문 다음 코드", m.DEFAULT_TWEET_TEXTS.includes(m.tweetDraft(INTRO as any, null, null).split("\n")[0]) && m.tweetDraft(INTRO as any, null, null).split("\n")[1] === "NARU-S1");
   const a = m.draftTextIndex(withTexts, "alice");
   ok("같은 사람은 같은 후보", a === m.draftTextIndex(withTexts, "ALICE") && a >= 0 && a < 3);
   const spread = new Set(["a", "b", "c", "d", "e", "f", "g", "h"].map((x) => m.draftTextIndex(withTexts, x)));
@@ -635,4 +635,20 @@ console.log("\n✓ 미션 항목 전부 통과");
   const body = m.tweetDraft(withAd, null, null);
   const failed = checkBrief(body, camp, 0).filter((r: any) => !r.pass && r.kind === "must");
   ok("#ad 없이 쓴 글이 판정을 통과한다", failed.length === 0, JSON.stringify(failed));
+}
+
+{
+  console.log("\n본문 없는 소개 트윗도 문장째 채운다 · 초대 링크 (2026-10-29)");
+  const m = await import("../lib/core/mission.js");
+  const intro = {...INTRO, template: "tweet"} as any;
+  const link = "https://narupay.com/naru?ref=alice";
+  const d = m.tweetDraft(intro, null, "alice", 0, link);
+  const lines = d.split("\n");
+  ok("기본 본문이 첫 줄", m.DEFAULT_TWEET_TEXTS.includes(lines[0]), lines[0]);
+  ok("코드가 앞 세 줄 안", lines.slice(0, 3).some((l: string) => l.includes(String(intro.params.code))), d);
+  ok("초대 링크가 마지막 줄", lines.at(-1) === link);
+  ok("후보 셋 — 다른 문구로 바꿀 수 있다", m.draftTexts(intro).length === 3);
+  ok("X 길이 280 안 (링크 23)", d.length - link.length + 23 <= 280, String(d.length));
+  const engage = {...intro, rules: [...INTRO.rules, {id: "e", kind: "must", text: "x", check: "engages_author", params: {authorId: "1", handle: "narupay_com", kinds: ["quote"]}}]} as any;
+  ok("인용 · 답글 미션엔 기본 본문 · 링크 없음", m.draftTexts(engage).length === 0 && !m.tweetDraft(engage, null, "alice", 0, link).includes(link));
 }
