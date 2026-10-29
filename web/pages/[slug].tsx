@@ -299,7 +299,8 @@ function ProjectBody({
     </button>
   ) : null;
   /* 순위표(전체)의 적립자 수 + 1 — 지금 시작하면 몇 번째 멤버인가. 못 읽었으면 안 보인다 */
-  const nextMember = board && !rankUnreadable ? board.total + 1 : null;
+  /* 미션 캠페인은 있는데 그 토큰의 표가 없으면 아직 아무도 적립 전이다 — 첫 멤버 자리다 (새 NPT 로 다시 시작한 직후) */
+  const nextMember = rankUnreadable ? null : board ? board.total + 1 : lead ? 1 : null;
   const rankCard = <RankCard board={board} unreadable={rankUnreadable} status={shown.status} />;
 
   const layout = (headNode: React.ReactNode) => (
