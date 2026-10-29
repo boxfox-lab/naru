@@ -355,9 +355,20 @@ function StateChip({state}: {state: MissionState}) {
           {state.today ? C.todayDone : C.todayOpen}
         </Chip>
       );
+    case "streak":
+      return state.count === null ? null : <StreakStateChip count={state.count} days={state.days} />;
     default:
       return null;
   }
+}
+
+function StreakStateChip({count, days}: {count: number; days: number}) {
+  const S = useT().project.streak;
+  return (
+    <Chip tone="warn" dot>
+      {S.chip(count, days)}
+    </Chip>
+  );
 }
 
 function Body({mission: ref, viewer, state, next}: {mission: MissionRef; viewer: Viewer; state: MissionState; next: MissionRef | null}) {
@@ -389,6 +400,8 @@ function Body({mission: ref, viewer, state, next}: {mission: MissionRef; viewer:
       return <ManualBody id={id} termId={termId} mission={mission} viewer={viewer} />;
     case "daily_checkin":
       return <DailyBody mission={ref} viewer={viewer} state={state} next={next} />;
+    case "daily_streak":
+      return <StreakBody mission={ref} viewer={viewer} state={state} />;
   }
 }
 
@@ -1078,7 +1091,8 @@ function HoldBody({mission: ref, viewer}: {mission: MissionRef; viewer: Viewer})
 
 /**
  * 매일 체크인 (MISSION-GAPS.md B1 · 피그마 N2 · N3).
- * 7칸은 요일이 아니라 **날짜**다 — 첫날부터, 오늘이 끝 칸(점선). 연속 출석은 세지 않는다(보상이 없는 연속을 세면 있는 척이 된다).
+ * 7칸은 요일이 아니라 **날짜**다 — 첫날부터, 오늘이 끝 칸(점선). 연속은 여기서 세지 않는다 — 보상이 걸린 연속은
+ * 연속 보너스 미션(`daily_streak` · `StreakBody`)이 따로 보여 준다. 보상 없는 연속을 세면 있는 척이 된다.
  * 받은 날은 체인 적립 이벤트의 블록 시각에서 온다 (`/api/mission/status` 의 `daily`).
  */
 function DailyBody({mission: ref, viewer, state, next}: {mission: MissionRef; viewer: Viewer; state: MissionState; next: MissionRef | null}) {
@@ -1087,7 +1101,7 @@ function DailyBody({mission: ref, viewer, state, next}: {mission: MissionRef; vi
   const A = t.project.act;
   const id = ref.campaign.onchainId!;
   const {busy, run} = useBusy();
-  const {note, done} = useResult(id, ref.termId, viewer);
+  const {note, setNote, done} = useResult(id, ref.termId, viewer);
   /* 방금 받은 날 — 색인기가 따라잡기 전에도 오늘 칸을 채운다 */
   const [justNow, setJustNow] = useState<string | null>(null);
   const mine = viewer.status?.session ? viewer.status.campaigns?.[id] : undefined;
@@ -1142,7 +1156,11 @@ function DailyBody({mission: ref, viewer, state, next}: {mission: MissionRef; vi
             onClick={() =>
               run(async () => {
                 const r = await claimDailyMission({campaignId: id, termId: ref.termId});
-                if (done(r)) setJustNow(r.day ?? today);
+                if (!done(r)) return;
+                setJustNow(r.day ?? today);
+                /* 연속 보너스가 같이 적립됐으면 한 줄 더 */
+                const bonus = r.streak?.find((s) => s.status === "paid");
+                if (bonus?.days) setNote({ok: true, text: `${isV2(id) ? A.accruedNote : A.paid} ${t.project.streak.paid(bonus.days)}`});
               })
             }
           >
@@ -1150,6 +1168,42 @@ function DailyBody({mission: ref, viewer, state, next}: {mission: MissionRef; vi
           </button>
         )}
       </Foot>
+    </>
+  );
+}
+
+/**
+ * 연속 출석 보너스 — 따로 누르는 버튼이 없다. 체크인을 누르는 순간 서버가 연속 일수를 세서 같이 적립한다 (`payStreaks`).
+ * 여기서는 진척과 체크인으로 가는 길만 보인다. 진척을 못 읽었으면 숫자를 지어내지 않는다.
+ */
+function StreakBody({mission: ref, viewer, state}: {mission: MissionRef; viewer: Viewer; state: MissionState}) {
+  const S = useT().project.streak;
+  const mission = ref.term.mission!;
+  const days = Number(mission.params.days);
+  const source = Number(mission.params.source);
+  const daily: MissionRef = {campaign: ref.campaign, term: ref.campaign.terms[source], termId: source, group: [source]};
+  const count = state.kind === "streak" ? state.count : null;
+  return (
+    <>
+      <Section title={S.title(days)} hint={count === null ? undefined : S.progress(count, days)}>
+        {count === null ? (
+          viewer.status?.session ? <p className="text-[13px] text-muted">{S.unknown}</p> : null
+        ) : (
+          <ol className="flex gap-1.5 rounded-[18px] bg-surface-2 px-3 py-4" aria-label={S.progress(count, days)}>
+            {Array.from({length: days}, (_, i) => (
+              <li key={i} className={cx("h-2.5 flex-1 rounded-full", i < count ? "bg-lantern" : "bg-surface")} />
+            ))}
+          </ol>
+        )}
+        <p className="mt-3 text-[13px] text-muted">{S.note}</p>
+      </Section>
+      {daily.term?.mission ? (
+        <Foot>
+          <button className={PRIMARY} onClick={() => viewer.open(missionKey(daily))}>
+            {S.goCheckIn}
+          </button>
+        </Foot>
+      ) : null}
     </>
   );
 }

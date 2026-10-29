@@ -341,6 +341,8 @@ export interface MissionStatusResponse {
       invites?: {handle: string | null; termId: number; at: number}[] | null;
       /** 매일 체크인 항목 → 받은 날(`YYYYMMDD`, 한국 시간) */
       daily?: Record<number, string[]>;
+      /** 연속 보너스 항목 → 지금 연속 진척. 못 읽었으면 그 항목이 없다 */
+      streak?: Record<number, {run: number; count: number; left: number; checkedToday: boolean}>;
     }
   >;
   /** v2: 토큰별 받을 수 있는 잔고 (최소 단위 문자열). 못 읽었으면 raw 가 null */
@@ -404,7 +406,7 @@ export function claimHoldMission(args: {campaignId: number; termId: number}) {
 
 /** 매일 체크인 (MISSION-GAPS.md B1). `day` 는 한국 시간 날짜 `YYYYMMDD` */
 export function claimDailyMission(args: {campaignId: number; termId: number}) {
-  return post<{status: string; code?: string; day?: string}>("/api/mission/daily", args);
+  return post<{status: string; code?: string; day?: string; streak?: {status: string; termId: number; days?: number}[]}>("/api/mission/daily", args);
 }
 
 /** 퀴즈 청구. 틀리면 `left` 에 남은 시도 횟수 */

@@ -423,6 +423,52 @@ console.log("\n[매일 체크인 · 초대 상한 (MISSION-GAPS.md B1 · D1)]");
   ok("받은 적 있는 사람은 체크인이 먼저", back[0].termId === 0);
 }
 
+console.log("\n[연속 출석 보너스 daily_streak]");
+{
+  const {shiftDay, streakDue, streakLength, streakFromDays, streakProgress} = await import("../lib/core/mission.js");
+  const {draftToTerm, draftProblem, seasonCampaign, seasonProblem} = await import("../lib/core/catalog.js");
+  const NO = {tags: () => "", code: () => "", disclosure: "", noPromise: "", reply: () => "", quote: () => ""};
+  ok("날짜를 앞뒤로 민다 (달 · 해 넘김)", shiftDay("20261101", -1) === "20261031" && shiftDay("20261231", 1) === "20270101");
+
+  const daysFrom = (end: string, n: number) => Array.from({length: n}, (_, i) => shiftDay(end, -i));
+  const set = (xs: string[]) => async (d: string) => xs.includes(d);
+  const T = "20261110";
+  ok("연속 일수 — 끊긴 데서 멈춘다", (await streakLength(T, set([T, shiftDay(T, -1), shiftDay(T, -3)]), 30)) === 2);
+  ok("연속 일수 — max 까지만 센다", (await streakLength(T, set(daysFrom(T, 20)), 7)) === 7);
+  ok("7일 연속이면 오늘 준다", await streakDue(T, 7, set(daysFrom(T, 7)), set([])));
+  ok("6일 연속이면 아직", !(await streakDue(T, 7, set(daysFrom(T, 6)), set([]))));
+  ok("8일째는 안 준다 (어제 받았다)", !(await streakDue(T, 7, set(daysFrom(T, 8)), set([shiftDay(T, -1)]))));
+  ok("14일째는 다시 준다 (7일 전 받았다)", await streakDue(T, 7, set(daysFrom(T, 14)), set([shiftDay(T, -7)])));
+  ok("어제 보너스 적립이 실패했으면 오늘 준다 (8일 연속 · 보너스 없음)", await streakDue(T, 7, set(daysFrom(T, 8)), set([])));
+  ok("보너스 읽기 실패는 던진다 (두 번 주지 않게)", await streakDue(T, 7, set(daysFrom(T, 7)), async () => { throw new Error("rpc"); }).then(() => false, () => true));
+
+  ok("진척: 3일 연속 · 보너스 없음 → 3/7", JSON.stringify(streakProgress(3, null, 7)) === JSON.stringify({count: 3, left: 4}));
+  ok("진척: 보너스 받은 날은 0 부터", streakProgress(7, 0, 7).count === 0);
+  ok("진척: 9일 연속 · 2일 전 보너스 → 2", streakProgress(7, 2, 7).count === 2);
+  const y = shiftDay(T, -1);
+  const fromDays = streakFromDays(daysFrom(y, 3), [], 7, T);
+  ok("날짜로 센 진척: 오늘 아직이면 어제까지 이어진 연속", fromDays.run === 3 && fromDays.count === 3 && !fromDays.checkedToday);
+  ok("날짜로 센 진척: 이틀 거르면 0", streakFromDays([shiftDay(T, -2)], [], 7, T).run === 0);
+  ok("날짜로 센 진척: 오늘 보너스 받았으면 0/7", streakFromDays(daysFrom(T, 7), [T], 7, T).count === 0);
+
+  const daily = draftToTerm({template: "daily_checkin", reward: 100, slots: 900, days: 28, dailyCap: 0}, 0, NO);
+  const streak = draftToTerm({template: "daily_streak", reward: 1000, slots: 400, days: 7, source: 0, perPerson: 4}, 1, NO);
+  ok("보너스 항목 — 1인 상한 · 미션 값", streak.perPerson === 4 && streak.mission?.params.days === 7 && streak.mission?.params.source === 0);
+  ok("보너스 미션 검사 통과", missionProblem(streak.mission!) === null && missionTermsProblem([daily, streak]) === null);
+  ok("기준이 체크인이 아니면 막는다", missionTermsProblem([{...daily, mission: {template: "join", params: {}, rules: []}, perPerson: 1}, streak]) !== null);
+  ok("기준이 자기 자신이면 막는다", missionTermsProblem([daily, {...streak, mission: {...streak.mission!, params: {source: 1, days: 7}}}]) !== null);
+  ok("연속 일수 1 · 31 은 막는다", missionProblem({...streak.mission!, params: {source: 0, days: 1}}) !== null && missionProblem({...streak.mission!, params: {source: 0, days: 31}}) !== null);
+  ok("1인 상한 0(무제한)은 막는다", missionTermsProblem([daily, {...streak, perPerson: 0}]) !== null);
+  ok("보너스는 평판 모집이어야 한다", missionAccessProblem("open", [streak]) !== null);
+  ok("초안 검사 — 연속 일수", draftProblem({template: "daily_streak", reward: 1000, slots: 400, days: 1, source: 0, perPerson: 4}) === "streak_days");
+  const drafts = [
+    {template: "daily_checkin" as const, reward: 100, slots: 900, days: 28, dailyCap: 0},
+    {template: "daily_streak" as const, reward: 1000, slots: 400, days: 7, source: 0, perPerson: 4},
+  ];
+  const s = seasonCampaign({brand: "B", title: "T", token: {symbol: "NPT", address: "0x" + "ab".repeat(20), decimals: 18}, days: 28, minFollowers: 10, copy: NO, drafts});
+  ok("체크인 + 보너스 캠페인이 예치 검사를 통과", seasonProblem(s, drafts) === null, String(seasonProblem(s, drafts)));
+}
+
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);
   process.exit(1);

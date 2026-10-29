@@ -14,7 +14,8 @@ import {TELEGRAM_USER_PLATFORM} from "@/lib/server/telegram";
 import {DISCORD_USER_PLATFORM} from "@/lib/server/discord";
 import {fetchEarnedFor, fetchProgress, INDEXER_ENABLED} from "@/lib/server/indexer";
 import {blockTime} from "@/lib/chain";
-import {dailyKey} from "@/lib/core/mission";
+import {dailyKey, streakFromDays} from "@/lib/core/mission";
+import {readStreak} from "@/lib/server/streak";
 import {sources} from "@/lib/server/campaignCache";
 
 /**
@@ -40,6 +41,11 @@ export interface CampaignStatus {
    * 못 읽었으면 그 항목이 없다 — 화면은 받은 건수만 보여 준다
    */
   daily?: Record<number, string[]>;
+  /**
+   * 연속 보너스 항목 번호 → 지금 연속 진척. `count` 는 다음 보너스까지 쌓인 날, `left` 는 남은 날.
+   * 못 읽었으면 그 항목이 없다 — 화면은 진척 없이 설명만 보여 준다 (진척을 지어내지 않는다)
+   */
+  streak?: Record<number, {run: number; count: number; left: number; checkedToday: boolean}>;
 }
 
 export interface InviteRow {
@@ -133,6 +139,23 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
             status.daily = {...status.daily, [termId]: rows.map((r) => dailyKey(blockTime(r.blockNumber) * 1000))};
           } catch {
             /* 못 읽으면 날짜 없이 — 받은 건수는 위에서 따로 왔다 */
+          }
+        }
+        if (mission?.template === "daily_streak" && isV2(id)) {
+          const days = Number(mission.params.days);
+          const source = Number(mission.params.source);
+          const today = dailyKey(Date.now());
+          try {
+            if (!INDEXER_ENABLED) throw new Error("no indexer");
+            /* 색인기 날짜로 센다 — RPC 0번. 방금 체크인했으면(`fresh`) 색인 틱 전이라 체인으로 */
+            if (freshFor(id)) throw new Error("fresh");
+            const rows = (earned ??= await fetchEarnedFor(id, who, true));
+            const day = (r: {blockNumber: Parameters<typeof blockTime>[0]}) => dailyKey(blockTime(r.blockNumber) * 1000);
+            const progress = streakFromDays(rows.filter((r) => r.termId === source).map(day), rows.filter((r) => r.termId === termId).map(day), days, today);
+            status.streak = {...status.streak, [termId]: progress};
+          } catch {
+            const progress = await readStreak(chain, who, days, today);
+            if (progress) status.streak = {...status.streak, [termId]: progress};
           }
         }
         if (mission?.template === "referral") {

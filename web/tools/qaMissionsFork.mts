@@ -96,6 +96,8 @@ const drafts: any[] = [
   {template: "onchain_tx", reward: 20, slots: 10, perPerson: 1, to: NPT, since: now - 60, chain: 91342, event: "Transfer(address,address,uint256)", spendToken: NPT, spendRaw: "3"},
   /* 6 매일 체크인 — 하루 1명까지(서버) · 1인 최대 7일(체인) */
   {template: "daily_checkin", reward: 10, slots: 20, days: 7, dailyCap: 1},
+  /* 7 연속 보너스 — 체크인(6) 2일 연속마다 5 · 1인 최대 3번 */
+  {template: "daily_streak", reward: 5, slots: 10, days: 2, source: 6, perPerson: 3},
 ];
 const season = seasonCampaign({brand: "QA", title: "QA missions", token: {symbol: "NPT", address: NPT, decimals: 18}, days: 7, minFollowers: 0, drafts, copy: COPY});
 check("카탈로그 시즌 검사 통과", seasonProblem(season, drafts) === null, String(seasonProblem(season, drafts)));
@@ -221,8 +223,19 @@ const realNow = Date.now;
 Date.now = () => realNow() + 86_400_000;
 r = await daily(B.address);
 check("체크인: 다음 날 B → 적립", r.status === "paid", `${r.status} ${r.code ?? ""}`);
+check("연속 보너스: B 는 첫날을 못 했으니 아직", !(r.streak ?? []).some((s: any) => s.status === "paid"), JSON.stringify(r.streak));
 r = await daily(A.address);
 check("체크인: 다음 날 A → 그날 자리도 찼다", r.code === "daily_full", r.code);
+/* 사흘째 B — 이틀 연속(둘째 날 · 사흘째) → 보너스 */
+Date.now = () => realNow() + 2 * 86_400_000;
+r = await daily(B.address);
+check("체크인: 사흘째 B → 적립", r.status === "paid", `${r.status} ${r.code ?? ""}`);
+check("연속 보너스: B 2일 연속 → 같이 적립", (r.streak ?? []).some((s: any) => s.status === "paid" && s.termId === 7), JSON.stringify(r.streak));
+check(
+  "연속 보너스: 체인에 streak:<지갑>:<날> 이 남았다",
+  await onchain.readWorkUsed(cid, (await import("viem")).keccak256((await import("viem")).toHex(`streak:${B.address.toLowerCase()}:${(await import("../lib/core/mission")).dailyKey(Date.now())}`))),
+);
+check("연속 보너스: B 받은 건수 1", (await onchain.readUnitsClaimed(cid, 7, B.address)) === 1);
 Date.now = realNow;
 check("체크인: 체인에 daily:<지갑>:<날> 이 남았다", await onchain.readWorkUsed(cid, (await import("viem")).keccak256((await import("viem")).toHex(`daily:${A.address.toLowerCase()}:${(await import("../lib/core/mission")).dailyKey(Date.now())}`))));
 

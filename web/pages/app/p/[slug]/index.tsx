@@ -304,6 +304,7 @@ function SeasonPanel({
   const token = resolveToken(c.token, c.tokenRate);
   const isMission = c.terms.some((x) => x.mission);
   const tweetSources = c.terms.flatMap((x, i): [number, string][] => (x.mission?.template === "tweet" ? [[i, t.project.template.tweet]] : []));
+  const dailySources = c.terms.flatMap((x, i): [number, string][] => (x.mission?.template === "daily_checkin" ? [[i, t.project.template.daily_checkin]] : []));
   const manual = c.terms.findIndex((x) => x.mission?.template === "manual");
   const refundAt = st.end + c.claimGraceDays * 86_400_000;
   const date = (ms: number) => {
@@ -477,7 +478,7 @@ function SeasonPanel({
         <div className="mt-4">
           {adding ? (
             <div className="space-y-3">
-              <MissionEditor draft={adding} onChange={setAdding} onRemove={() => setAdding(null)} tweetSources={tweetSources} />
+              <MissionEditor draft={adding} onChange={setAdding} onRemove={() => setAdding(null)} tweetSources={tweetSources} dailySources={dailySources} />
               <Button size="sm" disabled={busy} onClick={() => void addMission(adding)}>
                 {busy ? A.saving : A.addMission}
               </Button>
@@ -491,7 +492,10 @@ function SeasonPanel({
                   onPick={(tpl) => {
                     const d = emptyDraft(tpl, tweetSources[0]?.[0] ?? 0);
                     /* 진행 중에 넣는 매일 체크인은 남은 날만큼 */
-                    setAdding(d.template === "daily_checkin" ? {...d, days: Math.max(1, st.daysLeft)} : d);
+                    if (d.template === "daily_checkin") return setAdding({...d, days: Math.max(1, st.daysLeft)});
+                    /* 연속 보너스 — 첫 체크인 항목 기준, 남은 날 안에 받을 수 있는 만큼 */
+                    if (d.template === "daily_streak") return setAdding({...d, source: dailySources[0]?.[0] ?? 0, perPerson: Math.max(1, Math.floor(st.daysLeft / d.days))});
+                    setAdding(d);
                   }}
                 />
               </div>

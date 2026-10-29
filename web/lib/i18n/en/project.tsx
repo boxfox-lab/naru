@@ -26,6 +26,7 @@ export const project: Dict["project"] = {
     farcaster: "Farcaster",
     discord_join: "Join the Discord server",
     daily_checkin: "Daily check-in",
+    daily_streak: "Streak bonus",
   },
   cardDesc: {
     tweet: "Post the tweet with the required text.",
@@ -40,6 +41,7 @@ export const project: Dict["project"] = {
     farcaster: "Cast with the required text.",
     discord_join: "Join the official Discord server.",
     daily_checkin: "Tap once a day. It reopens at midnight Korea time.",
+    daily_streak: "Check in several days in a row to earn a bonus.",
   },
   grade: {
     tweet: "Judged from the public post",
@@ -54,8 +56,20 @@ export const project: Dict["project"] = {
     farcaster: "Judged from Farcaster's signed public records (anyone can re-check)",
     discord_join: "The NARU bot checks the server roster (not a public record)",
     daily_checkin: "The NARU server checks the date (the chain blocks a second claim per day)",
+    daily_streak: "Counts consecutive days from the on-chain check-in record",
   },
   fcAction: {follow: "Follow", recast: "Recast", reply: "Reply"},
+  /** Streak bonus (`daily_streak`) — card · modal · right after a check-in */
+  streak: {
+    sub: (days: number) => `Every ${days} days in a row`,
+    chip: (count: number, days: number) => `Streak ${count}/${days}`,
+    title: (days: number) => `${days} check-ins in a row`,
+    progress: (count: number, days: number) => `Day ${count} now · ${days - count} more to the next bonus`,
+    unknown: "We couldn't read your streak right now. You can still check in.",
+    note: "The bonus is added the moment you check in. Miss a day and the count starts again from 1.",
+    goCheckIn: "Go to check-in",
+    paid: (days: number) => `Your ${days}-day streak bonus was added too.`,
+  },
   referralKeep: {
     title: "Friend keep bonus",
     desc: "Earn again when your invited friend keeps their post.",
@@ -201,6 +215,7 @@ export const project: Dict["project"] = {
         telegram_join: "NARU bot checks the member list",
         discord_join: "NARU bot checks the member list",
         daily_checkin: "NARU server checks the date",
+        daily_streak: "On-chain check-in record",
         quiz: "NARU server checks the answers",
         manual: "The project checks directly",
       },
@@ -331,6 +346,12 @@ export const project: Dict["project"] = {
       dcGuild: "Server ID",
       dcFound: (name: string) => `Found · ${name}`,
       dcUrl: "Invite link for participants (discord.gg/… · set to never expire)",
+      streak: {
+        days: "Days in a row",
+        perPerson: "Max bonuses per person",
+        noSource: "Add a daily check-in mission first.",
+        how: (days: number, n: number) => `Pays once every ${days} check-ins in a row (day ${days}, day ${days * 2}, …). Up to ${n} per person. Fixed once funded.`,
+      },
     },
     rule: {
       tags: (handles: string[], min: number) => `Tag at least ${min} of ${handles.join(", ")}`,
@@ -344,6 +365,7 @@ export const project: Dict["project"] = {
       title: "Name the campaign.",
       daily_days: "Daily check-in days are 1–90.",
       daily_cap: "The daily limit is a whole number, 0 or more (0 means no limit).",
+      streak_days: "Days in a row must be 2–30.",
       referral_cap: "Max invites per person is 0–10,000.",
       tg_chat: "Pick a Telegram group.",
       tg_not_admin: "Make the NARU bot an admin of that group, then load the groups again. Without admin, joins aren't credited the moment they happen.",
