@@ -77,74 +77,79 @@ const provider: EthereumProvider = {
 /* ─────────────────────────── 9주 ─────────────────────────── */
 
 type Week = {tweet: string[]} | {quiz: string[]; env: string};
+/* 퀴즈 문항도 Gemini(Pro)가 주마다 따로 다듬었다 — 정답 위치 · 사실관계는 고정하고 표현만 (2026-10-29) */
 
-/* 본문은 두 줄 · 220자 안. 코드 · @narupay_com · #ad 는 초안이 붙인다 (`tweetDraft`) */
+/*
+ * 본문은 두 줄 · 220자 안. 코드 · @narupay_com · #ad 는 초안이 붙인다 (`tweetDraft`).
+ * 유저가 자기 계정에 올리는 글이라 유저 목소리로 쓴다 — Gemini(Pro)가 주마다 따로 쓰고 사실과 다른 것을 걸렀다 (2026-10-29).
+ * 트윗에 초대 링크는 안 붙는다 — "링크 타고 와" 류는 쓰지 않는다
+ */
 const WEEKS: Week[] = [
   /* W1 11/2 */ {
     tweet: [
-      "GIWA에서 미션 하면 NPT가 바로 체인에 적립되는 NARU 해 보는 중. 매일 체크인만 해도 쌓인다 👀",
-      "성과가 확인된 만큼만 에스크로에서 나가는 광고 프로토콜 NARU. 미션 몇 개 해 봤는데 적립이 바로 온체인에 찍힌다",
-      "Trying NARU on GIWA — missions pay out on-chain as soon as they're verified.",
+      "나루 출석체크 미션 완료. 처음 적립하니까 내 참여 번호도 바로 나오네. 이번 주는 일단 7일 연속 출석부터 채워봐야지.",
+      "업비트 기와 체인 테스트넷 써보는 중. 나루에서 미션 깨고 포인트 받는 과정이 지갑 서명 한 번으로 끝나서 편하네 ⚡",
+      "First week of NARU missions done. Weekly leaderboard resets on Monday KST, so just getting the daily check-ins out of the way ⏰",
     ],
   },
   /* W2 11/9 */ {
     env: "QUIZ_W2",
     quiz: [
-      "NARU 체크인 날짜는 언제 바뀌나요? When does the check-in day change? A) UTC 정오 Noon UTC B) 한국 시간 0시 Midnight KST C) 매주 월요일 Every Monday",
-      "연속 출석 보너스는 며칠 연속마다? Streak bonus every how many days? A) 7일 7 days B) 3일 3 days C) 30일 30 days",
-      "NARU 순위는 무엇으로 세나요? What does the NARU ranking count? A) 지갑 잔고 Wallet balance B) 팔로워 수 Followers C) 체인 적립 기록 On-chain rewards",
+      "하루 한 번 NARU 체크인, 기준 시간은 언제일까요? When does the daily check-in reset? A) UTC 정오 12 PM UTC B) 한국 시간 자정 Midnight KST C) 매주 월요일 Every Monday",
+      "꾸준히 출석하면 받는 보너스! 며칠 연속으로 찍어야 할까요? How many days in a row do you need for a streak bonus? A) 7일 7 days B) 3일 3 days C) 30일 30 days",
+      "내 NARU 랭킹을 올리려면 뭐가 필요할까요? What actually counts for your NARU ranking? A) 지갑 잔고 Wallet balance B) 팔로워 수 Followers C) 온체인 적립 기록 On-chain rewards",
     ],
   },
   /* W3 11/16 */ {
     tweet: [
-      "NARU 7일 연속 체크인하면 보너스. 이번 주 순위는 월요일마다 새로 센다",
-      "NARU 미션 하는 중. 몇 번째 멤버인지도 체인 기록으로 남는다",
-      "NARU's weekly leaderboard resets every Monday. Late joiners can still top the week.",
+      "나루 미션 깨고 NPT 모으는 중.\n주간 랭킹 매주 리셋이라 늦게 시작해도 순위 노려볼 만함 👀",
+      "기와 테스트넷 나루 미션 딸깍 완료.\n7일 연속 출석 보너스 받으려고 매일 누르는 중",
+      "Just finished my NARU missions for today.\nKeeping up the 7-day streak for those extra NPT points 🫡",
     ],
   },
   /* W4 11/23 */ {
     env: "QUIZ_W4",
     quiz: [
-      "광고주 예산은 먼저 어디로 가나요? Where does an advertiser's budget go first? A) 에스크로 컨트랙트 Escrow contract B) 크리에이터 지갑 Creator wallet C) NARU 계좌 NARU's bank",
-      "친구 초대 보상은 언제 적립되나요? When is the invite reward earned? A) 친구가 가입하면 Friend signs up B) 매주 자동 Weekly C) 친구 소개 글이 확인되면 Friend's post verified",
-      "게시 유지 보너스는 글이 며칠 남아 있어야 하나요? How long must the post stay up? A) 1일 1 day B) 7일 7 days C) 30일 30 days",
+      "광고주가 쏜 예산, 제일 먼저 어디에 안전하게 보관될까요? Where is the advertiser's budget stored first? A) 에스크로 컨트랙트 Escrow smart contract B) 크리에이터 지갑 Creator's wallet C) 나루 재단 계좌 NARU's bank account",
+      "친구 초대 보상은 언제쯤 적립될까요? When exactly do you get the invite reward? A) 친구가 가입하자마자 As soon as they sign up B) 매주 정해진 요일에 Every week automatically C) 친구의 소개 글이 확인될 때 When their post is verified",
+      "보너스를 받으려면 작성한 글을 며칠 동안 유지해야 할까요? How long must your post stay up for the bonus? A) 하루면 충분 1 day B) 딱 일주일 7 days C) 한 달 내내 30 days",
     ],
   },
   /* W5 11/30 */ {
     tweet: [
-      "NARU 미션 같이 하자. 친구가 소개 글을 올리면 초대한 사람도 적립된다",
-      "가입만 하면 주는 초대 보상이 아니라, 친구가 실제로 글을 올렸을 때 적립되는 구조. NARU",
-      "Invite rewards on NARU count only when your friend actually posts.",
+      "기와 테스트넷에 있는 나루에서 포인트 모으는 중. 가입하고 첫 트윗 하나 남기면 같이 포인트 받는데, 할 사람?",
+      "나루 미션 출석체크 같이 돌릴 분 구함🙋‍♂️ 그냥 가입만 하면 안 되고 글 하나 써야 미션 인정됨.",
+      "Anyone doing NARU points? Sign up and drop a tweet to complete the invite mission. Let's stack points together🤝",
     ],
   },
   /* W6 12/7 */ {
     env: "QUIZ_W6",
     quiz: [
-      "GIWA 는 어떤 체인인가요? What kind of chain is GIWA? A) 이더리움 레이어2 Ethereum L2 B) 비트코인 사이드체인 Bitcoin sidechain C) 독자 레이어1 Standalone L1",
-      "NARU 가 지금 돌아가는 네트워크는? Which network is NARU on now? A) Solana Devnet B) BNB Testnet C) GIWA Sepolia",
-      "NARU 적립 증명은 무엇으로 남나요? How is a NARU reward proven? A) 이메일 Email B) PDF 영수증 PDF receipt C) EAS 어테스테이션 EAS attestation",
+      "GIWA 체인의 정체는 무엇일까요? What exactly is the GIWA chain? A) 이더리움 레이어2 Ethereum L2 B) 비트코인 사이드체인 Bitcoin sidechain C) 독자 레이어1 Standalone L1",
+      "NARU는 지금 어느 네트워크에서 쌩쌩 돌아가고 있을까요? Which network is NARU running on right now? A) 솔라나 데브넷 Solana Devnet B) BNB 테스트넷 BNB Testnet C) GIWA 테스트넷 GIWA Sepolia",
+      "미션 완료! 내 NARU 포인트 적립은 무엇으로 증명될까요? How is your NARU reward proven? A) 이메일 안내 Email B) PDF 영수증 PDF receipt C) EAS 어테스테이션 EAS attestation",
     ],
   },
   /* W7 12/14 */ {
     tweet: [
-      "광고비가 먼저 에스크로에 예치되고, 성과가 확인된 만큼만 나간다. NARU의 구조",
-      "NARU 적립은 서버 숫자가 아니라 GIWA 체인 기록. 누구나 다시 계산할 수 있다",
-      "On NARU, ad budgets sit in escrow and pay out only for verified results.",
+      "NPT 포인트 적립이 그냥 서버 DB 쪼가리가 아니라 온체인에 남는 거였네. 나중에 말 바꿀 일은 없겠다.",
+      "광고비 에스크로에 먼저 박아두고 시작하는 거 신선하네. 성과 나온 만큼만 가져가는 구조라 깔끔한 듯.",
+      "Locking ad budgets in an escrow contract first makes so much sense. You only get paid for actual performance.",
     ],
   },
   /* W8 12/21 */ {
     env: "QUIZ_W8",
     quiz: [
-      "적립된 NPT 는 어떻게 받나요? How do you claim earned NPT? A) 고객센터 신청 Support ticket B) 받을 수 없음 You can't C) 서명 한 번 One signature",
-      "받을 때 가스는 누가 내나요? Who pays gas when claiming? A) 내가 You B) NARU 가 대신 NARU does C) 광고주 The advertiser",
-      "캠페인이 끝나면 이미 적립된 NPT 는? After a campaign ends, earned NPT is? A) 그대로 받을 수 있다 Still claimable B) 사라진다 Gone C) 절반만 Half",
+      "열심히 모은 NPT는 어떻게 받을까요? How do you claim your earned NPT? A) 고객센터에 문의 Email support B) 테스트넷이라 수령 불가 Not claimable on testnet C) 지갑 서명 한 번으로 쓱! Just one wallet signature",
+      "NPT를 받을 때 발생하는 가스비는 누가 낼까요? Who pays the gas fee for claiming? A) 내 지갑의 이더리움 My ETH B) NARU가 쿨하게 대납 NARU covers it C) 미션을 만든 광고주 The ad sponsor",
+      "캠페인이 끝난 뒤, 안 찾아간 NPT는 어떻게 될까요? What happens to unclaimed NPT after a campaign ends? A) 언제든 그대로 수령 가능 Fully claimable anytime B) 즉시 영구 소각 Burned permanently C) 절반만 Only half",
     ],
   },
   /* W9 12/28 */ {
     tweet: [
-      "올해 GIWA에서 해 본 것 중 하나: NARU 미션. 내년에도 이어 간다",
-      "연말에도 NARU 체크인 이어 가는 중. 적립 내역은 전부 체인에 남아 있다",
-      "Wrapping up the year with NARU missions on GIWA. Every reward is on-chain.",
+      "올해 마지막 주도 나루 출석체크로 마무리. 내 번호 계속 들고 가본다 🫡",
+      "다들 연말 잘 보내십쇼. 저는 오늘도 트잭 찍고 포인트 쌓고 자러 갑니다 🏃",
+      "Wrapping up the year but the daily check-in routine doesn't stop. Still repping my original member number 🤝",
     ],
   },
 ];
@@ -186,7 +191,14 @@ const meta = metas?.filter((m) => metaVerified(m, onchain)).at(-1);
 if (!meta) throw new Error(`#${CAMPAIGN} 의 맞는 메타가 없다`);
 if (onchain.brand.toLowerCase() !== account.address.toLowerCase()) throw new Error(`광고주(${onchain.brand})의 키가 아니다`);
 const base: Campaign = {...campaignFromChain(onchain, meta), tokenAddress: meta.tokenAddress};
-if (base.terms.length !== BASE_TERMS) throw new Error(`항목이 ${base.terms.length}개다 — ${BASE_TERMS}개일 때만 붙인다. 이미 붙였나?`);
+/*
+ * 이어 붙이기 — 메타는 이미 올라갔는데 체인 추가가 중간에 멈춘 경우 (2026-10-29 실제로 13번째에서 멈췄다).
+ * 다시 돌리면 퀴즈 답을 새로 잠가 해시가 바뀐다 → 이미 올린 메타 · 붙은 항목과 어긋나 판정이 안 된다.
+ * 그래서 메타에 실린 답 해시를 그대로 쓰고, 다시 만든 미션 해시가 메타 · 체인과 같은지 확인한 뒤 남은 것만 붙인다
+ */
+const RESUME = base.terms.length > BASE_TERMS;
+if (RESUME && meta.terms.length !== BASE_TERMS + WEEKS.length) throw new Error(`이어 붙이기인데 메타 항목이 ${meta.terms.length}개다`);
+if (!RESUME && base.terms.length !== BASE_TERMS) throw new Error(`항목이 ${base.terms.length}개다 — ${BASE_TERMS}개일 때만 붙인다`);
 const deadline = Math.floor(onchain.deadline);
 
 const drafts: MissionDraft[] = [];
@@ -210,11 +222,20 @@ for (const [i, w] of WEEKS.entries()) {
       closesAt,
     });
   } else {
-    drafts.push({template: "quiz", reward: REWARD, slots: SLOTS, questions: w.quiz, answerHash: await lock(w.env, w.quiz.length), opensAt, closesAt});
+    drafts.push({template: "quiz", reward: REWARD, slots: SLOTS, questions: w.quiz, answerHash: RESUME ? String(meta.terms[BASE_TERMS + i].mission?.params.answerHash ?? "") : await lock(w.env, w.quiz.length), opensAt, closesAt});
   }
 }
 
 const additions = drafts.map((d, i) => draftToTerm(d, BASE_TERMS + i, ko.project.admin.rule));
+if (RESUME) {
+  for (const [i, t] of additions.entries()) {
+    const want = meta.terms[BASE_TERMS + i].mission;
+    if (!want || missionHash(t.mission!) !== missionHash(want)) throw new Error(`W${i + 1}: 다시 만든 미션이 메타와 다르다 — 이어 붙이면 판정이 안 된다`);
+    const onchainTerm = onchain.terms[BASE_TERMS + i];
+    if (onchainTerm && onchainTerm.briefHash.toLowerCase() !== missionHash(want).toLowerCase()) throw new Error(`W${i + 1}: 체인에 붙은 항목 해시가 메타와 다르다`);
+  }
+  console.log(`이어 붙이기 — 체인 ${base.terms.length}개 · 메타 ${meta.terms.length}개, 해시 일치 확인`);
+}
 const all = [...base.terms, ...additions];
 const problem = missionTermsProblem(all) ?? missionAccessProblem(base.access, all);
 if (problem) throw new Error(`미션 검사 실패: ${problem}`);
@@ -231,7 +252,7 @@ for (const [i, t] of additions.entries()) {
     }
   }
 }
-const need = additions.reduce((s, t) => s + t.budget, 0);
+const need = additions.slice(base.terms.length - BASE_TERMS).reduce((s, t) => s + t.budget, 0);
 console.log(`추가 예치 ${need.toLocaleString()} NPT`);
 if (DRY) process.exit(0);
 
@@ -245,7 +266,7 @@ if (have < want) {
   console.log(`NPT 발행 · tx ${hash}`);
 }
 
-if (process.env.SKIP_META) {
+if (process.env.SKIP_META || RESUME) {
   console.log("메타    건너뜀 (SKIP_META)");
 } else {
   const published = await publishCampaignMeta(provider, account.address, {...base, terms: all}, CAMPAIGN);
@@ -253,8 +274,10 @@ if (process.env.SKIP_META) {
   console.log(`메타    tx ${published.txHash}`);
 }
 
-let current = base;
-for (const term of additions) {
+/* 이어 붙이기면 이미 붙은 것은 건너뛴다. 항목 수는 체인을 다시 읽어 맞춘다 — 직전 tx 가 RPC 에 늦게 보이면 STALE 로 멈춘다 */
+let current: Campaign = RESUME ? {...base, terms: [...base.terms.slice(0, BASE_TERMS), ...additions.slice(0, base.terms.length - BASE_TERMS)]} : base;
+for (const term of additions.slice(current.terms.length - BASE_TERMS)) {
+  await new Promise((r) => setTimeout(r, 3_000));
   const r = await addMissionTerm(provider, account.address, current, term);
   if (!r.ok) throw new Error(`항목 ${current.terms.length} 추가 실패: ${r.error} — 메타는 이미 올라가 있다. 남은 항목은 SKIP_META=1 로 다시 (BASE_TERMS 를 맞춰서)`);
   console.log(`항목 ${current.terms.length} 추가 · tx ${r.txHash}`);
