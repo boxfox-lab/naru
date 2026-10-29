@@ -1,7 +1,7 @@
 import {decodeAbiParameters, encodeAbiParameters, hexToString, type Hex} from "viem";
 import type {Access, BriefRule, Campaign, Eligibility, Mission, Term, TermKind, Trust} from "@/lib/core/types";
 import {computeBriefHash} from "@/lib/core/brief";
-import {RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
+import {displaySymbol, RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
 import {missionHash, missionProblem} from "@/lib/core/mission";
 
 /**
@@ -307,7 +307,7 @@ export function campaignFromChain(chain: ChainCampaign, meta: CampaignMeta): Cam
     site: meta.site,
     why: meta.why,
     wanted: meta.wanted,
-    token: meta.token,
+    token: displaySymbol(chain.token, meta.token),
     tokenAddress: meta.tokenAddress,
     chainToken: chain.token,
     tokenDecimals: dec,

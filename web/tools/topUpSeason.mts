@@ -14,7 +14,7 @@
  */
 import {createPublicClient, createWalletClient, encodeFunctionData, formatUnits, http, parseAbi} from "viem";
 import {privateKeyToAccount} from "viem/accounts";
-import {ESCROW_V2_ADDRESS, GIWA_SEPOLIA, isV2} from "../lib/chain";
+import {ESCROW_V2_ADDRESS, GIWA_SEPOLIA, isV2, NPT_ADDRESS} from "../lib/chain";
 import abiV2 from "../lib/chain/escrowV2Abi.json" with {type: "json"};
 
 const RPC = process.env.NEXT_PUBLIC_GIWA_RPC || "https://sepolia-rpc.giwa.io";
@@ -50,7 +50,9 @@ console.log(`더할 합계 ${formatUnits(need, decimals)}`);
 if (DRY) process.exit(0);
 
 const have = await pub.readContract({address: c.token, abi: erc20, functionName: "balanceOf", args: [account.address]});
+/* 새 NPT(NaruPoint)는 발행 함수가 없다(10억 고정) — 모자라면 멈춘다. 발행되는 테스트 토큰(KRWx · 옛 NPT)만 발행한다 */
 if (have < need) {
+  if (c.token.toLowerCase() === NPT_ADDRESS.toLowerCase()) throw new Error(`NPT 잔고 ${formatUnits(have, decimals)} < 필요 ${formatUnits(need, decimals)} — NPT 는 10억 고정이라 발행할 수 없다`);
   const hash = await wallet.sendTransaction({to: c.token, data: encodeFunctionData({abi: erc20, functionName: "mint", args: [account.address, need - have]})});
   await pub.waitForTransactionReceipt({hash});
   console.log(`발행 ${formatUnits(need - have, decimals)} · ${hash}`);

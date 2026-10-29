@@ -17,10 +17,10 @@
  * 마감은 `deadlineDays` 로 먼저 잡고 예치 뒤 `extendDeadline` 으로 12/31 23:59:59 KST 에 맞춘다
  * (컨트랙트는 기간만 받는다).
  */
-import {createPublicClient, createWalletClient, encodeFunctionData, http, parseAbi, parseUnits} from "viem";
+import {createPublicClient, createWalletClient, http, parseAbi, parseUnits} from "viem";
 import {privateKeyToAccount} from "viem/accounts";
 import type {EthereumProvider} from "../lib/chain";
-import {CHAIN_ENABLED, GIWA_SEPOLIA} from "../lib/chain";
+import {CHAIN_ENABLED, GIWA_SEPOLIA, NPT_ADDRESS} from "../lib/chain";
 import {campaignRulesHash, extendDeadline, fundCampaign, publishCampaignMeta} from "../lib/chain/fund";
 import {seasonCampaign, seasonProblem, type MissionDraft} from "../lib/core/catalog";
 import {missionAccessProblem, missionHash, missionTermsProblem} from "../lib/core/mission";
@@ -30,7 +30,8 @@ import {ko} from "../lib/i18n/ko";
 const RPC = process.env.NEXT_PUBLIC_GIWA_RPC || "https://sepolia-rpc.giwa.io";
 const SITE = process.env.SITE || "https://narupay.com";
 const DRY = !!process.env.DRY;
-const NPT = "0x00B127084a80E4762037ACdc17ccC61F6E075b7B" as const;
+/* 새 NPT(NaruPoint, 10억 고정 · 발행 함수 없음) — 2026-10-29 */
+const NPT = NPT_ADDRESS as `0x${string}`;
 /** 2026-12-31 23:59:59 KST */
 const DEADLINE = Math.floor(Date.UTC(2026, 11, 31, 14, 59, 59) / 1000);
 const DAYS_LEFT = Math.floor((DEADLINE - Date.now() / 1000) / 86400);
@@ -162,15 +163,11 @@ for (const [i, t] of campaign.terms.entries()) {
 console.log(`예치     ${campaign.funded.toLocaleString()} NPT · rulesHash ${campaignRulesHash(campaign)}`);
 if (DRY) process.exit(0);
 
-/* NPT 가 모자라면 발행한다 */
-const erc20 = parseAbi(["function balanceOf(address) view returns (uint256)", "function mint(address to, uint256 amount)"]);
+/* NPT 는 10억 고정이라 발행할 수 없다 — 모자라면 멈춘다 */
+const erc20 = parseAbi(["function balanceOf(address) view returns (uint256)"]);
 const need = parseUnits(String(campaign.funded), 18);
 const have = await pub.readContract({address: NPT, abi: erc20, functionName: "balanceOf", args: [account.address]});
-if (have < need) {
-  const hash = await wallet.sendTransaction({to: NPT, data: encodeFunctionData({abi: erc20, functionName: "mint", args: [account.address, need - have]})});
-  await pub.waitForTransactionReceipt({hash});
-  console.log(`NPT 발행 ${(need - have) / 10n ** 18n} · tx ${hash}`);
-}
+if (have < need) throw new Error(`NPT 잔고 ${have / 10n ** 18n} < 예치 ${need / 10n ** 18n} — 새 NPT 는 발행 함수가 없다(10억 고정)`);
 
 const funded = await fundCampaign(provider, account.address, campaign);
 if (!funded.onChain || funded.onchainId === undefined) {

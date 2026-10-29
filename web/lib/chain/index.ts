@@ -78,7 +78,11 @@ export const PREAPPROVAL_V2_SCHEMA_UID = "0x6129028349364d805d7a858b82e65e293351
  * 지급 0건이었다. 미션은 v2 #1000023 하나로 모은다 (MISSIONS.md §개편).
  * 예치금은 그대로 묶여 있다가 유예가 지나면 환불한다 (`refundUnreleased`). 이미 받은 돈은 그대로다.
  */
-export const RETIRED_CAMPAIGN_IDS: ReadonlySet<number> = new Set([11, 12, 13, 14, 15, 1_000_000, 1_000_001, 1_000_002, 1_000_003, 1_000_004]);
+export const RETIRED_CAMPAIGN_IDS: ReadonlySet<number> = new Set([
+  11, 12, 13, 14, 15, 1_000_000, 1_000_001, 1_000_002, 1_000_003, 1_000_004,
+  /* 「NARU 미션」 옛 NPT 판 — 2026-10-29 새 NPT(NaruPoint)로 처음부터 다시 예치했다. 적립된 것은 그대로 받을 수 있다 */
+  1_000_023,
+]);
 
 /** 이 캠페인은 v2(적립 · 받기)인가 — id 대역으로 가른다 */
 export const isV2 = (campaignId: number | bigint) => Number(campaignId) >= V2_FIRST_CAMPAIGN_ID;
@@ -161,8 +165,21 @@ export const CAMPAIGN_META_FROM_BLOCK = BigInt(
 /** MockKRW. 테스트넷에서 누구나 발행할 수 있는 원화 토큰이다 */
 export const MOCK_KRW_ADDRESS = (process.env.NEXT_PUBLIC_TOKEN_ADDRESS ?? "").trim();
 
-/** NPT — 시즌 1 포인트 토큰(GIWA Sepolia). 누구나 발행할 수 있어 순위는 잔고가 아니라 적립으로 센다 (MISSIONS.md) */
-export const NPT_ADDRESS = "0x00B127084a80E4762037ACdc17ccC61F6E075b7B";
+/**
+ * NPT — NARU 미션 보상 포인트 (`contracts/NaruPoint.sol`, GIWA Sepolia). 10억 개를 배포 때 한 번 발행했고 발행 함수가 없다.
+ * 2026-10-29 새로 배포했다 — 옛 NPT 는 누구나 `mint` 할 수 있어 잔고에 뜻이 없었다. 순위는 그래도 잔고가 아니라 적립으로 센다.
+ */
+export const NPT_ADDRESS = "0x0Fb37512EB43FAC134b2c0a0F9ec36D278F9b19A";
+/**
+ * 옛 NPT(`MockToken`). 시즌 1 · #1000023 이 이걸로 예치됐다. 그 적립은 그대로 받을 수 있어야 해서 지우지 않는다.
+ * 화면에선 심볼이 같아 두 줄이 헷갈리므로 `NPT (v1)` 로 보인다 (`displaySymbol`)
+ */
+export const NPT_LEGACY_ADDRESS = "0x00B127084a80E4762037ACdc17ccC61F6E075b7B";
+
+/** 화면에 보일 토큰 심볼. 메타 심볼은 광고주가 적은 값이라 옛 NPT 와 새 NPT 가 똑같이 `NPT` 다 */
+export function displaySymbol(address: string | undefined, symbol: string): string {
+  return (address ?? "").toLowerCase() === NPT_LEGACY_ADDRESS.toLowerCase() ? `${symbol} (v1)` : symbol;
+}
 
 /**
  * 심볼 → GIWA Sepolia 주소.

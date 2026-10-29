@@ -1,5 +1,5 @@
 /**
- * 「NARU 미션」(v2 #1000023)에 주간 미션 9주 치를 한꺼번에 붙인다 (MISSIONS.md §개편 · 주간 새 미션).
+ * 「NARU 미션」 v2 캠페인(`CAMPAIGN`)에 주간 미션 9주 치를 한꺼번에 붙인다 (MISSIONS.md §개편 · 주간 새 미션).
  *
  * 봇이 매주 올리지 않는다. 미리 붙이고 `opensAt` · `closesAt`(체인에 고정)으로 그 주 월요일 0시에 열려
  * 일요일 23:59:59 에 닫힌다. 공개 전에는 화면에 안 나온다. 홀수 주는 문구를 미리 채운 트윗, 짝수 주는 퀴즈 —
@@ -11,9 +11,9 @@
  *   cd web && set -a && . ../.env && set +a
  *   NEXT_PUBLIC_ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 \
  *   NEXT_PUBLIC_ATTESTOR_ADDRESS=0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA \
- *   QUIZ_W2=… QUIZ_W4=… QUIZ_W6=… QUIZ_W8=… DRY=1 npx tsx tools/addWeeklyMissions.mts
+ *   CAMPAIGN=<번호> QUIZ_W2=… QUIZ_W4=… QUIZ_W6=… QUIZ_W8=… DRY=1 npx tsx tools/addWeeklyMissions.mts
  */
-import {createPublicClient, createWalletClient, encodeFunctionData, http, parseAbi, parseUnits} from "viem";
+import {createPublicClient, createWalletClient, http, parseAbi, parseUnits} from "viem";
 import {privateKeyToAccount} from "viem/accounts";
 import type {EthereumProvider} from "../lib/chain";
 import {CHAIN_ENABLED, GIWA_SEPOLIA} from "../lib/chain";
@@ -29,7 +29,9 @@ import {ko} from "../lib/i18n/ko";
 const RPC = process.env.NEXT_PUBLIC_GIWA_RPC || "https://sepolia-rpc.giwa.io";
 const SITE = process.env.SITE || "https://narupay.com";
 const DRY = !!process.env.DRY;
-const CAMPAIGN = 1_000_023;
+/* 붙일 캠페인 — 2026-10-29 #1000023(옛 NPT)에 처음 붙였고, 새 NPT 캠페인으로 다시 예치하면 그 번호를 준다 */
+const CAMPAIGN = Number(process.env.CAMPAIGN ?? "");
+if (!Number.isSafeInteger(CAMPAIGN) || CAMPAIGN < 1_000_000) throw new Error("CAMPAIGN=<v2 캠페인 번호> 가 필요하다");
 /** 이 캠페인에 원래 있던 항목 수 — 다르면 이미 붙였거나 누가 손댄 것이다 */
 const BASE_TERMS = 9;
 const REWARD = 1_500;
@@ -256,15 +258,12 @@ const need = additions.slice(base.terms.length - BASE_TERMS).reduce((s, t) => s 
 console.log(`추가 예치 ${need.toLocaleString()} NPT`);
 if (DRY) process.exit(0);
 
-const erc20 = parseAbi(["function balanceOf(address) view returns (uint256)", "function mint(address to, uint256 amount)"]);
+/* 새 NPT 는 10억 고정이라 발행할 수 없다 — 모자라면 멈춘다 */
+const erc20 = parseAbi(["function balanceOf(address) view returns (uint256)"]);
 const token = base.tokenAddress as `0x${string}`;
 const want = parseUnits(String(need), 18);
 const have = await pub.readContract({address: token, abi: erc20, functionName: "balanceOf", args: [account.address]});
-if (have < want) {
-  const hash = await wallet.sendTransaction({to: token, data: encodeFunctionData({abi: erc20, functionName: "mint", args: [account.address, want - have]})});
-  await pub.waitForTransactionReceipt({hash});
-  console.log(`NPT 발행 · tx ${hash}`);
-}
+if (have < want) throw new Error(`잔고 ${have / 10n ** 18n} < 필요 ${want / 10n ** 18n} — NPT 는 발행 함수가 없다(10억 고정)`);
 
 if (process.env.SKIP_META || RESUME) {
   console.log("메타    건너뜀 (SKIP_META)");

@@ -470,6 +470,32 @@ forge verify-contract <새 구현> contracts/CampaignEscrowV2.sol:CampaignEscrow
 ⚠️ **마감을 늘리는 서명은 광고주(캠페인을 예치한 지갑)만 할 수 있다** — 소유자 키가 아니다. NARU 미션 캠페인(#1000000~)의
 광고주는 배포 키 `0x0E26…f4a1` 이다. 화면은 관리 화면 `/app/p/naru` 의 `마감 늘리기`, 도구는 `web/tools/extendDeadline.mts`.
 
+## NPT — NaruPoint (GIWA Sepolia, 2026-10-29)
+
+미션 보상 포인트를 새로 올렸다. 옛 NPT(`MockToken`, `0x00B127084a80E4762037ACdc17ccC61F6E075b7B`)는 누구나 `mint`
+할 수 있어 잔고에 뜻이 없었다. 새 토큰은 **배포 때 10억 개를 소유 지갑에 한 번 발행하고 발행 함수가 없다**
+(`contracts/NaruPoint.sol` · `test/NaruPoint.t.sol`).
+
+| | |
+|---|---|
+| 주소 | `0x0Fb37512EB43FAC134b2c0a0F9ec36D278F9b19A` |
+| 배포 tx | `0xa19a4658ee8a46f695202ffe3ddf5da31b6d5b60ead96d813ebdea59af28a610` (배포 키) |
+| holder | `0x0E260345BAACF04437775dD407DD63e05772f4a1` — `/naru` 프로젝트 소유 지갑, 10억 개 전부 |
+| verify | Blockscout 완료 |
+
+```bash
+forge create contracts/NaruPoint.sol:NaruPoint --rpc-url https://sepolia-rpc.giwa.io \
+  --private-key $PRIVATE_KEY --broadcast --constructor-args 0x0E260345BAACF04437775dD407DD63e05772f4a1
+forge verify-contract 0x0Fb37512EB43FAC134b2c0a0F9ec36D278F9b19A contracts/NaruPoint.sol:NaruPoint \
+  --chain-id 91342 --verifier blockscout --verifier-url https://sepolia-explorer.giwa.io/api/ \
+  --constructor-args $(cast abi-encode "constructor(address)" 0x0E260345BAACF04437775dD407DD63e05772f4a1) --watch
+```
+
+- 웹은 `NPT_ADDRESS`(새) · `NPT_LEGACY_ADDRESS`(옛) 를 둘 다 안다 (`web/lib/chain/index.ts`). 옛 NPT 캠페인(#1000000 · #1000023)의
+  적립은 그대로 받을 수 있고, 화면에선 심볼이 `NPT (v1)` 로 갈린다 (`displaySymbol`)
+- 예치 도구(`newMissionCampaign` · `addWeeklyMissions` · `topUpSeason`)는 **발행하지 않는다** — 잔고가 모자라면 멈춘다
+- 포크 QA 도구(`qa*.mts` · `qa/forkSetup.mts`)는 옛 NPT 를 쓴다 — 포크에서 마음대로 발행해야 해서다
+
 ## 컨트랙트 실배포 (GIWA Sepolia, 2026-07-31)
 
 | | |
