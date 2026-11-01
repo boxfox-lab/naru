@@ -440,8 +440,8 @@ function MissionSection({c, refs, states, viewer, named}: {c: Campaign; refs: Mi
 
       {loggedIn && refs.length > 0 ? (
         <div className="mt-4">
-          <p className="tnum text-[13px] font-bold text-fg">{P.page.progress(refs.length, earned)}</p>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-valuemin={0} aria-valuemax={refs.length} aria-valuenow={earned}>
+          {/* "Earned on N of M" 문구는 뺐다(2026-11-01 사용자) — 막대만 남기고 읽는 문장은 스크린리더에 */}
+          <div className="h-1.5 overflow-hidden rounded-full bg-surface-2" role="progressbar" aria-label={P.page.progress(refs.length, earned)} aria-valuemin={0} aria-valuemax={refs.length} aria-valuenow={earned}>
             <div className="h-full rounded-full bg-acc transition-[width] duration-500" style={{width: `${(earned / refs.length) * 100}%`}} />
           </div>
         </div>
