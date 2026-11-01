@@ -100,7 +100,7 @@ const useLocked = () => useContext(GateCtx).gate !== null;
 
 /* ───────────────────────────── 조각 ───────────────────────────── */
 
-const PRIMARY = "inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-acc px-7 text-[15px] font-bold text-white transition-colors hover:bg-acc-deep disabled:bg-surface-2 disabled:text-dim";
+const PRIMARY = "inline-flex h-12 grow items-center justify-center gap-2 rounded-full bg-acc px-7 text-[15px] font-bold text-white transition-colors hover:bg-acc-deep disabled:bg-surface-2 disabled:text-dim";
 const SOFT = "inline-flex h-12 items-center justify-center gap-2 rounded-full bg-surface-2 px-6 text-[14px] font-bold text-fg transition-colors hover:bg-fg/10 disabled:opacity-40";
 const GHOST = "inline-flex h-12 items-center justify-center gap-1.5 px-3 text-[14px] font-bold text-fg hover:text-acc-deep";
 
