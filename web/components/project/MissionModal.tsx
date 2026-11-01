@@ -30,6 +30,8 @@ import {Glyph, MissionIcon} from "./MissionIcon";
 import {daysUntil, kstClosesLabel, missionKey, missionState, seasonName, slotsLeft, type MissionRef, type MissionState} from "./missionState";
 import {LoginButton} from "./ProjectSide";
 import {TelegramLogin, telegramLoginReady} from "./TelegramLogin";
+import {useRouter} from "next/router";
+import {NaruMark} from "@/components/NaruMark";
 
 /**
  * 미션 모달 — 카드를 누르면 뜬다 (`?m=<캠페인>-<항목>` · SCREENS-MISSION.md §1 · 피그마 `📱 미션 상세 v2`).
@@ -1170,42 +1172,66 @@ function DailyBody({mission: ref, viewer, state, next}: {mission: MissionRef; vi
   const doneToday = days.has(today) || (state.kind === "daily" && state.today);
   const n = Math.max(state.kind === "daily" ? state.n : 0, days.size);
 
+  /* 연속 일수 — 오늘을 찍었으면 오늘부터, 아니면 어제부터 거꾸로 센다 (서버 payStreaks 와 같은 기준: 한국 시간 하루) */
   const DAY = 86_400_000;
-  const start = ref.campaign.createdAt;
-  /* 오늘에서 거꾸로 7칸, 첫날 앞으로는 가지 않는다 */
-  const cells: {key: string; label: string; isToday: boolean}[] = [];
-  for (let i = 6; i >= 0; i--) {
-    const at = Date.now() - i * DAY;
-    if (dailyKey(at) < dailyKey(start)) continue;
-    const key = dailyKey(at);
-    cells.push({key, label: i === 0 ? M.dailyToday : `${key.slice(4, 6)}.${key.slice(6)}`, isToday: i === 0});
-  }
-  const first = dailyKey(start);
+  let streak = 0;
+  for (let i = doneToday ? 0 : 1; days.has(dailyKey(Date.now() - i * DAY)) || (i === 0 && doneToday); i++) streak++;
+  /* 연속 보너스 항목 — 이 출석 항목을 원천으로 둔 것. 없으면 7칸 카드만 */
+  const bonusTerm = ref.campaign.terms.find((x) => x.mission?.template === "daily_streak" && Number(x.mission.params.source) === ref.termId);
+  const cycle = Math.max(2, Number(bonusTerm?.mission?.params.days ?? 7));
+  let filled = streak === 0 ? 0 : ((streak - 1) % cycle) + 1;
+  if (!doneToday && filled === cycle) filled = 0; /* 어제 한 바퀴를 채웠으면 오늘은 새 카드 첫 칸 */
+  const left = cycle - filled;
+  const daily = splitAmount(ref.term.unitPrice, ref);
+  const bonus = bonusTerm ? splitAmount(bonusTerm.unitPrice, ref) : null;
 
   return (
     <>
-      <Section title={M.dailyCount(n)} hint={M.dailyFrom(`${first.slice(4, 6)}.${first.slice(6)}`)}>
-        <ol className="grid grid-cols-7 gap-1.5 rounded-[18px] bg-surface-2 px-3 py-4">
-          {cells.map((c) => {
-            const hit = days.has(c.key) || (c.isToday && doneToday);
-            return (
-              <li key={c.key} className="flex flex-col items-center gap-1.5">
-                <span
-                  className={cx(
-                    "flex size-9 items-center justify-center rounded-full",
-                    hit ? "bg-tide/12 text-tide" : c.isToday ? "border-2 border-dashed border-tide/60 bg-surface" : "bg-surface",
-                  )}
-                >
-                  {hit ? <Glyph name="check" className="size-4" /> : null}
-                </span>
-                <span className={cx("tnum text-[11px]", c.isToday ? "font-bold text-fg" : "text-dim")}>{c.label}</span>
-              </li>
-            );
-          })}
-        </ol>
+      <section className="mt-7 px-6 sm:px-7">
+        {/* 스탬프 카드 — 한 바퀴(보통 7칸)를 채우면 연속 보너스. 찍은 칸은 돛단배 도장 */}
+        <div className="rounded-[22px] bg-fg px-5 pt-5 pb-4 text-white">
+          <div className="flex items-baseline justify-between">
+            <p className="text-[15px] font-bold">{M.stampTitle}</p>
+            <p className="tnum text-[13px] font-semibold text-white/70">{M.stampStreak(streak)}</p>
+          </div>
+          <ol className="mt-4 grid gap-2" style={{gridTemplateColumns: `repeat(${cycle}, minmax(0, 1fr))`}}>
+            {Array.from({length: cycle}, (_, i) => {
+              const hit = i < filled;
+              const todaySlot = !doneToday && i === filled;
+              const last = i === cycle - 1;
+              return (
+                <li key={i} className="flex flex-col items-center gap-1.5">
+                  <span
+                    className={cx(
+                      "relative flex aspect-square w-full max-w-[44px] items-center justify-center rounded-full",
+                      hit ? "bg-acc text-white shadow-[inset_0_0_0_3px_rgba(255,255,255,0.18)]" : todaySlot ? "border-2 border-dashed border-white/70" : last && bonus ? "border-2 border-white/35" : "bg-white/10",
+                    )}
+                  >
+                    {hit ? (
+                      <NaruMark className={cx("size-[46%]", i % 2 ? "rotate-6" : "-rotate-6")} />
+                    ) : todaySlot ? (
+                      <span className="tnum text-[10px] font-bold">+{daily.num}</span>
+                    ) : last && bonus ? (
+                      <span className="tnum text-[10px] font-bold text-white/80">+{bonus.num}</span>
+                    ) : (
+                      <span className="tnum text-[11px] text-white/40">{i + 1}</span>
+                    )}
+                  </span>
+                  <span className={cx("text-[10px]", todaySlot || (doneToday && i === filled - 1) ? "font-bold text-white" : "text-white/45")}>
+                    {todaySlot || (doneToday && i === filled - 1) ? M.dailyToday : last && bonus ? M.stampBonus : "\u00a0"}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="mt-4 flex items-center justify-between border-t border-white/12 pt-3 text-[12px]">
+            <span className="text-white/75">{bonus ? (left === 0 ? M.stampBonusDone(bonus.num) : M.stampToBonus(left, bonus.num)) : M.stampToFull(left)}</span>
+            <span className="tnum text-white/55">{M.stampTotal(n)}</span>
+          </div>
+        </div>
         <p className="mt-3 text-[13px] text-muted">{M.dailyNote}</p>
         <Note note={note} />
-      </Section>
+      </section>
       <Foot>
         {doneToday && next ? (
           <NextMission mission={next} viewer={viewer} />
@@ -1268,42 +1294,109 @@ function StreakBody({mission: ref, viewer, state}: {mission: MissionRef; viewer:
   );
 }
 
+/**
+ * 퀴즈 문항 한 줄을 질문 · 보기로 나눈다 — `질문 A) 보기 B) 보기 C) 보기`.
+ * 문항이 한국어 · 영어를 같이 담고 있어(온체인 메타라 번역하지 않는다) 화면 언어 쪽만 골라 보여 준다.
+ * 보기 형식이 아니면 options 가 비고, 그때는 입력칸으로 받는다
+ */
+function splitQuiz(q: string): {head: string; options: {key: string; text: string}[]} {
+  const parts = q.split(/\s(?=[A-D]\)\s)/);
+  return {head: parts[0].trim(), options: parts.slice(1).map((s) => ({key: s[0], text: s.slice(3).trim()}))};
+}
+/** "한국어 문장 English sentence" 에서 화면 언어 쪽만. 한글이 없으면 그대로 */
+function pickLang(text: string, ko: boolean): string {
+  const last = Math.max(...[...text].map((c, i) => (/[\u3131-\uD79D]/.test(c) ? i : -1)));
+  if (last < 0) return text;
+  /* 한글 뒤에 붙은 숫자 · 문장부호(예: "레이어2", "나가나요?")는 한국어 쪽에 남긴다 */
+  let cut = last + 1;
+  while (cut < text.length && !/\s/.test(text[cut])) cut++;
+  const kor = text.slice(0, cut).trim();
+  const eng = text.slice(cut).trim();
+  return ko ? kor : eng || kor;
+}
+
+/**
+ * 퀴즈 — 한 화면에 한 문제 (2026-11-01 사용자: One thing per one page).
+ * 보기를 누르면 다음 문제로 넘어가고, 마지막 문제에서 제출한다. 틀리면 첫 문제로 돌아가 고칠 수 있다
+ */
 function QuizBody({id, termId, mission, viewer}: {id: number; termId: number; mission: Mission; viewer: Viewer}) {
   const t = useT();
   const A = t.project.act;
-  const M = t.project.modal;
+  const ko = useRouter().locale === "ko";
   const questions = (mission.params.questions as string[]) ?? [];
   const [answers, setAnswers] = useState<string[]>(questions.map(() => ""));
+  const [step, setStep] = useState(0);
   const {busy, run} = useBusy();
   const {note, done} = useResult(id, termId, viewer);
+  const locked = useLocked();
+  const n = questions.length;
+  const last = step === n - 1;
+  const q = splitQuiz(questions[step] ?? "");
+  const choose = (key: string) => {
+    const next = answers.map((x, j) => (j === step ? key : x));
+    setAnswers(next);
+    if (!last) setTimeout(() => setStep((s) => Math.min(s + 1, n - 1)), 220);
+  };
+  const submit = () =>
+    run(async () => {
+      const r = await claimQuizMission({campaignId: id, termId, answers});
+      const ok = done(r, r.code === "quiz_wrong" ? A.quizWrong(r.left ?? 0) : undefined);
+      if (!ok && r.code === "quiz_wrong") setStep(0);
+    });
   return (
     <>
-      <Section title={M.quizTitle} hint={M.rulesCount(questions.length)}>
-        <div className="space-y-4">
-          {questions.map((q, i) => (
-            <label key={i} className="block">
-              <span className="text-[14px] font-bold text-fg">
-                {i + 1}. {q}
-              </span>
-              <Field className="mt-2 font-sans" value={answers[i]} aria-label={q} onChange={(e) => setAnswers(answers.map((x, j) => (j === i ? e.target.value : x)))} />
-            </label>
-          ))}
+      <section className="mt-7 px-6 sm:px-7">
+        {/* 진행 — n 칸 막대 + 몇 번째 문제인지 */}
+        <div className="flex items-center gap-3">
+          <div className="flex flex-1 gap-1.5">
+            {questions.map((_, i) => (
+              <span key={i} className={cx("h-1.5 flex-1 rounded-full", i < step || (i === step && answers[i]) ? "bg-acc" : i === step ? "bg-acc/40" : "bg-surface-2")} />
+            ))}
+          </div>
+          <span className="tnum text-[12px] font-bold text-dim">{A.quizStep(step + 1, n)}</span>
         </div>
+        <h3 className="mt-5 text-[18px] leading-snug font-bold text-fg">{pickLang(q.head, ko)}</h3>
+        {q.options.length > 0 ? (
+          <div className="mt-4 space-y-2.5">
+            {q.options.map((o) => {
+              const on = answers[step] === o.key;
+              return (
+                <button
+                  key={o.key}
+                  type="button"
+                  disabled={locked || busy}
+                  onClick={() => choose(o.key)}
+                  className={cx(
+                    "flex w-full items-center gap-3 rounded-[16px] border px-4 py-3.5 text-left text-[15px] font-semibold transition-colors disabled:opacity-60",
+                    on ? "border-acc bg-acc-weak text-fg" : "border-line bg-surface text-fg hover:border-fg/30",
+                  )}
+                >
+                  <span className={cx("flex size-7 shrink-0 items-center justify-center rounded-full text-[13px] font-bold", on ? "bg-acc text-white" : "bg-surface-2 text-muted")}>{o.key}</span>
+                  {pickLang(o.text, ko)}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <Field className="mt-4 font-sans" value={answers[step]} aria-label={q.head} disabled={locked} onChange={(e) => setAnswers(answers.map((x, j) => (j === step ? e.target.value : x)))} />
+        )}
         <Note note={note} />
-      </Section>
+      </section>
       <Foot>
-        <button
-          className={PRIMARY}
-          disabled={busy || answers.some((a) => !a.trim())}
-          onClick={() =>
-            run(async () => {
-              const r = await claimQuizMission({campaignId: id, termId, answers});
-              done(r, r.code === "quiz_wrong" ? A.quizWrong(r.left ?? 0) : undefined);
-            })
-          }
-        >
-          {busy ? A.checking : A.quizSubmit}
-        </button>
+        {step > 0 ? (
+          <button className={GHOST} disabled={busy} onClick={() => setStep(step - 1)}>
+            ← {A.quizPrev}
+          </button>
+        ) : null}
+        {last ? (
+          <button className={PRIMARY} disabled={busy || answers.some((a) => !a.trim())} onClick={submit}>
+            {busy ? A.checking : A.quizSubmit}
+          </button>
+        ) : (
+          <button className={PRIMARY} disabled={!answers[step]?.trim()} onClick={() => setStep(step + 1)}>
+            {A.quizNext}
+          </button>
+        )}
       </Foot>
     </>
   );
