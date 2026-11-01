@@ -1,3 +1,4 @@
+import {missionPhase} from "@/lib/core/mission";
 import {campaignEnd} from "@/lib/core/seasonStats";
 import type {Campaign} from "@/lib/core/types";
 
@@ -13,13 +14,47 @@ import type {Campaign} from "@/lib/core/types";
  * `fromChain`으로 들어와 있다 (`lib/core/store.ts`).
  */
 
-/** 랜딩에 세울 광고: 예치가 끝났고, 아직 열려 있고, 사람이 읽을 제목이 있는 것 */
-export function openCampaigns(all: Campaign[]): Campaign[] {
+/** 미션 캠페인(항목에 `mission` 이 달린 것)은 광고가 아니다 — 원화 예산 · "Content post" 카드로 그리면 틀린다 */
+export const isMissionCampaign = (c: Campaign): boolean => c.terms.some((t) => !!t.mission);
+
+/**
+ * 미션 페이지 주소. 서버의 `HUB_SLUG`(`lib/server/projectPage.ts`)와 같은 값이다 — 서버 모듈을
+ * 화면에 끌어오지 않으려고 따로 둔다. 바꾸면 둘 다 고친다
+ */
+export const MISSIONS_HREF = "/naru";
+
+function live(all: Campaign[]): Campaign[] {
   return all
     .filter((c) => c.fromChain && c.status === "active" && c.funded > 0 && !c.metaMissing)
     /* 어테스터가 우리가 아니면 성과를 채워도 지급을 못 부른다 — 헛일을 권하지 않는다 */
     .filter((c) => !c.foreignAttestor)
     .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/** 랜딩에 세울 광고: 예치가 끝났고, 아직 열려 있고, 사람이 읽을 제목이 있는 것. 미션 캠페인은 뺀다 */
+export function openCampaigns(all: Campaign[]): Campaign[] {
+  return live(all).filter((c) => !isMissionCampaign(c));
+}
+
+/** 진행 중인 미션 캠페인 — 랜딩 맨 위 띠가 미션 페이지로 보낸다 */
+export function liveMissionCampaigns(all: Campaign[]): Campaign[] {
+  return live(all).filter(isMissionCampaign);
+}
+
+/**
+ * 띠에 세울 숫자. **아직 안 열린 주간 미션은 세지 않는다** — 공개 전에는 완전히 숨긴다(2026-10-29 결정).
+ * 남은 NPT 는 항목 예산 − 쓴 것의 합이다(체인 값, 토큰 단위)
+ */
+export function missionStats(list: Campaign[], nowSec = Math.floor(Date.now() / 1000)): {left: number; open: number; members: number | undefined} {
+  let left = 0, open = 0, members: number | undefined = 0;
+  for (const c of list) {
+    for (const t of c.terms) {
+      left += Math.max(0, t.budget - t.spent);
+      if (t.mission && missionPhase(t.mission, nowSec) === "open") open++;
+    }
+    members = members === undefined || c.joined === undefined ? undefined : members + c.joined;
+  }
+  return {left, open, members};
 }
 
 /** 이 목록에 실제로 예치돼 있는 금액 */

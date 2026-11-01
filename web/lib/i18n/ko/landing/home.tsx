@@ -3,6 +3,17 @@ export const home = {
   /* 화면에는 안 보이지만 문서에는 남긴다 — h1 없는 페이지가 되지 않게 */
   srTitle: "NARU · 돈이 먼저 묶인 캠페인만 모았습니다",
 
+  /* ── 미션 띠 — 미션 캠페인이 진행 중일 때 맨 위. 문구는 Gemini(ai-router)가 쓰고 걸렀다 (2026-11-01) ── */
+  missions: {
+    kicker: "진행 중",
+    title: "NARU 미션이 열렸어요",
+    lead: "12월 31일까지 출석 체크 · 퀴즈 · 주간 미션으로 NPT를 모을 수 있어요. 적립은 모두 체인에 남아요.",
+    cta: "미션 참여하기",
+    left: "남은 NPT",
+    open: "지금 열린 미션",
+    members: "참여 멤버",
+  },
+
   stats: {
     budget: "모집 중인 광고 예산",
     openCount: "모집 중",

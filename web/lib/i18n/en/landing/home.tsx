@@ -3,6 +3,17 @@ import type {home as Ko} from "../../ko/landing/home";
 export const home: typeof Ko = {
   srTitle: "NARU \u00b7 every campaign here has its budget deposited first",
 
+  /* ── 미션 띠 — 미션 캠페인이 진행 중일 때 맨 위. 문구는 Gemini(ai-router)가 쓰고 걸렀다 (2026-11-01) ── */
+  missions: {
+    kicker: "Live",
+    title: "NARU Missions Are Live",
+    lead: "Check in daily, take quizzes and finish weekly missions to earn NPT until Dec 31. Every credit stays on-chain.",
+    cta: "Go to Missions",
+    left: "NPT left",
+    open: "Missions open now",
+    members: "Members joined",
+  },
+
   stats: {
     budget: "Budget open for creators",
     openCount: "Open now",

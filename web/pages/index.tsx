@@ -5,7 +5,7 @@ import HowItWorks from "@/components/landing/HowItWorks";
 import {Footer, H2 as BaseH2, Section, type H2Props} from "@/components/landing/Page";
 import {Button, cx} from "@/components/ui";
 import {GIWA_SEPOLIA} from "@/lib/chain";
-import {openCampaigns, totalLocked, totalSeats} from "@/lib/landing/campaigns";
+import {liveMissionCampaigns, MISSIONS_HREF, missionStats, openCampaigns, totalLocked, totalSeats} from "@/lib/landing/campaigns";
 import {useApp, won} from "@/lib/core/store";
 import type {Campaign} from "@/lib/core/types";
 import {type Dict, useT} from "@/lib/i18n";
@@ -21,6 +21,45 @@ import {type Dict, useT} from "@/lib/i18n";
 
 /** 이 페이지의 제목은 한 단 작다. 주인공은 캠페인 목록이지 문장이 아니다 */
 const H2 = (p: H2Props) => <BaseH2 size="compact" {...p} />;
+
+/* ─────────────────────────────── 미션 띠 ─────────────────────────────── */
+
+/**
+ * 미션 캠페인이 진행 중이면 맨 위에 세운다. 미션 캠페인은 광고 목록에서 빠진다(`openCampaigns`) —
+ * 원화 예산 · "Content post" 카드로 그리면 NPT 가 원화로, 출석 체크가 게시물로 읽힌다(2026-11-01).
+ * 숫자는 체인 값이고, 아직 안 열린 주간 미션은 세지 않는다
+ */
+function MissionsBand({list}: {list: Campaign[]}) {
+  const t = useT();
+  const M = t.landing.home.missions;
+  const {left, open, members} = missionStats(list);
+  const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
+  const stat = (label: string, value: string) => (
+    <div>
+      <dt className="text-[13px] font-semibold text-fg/60">{label}</dt>
+      <dd className="tnum display mt-1 text-[28px] font-extrabold text-fg md:text-[34px]">{value}</dd>
+    </div>
+  );
+  return (
+    <div className="mx-auto max-w-6xl px-6 pt-8 pb-12 md:pt-10 md:pb-16">
+      <div className="plate-lime flex flex-col gap-6 p-6 md:flex-row md:items-end md:justify-between md:p-8">
+        <div className="max-w-xl">
+          <p className="text-[14px] font-bold text-fg/70">● {M.kicker}</p>
+          <h2 className="display mt-2 text-[30px] leading-tight font-extrabold text-fg md:text-[40px]">{M.title}</h2>
+          <p className="mt-3 text-[15px] leading-relaxed text-fg/75 md:text-[16px]">{M.lead}</p>
+          <Link href={MISSIONS_HREF} className="mt-5 inline-flex rounded-full bg-fg px-6 py-3 text-[15px] font-bold text-ink transition-opacity hover:opacity-85">
+            {M.cta} →
+          </Link>
+        </div>
+        <dl className="flex flex-wrap gap-x-10 gap-y-4">
+          {stat(M.left, fmt(left))}
+          {stat(M.open, String(open))}
+          {members !== undefined && stat(M.members, fmt(members))}
+        </dl>
+      </div>
+    </div>
+  );
+}
 
 /* ─────────────────────────────── 히어로 ─────────────────────────────── */
 
@@ -314,8 +353,13 @@ function WhatItIs({list}: {list: Campaign[]}) {
 
             <div className="plate w-[184px] shrink-0 px-5 py-5 text-center">
               <VaultIcon className="mx-auto size-6 text-tide" />
-              <p className="mt-3 text-[12px] text-dim">{t.landing.home.what.vaultLabel}</p>
-              <p className="tnum display mt-1 text-[19px] font-extrabold text-fg">{won(locked)}</p>
+              {/* 모집 중인 광고가 없으면 ₩0 을 세우지 않는다 — 금고 그림만 남긴다 */}
+              {locked > 0 && (
+                <>
+                  <p className="mt-3 text-[12px] text-dim">{t.landing.home.what.vaultLabel}</p>
+                  <p className="tnum display mt-1 text-[19px] font-extrabold text-fg">{won(locked)}</p>
+                </>
+              )}
             </div>
 
             <span className="flow hidden md:block md:h-[3px] md:w-28" aria-hidden />
@@ -428,13 +472,18 @@ export default function Home({initial}: {initial: Campaign[]}) {
   const {state} = useApp();
   const fromStore = openCampaigns(state.campaigns);
   const list = fromStore.length > 0 ? fromStore : openCampaigns(initial);
+  const missionsFromStore = liveMissionCampaigns(state.campaigns);
+  const missions = missionsFromStore.length > 0 ? missionsFromStore : liveMissionCampaigns(initial);
+  /* 미션만 있고 광고가 없으면 원화 통계(₩0 · 0건)와 "모집 중인 광고 없음" 을 세우지 않는다 — 띠가 첫 화면이다 */
+  const adsEmptyButMissions = list.length === 0 && missions.length > 0;
 
   return (
     <>
       <Header />
       <main>
-        <Hero list={list} />
-        <Campaigns list={list} />
+        {missions.length > 0 && <MissionsBand list={missions} />}
+        {!adsEmptyButMissions && <Hero list={list} />}
+        {!adsEmptyButMissions && <Campaigns list={list} />}
         <WhatItIs list={list} />
         <Steps />
         <Start />
