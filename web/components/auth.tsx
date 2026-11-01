@@ -13,8 +13,7 @@
 
 import React from "react";
 import Link from "next/link";
-import {Logo} from "@/components/Header";
-import {Card} from "@/components/ui";
+import {NaruMark} from "@/components/NaruMark";
 
 /**
  * 지갑이 없는 브라우저에서 보는 것.
@@ -77,11 +76,14 @@ export function NoWallet({
  * 상대편 혜택은 여기가 아니라 랜딩(`/brand`, `/influencer`)에서 말한다.
  */
 export function AuthPoints({items}: {items: React.ReactNode[]}) {
+  /* 흐린 ✓ 글자 목록은 안 읽혔다 — 부드러운 판 하나에 초록 체크 아이콘으로 (2026-11-01) */
   return (
-    <ul className="mt-6 space-y-2 text-[12px] leading-relaxed text-dim">
+    <ul className="mt-8 space-y-3 rounded-[20px] bg-surface px-5 py-4 text-[13px] leading-relaxed text-muted">
       {items.map((item, i) => (
-        <li key={i} className="flex gap-1.5">
-          <span aria-hidden>✓</span>
+        <li key={i} className="flex gap-2.5">
+          <svg viewBox="0 0 20 20" className="mt-[3px] size-4 shrink-0 text-tide" fill="none" stroke="currentColor" strokeWidth={2.2} aria-hidden>
+            <path d="m5 10.5 3.2 3.2L15 7" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
           <span>{item}</span>
         </li>
       ))}
@@ -89,7 +91,6 @@ export function AuthPoints({items}: {items: React.ReactNode[]}) {
   );
 }
 
-/** 두 화면이 쓰는 뼈대. 로고 → 제목 → 설명 → 카드 → 확인 문구 → 다른 쪽으로 가는 길 */
 export function AuthLayout({
   title,
   lead,
@@ -103,21 +104,28 @@ export function AuthLayout({
   children: React.ReactNode;
   footer: React.ReactNode;
 }) {
+  /*
+   * 휴대폰은 위에서부터 채운다 — 가운데 정렬하면 첫 화면 위쪽이 통째로 빈다(2026-11-01 피드백).
+   * 버튼을 흰 카드로 한 번 더 감싸지 않는다. 화면에 할 일이 하나뿐이라 버튼이 곧 주인공이다
+   */
   return (
-    <div className="tide-bg grid min-h-screen place-items-center px-5 py-12">
-      <div className="w-full max-w-[420px]">
-        <Link href="/" className="mb-8 inline-block">
-          <Logo />
+    <div className="tide-bg min-h-screen px-5 pt-12 pb-12 sm:grid sm:place-items-center sm:pt-12">
+      <div className="mx-auto w-full max-w-[420px]">
+        <Link href="/" className="mb-10 inline-flex items-center gap-2.5">
+          <span className="flex size-9 items-center justify-center rounded-[10px] bg-[#0d2818] text-[#c5ee8c]">
+            <NaruMark className="size-5" />
+          </span>
+          <span className="text-[18px] font-extrabold tracking-tight text-fg">NARU</span>
         </Link>
 
-        <h1 className="text-[28px] leading-tight font-bold tracking-tight">{title}</h1>
-        <p className="mt-3 text-[14px] leading-relaxed text-muted">{lead}</p>
+        <h1 className="text-[30px] leading-tight font-bold tracking-tight">{title}</h1>
+        <p className="mt-3 text-[15px] leading-relaxed text-muted">{lead}</p>
 
-        <Card className="mt-7 p-6">{children}</Card>
+        <div className="mt-8 [&_button]:w-full">{children}</div>
 
         <AuthPoints items={points} />
 
-        <p className="mt-8 text-center text-[12px] leading-relaxed text-dim">{footer}</p>
+        <p className="mt-8 text-center text-[13px] leading-relaxed text-dim">{footer}</p>
       </div>
     </div>
   );
