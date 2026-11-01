@@ -527,7 +527,7 @@ export const project: Dict["project"] = {
     engageOpen: (handle: string) => `Open ${handle}`,
     draftTitle: "Post something like this",
     draftOther: "Another line",
-    draftEditable: "Feel free to edit the text. Keep the code, tags and #ad.",
+    draftEditable: "Feel free to edit the text. Keep the code and tags.",
     draftHint: "Keep the green parts",
     draftLabel: "Prefilled draft",
     rulesTitle: "Criteria",

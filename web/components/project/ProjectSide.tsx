@@ -42,7 +42,7 @@ export function LoginButton({viewer, label, className}: {viewer: Viewer; label: 
     viewer.refresh();
   };
   return (
-    <div className="flex flex-col items-stretch gap-1.5">
+    <div className="flex flex-1 flex-col items-stretch gap-1.5">
       <button className={className} disabled={busy} onClick={login}>
         {busy ? t.project.page.signing : label}
       </button>

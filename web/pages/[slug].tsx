@@ -21,6 +21,10 @@ import type {Campaign} from "@/lib/core/types";
 import {useLocale, useT} from "@/lib/i18n";
 import {safeHttpUrl} from "@/lib/utils/url";
 import type {Leaderboard, PartnerMissions, ProjectPageData} from "@/lib/server/projectPage";
+import {NaruMark} from "@/components/NaruMark";
+
+/** NARU 자체 페이지의 slug — 서버의 `HUB_SLUG`(lib/server/projectPage.ts)와 같은 값. 서버 모듈을 화면에 끌어오지 않으려고 따로 둔다 */
+const HUB_SLUG = "naru";
 
 /**
  * 프로젝트 페이지 — `narupay.com/[slug]` (PROJECT-PAGES.md §6.1 · 🖥 대시보드 v2 앰버 시안).
@@ -123,6 +127,11 @@ function ProjectHead({project, sub}: {project: Project; sub: string | null}) {
       {logo ? (
         /* eslint-disable-next-line @next/next/no-img-element */
         <img src={logo} alt="" className="size-14 shrink-0 rounded-[18px] object-cover sm:size-[72px] sm:rounded-[22px]" />
+      ) : project.slug === HUB_SLUG ? (
+        /* NARU 자체 페이지 — 기록에 로고가 없어도 확정 로고를 쓴다 ("N" 첫 글자가 아니라) */
+        <span className="flex size-14 shrink-0 items-center justify-center rounded-[18px] bg-[#0d2818] text-[#c5ee8c] sm:size-[72px] sm:rounded-[22px]">
+          <NaruMark className="size-7 sm:size-9" />
+        </span>
       ) : (
         <span className="flex size-14 shrink-0 items-center justify-center rounded-[18px] bg-acc-weak text-[22px] font-bold text-acc-deep sm:size-[72px] sm:rounded-[22px] sm:text-[26px]">
           {project.name.slice(0, 1).toUpperCase()}
@@ -265,6 +274,7 @@ function ProjectBody({
     /* 얕게 바꾸지 않는다 — 서버가 저장 직후 페이지를 다시 만들었으니(`revalidate`) 새 props 를 받아 온다 */
     void router.replace({pathname: router.pathname, query: rest}, undefined, {scroll: false});
   };
+  const hub = project.slug === HUB_SLUG;
   const shown: Viewer = editing ? {...viewer, status: {session: null}, xHandle: null, inviter: null, open: () => {}} : viewer;
 
   const states = new Map(refs.map((r) => [missionKey(r), missionState(r, shown.status, shown.xHandle)]));
@@ -374,8 +384,8 @@ function ProjectBody({
 
   return (
     <>
-      <ProjectHeader viewer={shown} />
-      <main className="amber mx-auto max-w-[1180px] px-5 pb-8 sm:px-7">
+      <ProjectHeader viewer={shown} hub={hub} />
+      <main className={`amber ${hub ? "naru-theme " : ""}mx-auto max-w-[1180px] px-5 pb-8 sm:px-7`}>
         {editing ? <EditMode project={project} onExit={exitEdit} layout={layout} /> : layout(<ProjectHead project={project} sub={sub} />)}
         <div className="h-16" />
       </main>

@@ -98,7 +98,7 @@ function MobileChoice({failed}: {failed: boolean}) {
       </Button>
       <Failed show={failed} />
       <Divider label={W.noWalletQ} />
-      <button type="button" onClick={showNoWallet} className="text-[13px] font-bold text-tide">
+      <button type="button" onClick={showNoWallet} className="mx-auto block text-[13px] font-bold text-tide">
         {W.howToMake}
       </button>
     </>

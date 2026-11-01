@@ -7,6 +7,7 @@ import {useApp} from "@/lib/core/store";
 import {loginWithWalletFlow} from "@/lib/identity/creatorSession";
 import {useT} from "@/lib/i18n";
 import type {Viewer} from "./MissionModal";
+import {NaruMark} from "@/components/NaruMark";
 
 /**
  * 프로젝트 페이지 전용 헤더 (🖥 대시보드 v2 시안 Header).
@@ -20,7 +21,8 @@ import type {Viewer} from "./MissionModal";
  */
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
-export function ProjectHeader({viewer}: {viewer?: Viewer}) {
+/** `hub` — NARU 자체 페이지(/naru)면 앰버 대신 NARU 테마 */
+export function ProjectHeader({viewer, hub = false}: {viewer?: Viewer; hub?: boolean}) {
   const t = useT();
   const P = t.project.page;
   const router = useRouter();
@@ -48,14 +50,13 @@ export function ProjectHeader({viewer}: {viewer?: Viewer}) {
   };
 
   return (
-    <header className="amber border-b border-line bg-surface">
+    <header className={hub ? "amber naru-theme border-b border-line bg-surface" : "amber border-b border-line bg-surface"}>
       <div className="mx-auto flex h-16 max-w-[1180px] items-center justify-between px-5 sm:px-7">
         <div className="flex items-center gap-7">
           <Link href="/" className="inline-flex items-center gap-2">
-            <span className="flex size-[26px] items-center justify-center rounded-[7px] bg-acc text-white">
-              <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M12 3 7 12h5V3zM13.5 6l3.5 6h-3.5M4.5 15h15l-2.2 4.1a2 2 0 0 1-1.76 1.05H8.46a2 2 0 0 1-1.76-1.05L4.5 15z" />
-              </svg>
+            {/* NARU 확정 로고 — temaki:sailboat(CC0) 라임 · 딥그린 바탕 (naru-logo-decision) */}
+            <span className="flex size-[26px] items-center justify-center rounded-[7px] bg-[#0d2818] text-[#c5ee8c]">
+              <NaruMark className="size-[15px]" />
             </span>
             <span className="text-[17px] font-extrabold tracking-tight text-fg">NARU</span>
           </Link>

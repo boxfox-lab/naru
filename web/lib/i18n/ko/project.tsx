@@ -545,7 +545,7 @@ export const project = {
     engageOpen: (handle: string) => `${handle} 글 보러 가기`,
     draftTitle: "이렇게 올려 주세요",
     draftOther: "다른 문구",
-    draftEditable: "문구는 고쳐도 돼요. 코드 · 태그 · #ad 는 남겨 주세요.",
+    draftEditable: "문구는 고쳐도 돼요. 코드 · 태그는 남겨 주세요.",
     draftHint: "초록 글자는 꼭 넣어요",
     draftLabel: "미리 채워진 초안",
     rulesTitle: "판정 기준",

@@ -93,14 +93,14 @@ const GateCtx = createContext<{gate: React.ReactNode | null}>({gate: null});
 
 function Foot({children}: {children: React.ReactNode}) {
   const {gate} = useContext(GateCtx);
-  return <div className="sticky bottom-0 mt-6 flex items-center justify-end gap-3 border-t border-line-soft bg-surface px-6 py-4 sm:px-7">{gate ?? children}</div>;
+  return <div className="sticky bottom-0 mt-6 flex items-center gap-3 border-t border-line-soft bg-surface px-6 py-4 sm:px-7">{gate ?? children}</div>;
 }
 
 const useLocked = () => useContext(GateCtx).gate !== null;
 
 /* ───────────────────────────── 조각 ───────────────────────────── */
 
-const PRIMARY = "inline-flex h-12 items-center justify-center gap-2 rounded-full bg-acc px-7 text-[15px] font-bold text-white transition-colors hover:bg-acc-deep disabled:bg-surface-2 disabled:text-dim";
+const PRIMARY = "inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-acc px-7 text-[15px] font-bold text-white transition-colors hover:bg-acc-deep disabled:bg-surface-2 disabled:text-dim";
 const SOFT = "inline-flex h-12 items-center justify-center gap-2 rounded-full bg-surface-2 px-6 text-[14px] font-bold text-fg transition-colors hover:bg-fg/10 disabled:opacity-40";
 const GHOST = "inline-flex h-12 items-center justify-center gap-1.5 px-3 text-[14px] font-bold text-fg hover:text-acc-deep";
 
@@ -129,6 +129,24 @@ function Section({title, hint, children}: {title: string; hint?: React.ReactNode
       </div>
       {children}
     </section>
+  );
+}
+
+/** 접는 섹션 — 기준처럼 한 번 보면 되는 정보. 머리를 누르면 펼친다 (2026-11-01: 미션 창에 정보가 많다) */
+function Fold({title, hint, open = false, children}: {title: string; hint?: React.ReactNode; open?: boolean; children: React.ReactNode}) {
+  return (
+    <details className="group mt-7 px-6 sm:px-7" open={open}>
+      <summary className="flex cursor-pointer list-none items-baseline justify-between gap-3 [&::-webkit-details-marker]:hidden">
+        <h3 className="text-[15px] font-bold text-fg">{title}</h3>
+        <span className="flex items-center gap-1.5 text-[12px] text-dim">
+          {hint}
+          <svg viewBox="0 0 16 16" className="size-3.5 transition-transform group-open:rotate-180" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>
+            <path d="m4 6 4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </span>
+      </summary>
+      <div className="mt-3">{children}</div>
+    </details>
   );
 }
 
@@ -245,21 +263,16 @@ export function MissionModal({mission: ref, viewer, next}: {mission: MissionRef;
 
   /* 막힌 이유 — 상태를 아직 못 읽었으면(null) 아무 버튼도 세우지 않는다 */
   const joinTerm = campaign.terms.find((x) => x.mission?.template === "join");
-  let band: {title: string; lead?: string} | null = null;
   let gate: React.ReactNode | null = null;
   if (!done) {
     if (st === null) gate = <button className={PRIMARY} disabled>…</button>;
     else if (!st.session) {
-      band = {title: P.act.login, lead: M.loginLead};
       gate = <LoginButton viewer={viewer} label={P.act.login} className={PRIMARY} />;
     } else if (mission.template !== "join" && mine?.joined === false) {
-      band = {title: M.joinTitle, lead: M.joinLead(joinTerm ? `${splitAmount(joinTerm.unitPrice, ref).num} ${unit}` : null)};
       gate = <JoinButton id={campaign.onchainId!} viewer={viewer} />;
     } else if (state.kind === "exhausted") {
-      band = {title: M.exhaustedTitle, lead: M.exhaustedLead};
       gate = <button className={PRIMARY} disabled>{P.page.chip.exhausted}</button>;
     } else if (state.kind === "ended") {
-      band = {title: M.endedTitle, lead: M.endedLead};
       gate = <button className={PRIMARY} disabled>{P.page.chip.ended}</button>;
     }
   }
@@ -305,8 +318,6 @@ export function MissionModal({mission: ref, viewer, next}: {mission: MissionRef;
             ) : null}
           </div>
         </header>
-
-        {band ? <Band {...band} /> : null}
 
         <GateCtx.Provider value={{gate}}>
           {done && mission.template !== "referral" ? (
@@ -519,7 +530,7 @@ function JoinButton({id, viewer}: {id: number; viewer: Viewer}) {
   const {busy, run} = useBusy();
   const [error, setError] = useState("");
   return (
-    <div className="flex flex-col items-end gap-1">
+    <div className="flex flex-1 flex-col items-stretch gap-1">
       <button
         className={PRIMARY}
         disabled={busy}
@@ -648,7 +659,8 @@ function TweetBody({id, termId, mission, viewer}: {id: number; termId: number; m
         </Section>
       ) : null}
       {rules.length > 0 ? (
-        <Section
+        <Fold
+          open={!!failed}
           title={failed ? M.rulesResult : M.rulesTitle}
           hint={failed ? M.rulesPass(rules.length - failed.length, rules.length) : M.rulesCount(rules.length)}
         >
@@ -660,7 +672,7 @@ function TweetBody({id, termId, mission, viewer}: {id: number; termId: number; m
               </li>
             ))}
           </ul>
-        </Section>
+        </Fold>
       ) : null}
       <Foot>
         {stage === "write" ? (
@@ -686,21 +698,12 @@ function TweetBody({id, termId, mission, viewer}: {id: number; termId: number; m
 }
 
 /** 미리 채운 트윗 초안 — 꼭 넣을 것(코드 · 태그 · 광고 표기)만 담는다. 문장은 쓰는 사람이 채운다 */
-function DraftCard({draft, handle, onOther, editable = false}: {draft: string; handle: string | null; onOther?: () => void; editable?: boolean}) {
+function DraftCard({draft, handle, editable = false}: {draft: string; handle: string | null; onOther?: () => void; editable?: boolean}) {
   const M = useT().project.modal;
   if (!draft) return null;
   return (
     <Section
       title={M.draftTitle}
-      hint={
-        onOther ? (
-          <button type="button" onClick={onOther} className="font-bold text-acc-deep hover:underline">
-            {M.draftOther} ↻
-          </button>
-        ) : (
-          M.draftHint
-        )
-      }
     >
       <div className="rounded-[18px] bg-surface-2 px-4 py-4">
         <div className="flex items-center gap-2.5">
