@@ -550,14 +550,17 @@ export function missionProblem(mission: Mission): string | null {
 
 /**
  * 미션에서 실제로 요구하는 규칙. **미션은 광고 표기(#ad)를 요구하지 않는다** (2026-10-29 사용자 결정).
+ * **수익 약속 금지도 묻지 않는다** (2026-11-03 사용자 결정) — 테스트넷 포인트 미션이라 판정할 이유가 없고 판정 기준만 늘린다.
  *
  * 이미 예치한 미션(#1000024 소개 트윗 · 주간 트윗)의 규칙엔 `ad_disclosure` 가 들어 있고, 규칙은 미션 해시로 체인에
  * 고정돼 못 고친다. 판정은 우리 서버가 하므로 여기서 빼면 다시 예치하지 않고 요구만 없어진다 —
  * 판정(`checkBrief`) · 작성 창 초안(`tweetDraft`) · 모달 규칙 목록이 모두 이 함수를 거친다.
  * 인플루언서 광고 캠페인(미션이 아닌 것)의 표기 규칙은 그대로다.
  */
+const UNASKED_IN_MISSIONS = new Set(["ad_disclosure", "no_return_promise"]);
+
 export function enforcedRules(mission: Pick<Mission, "rules">): Mission["rules"] {
-  return mission.rules.filter((r) => r.check !== "ad_disclosure");
+  return mission.rules.filter((r) => !UNASKED_IN_MISSIONS.has(r.check ?? ""));
 }
 
 /** 트윗 초안. 미션이 요구한 것(코드 · 태그 · 광고 표기)과 초대자를 미리 넣는다 */
