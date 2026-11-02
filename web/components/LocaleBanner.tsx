@@ -31,6 +31,8 @@ export default function LocaleBanner() {
   }, [active]);
 
   if (!suggest) return null;
+  /* 미션 모달(`?m=`)이 떠 있으면 숨긴다 — 바닥 띠가 모달의 실행 버튼을 덮었다 (2026-11-02 점검) */
+  if (router.query.m) return null;
   const onMeTabs = /^\/me(\/|$)/.test(router.pathname);
 
   const t = dictOf(suggest).common.localeHint;
