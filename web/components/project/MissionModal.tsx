@@ -27,7 +27,7 @@ import {
   type MissionStatusResponse,
 } from "@/remotes";
 import {Glyph, MissionIcon} from "./MissionIcon";
-import {daysUntil, kstClosesLabel, missionKey, missionState, seasonName, slotsLeft, type MissionRef, type MissionState} from "./missionState";
+import {daysUntil, kstClosesLabel, missionKey, missionState, seasonLabel, slotsLeft, type MissionRef, type MissionState} from "./missionState";
 import {LoginButton} from "./ProjectSide";
 import {TelegramLogin, telegramLoginReady} from "./TelegramLogin";
 import {useRouter} from "next/router";
@@ -262,9 +262,7 @@ export function MissionModal({mission: ref, viewer, next}: {mission: MissionRef;
   const mine = st?.session ? st.campaigns?.[campaign.onchainId!] : undefined;
   const {num, unit} = splitAmount(term.unitPrice, ref);
   const name = mission.template === "referral" && campaign.terms[mission.params.source as number]?.mission?.template === "keep_post" ? P.referralKeep.title : P.template[mission.template];
-  /* 시즌 이름은 체인 메타 원문이라 번역하지 않는다 — 대신 화면 언어와 다른 글자면 빼고 프로젝트 이름만 둔다 */
-  const season = seasonName(campaign.title, viewer.projectName);
-  const seasonLabel = locale === "ko" || !/[ㄱ-힝]/.test(season) ? season : "";
+  const season = seasonLabel(campaign, viewer.projectName, locale, P.page.seasonLabel);
   const done = state.kind === "done";
 
   /* 막힌 이유 — 상태를 아직 못 읽었으면(null) 아무 버튼도 세우지 않는다 */
@@ -297,7 +295,7 @@ export function MissionModal({mission: ref, viewer, next}: {mission: MissionRef;
             <div className="min-w-0">
               <p className="truncate text-[12px] text-dim">
                 {viewer.projectName}
-                {seasonLabel ? ` · ${seasonLabel}` : ""}
+                {season ? ` · ${season}` : ""}
               </p>
               <h2 id="mission-title" className="text-[22px] leading-tight font-bold text-fg">
                 {name}

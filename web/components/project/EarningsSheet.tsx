@@ -4,11 +4,11 @@ import {txUrl} from "@/lib/chain";
 import {rawToTokenUnits} from "@/lib/chain/onchain";
 import {dailyKey} from "@/lib/core/mission";
 import type {Campaign} from "@/lib/core/types";
-import {useT} from "@/lib/i18n";
+import {useLocale, useT} from "@/lib/i18n";
 import {readEarnings, type EarningRowDto, type EarningsResponse} from "@/remotes";
 import {Glyph, MissionIcon} from "./MissionIcon";
 import type {Viewer} from "./MissionModal";
-import {seasonName} from "./missionState";
+import {seasonLabel} from "./missionState";
 import {useClaim, type ClaimDone} from "./ProjectSide";
 
 /**
@@ -39,6 +39,8 @@ export function EarningsList({data, projectName}: {data: EarningsResponse | null
   const t = useT();
   const E = t.project.earnings;
   const P = t.project;
+  const locale = useLocale();
+  const season = (r: {title: string; campaignId: number}) => (r.title ? seasonLabel({title: r.title, onchainId: r.campaignId}, projectName ?? "", locale, P.page.seasonLabel) : "");
   if (data === "loading") return <div className="mt-6 h-40 animate-pulse rounded-[18px] bg-surface-2" />;
   if (!data || data.status !== "ok") return <p className="mt-6 text-[14px] text-muted">{E.unreadable}</p>;
   const rows = data.rows ?? [];
@@ -72,7 +74,7 @@ export function EarningsList({data, projectName}: {data: EarningsResponse | null
                   <span className="block truncate text-[14px] font-bold text-fg">{name(r)}</span>
                   <a href={txUrl(r.txHash)} target="_blank" rel="noreferrer" className="tnum block truncate text-[12px] text-dim hover:text-fg">
                     {time(r.at)}
-                    {r.title ? ` · ${projectName ? seasonName(r.title, projectName) : r.title}` : ""}
+                    {season(r) ? ` · ${season(r)}` : ""}
                   </a>
                 </span>
                 <span

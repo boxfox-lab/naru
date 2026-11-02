@@ -8,7 +8,7 @@ import {Footer} from "@/components/landing/Page";
 import {cx} from "@/components/ui";
 import {Glyph, MissionIcon} from "@/components/project/MissionIcon";
 import {MissionModal, splitAmount, type Viewer} from "@/components/project/MissionModal";
-import {daysUntil, earnedUnits, isSettled, kstClosesLabel, missionKey, missionRefs, missionState, orderForVisitor, seasonName, type MissionRef, type MissionState} from "@/components/project/missionState";
+import {daysUntil, earnedUnits, isSettled, kstClosesLabel, missionKey, missionRefs, missionState, orderForVisitor, seasonLabel, type MissionRef, type MissionState} from "@/components/project/missionState";
 import {AccountCard, LoginButton, LoginCard, RankCard, type ClaimDone} from "@/components/project/ProjectSide";
 import {EarningsSheet} from "@/components/project/EarningsSheet";
 import {EditableHead, EditBar, useProjectEditor} from "@/components/project/ProjectEditor";
@@ -415,6 +415,8 @@ function MissionSection({c, refs, states, viewer, named}: {c: Campaign; refs: Mi
   const t = useT();
   const P = t.project;
   const A = P.act;
+  const locale = useLocale();
+  const sectionName = seasonLabel(c, viewer.projectName, locale, P.page.seasonLabel);
   const token = resolveToken(c.token, c.tokenRate);
   const left = c.terms.reduce((sum, term) => sum + Math.max(0, term.budget - term.spent), 0);
   /* 상태를 아직 못 읽었으면(null) 로그인 안내를 띄우지 않는다 — 로그인한 사람에게 깜빡이지 않게 */
@@ -428,7 +430,7 @@ function MissionSection({c, refs, states, viewer, named}: {c: Campaign; refs: Mi
   return (
     <section className="mt-9">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-[18px] font-bold tracking-[-0.01em] text-fg">{named ? P.page.namedOpen(seasonName(c.title, viewer.projectName)) : P.openTitle}</h2>
+        <h2 className="text-[18px] font-bold tracking-[-0.01em] text-fg">{named && sectionName ? P.page.namedOpen(sectionName) : P.openTitle}</h2>
         <div className="hidden gap-2 sm:flex">
           {/* 낡은 ISR 페이지가 날짜 경계에서 하이드레이션되면 하루 차이가 난다 — 경고만 끈다 */}
           <span suppressHydrationWarning className="tnum inline-flex h-7 items-center rounded-full bg-surface-2 px-3 text-[12px] font-bold text-muted">

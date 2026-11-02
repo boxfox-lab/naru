@@ -118,6 +118,17 @@ export function daysUntil(at: number, now = Date.now()) {
 }
 
 /** 시즌 이름에서 프로젝트 이름을 뗀다 — 머리에 프로젝트가 이미 있어 "NARU · NARU 시즌 1" 이 된다 */
+/**
+ * 화면에 쓸 시즌 이름. 우리 캠페인은 사전의 번역을 쓰고(`seasonLabel`), 그 밖에는 체인 원문을 쓰되
+ * 화면이 영어인데 한글이면 빈 문자열을 준다 — 영어 화면에 한국어가 섞이지 않게 (2026-11-02 점검)
+ */
+export function seasonLabel(c: {title: string; onchainId?: number}, project: string, locale: string, labels: Record<number, string>): string {
+  const own = c.onchainId !== undefined ? labels[c.onchainId] : undefined;
+  if (own) return own;
+  const name = seasonName(c.title, project);
+  return locale === "ko" || !/[\u3131-\uD79D]/.test(name) ? name : "";
+}
+
 export function seasonName(title: string, project: string) {
   const rest = title.startsWith(project) ? title.slice(project.length).replace(/^[\s·:\-—]+/, "") : "";
   return rest || title;
