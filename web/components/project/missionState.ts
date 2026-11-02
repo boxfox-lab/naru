@@ -1,3 +1,4 @@
+import {isRetiredTerm} from "@/lib/chain";
 import {dailyKey, missionPhase, referralGroup, roomLeft} from "@/lib/core/mission";
 import type {Campaign, Term} from "@/lib/core/types";
 import type {MissionStatusResponse} from "@/remotes";
@@ -37,6 +38,8 @@ export function missionRefs(c: Campaign, now = Date.now()): MissionRef[] {
   const out: MissionRef[] = [];
   c.terms.forEach((term, termId) => {
     if (!term.mission) return;
+    /* 내린 항목 — 다른 캠페인으로 옮겼다 (`RETIRED_TERMS`) */
+    if (c.onchainId !== undefined && isRetiredTerm(c.onchainId, termId)) return;
     /* 공개 전 미션은 어디에도 세우지 않는다 — 목록 · 진척 · 개수 모두 이 목록에서 나온다 (2026-10-29 사용자 결정: 완전히 숨김) */
     if (missionPhase(term.mission, now / 1000) === "scheduled") return;
     if (term.mission.template !== "referral") return out.push({campaign: c, term, termId, group: [termId]});

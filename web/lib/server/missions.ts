@@ -1,6 +1,6 @@
 import {kvDelete, kvList, kvPut} from "./store";
 import {keccak256, toHex, type Address, type Hex} from "viem";
-import {isV2, RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
+import {isRetiredTerm, isV2, RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
 import {termVerified, type CampaignMeta, type ChainCampaign} from "@/lib/chain/campaignMeta";
 import {readCampaignMetasFor, readMembership, readUnitsClaimed, readWorkUsed} from "@/lib/chain/onchain";
 import {taggedHandles} from "@/lib/core/brief";
@@ -422,6 +422,7 @@ export function termUnpayable(
   }
   /* v2 로 옮겨 내린 v1 캠페인 — 새 지급을 내지 않는다 (ESCROW-V2.md D4) */
   if (RETIRED_CAMPAIGN_IDS.has(chain.id)) return "campaign_closed";
+  if (isRetiredTerm(chain.id, termId)) return "mission_closed";
   const t = chain.terms[termId];
   if (!t || t.budgetRaw - t.spentRaw < t.unitPriceRaw) return "budget_exhausted";
   return null;

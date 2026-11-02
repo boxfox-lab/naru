@@ -84,6 +84,17 @@ export const RETIRED_CAMPAIGN_IDS: ReadonlySet<number> = new Set([
   1_000_023,
 ]);
 
+/**
+ * 캠페인은 열어 두고 **항목 몇 개만** 내린다. 체인에는 항목 하나를 끄는 함수가 없어서 서버가 지급을 막고 화면이 숨긴다.
+ *
+ * #1000024 의 출석(6) · 연속 보너스(7) · 퀴즈(8) — X 연결(팔로워 10+) 없이 하라고 #1000025 「NARU 데일리」로 옮겼다
+ * (2026-11-02). 둘 다 열어 두면 X 를 묶은 사람은 출석을 두 번 받는다. 이미 적립된 것은 그대로 받을 수 있다.
+ */
+export const RETIRED_TERMS: Readonly<Record<number, readonly number[]>> = {
+  1_000_024: [6, 7, 8],
+};
+export const isRetiredTerm = (campaignId: number, termId: number) => RETIRED_TERMS[campaignId]?.includes(termId) ?? false;
+
 /** 이 캠페인은 v2(적립 · 받기)인가 — id 대역으로 가른다 */
 export const isV2 = (campaignId: number | bigint) => Number(campaignId) >= V2_FIRST_CAMPAIGN_ID;
 /** 이 캠페인의 에스크로 주소 */
