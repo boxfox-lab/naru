@@ -132,6 +132,38 @@ export async function checkMembership(chat: string, userId: number, depth = 0): 
 }
 
 /**
+ * 일반 그룹이 슈퍼그룹으로 바뀌었으면 새 chat id. 바뀌지 않았거나 못 물으면 null.
+ *
+ * 가입 이벤트는 새 id 로 오는데 미션에는 옛 id 가 해시로 고정돼 있다 — 이걸로 이어 주지 않으면
+ * 들어가는 순간 적립이 영영 안 맞는다 (2026-11-02 NaruPay 그룹이 봇 관리자 승격 때 바뀌었다).
+ * `getChat` 은 옛 id 에도 ok 를 주므로 전환을 알려 주는 `getChatMemberCount` 로 묻는다.
+ */
+const MIGRATION_TTL_MS = 60 * 60 * 1000;
+const migrationCache = new Map<string, {to: string | null; at: number}>();
+
+export function migrationTarget(body: unknown): string | null {
+  const to = (body as {parameters?: {migrate_to_chat_id?: number}} | null)?.parameters?.migrate_to_chat_id;
+  return Number.isSafeInteger(to) ? String(to) : null;
+}
+
+export async function migratedChatId(chat: string): Promise<string | null> {
+  /* 일반 그룹 id 만 바뀔 수 있다. 슈퍼그룹(-100…) · @이름은 묻지 않는다 */
+  if (!/^-\d+$/.test(chat) || chat.startsWith("-100") || !telegramReady()) return null;
+  const hit = migrationCache.get(chat);
+  if (hit && (hit.to !== null || Date.now() - hit.at < MIGRATION_TTL_MS)) return hit.to;
+  try {
+    const res = await fetch(`${TELEGRAM_API}/bot${BOT_TOKEN}/getChatMemberCount?chat_id=${encodeURIComponent(chat)}`, {signal: AbortSignal.timeout(10_000)});
+    const body = (await res.json()) as {ok?: boolean};
+    const to = migrationTarget(body);
+    /* 확실한 답만 기억한다 — 일시 오류를 "안 바뀌었다" 로 굳히지 않는다 */
+    if (to !== null || body.ok) migrationCache.set(chat, {to, at: Date.now()});
+    return to;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * 봇 API 응답 → 가입 여부. 순수 함수로 떼어 둔다 (`test/telegram.mts`).
  *
  * "그 그룹에 없다" 는 **알려진 몇 가지만** 그렇게 본다. 나머지 400 — 봇이 그룹에 없음, 명단을 못 봄,

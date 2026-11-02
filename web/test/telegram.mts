@@ -64,6 +64,11 @@ ok("슈퍼그룹 전환인데 새 id 가 없으면 모름", st({ok: false, error
 ok("봇이 쫓겨났으면 모름", st({ok: false, error_code: 403, description: "Forbidden: bot was kicked"}) === "unreadable");
 const mig = classifyMembership({ok: false, error_code: 400, description: "Bad Request: group chat was upgraded to a supergroup chat", parameters: {migrate_to_chat_id: -1001234567890}});
 ok("슈퍼그룹 전환은 새 id 를 따라간다", mig.status === "migrated" && (mig as any).to === "-1001234567890");
+{
+  const {migrationTarget} = await import("../lib/server/telegram.js");
+  ok("전환 응답에서 새 id 를 꺼낸다 (가입 이벤트 매칭)", migrationTarget({ok: false, parameters: {migrate_to_chat_id: -1004365925140}}) === "-1004365925140");
+  ok("전환이 아니면 null", migrationTarget({ok: true, result: 6}) === null && migrationTarget(null) === null);
+}
 ok("위젯 값은 한 번만", consumeTelegramAuth("h1", NOW) && !consumeTelegramAuth("h1", NOW + 1));
 ok("만료된 기록은 잊는다", consumeTelegramAuth("h1", NOW + 16 * 60));
 ok("양수 chat id(개인 대화)는 거부", missionProblem(TG("1234567890") as any) !== null);

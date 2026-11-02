@@ -13,7 +13,7 @@ import {dropIdentityIndex, handleOwner} from "./identityIndex";
 import {withLock} from "./locks";
 import {workUsed} from "./missionClaim";
 import {paidInOtherSeason, payMission, termUnpayable, verifiedMission} from "./missions";
-import {TELEGRAM_USER_PLATFORM, telegramIdentityHandle} from "./telegram";
+import {TELEGRAM_USER_PLATFORM, migratedChatId, telegramIdentityHandle} from "./telegram";
 
 /**
  * 그룹 · 서버 가입 미션의 적립 — 세 경로가 같이 쓴다 (TODO.md §3.8 · SCREENS-MISSION.md §4.5).
@@ -124,6 +124,14 @@ export interface JoinTarget {
  * 지금 열린 가입 미션 — `target` 을 주면 그 그룹 · 서버를 건 것만.
  * 목록은 캐시(`loadChainCampaigns`)에서 고르고, 체인 상태는 한 건씩 새로 읽는다(예산 · 마감).
  */
+/** 미션에 적힌 대상이 이벤트의 그룹인가. 텔레그램 그룹이 슈퍼그룹으로 바뀌었으면 새 id 로도 맞춘다 */
+async function targetMatches(platform: JoinPlatform, value: string, wanted: Set<string> | null): Promise<boolean> {
+  if (!wanted || wanted.has(value.toLowerCase())) return true;
+  if (platform !== "tg") return false;
+  const moved = await migratedChatId(value);
+  return moved !== null && wanted.has(moved);
+}
+
 export async function openJoinTargets(platform: JoinPlatform, target?: string | string[]): Promise<JoinTarget[]> {
   const wanted = target === undefined ? null : new Set((Array.isArray(target) ? target : [target]).map((x) => x.toLowerCase()));
   const c = CFG[platform];
@@ -133,10 +141,11 @@ export async function openJoinTargets(platform: JoinPlatform, target?: string | 
   for (const {campaign} of listed) {
     const id = campaign.onchainId;
     if (id === undefined || RETIRED_CAMPAIGN_IDS.has(id)) continue;
-    const terms = campaign.terms.flatMap((t, termId) => {
+    const terms: {termId: number; value: string}[] = [];
+    for (const [termId, t] of campaign.terms.entries()) {
       const value = t.mission?.template === c.template ? String(t.mission.params[c.param] ?? "") : "";
-      return value && (!wanted || wanted.has(value.toLowerCase())) ? [{termId, value}] : [];
-    });
+      if (value && (await targetMatches(platform, value, wanted))) terms.push({termId, value});
+    }
     if (terms.length === 0) continue;
     const chain = await readChainCampaign(id);
     if (!chain || chain.cancelled || chain.deadline < now) continue;
