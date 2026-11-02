@@ -123,8 +123,11 @@ NEXT_PUBLIC_TELEGRAM_BOT=naru_mission_bot   # 2026-10-05 생성 (t.me/naru_missi
 - 봇을 **그룹에 넣어야** 명단을 물을 수 있다 (채널이면 관리자로). 안 넣으면 `getChatMember` 가
   "chat not found" 를 주고, 화면은 "지금 확인하지 못했어요" 를 띄운다 — 참여자 탓으로 돌리지 않는다
 - 비공개 그룹(`t.me/+…`)은 숫자 chat id 가 필요하다: 봇을 넣고 그룹에 메시지 하나 → `web/tools/telegramChats.mts`
-- NARU 그룹: `NaruPay` · chat id `-5240350189` (일반 그룹, 2026-10-05). 슈퍼그룹으로 바뀌면 id 가 바뀌지만
-  서버가 텔레그램의 `migrate_to_chat_id` 안내를 따라가므로 미션에 고정된 옛 id 를 그대로 써도 된다
+- NARU 그룹: `NaruPay` · 미션에 고정된 chat id `-5240350189` (일반 그룹, 2026-10-05).
+  **2026-11-02 슈퍼그룹 `-1004365925140` 으로 바뀌었다** — 봇을 권한을 고른 관리자로 올리는 순간 텔레그램이 바꾼다.
+  가입 확인(`checkMembership`)과 들어가는 순간 적립(`joinCredit.ts` 의 `migratedChatId`) 둘 다 옛 id 의
+  `migrate_to_chat_id` 를 따라가므로 미션을 다시 만들 필요는 없다. 초대 링크(`t.me/+v7Us…`)도 그대로 산다.
+  봇(@naru_mission_bot)은 이 슈퍼그룹의 **권한 없는 관리자**다 — 가입 이벤트만 받으면 되므로 다른 권한은 주지 않는다
 - `NEXT_PUBLIC_TELEGRAM_BOT` 과 `TELEGRAM_BOT_TOKEN` 은 **같은 봇**이어야 한다. 다르면 위젯은 뜨는데
   모든 청구가 `tg_auth_invalid` 로 떨어진다
 - `TELEGRAM_ID_SECRET` 이 새면 체인의 HMAC 값에서 텔레그램 user id 를 되찾을 수 있다 (id 가 10자리 숫자라
