@@ -617,6 +617,16 @@ console.log("\n[연속 출석 보너스 daily_streak]");
   ok("초안엔 코드만 (대상 링크 · #ad 없음)", tweetDraft(built, null, null) === "NARU-Q1", JSON.stringify(tweetDraft(built, null, null)));
 }
 
+/* 참여 직후 체인 읽기가 뒤처져도 방금 참여시킨 지갑은 참여로 본다 (2026-11-02 #1000025) */
+{
+  const {markJoined, recentlyJoined} = await import("../lib/server/recentJoins.js");
+  const T = 1_800_000_000_000;
+  markJoined(1000025, "0xAbC0000000000000000000000000000000000001", T);
+  ok("방금 참여 — 주소 대소문자와 상관없이 참여로 본다", recentlyJoined(1000025, "0xabc0000000000000000000000000000000000001", T + 5_000));
+  ok("다른 캠페인은 아니다", !recentlyJoined(1000024, "0xabc0000000000000000000000000000000000001", T + 5_000));
+  ok("10분이 지나면 잊는다 (그때는 체인 · 색인기가 안다)", !recentlyJoined(1000025, "0xabc0000000000000000000000000000000000001", T + 11 * 60_000));
+}
+
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);
   process.exit(1);

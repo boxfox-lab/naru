@@ -1,4 +1,5 @@
 import {sources} from "@/lib/server/campaignCache";
+import {recentlyJoined} from "./recentJoins";
 import type {NextApiRequest, NextApiResponse} from "next";
 import {keccak256, toHex, type Address} from "viem";
 import {isAddress, isV2} from "@/lib/chain";
@@ -79,7 +80,7 @@ export async function openClaim(req: NextApiRequest, res: NextApiResponse, templ
 
   /* 평판 모집이면 참여부터 — 증명 발급이 참여 기록을 요구한다 (`noAutoJoin`) */
   if (chain.access === 2) {
-    const membership = indexed?.joined[campaignId] ? {joined: true} : await readMembership(campaignId, recipient as Address);
+    const membership = indexed?.joined[campaignId] || recentlyJoined(campaignId, recipient) ? {joined: true} : await readMembership(campaignId, recipient as Address);
     if (!membership) return fail("unavailable", "membership_unreadable");
     if (!membership.joined) return fail("not_joined", "join_first");
     /*

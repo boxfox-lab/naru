@@ -2,6 +2,7 @@ import type {NextApiRequest, NextApiResponse} from "next";
 import {creditPendingAfterJoin} from "@/lib/server/joinCredit";
 import type {Address} from "viem";
 import {RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
+import {markJoined} from "@/lib/server/recentJoins";
 import {b32ToString} from "@/lib/chain/campaignMeta";
 import {adapterForOnchain} from "@/lib/observe";
 import {readChainCampaign} from "@/lib/server/chainCampaign";
@@ -167,6 +168,7 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
      * 되돌리지 않는다 — 발급 뒤 지급만 실패한 몫은 장부가 다음 청구 때 줍는다.
      * Open 캠페인(참여 기록 없음)도 같다 — 참여 버튼이 곧 시즌 입장이다.
      */
+    if (result.skipped !== "not_reputation") markJoined(campaignId, session.address);
     const rewards = await payJoinMissions(chain, session.address as Address).catch((err: Error) => {
       console.error("[api/join] join reward failed:", err.message);
       return [];

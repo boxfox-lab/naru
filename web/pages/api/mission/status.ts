@@ -1,4 +1,5 @@
 import type {NextApiRequest, NextApiResponse} from "next";
+import {recentlyJoined} from "@/lib/server/recentJoins";
 import type {Address} from "viem";
 import {isAddress, isV2} from "@/lib/chain";
 import {readClaimable, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
@@ -116,7 +117,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       if (isV2(id)) v2Tokens.add(chain.token.toLowerCase());
       const metas = (await readCampaignMetasFor(chain, sources())) ?? [];
       const membership =
-        chain.access !== 2 ? null : indexed?.joined[id] ? {joined: true} : !freshFor(id) && indexed ? {joined: false} : await readMembership(id, who);
+        chain.access !== 2 ? null : indexed?.joined[id] || recentlyJoined(id, who) ? {joined: true} : !freshFor(id) && indexed ? {joined: false} : await readMembership(id, who);
       const status: CampaignStatus = {
         joined: chain.access === 2 ? (membership ? membership.joined : null) : true,
         claimed: {},
