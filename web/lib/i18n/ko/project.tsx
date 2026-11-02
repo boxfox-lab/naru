@@ -447,7 +447,7 @@ export const project = {
   /** 프로젝트 페이지 두 단 배치 (`🖥 대시보드 v2` · DESIGN-SYSTEM.md) */
   page: {
     /** 우리 캠페인의 시즌 이름 — 체인 메타의 제목은 한국어 원문이라 영어 화면에 그대로 못 싣는다. 번호로 옮긴다 */
-    seasonLabel: {1_000_024: "미션", 1_000_025: "데일리"} as Record<number, string>,
+    seasonLabel: {1_000_024: "X 미션", 1_000_025: "데일리"} as Record<number, string>,
     namedOpen: (title: string) => `${title} · 지금 할 수 있는 미션`,
     /* 진척 (A5) — 로그인한 사람에게만 */
     progress: (total: number, n: number) => `${total}개 중 ${n}개 적립`,

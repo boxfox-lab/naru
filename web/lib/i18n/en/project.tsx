@@ -433,7 +433,7 @@ export const project: Dict["project"] = {
     count: (n: number, max: number) => `${n} / ${max}`,
   },
   page: {
-    seasonLabel: {1_000_024: "Missions", 1_000_025: "Daily"} as Record<number, string>,
+    seasonLabel: {1_000_024: "X missions", 1_000_025: "Daily"} as Record<number, string>,
     namedOpen: (title: string) => `${title} · Missions you can do now`,
     progress: (total: number, n: number) => `Earned on ${n} of ${total}`,
     perDay: "/ day",

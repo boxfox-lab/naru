@@ -18,6 +18,7 @@ import {slugProblem, type Project} from "@/lib/core/project";
 import {missionWindow} from "@/lib/core/mission";
 import {amountText, resolveToken} from "@/lib/core/tokens";
 import type {Campaign} from "@/lib/core/types";
+import {isRetiredTerm} from "@/lib/chain";
 import {useLocale, useT} from "@/lib/i18n";
 import {safeHttpUrl} from "@/lib/utils/url";
 import type {Leaderboard, PartnerMissions, ProjectPageData} from "@/lib/server/projectPage";
@@ -81,6 +82,11 @@ export const getStaticProps: GetStaticProps<Props> = async ({params}) => {
   /* `undefined` 는 props 로 못 넘어간다 */
   return {props: {status: "ok", data: JSON.parse(JSON.stringify(r.data)) as ProjectPageData}, revalidate: 30};
 };
+
+/** 아직 줄 수 있는 예산 — 내린 항목(`RETIRED_TERMS`)에 묶인 돈은 빼고 센다 */
+function openLeft(c: Campaign): number {
+  return c.terms.reduce((sum, term, termId) => (c.onchainId !== undefined && isRetiredTerm(c.onchainId, termId) ? sum : sum + Math.max(0, term.budget - term.spent)), 0);
+}
 
 export default function ProjectPage(props: Props) {
   const t = useT();
@@ -285,7 +291,10 @@ function ProjectBody({
   /* 모바일 머리 아래 한 줄 — 첫 미션 캠페인의 마감 · 남은 예산 */
   const lead = missionCampaigns[0] ?? null;
   const leadToken = lead ? resolveToken(lead.token, lead.tokenRate) : null;
-  const leadLeft = lead ? lead.terms.reduce((sum, term) => sum + Math.max(0, term.budget - term.spent), 0) : 0;
+  /* 같은 토큰의 미션 캠페인을 합친다 — 「NARU 데일리」를 따로 연 뒤 첫 캠페인 몫만 보였다 (2026-11-02) */
+  const leadLeft = lead
+    ? missionCampaigns.filter((c) => (c.tokenAddress ?? c.token) === (lead.tokenAddress ?? lead.token)).reduce((sum, c) => sum + openLeft(c), 0)
+    : 0;
   const sub = lead && leadToken ? `${P.deadline(daysLeft(lead))} · ${P.budgetLeft(amountText(leadLeft, leadToken))}` : null;
   /*
    * 순위는 한 표 — 지금 미션 캠페인의 정산 토큰 (A4). 옛 글 캠페인(다른 토큰)의 표는 이 페이지에 세우지 않는다.
@@ -418,7 +427,7 @@ function MissionSection({c, refs, states, viewer, named}: {c: Campaign; refs: Mi
   const locale = useLocale();
   const sectionName = seasonLabel(c, viewer.projectName, locale, P.page.seasonLabel);
   const token = resolveToken(c.token, c.tokenRate);
-  const left = c.terms.reduce((sum, term) => sum + Math.max(0, term.budget - term.spent), 0);
+  const left = openLeft(c);
   /* 상태를 아직 못 읽었으면(null) 로그인 안내를 띄우지 않는다 — 로그인한 사람에게 깜빡이지 않게 */
   const loggedOut = viewer.status !== null && !viewer.status.session;
   const loggedIn = !!viewer.status?.session;
@@ -632,7 +641,7 @@ function LegacyCampaigns({list}: {list: Campaign[]}) {
       <ul className="a-card mt-4 divide-y divide-line px-5">
         {list.map((c) => {
           const token = resolveToken(c.token, c.tokenRate);
-          const left = c.terms.reduce((sum, term) => sum + Math.max(0, term.budget - term.spent), 0);
+          const left = openLeft(c);
           return (
             <li key={c.id}>
               <Link href={`/me/login?next=/me/c/${c.id}`} className="group flex items-center gap-3 py-4">
