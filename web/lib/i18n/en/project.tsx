@@ -534,6 +534,14 @@ export const project: Dict["project"] = {
     rulesTitle: "Criteria",
     rulesResult: "Result",
     rulesCount: (n: number) => `${n}`,
+    ruleLabel: (check: string, p: {handles: string[]; code: string}): string | null =>
+      ({
+        mentions_any: `Tag ${p.handles.join(" or ") || "the project"}`,
+        code_in_head: `Code ${p.code || "—"} in the first three lines`,
+        ad_disclosure: "Add #ad",
+        no_return_promise: "No promises of profit or value",
+        mentions_giwa_project: "Tag at least one GIWA project",
+      })[check] ?? null,
     rulesPass: (pass: number, n: number) => `${pass} / ${n} passed`,
     allPassed: (n: number) => `All ${n} criteria met`,
     fixCount: (n: number) => `${n} to fix`,

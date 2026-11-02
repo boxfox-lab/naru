@@ -673,7 +673,7 @@ function TweetBody({id, termId, mission, viewer}: {id: number; termId: number; m
             {rules.map((r) => (
               <li key={r.id} className="flex items-center gap-2.5 text-[14px] text-fg">
                 <CheckMark pass={failed ? !failed.includes(r.text) : null} />
-                {r.text}
+                {M.ruleLabel(r.check ?? "", {handles: r.params?.handles ?? [], code: String(mission.params.code ?? "")}) ?? r.text}
               </li>
             ))}
           </ul>

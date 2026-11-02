@@ -553,6 +553,8 @@ export const project = {
     rulesTitle: "판정 기준",
     rulesResult: "판정 결과",
     rulesCount: (n: number) => `${n}개`,
+    /** 규칙 이름은 체인에 실린 원문(한국어)을 그대로 쓴다 — 영어 화면만 `check` 로 옮긴다 */
+    ruleLabel: (_check: string, _p: {handles: string[]; code: string}): string | null => null,
     rulesPass: (pass: number, n: number) => `${pass} / ${n} 통과`,
     allPassed: (n: number) => `조건 ${n}개를 모두 지켰어요`,
     fixCount: (n: number) => `고칠 것 ${n}개`,
