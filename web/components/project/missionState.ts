@@ -80,7 +80,11 @@ export function missionState(ref: MissionRef, status: MissionStatusResponse | nu
     if (!status?.session || claimed === null) return {kind: "open"};
     const days = mine?.daily?.[termId];
     /* 날짜를 못 읽었으면(색인기) 모른다고 둔다 — 했다고 단정하면 오늘 못 누른다 */
-    const today = days ? days.includes(dailyKey(now)) : false;
+    /*
+     * 날짜는 색인기(30초 늦다)에서, 받은 건수는 행동 직후 체인에서 온다. 건수가 날짜 수보다 많으면 색인기가 아직 못 본
+     * 한 번이 있다는 뜻이고, 그건 방금(오늘) 받은 것이다 — 받자마자 "아직 안 함" 이 남던 것을 막는다 (2026-11-02 점검)
+     */
+    const today = days ? days.includes(dailyKey(now)) || claimed > days.length : false;
     return {kind: "daily", today, n: claimed, max: term.perPerson};
   }
   if (mission.template === "daily_streak") {
