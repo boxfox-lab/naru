@@ -400,7 +400,7 @@ function Body({mission: ref, viewer, state, next}: {mission: MissionRef; viewer:
     case "join":
       return <JoinBody mission={ref} viewer={viewer} />;
     case "tweet":
-      return <TweetBody id={id} termId={termId} mission={mission} viewer={viewer} />;
+      return <TweetBody id={id} termId={termId} mission={mission} viewer={viewer} member={memberOf(viewer, ref.campaign.chainToken)} />;
     case "referral":
       return <ReferralBody mission={ref} viewer={viewer} />;
     case "keep_post":
@@ -593,7 +593,14 @@ function TopicSection({mission}: {mission: Mission}) {
   );
 }
 
-function TweetBody({id, termId, mission, viewer}: {id: number; termId: number; mission: Mission; viewer: Viewer}) {
+/**
+ * 내 NARU 멤버 번호 — 이 캠페인의 정산 토큰으로 처음 적립된 순서 (`myRanks`). 적립 전 · 색인기 없음이면 null 이고,
+ * 그때 초안은 `{member}` 가 든 후보를 건너뛴다 (`tweetDraft`)
+ */
+const memberOf = (viewer: Viewer, token: string | undefined): number | null =>
+  token ? (viewer.status?.ranks?.find((r) => r.tokenAddress === token.toLowerCase())?.member ?? null) : null;
+
+function TweetBody({id, termId, mission, viewer, member}: {id: number; termId: number; mission: Mission; viewer: Viewer; member: number | null}) {
   const t = useT();
   const A = t.project.act;
   const M = t.project.modal;
@@ -601,7 +608,7 @@ function TweetBody({id, termId, mission, viewer}: {id: number; termId: number; m
   const texts = draftTexts(mission);
   const [pick, setPick] = useState(() => draftTextIndex(mission, viewer.xHandle ?? viewer.status?.session?.address ?? ""));
   /* 내 초대 링크까지 채워 연다 — Carrot 의 초대 트윗처럼 (로그인 · X 연결 전이면 핸들이 없어 안 붙는다) */
-  const draft = tweetDraft(mission, viewer.inviter, viewer.xHandle, pick, viewer.xHandle ? inviteLink(viewer) : null);
+  const draft = tweetDraft(mission, viewer.inviter, viewer.xHandle, pick, viewer.xHandle ? inviteLink(viewer) : null, member);
   /* 답글 미션은 작성 창을 그 글의 답글로 연다 — 새 글로 쓰면 답글 판정에서 떨어진다 */
   const reply = replyTarget(mission);
   /*

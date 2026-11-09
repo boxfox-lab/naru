@@ -130,10 +130,13 @@ const verdict = (body: string) => checkBrief(body, camp, 1);
 const allPass = (body: string) => verdict(body).every((r) => r.state === "pass");
 const tw = terms[1].mission!;
 for (let k = 0; k < 3; k++) {
-  const body = tweetDraft(tw, null, null, k);
+  const body = tweetDraft(tw, null, null, k, "https://narupay.com/naru?ref=qa", 142);
   check(`트윗 후보 ${k + 1} 초안 그대로 → 규칙 전부 통과`, allPass(body), JSON.stringify(verdict(body).map((r) => r.state)));
 }
 const base = tweetDraft(tw, null, null, 0);
+check("멤버 번호 후보 → #142 로 바뀐다", tweetDraft(tw, null, null, 2, null, 142).startsWith("NARU 멤버 #142 "));
+const noNum = tweetDraft(tw, null, null, 2, null, null);
+check("번호를 모르면 → 그 후보를 건너뛴다 ({member} · # 이 안 남는다)", !noNum.includes("{member}") && !noNum.includes("#") && allPass(noNum), noNum.split("\n")[0]);
 check("@hodlerstation 을 빼면 → 탈락", !allPass(base.replace("@hodlerstation", "")));
 check("@narupay_com 을 빼면 → 탈락", !allPass(base.replace("@narupay_com", "")));
 check("코드 NARU-HS 를 빼면 → 탈락", !allPass(base.replace("NARU-HS", "")));

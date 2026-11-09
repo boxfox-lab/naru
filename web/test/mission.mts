@@ -538,6 +538,17 @@ console.log("\n[연속 출석 보너스 daily_streak]");
   ok("후보 4개는 막는다", m.missionProblem(weekly({texts: [...texts, "넷"]})) !== null);
   ok("후보 221자는 막는다", m.missionProblem(weekly({texts: ["가".repeat(221)]})) !== null);
   ok("빈 후보는 막는다", m.missionProblem(weekly({texts: [" "]})) !== null);
+
+  /* 멤버 번호 자리표시 — 사람마다 다른 숫자로 같은 문장이 반복되지 않게 */
+  const slotTexts = ["NARU 멤버 #{member} 됨 👀 미션으로 들어옴", "미션 들어오자마자 500 NPT 받음. 같이 하자 👇"];
+  const withSlot = weekly({texts: slotTexts});
+  ok("{member} 후보 검사 통과", m.missionProblem(withSlot) === null, String(m.missionProblem(withSlot)));
+  ok("{member} 를 번호로 바꾼다", m.tweetDraft(withSlot, null, null, 0, null, 142).split("\n")[0] === "NARU 멤버 #142 됨 👀 미션으로 들어옴");
+  const noNum = m.tweetDraft(withSlot, null, null, 0, null, null);
+  ok("번호를 모르면 {member} 후보를 건너뛴다", noNum.split("\n")[0] === slotTexts[1] && !noNum.includes("{member}") && !noNum.includes("#"), noNum);
+  ok("번호를 몰라도 다른 후보는 그대로", m.tweetDraft(withSlot, null, null, 1, null, null).split("\n")[0] === slotTexts[1]);
+  ok("후보가 전부 {member} 면 막는다 (번호 없는 사람이 쓸 문장이 없다)", m.missionProblem(weekly({texts: ["#{member}"]})) !== null);
+  ok("번호가 들어가도 코드는 앞 세 줄 안", m.tweetDraft(withSlot, null, null, 0, "https://narupay.com/naru?ref=me", 999999).split("\n").slice(0, 3).includes("NARU-S1"));
   ok("세 줄 후보는 막는다 (코드가 앞 세 줄을 벗어난다)", m.missionProblem(weekly({texts: ["1\n2\n3"]})) !== null);
   /* 220자 본문 + 코드 + 태그 + 초대자 + #ad 가 280 을 넘는다 */
   /* 220자 본문 + 코드 + 태그 + 초대자(15자) + #ad = 262 — 아직 안 넘는다. 인용 링크(42자)가 붙으면 넘는다 */

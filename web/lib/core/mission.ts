@@ -226,6 +226,8 @@ export const DRAFT_TEXTS = {max: 3, length: 220};
 export const TWEET_MAX = 280;
 /** 초안 길이를 잴 때 초대자 자리에 넣는 가장 긴 핸들 (X 핸들은 15자까지) */
 const LONGEST_INVITER = "x".repeat(15);
+/** 초안 길이를 잴 때 `{member}` 자리에 넣는 번호 — 여섯 자리까지 본다 */
+const LONGEST_MEMBER = 999_999;
 
 /**
  * 본문 후보가 체인에 없는 트윗 미션의 기본 본문 — 소개 트윗(#1000024 항목 1)처럼 `texts` 기능 전에 예치된 미션.
@@ -429,8 +431,10 @@ export function missionProblem(mission: Mission): string | null {
     if (!texts.every((t) => typeof t === "string" && t.trim() && t.length <= DRAFT_TEXTS.length)) return `each text is 1..${DRAFT_TEXTS.length} chars`;
     /* 코드는 본문 다음 줄이라 "앞 세 줄" 안에 들어가야 한다 — 본문이 두 줄을 넘으면 코드 규칙에서 떨어진다 */
     if (texts.some((t) => (t as string).trim().split("\n").length > 2)) return "each text is up to 2 lines (the code must stay in the first 3)";
+    /* 멤버 번호를 모르는 사람은 `{member}` 후보를 건너뛴다 — 건너뛸 곳이 하나는 있어야 한다 */
+    if ((texts as string[]).every(hasMemberSlot)) return `at least one text must not use ${MEMBER_SLOT}`;
     for (let i = 0; i < texts.length; i++) {
-      if ([...tweetDraft(mission, LONGEST_INVITER, null, i)].length > TWEET_MAX) return `text ${i + 1}: the draft would exceed ${TWEET_MAX} chars`;
+      if ([...tweetDraft(mission, LONGEST_INVITER, null, i, null, LONGEST_MEMBER)].length > TWEET_MAX) return `text ${i + 1}: the draft would exceed ${TWEET_MAX} chars`;
     }
   }
   if (mission.params.topic !== undefined) {
@@ -563,16 +567,40 @@ export function enforcedRules(mission: Pick<Mission, "rules">): Mission["rules"]
   return mission.rules.filter((r) => !UNASKED_IN_MISSIONS.has(r.check ?? ""));
 }
 
+/**
+ * 본문 후보 안의 자리표시 — 작성 창이 이 사람의 NARU 멤버 번호(순위표 토큰으로 처음 적립된 순서)로 바꿔 넣는다.
+ * 같은 문장이 수십 계정에 그대로 올라가면 봇처럼 보인다. 사람마다 다른 숫자가 들어가면 글마다 달라진다
+ * (다른 프로젝트 레퍼런스의 공통 구조 · bizdev/TWEET-COPY-REFS.md). 판정은 태그 · 코드만 보므로 숫자가 달라도 된다.
+ */
+export const MEMBER_SLOT = "{member}";
+const hasMemberSlot = (text: string) => text.includes(MEMBER_SLOT);
+
 /** 트윗 초안. 미션이 요구한 것(코드 · 태그 · 광고 표기)과 초대자를 미리 넣는다 */
 /**
  * @param invite 내 초대 링크(`narupay.com/<slug>?ref=<내 핸들>`). 넣으면 맨 끝 줄에 붙는다 — 친구가 그 링크로 오면 친구 글에
  *   내 @핸들이 자동으로 붙어 초대 보상으로 이어진다. 인용 · 답글 미션엔 안 붙이고, 붙여서 280 을 넘으면 뺀다
+ * @param member 내 멤버 번호. 모르면(적립 전 · 색인기 없음) `{member}` 가 든 후보를 건너뛰고 다음 후보를 쓴다 —
+ *   "#{member}" 를 그대로 올리거나 숫자 없이 "#" 만 남기지 않는다
  */
-export function tweetDraft(mission: Mission, inviter: string | null, me: string | null, textIndex = 0, invite: string | null = null): string {
+export function tweetDraft(
+  mission: Mission,
+  inviter: string | null,
+  me: string | null,
+  textIndex = 0,
+  invite: string | null = null,
+  member: number | null = null,
+): string {
   const lines: string[] = [];
   /* 본문 후보가 있으면 맨 앞에 — 코드는 "앞 세 줄 안" 이면 되므로 본문 바로 다음 줄에 둔다 */
   const texts = draftTexts(mission);
-  if (texts.length > 0) lines.push(texts[((textIndex % texts.length) + texts.length) % texts.length].trim());
+  if (texts.length > 0) {
+    let i = ((textIndex % texts.length) + texts.length) % texts.length;
+    if (member === null) {
+      for (let k = 0; k < texts.length && hasMemberSlot(texts[i]); k++) i = (i + 1) % texts.length;
+    }
+    const text = texts[i];
+    if (member !== null || !hasMemberSlot(text)) lines.push(text.split(MEMBER_SLOT).join(String(member)).trim());
+  }
   if (typeof mission.params.code === "string" && mission.params.code) lines.push(mission.params.code);
   const tags: string[] = [];
   for (const r of mission.rules) {

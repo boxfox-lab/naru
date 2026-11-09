@@ -102,14 +102,16 @@ const provider: EthereumProvider = {
 /* ─────────────────────────── 문구 ─────────────────────────── */
 
 /*
- * 트윗 후보 — 유저가 자기 계정에 올리는 글이라 유저 목소리로, 영어로 쓴다(`DEFAULT_TWEET_TEXTS` 와 같은 사용자 결정). 두 줄 · 220자 안.
- * 읽는 사람이 무엇을 하면 되는지가 보여야 한다. 상호는 영문(NARU · HodlerStation · GIWA) — 한글로 쓰면 검색에 안 걸린다 (2026-11-09 교체)
- * 코드(NARU-HS) · 태그(@narupay_com @hodlerstation)는 초안이 붙인다(`tweetDraft`). 링크 · 수익 약속은 넣지 않는다.
+ * 트윗 후보 — 유저가 자기 계정에 올리는 글이라 유저 목소리로, 짧게. 한 줄 · 220자 안. 상호(HodlerStation · NARU)는 영문 — 검색에 걸린다.
+ * 다른 프로젝트 레퍼런스(bizdev/TWEET-COPY-REFS.md)의 구조를 따른다: ① 내 숫자 ② 제품 한 줄 ③ 행동으로 끝(👇 바로 뒤에 초대 링크가 붙는다).
+ * 같은 문장이 수십 계정에 반복되면 봇처럼 보여서 셋의 모양을 다르게 두고, 셋째는 사람마다 멤버 번호(`{member}`)가 들어간다 —
+ * 번호를 모르면 작성 창이 그 후보를 건너뛴다(`tweetDraft`). HodlerStation 유저가 한국인이 많아 한국어로 쓴다 (2026-11-09 사용자 결정).
+ * 코드(NARU-HS) · 태그(@narupay_com @hodlerstation)는 초안이 붙인다. 수익 약속은 넣지 않는다.
  */
 const TWEETS = [
-  "Joined the HodlerStation × NARU mission on GIWA testnet.\nTweet, keep it up for 7 days, pass a 3-question quiz — each step earns NPT points ⛵",
-  "HodlerStation and NARU opened a joint mission on GIWA testnet.\nPoints are credited on-chain the moment a mission clears. Come do it with me 👀",
-  "Got my NARU member number through the HodlerStation × NARU mission.\nEvery NPT point is recorded on GIWA testnet, so anyone can check the leaderboard ⚡",
+  "HodlerStation × NARU 미션 들어오자마자 500 NPT 받음. 같이 하자 👇",
+  "HodlerStation × NARU 미션 참여함. 인증된 글에만 광고비가 나가는 구조라는데 신기하네. 여기로 들어오면 됨 👇",
+  "NARU 멤버 #{member} 됨 👀 HodlerStation 미션으로 들어옴. 너도 번호 받아봐 👇",
 ];
 
 /* 문항은 체인 메타에 그대로 실려 번역되지 않는다 — 두 언어를 한 줄에(200자 안). 답은 알파벳 하나 */
@@ -199,7 +201,7 @@ for (const [i, t] of campaign.terms.entries()) {
   console.log(`  ${i} ${m.template.padEnd(10)} ${t.unitPrice.toLocaleString()} NPT × ${t.maxUnits.toLocaleString()} (1인 ${t.perPerson || "무제한"}) · ${missionHash(m).slice(0, 10)}`);
   if (m.template === "tweet") {
     for (const [k] of TWEETS.entries()) {
-      const draft = tweetDraft(m, null, null, k);
+      const draft = tweetDraft(m, null, null, k, null, 142); /* {member} 는 예시 번호로 */
       console.log(`     ${draft.length}자 │ ${draft.replace(/\n/g, " ⏎ ")}`);
     }
   }
