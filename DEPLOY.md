@@ -267,21 +267,24 @@ curl http://127.0.0.1:3170/health             # 60초까지 기다리고, 안 �
 ⚠️ **`pnpm run build` 에서 `tsc-alias` 를 빼면 안 된다.** `@config/*` 같은 경로
 alias 를 tsc 가 출력에 그대로 남기므로, 안 돌리면 `MODULE_NOT_FOUND` 로 죽는다.
 
-### 환경변수 — 서버의 파일 하나에 있다
+### 환경변수 — 비밀은 Credentials, 나머지는 서버 파일
 
-**`/var/lib/jenkins/naru-backend.env`** (`chmod 600` · 소유자 `jenkins`). 잡이
-빌드할 때 이걸 `backend/.env` 로 복사한다. 값을 바꾸려면 이 파일만 고치고
-다시 빌드하거나 `pm2 restart naru-backend --update-env` 한다.
+**비밀: Jenkins Credentials** (2026-11-09 옮김). 잡이 StringBinding 으로 받아 `backend/.env` 에 써 넣는다.
 
-⚠️ **웹과 달리 Jenkins Credentials 를 안 쓴다.** 처음 만들 때는 API 토큰이 없어
-자격증명 등록에 재시작이 필요하다고 봤다. 지금은 토큰이 있어 API 로 등록할 수 있다
-(웹의 텔레그램 자격증명이 그렇게 들어갔다). 옮길 이유가 생기기 전까지는 그대로 둔다. 파일은 "잡 설정에 평문을 두지 않는다" 는 원래 목적을 그대로 만족한다.
-나중에 Credentials 로 옮기려면 잡 스크립트의 `install` 한 줄을 StringBinding 으로
-바꾸면 된다.
+| 자격증명 | 변수 |
+|---|---|
+| `NARU_DB_URL` | `DATABASE_URL` — Postgres 접속 URL (비밀번호 포함) |
+
+**나머지: `/var/lib/jenkins/naru-backend.env`** (`chmod 600` · 소유자 `jenkins`). 잡이
+빌드할 때 이걸 `backend/.env` 로 복사하고, 그 뒤에 자격증명 값을 덧붙인다. 파일에 `DATABASE_URL` 이 남아 있어도
+지우고 다시 쓰므로 자격증명이 이긴다. 값을 바꾸려면 파일(또는 자격증명)을 고치고 다시 빌드한다.
+
+전에는 DB 비밀번호도 이 파일에 있었다. 자격증명 등록에 Jenkins 재시작이 필요하다고 봤기 때문인데, API 토큰으로
+자격증명 생성과 잡 설정 변경이 재시작 없이 된다 (빌드 #134 로 확인). 파일의 `DATABASE_URL` 줄은 지웠다.
 
 ```bash
-# Postgres. 비밀번호가 들어 있다 — 이 문서에 적지 않는다.
-DATABASE_URL=postgresql://naru:<비밀번호>@SERVER_IP:5432/naru
+# Postgres — Jenkins Credentials NARU_DB_URL. 파일에는 없다
+# DATABASE_URL=postgresql://naru:<비밀번호>@SERVER_IP:5432/naru
 
 # 체인. 웹의 잡 설정에 있는 값과 **같아야 한다** — 다르면 서로 다른 캠페인을 본다.
 ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251
@@ -421,6 +424,47 @@ curl -s https://narupay.com/api/campaigns | head -c 120           # error 가 �
   당긴 구간이 DB 에 없으므로 그게 맞다
 
 ---
+
+## 유료 RPC — Jenkins Credentials 하나를 web 과 색인기가 같이 쓴다 (2026-11-09)
+
+GASOK Phase 3 파트너 혜택으로 Quicknode(Accelerate · 12개월)와 Alchemy($1,000 크레딧)를 받았다.
+공개 노드(`sepolia-rpc.giwa.io`)의 쿼터(24초 162건)가 지급 경로를 막던 것을 푸는 용도다.
+
+코드는 환경변수 `GIWA_RPC_URLS`(쉼표로 여럿)를 읽는다. 적은 순서대로 묻고, 전부 실패하면 공개 노드로 간다.
+**비어 있으면 공개 노드만 쓴다 — 전과 똑같다.** 그래서 키 없이 먼저 배포해도 된다.
+
+### 키를 받으면 (아직 안 했다)
+
+1. Credentials(Secret text) `NARU_GIWA_RPC_URLS` 를 만든다. 값 예: `https://<quicknode 엔드포인트>/<토큰>/,https://giwa-sepolia.g.alchemy.com/v2/<키>`
+   — API 로 만들 수 있다 (`/credentials/store/system/domain/_/createCredentials`). Jenkins 재시작은 필요 없다
+2. 두 잡에 StringBinding `NARU_GIWA_RPC_URLS` 를 더한다. **자격증명을 먼저 만든다** — 없는 자격증명을 묶으면 빌드가 깨진다
+3. 잡 스크립트에 한 줄씩:
+   - `naru-frontend` 의 `.env.local` 히어독: `GIWA_RPC_URLS=$NARU_GIWA_RPC_URLS` (`next start` 가 실행 때 읽는다. 번들에는 안 박힌다)
+   - `naru-backend`: `printf 'GIWA_RPC_URLS=%s\n' "$NARU_GIWA_RPC_URLS" >> .env` (`DATABASE_URL` 줄 아래)
+4. 두 잡을 빌드한다. 색인기 로그 첫 줄에 `유료 RPC 2개 → 공개 노드 순서로 묻는다` 가 떠야 한다
+5. Quicknode · Alchemy 대시보드에서 키를 서버 IP 로 제한하고, Alchemy 에 사용량 알림을 건다
+
+⚠️ **잡 설정을 API 로 올릴 때 XML 선언을 `1.0` 으로 바꾼다.** 받아 온 그대로(`<?xml version="1.1"`) 올리면
+Jenkins 2.580 이 500 을 낸다 — 바꾸지 않은 설정을 그대로 올려도 500 이다 (2026-11-09 실측). 1.0 으로 올리면 저장은 1.1 로 된다.
+
+### 동작
+
+- 코드: web 은 `lib/chain/rpc.ts` 의 `giwaTransport` (서버 코드 6곳이 이걸 쓴다), 색인기는
+  `backend/src/module/chain/rpc.service.ts`. 유료 노드는 재시도 1회 뒤 다음으로 넘어가고, 공개 노드만 긴 재시도(최대 31초)를 한다
+- web 서버 로그의 `[rpc] N req/min` 에 유료 노드 요청은 `#1:eth_call=…` 처럼 순번이 붙는다. URL 은 찍지 않는다 — 키가 들어 있다
+- 회귀 테스트: web `test/rpc.mts` (`pnpm check`), 색인기 `src/module/chain/rpc-fallback.spec.ts`
+
+⚠️ **`NEXT_PUBLIC_GIWA_RPC` 에 유료 URL 을 넣지 말 것.** 번들에 박혀 브라우저로 나간다. Alchemy 는 카드에
+물려 있어 남이 쓴 만큼 청구된다. 브라우저는 공개 노드를 쓴다 — 거래는 어차피 사용자 지갑이 보낸다.
+가짜 키로 `next build` 해서 `.next/static` · `.next/server` 어디에도 안 들어가는 것을 확인했다 (2026-11-09).
+
+⚠️ **로컬 포크면 유료 RPC 를 무시한다.** `NEXT_PUBLIC_GIWA_RPC`(web) · `GIWA_RPC`(색인기)가 `127.0.0.1` 이면
+`GIWA_RPC_URLS` 를 안 쓴다. 체인 id 가 같아서, 안 막으면 포크 대신 실체인에 tx 가 나간다.
+
+⚠️ **`LOG_MAX_SPAN` 은 1만 그대로 둔다.** 유료 노드의 `eth_getLogs` 구간 한도가 공개 노드보다 넓을 수 있지만
+재 보기 전에는 올리지 않는다. 유료 노드가 구간을 거절하면 공개 노드로 넘어가므로 1만이면 어디서든 통한다.
+
+`attestor/`(사람이 돌리는 CLI)는 그대로다. 유료 노드로 돌리려면 `RPC_URL` 에 URL 하나를 직접 넣는다.
 
 ## 에스크로 v2 실배포 (GIWA Sepolia, 2026-10-08) — 적립과 받기
 

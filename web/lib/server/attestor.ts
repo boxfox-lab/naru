@@ -28,7 +28,7 @@ import {
 } from "@/lib/chain";
 import {ESCROW_V2_ABI, getLogsChunked} from "@/lib/chain/onchain";
 import {fetchAttestations, INDEXER_ENABLED} from "./indexer";
-import {rpcTransport, waitReceipt} from "@/lib/chain/rpc";
+import {giwaTransport, waitReceipt} from "@/lib/chain/rpc";
 import {readChainCampaign} from "./chainCampaign";
 
 /** `ChainCampaign.access` 는 v1 번호다 — Open 0 · Allowlist 1 · Reputation 2 (v2 원래 번호는 1) */
@@ -58,7 +58,6 @@ const EAS_READ_ABI = parseAbi([
  * 여기는 게시물이 확인되는 순간 자동으로 돈다.
  */
 
-const RPC = (process.env.NEXT_PUBLIC_GIWA_RPC ?? "").trim() || GIWA_SEPOLIA.rpc;
 const KEY = (process.env.ATTESTOR_PRIVATE_KEY ?? "").trim();
 const SOCIAL_SCHEMA = (process.env.SOCIAL_SCHEMA_UID ?? "").trim();
 const CREDENTIAL_SCHEMA = (process.env.CREDENTIAL_SCHEMA_UID ?? "").trim();
@@ -76,7 +75,7 @@ const chain = {
   id: GIWA_SEPOLIA.id,
   name: GIWA_SEPOLIA.name,
   nativeCurrency: GIWA_SEPOLIA.currency,
-  rpcUrls: {default: {http: [RPC]}},
+  rpcUrls: {default: {http: [GIWA_SEPOLIA.rpc]}},
 } as const;
 
 function clients() {
@@ -88,8 +87,8 @@ function clients() {
   const account = privateKeyToAccount(KEY as Hex, {nonceManager});
   return {
     account,
-    wallet: createWalletClient({account, chain, transport: rpcTransport(RPC)}),
-    pub: createPublicClient({chain, transport: rpcTransport(RPC)}),
+    wallet: createWalletClient({account, chain, transport: giwaTransport()}),
+    pub: createPublicClient({chain, transport: giwaTransport()}),
   };
 }
 

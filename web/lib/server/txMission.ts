@@ -1,7 +1,7 @@
 import {createPublicClient, keccak256, toHex, TransactionReceiptNotFoundError, type Address, type Hex} from "viem";
 import {GIWA_SEPOLIA} from "@/lib/chain";
 import {evmChain} from "@/lib/chain/evmChains";
-import {rpcTransport} from "@/lib/chain/rpc";
+import {giwaTransport, rpcTransport} from "@/lib/chain/rpc";
 import type {Mission} from "@/lib/core/types";
 
 /**
@@ -83,15 +83,14 @@ export function spentBy(logs: TxLog[], token: string, who: string): bigint {
   return sum;
 }
 
-/** GIWA 는 배포 설정(`NEXT_PUBLIC_GIWA_RPC` · 포크)을 따른다. 나머지는 공개 노드 */
-const GIWA_RPC = (process.env.NEXT_PUBLIC_GIWA_RPC ?? "").trim() || GIWA_SEPOLIA.rpc;
+/** GIWA 는 유료 RPC → 공개 노드 순서로 묻는다 (`giwaTransport`). 나머지 체인은 공개 노드 */
 const clients = new Map<number, ReturnType<typeof createPublicClient>>();
 export function chainClient(chainId: unknown) {
   const c = evmChain(chainId);
   if (!c) return null;
   let client = clients.get(c.id);
   if (!client) {
-    client = createPublicClient({transport: rpcTransport(c.id === GIWA_SEPOLIA.id ? GIWA_RPC : c.rpc)});
+    client = createPublicClient({transport: c.id === GIWA_SEPOLIA.id ? giwaTransport() : rpcTransport(c.rpc)});
     clients.set(c.id, client);
   }
   return client;

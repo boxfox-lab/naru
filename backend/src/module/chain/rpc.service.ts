@@ -1,9 +1,10 @@
 import {Injectable, Logger} from "@nestjs/common";
-import {createPublicClient, defineChain, http, type PublicClient} from "viem";
+import {createPublicClient, defineChain, fallback, http, type PublicClient, type Transport} from "viem";
 import {
   GIWA_CHAIN_ID,
   GIWA_EXPLORER,
   GIWA_RPC,
+  GIWA_RPC_URLS,
   LOG_CONCURRENCY,
   LOG_MAX_SPAN,
 } from "@config/env";
@@ -36,6 +37,26 @@ const giwa = defineChain({
 const RPC_RETRY_COUNT = 6;
 const RPC_RETRY_DELAY_MS = 500;
 
+/**
+ * 유료 RPC 가 있으면 그것부터 묻고 실패하면 공개 노드로 넘어간다 (web `giwaTransport` 와 같다).
+ * 유료 쪽 재시도는 짧게 둔다 — 공개 노드 예산(최대 31초)을 주면 유료 노드가 죽었을 때 넘어가기 전에 30초를 기다린다.
+ *
+ * ⚠️ `GIWA_RPC` 가 로컬 포크면 유료 RPC 를 무시한다. 체인 id 가 같아서 유료 노드가 먼저 대답하면 실체인을 색인한다.
+ */
+const PAID_RETRY_COUNT = 1;
+const PAID_RETRY_DELAY_MS = 300;
+
+const isLocalRpc = (url: string): boolean => /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/.test(url);
+
+function giwaTransport(): Transport {
+  const pub = http(GIWA_RPC, {retryCount: RPC_RETRY_COUNT, retryDelay: RPC_RETRY_DELAY_MS});
+  const paid = isLocalRpc(GIWA_RPC) ? [] : GIWA_RPC_URLS;
+  if (paid.length === 0) return pub;
+  return fallback([...paid.map((url) => http(url, {retryCount: PAID_RETRY_COUNT, retryDelay: PAID_RETRY_DELAY_MS})), pub], {
+    retryCount: 0,
+  });
+}
+
 const RATE_LIMIT_RETRIES = 5;
 /** 첫 대기. 실패할 때마다 두 배 (1 → 2 → 4 → 8 → 16초) */
 const RATE_LIMIT_BACKOFF_MS = 1_000;
@@ -57,8 +78,14 @@ export class RpcService {
 
   readonly client: PublicClient = createPublicClient({
     chain: giwa,
-    transport: http(GIWA_RPC, {retryCount: RPC_RETRY_COUNT, retryDelay: RPC_RETRY_DELAY_MS}),
+    transport: giwaTransport(),
   });
+
+  constructor() {
+    /* URL 은 찍지 않는다 — 키가 들어 있다 */
+    const paid = isLocalRpc(GIWA_RPC) ? 0 : GIWA_RPC_URLS.length;
+    this.logger.log(paid ? `유료 RPC ${paid}개 → 공개 노드 순서로 묻는다` : "공개 노드만 쓴다 (GIWA_RPC_URLS 비어 있음)");
+  }
 
   head(): Promise<bigint> {
     return this.client.getBlockNumber();

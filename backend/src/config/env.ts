@@ -42,6 +42,16 @@ export const REDIS_URL = str("REDIS_URL");
 /* ───────────────────────────── 체인 ───────────────────────────── */
 
 export const GIWA_RPC = str("GIWA_RPC", "https://sepolia-rpc.giwa.io");
+
+/**
+ * 유료 RPC (GASOK 파트너 혜택 — Quicknode · Alchemy, 2026-11-09). 쉼표로 여럿.
+ * 적은 순서대로 묻고, 전부 실패하면 `GIWA_RPC`(공개 노드)로 간다. 비우면 공개 노드만 쓴다.
+ * URL 에 키가 들어 있다 — 로그에 찍지 않는다. web 의 `GIWA_RPC_URLS` 와 같은 값을 쓴다.
+ */
+export const GIWA_RPC_URLS = str("GIWA_RPC_URLS")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
 export const GIWA_CHAIN_ID = num("GIWA_CHAIN_ID", 91342);
 export const GIWA_EXPLORER = str("GIWA_EXPLORER", "https://sepolia-explorer.giwa.io");
 

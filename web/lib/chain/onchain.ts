@@ -35,7 +35,7 @@ import {
   type ChainCampaign,
 } from "./campaignMeta";
 import type {Campaign} from "@/lib/core/types";
-import {rpcTransport} from "./rpc";
+import {giwaTransport} from "./rpc";
 
 /**
  * 온체인 읽기·쓰기.
@@ -167,7 +167,7 @@ export const rawToTokenUnits = (raw: bigint, decimals = 18) =>
   Number((raw * 1_000_000n) / 10n ** BigInt(decimals)) / 1_000_000;
 
 function client() {
-  return createPublicClient({chain: giwa, transport: rpcTransport(GIWA_SEPOLIA.rpc)});
+  return createPublicClient({chain: giwa, transport: giwaTransport()});
 }
 
 function escrow(): Address {

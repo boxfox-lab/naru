@@ -1,4 +1,4 @@
-import {http, TransactionReceiptNotFoundError, type TransactionReceipt} from "viem";
+import {fallback, http, TransactionReceiptNotFoundError, type TransactionReceipt} from "viem";
 import {GIWA_SEPOLIA} from "./index";
 
 /**
@@ -28,7 +28,58 @@ const RETRY_COUNT = Number((process.env.NEXT_PUBLIC_RPC_RETRY_COUNT ?? "").trim(
 const RETRY_DELAY_MS = Number((process.env.NEXT_PUBLIC_RPC_RETRY_DELAY_MS ?? "").trim() || "500");
 
 export function rpcTransport(url: string = GIWA_SEPOLIA.rpc) {
-  return http(url, {retryCount: RETRY_COUNT, retryDelay: RETRY_DELAY_MS, onFetchRequest: countRequest});
+  return http(url, {retryCount: RETRY_COUNT, retryDelay: RETRY_DELAY_MS, onFetchRequest: countRequest()});
+}
+
+/**
+ * GIWA 에 닿는 서버 전송 — 유료 RPC 를 먼저 쓰고, 실패하면 공개 노드로 넘어간다 (2026-11-09).
+ *
+ * 유료 RPC 는 GASOK 파트너 혜택(Quicknode · Alchemy)이다. `GIWA_RPC_URLS` 에 쉼표로 적은 순서대로
+ * 묻고, 전부 실패하면 `GIWA_SEPOLIA.rpc`(공개 노드 또는 `NEXT_PUBLIC_GIWA_RPC`)로 간다. 비어 있으면
+ * 공개 노드 하나만 써서 전과 똑같다. 공개 노드의 쿼터(24초 162건)가 지급 경로를 막던 것을 풀려는 것이다.
+ *
+ * 유료 쪽은 재시도를 짧게 둔다 — 공개 노드용 예산(최대 31초)을 그대로 주면 유료 노드가 죽었을 때
+ * 넘어가기 전에 30초를 기다린다. 컨트랙트 revert 는 `fallback` 이 다음 노드로 넘기지 않고 바로 던진다.
+ *
+ * ⚠️ **`GIWA_RPC_URLS` 에 `NEXT_PUBLIC_` 을 붙이지 말 것.** URL 에 키가 들어 있다. 번들에 박히면
+ * 브라우저로 나가고, Alchemy 는 카드에 물려 있어 남이 쓴 만큼 청구된다. 브라우저에서는 이 값이 비어
+ * 있으므로 공개 노드만 쓴다 — 브라우저의 거래는 어차피 사용자 지갑이 보낸다.
+ *
+ * ⚠️ **로컬 포크(`NEXT_PUBLIC_GIWA_RPC=http://127.0.0.1:8545`)면 유료 RPC 를 무시한다.** 체인 id 가
+ * 같아서 유료 노드가 먼저 대답하면 포크가 아니라 실체인을 읽고 실체인에 tx 를 낸다.
+ */
+const PAID_RETRY_COUNT = 1;
+const PAID_RETRY_DELAY_MS = 300;
+
+export function paidRpcUrls(): string[] {
+  if (typeof window !== "undefined") return [];
+  if (isLocalRpc(GIWA_SEPOLIA.rpc)) return [];
+  return (process.env.GIWA_RPC_URLS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+function isLocalRpc(url: string): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return host === "127.0.0.1" || host === "localhost" || host === "[::1]" || host === "::1";
+  } catch {
+    return false;
+  }
+}
+
+export function giwaTransport() {
+  const paid = paidRpcUrls();
+  const pub = rpcTransport(GIWA_SEPOLIA.rpc);
+  if (paid.length === 0) return pub;
+  return fallback(
+    [
+      /* 요청 집계에 URL 대신 순번을 쓴다 — URL 에 키가 들어 있어 로그에 남기면 안 된다 */
+      ...paid.map((url, i) =>
+        http(url, {retryCount: PAID_RETRY_COUNT, retryDelay: PAID_RETRY_DELAY_MS, onFetchRequest: countRequest(`#${i + 1}`)}),
+      ),
+      pub,
+    ],
+    {retryCount: 0},
+  );
 }
 
 /*
@@ -39,13 +90,18 @@ export function rpcTransport(url: string = GIWA_SEPOLIA.rpc) {
 const counts = new Map<string, number>();
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 
-async function countRequest(request: Request) {
+/** `tag` 는 유료 노드 순번(`#1`)이다. 공개 노드는 빈 값이라 로그 모양이 전과 같다 */
+const countRequest = (tag = "") => async (request: Request) => {
   if (typeof window !== "undefined") return;
+  const bump = (method: string) => {
+    const key = tag ? `${tag}:${method}` : method;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  };
   try {
     const body = JSON.parse(await request.clone().text()) as {method?: string} | {method?: string}[];
-    for (const m of Array.isArray(body) ? body : [body]) counts.set(m.method ?? "?", (counts.get(m.method ?? "?") ?? 0) + 1);
+    for (const m of Array.isArray(body) ? body : [body]) bump(m.method ?? "?");
   } catch {
-    counts.set("?", (counts.get("?") ?? 0) + 1);
+    bump("?");
   }
   flushTimer ??= setTimeout(() => {
     const total = [...counts.values()].reduce((a, b) => a + b, 0);

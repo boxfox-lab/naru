@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "check": "tsx test/flow.mts && tsx test/observe.mts && tsx test/logs.mts && tsx test/mission.mts && tsx test/project.mts && tsx test/ranking.mts && tsx test/telegram.mts && tsx test/indexer.mts",
+    "check": "tsx test/flow.mts && tsx test/observe.mts && tsx test/logs.mts && tsx test/rpc.mts && tsx test/mission.mts && tsx test/project.mts && tsx test/ranking.mts && tsx test/telegram.mts && tsx test/indexer.mts",
     "check:live": "tsx test/live.mts",
     "check:tools": "tsc -p tsconfig.tools.json",
     "pm2:start": "pm2 delete naru 2>/dev/null; pm2 start ecosystem.config.js",

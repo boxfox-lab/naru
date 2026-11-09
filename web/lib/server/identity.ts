@@ -15,7 +15,7 @@ import {privateKeyToAccount} from "viem/accounts";
 import {nonceManager} from "viem";
 import {EAS_ADDRESS, ESCROW_FROM_BLOCK, GIWA_SEPOLIA} from "@/lib/chain";
 import {getLogsCached} from "@/lib/chain/onchain";
-import {rpcTransport, waitReceipt} from "@/lib/chain/rpc";
+import {giwaTransport, waitReceipt} from "@/lib/chain/rpc";
 import {fetchAttestations, INDEXER_ENABLED} from "./indexer";
 
 /**
@@ -36,7 +36,6 @@ import {fetchAttestations, INDEXER_ENABLED} from "./indexer";
  * 근거(관측 원문 해시)를 같이 적어서 사후 대조는 가능하게 한다.
  */
 
-const RPC = (process.env.NEXT_PUBLIC_GIWA_RPC ?? "").trim() || GIWA_SEPOLIA.rpc;
 const KEY = (process.env.ATTESTOR_PRIVATE_KEY ?? "").trim();
 
 /**
@@ -55,7 +54,7 @@ const chain = {
   id: GIWA_SEPOLIA.id,
   name: GIWA_SEPOLIA.name,
   nativeCurrency: GIWA_SEPOLIA.currency,
-  rpcUrls: {default: {http: [RPC]}},
+  rpcUrls: {default: {http: [GIWA_SEPOLIA.rpc]}},
 } as const;
 
 const EAS_ABI = parseAbi([
@@ -159,8 +158,8 @@ function clients() {
   const account = privateKeyToAccount(KEY as Hex, {nonceManager});
   return {
     account,
-    wallet: createWalletClient({account, chain, transport: rpcTransport(RPC)}),
-    pub: createPublicClient({chain, transport: rpcTransport(RPC)}),
+    wallet: createWalletClient({account, chain, transport: giwaTransport()}),
+    pub: createPublicClient({chain, transport: giwaTransport()}),
   };
 }
 

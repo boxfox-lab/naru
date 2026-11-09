@@ -12,7 +12,7 @@ import {nonceManager} from "viem";
 import {ATTESTOR_ADDRESS, EAS_ADDRESS, GIWA_SEPOLIA, isAddress} from "@/lib/chain";
 import {getLogsCached} from "@/lib/chain/onchain";
 import {decodeProject, encodeProject, PROJECT_SCHEMA_UID} from "@/lib/chain/project";
-import {rpcTransport, waitReceipt} from "@/lib/chain/rpc";
+import {giwaTransport, waitReceipt} from "@/lib/chain/rpc";
 import {resolveProjects, type Project, type ProjectEntry, type ProjectRecord} from "@/lib/core/project";
 import {fetchAttestations, INDEXER_ENABLED} from "./indexer";
 
@@ -25,14 +25,13 @@ import {fetchAttestations, INDEXER_ENABLED} from "./indexer";
  * 키 없는 환경에서도 그려져야 한다.
  */
 
-const RPC = (process.env.NEXT_PUBLIC_GIWA_RPC ?? "").trim() || GIWA_SEPOLIA.rpc;
 const KEY = (process.env.ATTESTOR_PRIVATE_KEY ?? "").trim();
 
 const chain = {
   id: GIWA_SEPOLIA.id,
   name: GIWA_SEPOLIA.name,
   nativeCurrency: GIWA_SEPOLIA.currency,
-  rpcUrls: {default: {http: [RPC]}},
+  rpcUrls: {default: {http: [GIWA_SEPOLIA.rpc]}},
 } as const;
 
 const EAS_ABI = parseAbi([
@@ -56,7 +55,7 @@ export function projectsWritable(): boolean {
   return projectsReadable() && /^0x[0-9a-fA-F]{64}$/.test(KEY);
 }
 
-const pub = () => createPublicClient({chain, transport: rpcTransport(RPC)});
+const pub = () => createPublicClient({chain, transport: giwaTransport()});
 
 /**
  * 프로젝트 레코드는 이 블록 뒤에만 있다 — 스키마가 그 뒤에 생겼다 (2026-10-05 · 37,841,017).
@@ -225,7 +224,7 @@ export async function issueProject(owner: Address, record: ProjectRecord): Promi
     /* 다른 키로 발급하면 읽는 쪽이 발급자로 걸러 버린다 — 발급은 됐는데 페이지가 안 뜬다 */
     throw new Error("ATTESTOR_PRIVATE_KEY does not match NEXT_PUBLIC_ATTESTOR_ADDRESS");
   }
-  const wallet = createWalletClient({account, chain, transport: rpcTransport(RPC)});
+  const wallet = createWalletClient({account, chain, transport: giwaTransport()});
   const hash = await wallet.writeContract({
     address: EAS_ADDRESS as Address,
     abi: EAS_ABI,

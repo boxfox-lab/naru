@@ -13,7 +13,7 @@ import {RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
 import {getLogsCached, readUnitsClaimed, readWorkUsed} from "@/lib/chain/onchain";
 import {fetchAttestations, INDEXER_ENABLED, type AttestationRow} from "./indexer";
 import {readChainCampaign} from "./chainCampaign";
-import {rpcTransport} from "@/lib/chain/rpc";
+import {giwaTransport} from "@/lib/chain/rpc";
 import {payExisting} from "./attestor";
 
 /**
@@ -28,14 +28,13 @@ import {payExisting} from "./attestor";
  * 사람마다 전체 이력을 다시 문다 (`CLAUDE.md` 함정 · `identity.ts` 와 같은 이유).
  */
 
-const RPC = (process.env.NEXT_PUBLIC_GIWA_RPC ?? "").trim() || GIWA_SEPOLIA.rpc;
 const SOCIAL_SCHEMA = (process.env.SOCIAL_SCHEMA_UID ?? process.env.NEXT_PUBLIC_SOCIAL_SCHEMA_UID ?? "").trim();
 
 const chain = {
   id: GIWA_SEPOLIA.id,
   name: GIWA_SEPOLIA.name,
   nativeCurrency: GIWA_SEPOLIA.currency,
-  rpcUrls: {default: {http: [RPC]}},
+  rpcUrls: {default: {http: [GIWA_SEPOLIA.rpc]}},
 } as const;
 
 const ATTESTED_EVENT = parseAbiItem(
@@ -101,7 +100,7 @@ export function ledgerReady(): boolean {
 /** 어테스테이션은 바뀌지 않는다 (철회 표시만 빼고). uid 로 한 번만 읽는다 */
 const memo = new Map<string, PerfAttestation | null>();
 
-const pub = () => createPublicClient({chain, transport: rpcTransport(RPC)});
+const pub = () => createPublicClient({chain, transport: giwaTransport()});
 
 /** 게시물 id → 어테스테이션의 `postIdHash`. 발급 쪽(`attestor.ts`)과 같은 계산이어야 한다 */
 export const postIdHash = (postId: string): Hex => keccak256(toHex(postId));
