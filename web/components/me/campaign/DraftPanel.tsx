@@ -4,10 +4,16 @@ import CheckRow from "./CheckRow";
 import {checkBrief, useApp} from "@/lib/core/store";
 import type {MyCampaign} from "@/lib/core/store";
 import type {Campaign} from "@/lib/core/types";
+import {draftSeed} from "@/lib/core/draftSeed";
 import {type Dict, useT} from "@/lib/i18n";
 
-/** 초안 초기값 — 일부러 광고 표기를 빼 뒀다. 검수가 이걸 잡아낸다 */
+/**
+ * 초안 초기값. 뷰티 예시는 비건 표기 규칙이 있는 캠페인에서만 쓴다 (`draftSeed`) —
+ * 거기선 광고 표기를 일부러 빼 뒀다. 검수가 이걸 잡아낸다
+ */
 export function seedDraft(t: Dict, c: Campaign) {
+  const s = draftSeed(c.rules, c.discountCode);
+  if (s.kind === "plain") return s.text;
   const d = t.me.campaign.draft;
   return d.seed(c.discountCode || d.seedCode, c.product || d.seedProduct);
 }

@@ -627,6 +627,24 @@ console.log("\n[연속 출석 보너스 daily_streak]");
   ok("10분이 지나면 잊는다 (그때는 체인 · 색인기가 안다)", !recentlyJoined(1000025, "0xabc0000000000000000000000000000000000001", T + 11 * 60_000));
 }
 
+{
+  console.log("\n초안 칸 초기값 — 뷰티 예시는 비건 규칙이 있는 캠페인에서만 (2026-11-09)");
+  const {draftSeed} = await import("../lib/core/draftSeed.js");
+  const beauty = [{id: "r1", kind: "must" as const, text: "비건", check: "vegan_mention" as const},
+    {id: "r2", kind: "must" as const, text: "코드", check: "code_in_head" as const}];
+  ok("비건 규칙이 있으면 뷰티 예시", draftSeed(beauty, "MULGYEOL15").kind === "beauty");
+  const web3 = draftSeed([{id: "r1", kind: "must", text: "코드", check: "code_in_head"},
+    {id: "r3", kind: "must", text: "광고 표기", check: "ad_disclosure"}], "NARU-M1");
+  ok("Web3 캠페인은 코드만 — 지어낸 후기 없음", web3.kind === "plain" && web3.text === "NARU-M1", JSON.stringify(web3));
+  const mission = draftSeed(INTRO.rules, "NARU-S1");
+  ok("코드 첫 줄 · 필요한 태그만", mission.kind === "plain" && mission.text === "NARU-S1\n@narupay_com", JSON.stringify(mission));
+  const two = draftSeed([{id: "b", kind: "must", text: "x", check: "mentions_any", params: {handles: ["@a", "@b", "@c"], min: 2}},
+    {id: "c", kind: "must", text: "y", check: "mentions_any", params: {handles: ["@A"], min: 1}}], "");
+  ok("min 만큼 · 대소문자 무시 중복 제거 · 코드 없으면 안 넣음", two.kind === "plain" && two.text === "@a @b", JSON.stringify(two));
+  ok("규칙이 없으면 빈 칸", JSON.stringify(draftSeed([], "X")) === JSON.stringify({kind: "plain", text: ""}));
+  ok("코드 규칙이 있어도 코드가 비면 넣지 않음", (draftSeed(beauty.slice(1), "  ") as any).text === "");
+}
+
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);
   process.exit(1);
