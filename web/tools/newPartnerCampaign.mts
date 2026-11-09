@@ -102,13 +102,14 @@ const provider: EthereumProvider = {
 /* ─────────────────────────── 문구 ─────────────────────────── */
 
 /*
- * 트윗 후보 — 유저가 자기 계정에 올리는 글이라 유저 목소리로. 두 줄 · 220자 안.
+ * 트윗 후보 — 유저가 자기 계정에 올리는 글이라 유저 목소리로, 영어로 쓴다(`DEFAULT_TWEET_TEXTS` 와 같은 사용자 결정). 두 줄 · 220자 안.
+ * 읽는 사람이 무엇을 하면 되는지가 보여야 한다. 상호는 영문(NARU · HodlerStation · GIWA) — 한글로 쓰면 검색에 안 걸린다 (2026-11-09 교체)
  * 코드(NARU-HS) · 태그(@narupay_com @hodlerstation)는 초안이 붙인다(`tweetDraft`). 링크 · 수익 약속은 넣지 않는다.
  */
 const TWEETS = [
-  "호들러스테이션이랑 나루가 같이 여는 미션 참여 중.\n기와 테스트넷에서 미션 깨고 NPT 적립하는 게 서명 한 번이면 끝나네 ⛵",
-  "같은 기와 생태계 팀끼리 하는 공동 미션이라 재밌네.\n적립 기록이 체인에 남아서 내 순위도 바로 확인됨 👀",
-  "Joined the HodlerStation × NARU mission on GIWA testnet.\nEvery reward is recorded on-chain, so my progress is easy to check ⚡",
+  "Joined the HodlerStation × NARU mission on GIWA testnet.\nTweet, keep it up for 7 days, pass a 3-question quiz — each step earns NPT points ⛵",
+  "HodlerStation and NARU opened a joint mission on GIWA testnet.\nPoints are credited on-chain the moment a mission clears. Come do it with me 👀",
+  "Got my NARU member number through the HodlerStation × NARU mission.\nEvery NPT point is recorded on GIWA testnet, so anyone can check the leaderboard ⚡",
 ];
 
 /* 문항은 체인 메타에 그대로 실려 번역되지 않는다 — 두 언어를 한 줄에(200자 안). 답은 알파벳 하나 */
