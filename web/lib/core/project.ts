@@ -40,6 +40,31 @@ export interface Project extends ProjectRecord {
   updatedAt: number;
 }
 
+/**
+ * 소유 지갑을 옮긴 프로젝트의 **예전 광고주 주소** (소문자). 이 주소로 연 캠페인도 그 프로젝트의 시즌으로 센다.
+ *
+ * 캠페인 광고주는 캠페인을 만든 주소로 고정이라(컨트랙트에 바꾸는 함수가 없다) 소유 지갑을 옮기면
+ * 예전 캠페인이 프로젝트에서 빠진다. 목록에만 쓴다 — 프로젝트 수정 권한(`pages/[slug]` 편집 · `/api/project` ·
+ * 관리 화면 지갑 검사)은 지금 소유 지갑 하나뿐이다.
+ *
+ * naru: 2026-11-10 저장소에 노출됐던 배포 키 `0x0E26…f4a1` 에서 프로젝트 지갑 `0x2736…Cd7d` 로 옮겼다
+ * (DEPLOY.md §키). #1000000 · #1000023 · #1000024 · 시즌은 계속 `0x0E26` 이 광고주다.
+ */
+const PROJECT_LEGACY_BRANDS: Record<string, readonly string[]> = {
+  naru: ["0x0e260345baacf04437775dd407dd63e05772f4a1"],
+};
+
+/** 이 프로젝트의 캠페인으로 칠 광고주 주소들 (소문자, 소유 지갑이 먼저) */
+export function projectBrands(project: Pick<Project, "slug" | "owner">): string[] {
+  const owner = project.owner.toLowerCase();
+  return [owner, ...(PROJECT_LEGACY_BRANDS[project.slug] ?? []).filter((a) => a !== owner)];
+}
+
+/** 캠페인 광고주가 이 프로젝트의 것인가 */
+export function isProjectBrand(project: Pick<Project, "slug" | "owner">, brand: string | null | undefined): boolean {
+  return !!brand && projectBrands(project).includes(brand.toLowerCase());
+}
+
 export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$/;
 
 /**

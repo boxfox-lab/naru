@@ -14,7 +14,7 @@ import {ExtendDeadlineModal} from "@/components/project/ExtendDeadlineModal";
 import {ReviewPanel} from "@/components/project/ReviewPanel";
 import {errorText, onChainToken, readPending, ruleCopy, useSigner, writePending, type PendingSeason} from "@/components/project/admin";
 import {draftProblem, draftToTerm, type MissionDraft} from "@/lib/core/catalog";
-import type {Project} from "@/lib/core/project";
+import {isProjectBrand, type Project} from "@/lib/core/project";
 import {amountText, formatUnits, resolveToken} from "@/lib/core/tokens";
 import type {Campaign, Mission} from "@/lib/core/types";
 import {missionPhase, missionWindow} from "@/lib/core/mission";
@@ -72,16 +72,18 @@ export default function ProjectDashboard() {
   };
 
   const owner = state.status === "ok" ? state.project.owner : "";
+  const projectSlug = state.status === "ok" ? state.project.slug : "";
   useEffect(() => {
     if (!owner) return;
     void fetchChainCampaigns(tick > 0)
       .catch(() => null)
       .then((list) => {
         const all = (list?.campaigns ?? []) as Campaign[];
-        setSeasons(all.filter((c) => c.brandAddress?.toLowerCase() === owner.toLowerCase()).sort((a, b) => (b.onchainId ?? 0) - (a.onchainId ?? 0)));
+        /* 예전 광고주로 연 시즌도 센다 (projectBrands) — 단 그 시즌의 체인 조작은 그 광고주 키로만 된다 */
+        setSeasons(all.filter((c) => isProjectBrand({slug: projectSlug, owner}, c.brandAddress)).sort((a, b) => (b.onchainId ?? 0) - (a.onchainId ?? 0)));
         setLoaded(true);
       });
-  }, [owner, tick]);
+  }, [owner, projectSlug, tick]);
 
   const project = state.status === "ok" ? state.project : null;
   const now = Date.now();

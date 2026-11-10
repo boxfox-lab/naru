@@ -10,7 +10,7 @@
  *   cd web
  *   set -a && . ./.env.local && set +a        # ATTESTOR_PRIVATE_KEY · NEXT_PUBLIC_ATTESTOR_ADDRESS 등
  *   SLUG=naru NAME='NARU' ABOUT='성과만큼 에스크로에서 나가는 광고' X=narupay_com \
- *   OWNER=0x0E260345BAACF04437775dD407DD63e05772f4a1 SITE=https://narupay.com \
+ *   OWNER=0x27369b9F11645107A656681B0e2Af0031541Cd7d SITE=https://narupay.com \   # naru 소유 = 프로젝트 지갑 (2026-11-10 이전, DEPLOY.md §키)
  *   TELEGRAM=https://t.me/… REGISTER=1 DRY=1 npx tsx tools/issueProject.mts
  *
  * `DRY=1` 이면 검사와 레코드만 찍고 체인에 안 나간다. 먼저 그렇게 돌려 볼 것.

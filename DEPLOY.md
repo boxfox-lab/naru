@@ -672,7 +672,9 @@ cd web && eval "$(../script/env-keychain.sh project)"   # 프로젝트 지갑
 - 옛 광고주에는 **자산을 쌓아 두지 않는다.** 예치 도구(`addWeeklyMissions` · `topUpSeason` 등)를 돌리기 직전에
   `web/tools/fundBrand.mts` 로 프로젝트 지갑에서 모자란 만큼만 보낸다.
 - 캠페인이 끝나고 회수하면 바로 프로젝트 지갑으로 옮긴다.
-- 다음 시즌 · 새 캠페인부터는 프로젝트 지갑을 광고주로 쓴다(브랜드 정보 `setBrandInfo` 를 새 주소로 먼저 발급).
+- **새 캠페인은 프로젝트 지갑이 광고주다**(`eval "$(script/env-keychain.sh project)"`, 첫 사례 HodlerStation 11/16). `naru` 프로젝트 기록의 소유 지갑도
+  프로젝트 지갑으로 옮겼고, 예전 광고주 `0x0E26` 의 캠페인은 `PROJECT_LEGACY_BRANDS`(`web/lib/core/project.ts`)로 계속 `/naru` 에 딸려 온다.
+  예전 광고주는 목록에만 들어가고 프로젝트 수정 권한은 없다. (브랜드 소개 `setBrandInfo` 는 캠페인마다 붙는 메타라 주소와 상관없다)
 - Mac Studio `~/x-watch/repost-watch.mjs`(리포스트 적립)는 `~/.config/naru/legacy-brand.env` 로 옛 광고주 로그인을 한다.
 
 메인넷에서는 owner 를 EOA 가 아니라 멀티시그 + 타임락으로 둔다. 키를 잃어버리면 배포한 에스크로를 업그레이드할 수 없다 —

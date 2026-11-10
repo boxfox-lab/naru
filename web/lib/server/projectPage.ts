@@ -1,7 +1,7 @@
 import {rawToTokenUnits, readAllPaid, type PaidEvent} from "@/lib/chain/onchain";
 import {fetchAllEarned, INDEXER_ENABLED} from "./indexer";
 import {RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
-import type {Project} from "@/lib/core/project";
+import {isProjectBrand, type Project} from "@/lib/core/project";
 import type {Campaign} from "@/lib/core/types";
 import {loadChainCampaigns, toCampaigns} from "./campaignCache";
 import {identitiesForDisplay} from "./identityIndex";
@@ -139,7 +139,7 @@ async function partnerMissions(projects: Map<string, Project>, hubOwner: string)
     const out: PartnerMissions[] = [];
     for (const p of projects.values()) {
       if (p.slug === HUB_SLUG || p.owner.toLowerCase() === hubOwner.toLowerCase()) continue;
-      const open = all.filter((c) => c.brandAddress?.toLowerCase() === p.owner.toLowerCase());
+      const open = all.filter((c) => isProjectBrand(p, c.brandAddress));
       if (open.length === 0) continue;
       const missions = open.reduce((n, c) => n + c.terms.filter((t) => t.mission && missionPhase(t.mission, Date.now() / 1000) === "open").length, 0);
       /* 미션이 전부 공개 전이면 아직 세우지 않는다 */
@@ -180,9 +180,8 @@ function hideScheduled(c: Campaign, nowSec: number): Campaign {
 
 /* 캠페인은 "소유 지갑이 연 것" 이다 (§2.3). 우리가 판정할 수 없는 캠페인은 권하지 않는다 */
 async function projectCampaigns(project: Project): Promise<Campaign[]> {
-  const owner = project.owner.toLowerCase();
   return toCampaigns(await loadChainCampaigns()).filter(
-    (c) => c.brandAddress?.toLowerCase() === owner && !c.foreignAttestor && !c.metaMissing,
+    (c) => isProjectBrand(project, c.brandAddress) && !c.foreignAttestor && !c.metaMissing,
   );
 }
 

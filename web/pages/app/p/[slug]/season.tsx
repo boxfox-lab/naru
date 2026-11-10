@@ -12,6 +12,7 @@ import {deployedTokenAddress, getInjectedProvider, GIWA_SEPOLIA, MOCK_KRW_ADDRES
 import {WALLET_REJECTED, depositRaw} from "@/lib/chain/fund";
 import {readTokenBalance, readTokenInfo, type TokenInfo} from "@/lib/chain/tokenInfo";
 import {seasonCampaign, seasonProblem, type MissionDraft} from "@/lib/core/catalog";
+import {isProjectBrand} from "@/lib/core/project";
 import {amountText, formatUnits, resolveToken} from "@/lib/core/tokens";
 import type {Campaign, MissionTemplateId} from "@/lib/core/types";
 import {runFunding, type FundStep} from "@/lib/flows/funding";
@@ -69,12 +70,13 @@ export default function NewSeasonPage() {
   const [note, setNote] = useState<{text: string; soft?: boolean} | null>(null);
 
   const owner = project?.owner ?? "";
+  const projectSlug = project?.slug ?? "";
   useEffect(() => {
     if (!owner) return;
     void fetchChainCampaigns()
       .catch(() => null)
-      .then((list) => setSeasonCount((list?.campaigns ?? []).filter((c) => (c as Campaign).brandAddress?.toLowerCase() === owner.toLowerCase()).length));
-  }, [owner]);
+      .then((list) => setSeasonCount((list?.campaigns ?? []).filter((c) => isProjectBrand({slug: projectSlug, owner}, (c as Campaign).brandAddress)).length));
+  }, [owner, projectSlug]);
   const sign = useSigner(owner);
 
   const address = choice === "KRWx" ? MOCK_KRW_ADDRESS : choice === "NPT" ? NPT_ADDRESS : custom.trim();
