@@ -475,21 +475,22 @@ Jenkins 2.580 이 500 을 낸다 — 바꾸지 않은 설정을 그대로 올려
 | 프록시 | `0x431333FF1FacB1224b30d13155FAc87Adf468Aa0` (verify 완료) |
 | 구현 | **`0x8875EE2304AF9436f9d0527Ad4F9c8C99530B8E0`** (verify 완료) · `VERSION` 2.1.0 — 2026-10-28 `upgradeToAndCall` (아래 §2.1.0). 이전 구현 `0x7F36c7DB0aaf129240132BDC300F2e4799268640` (2.0.0) |
 | 배포 블록 | **38,095,508** (색인 · 로그 읽기 시작점) |
-| 소유자 | `0x27FcceD6B858ACD6d620D72a546C66623cA9755E` — 테스트넷용으로 새로 만든 키. **루트 `.env.v2` 에 커밋** (`.env` 와 같은 이유). ⚠️ 메인넷 전에 멀티시그 + 타임락 |
+| 소유자 | **`0xdc0a64763aE15987A25A89d551361885ea894AB7`** — 키체인 `naru:escrow-v2-owner` (2026-11-10 이전, 아래 「키」). 옛 소유자 `0x27Fc…755E` 는 저장소에 커밋됐던 키라 폐기. ⚠️ 메인넷 전에 멀티시그 + 타임락 |
 | 믿는 어테스터 | `0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA` (지금 어테스터 · `setTrustedAttestor`) |
 | JOIN_V2_SCHEMA_UID | `0x9f4686d5549b7ce7901dbd6a8b16a801964d29413b75403abbcd18f4e812f683` — 리졸버 = 프록시, 철회 불가 |
 | PERF_V2_SCHEMA_UID | `0xcb164eaf1e4c9cdc5f0b6595a5e6a6abbef0a38845eee0796d5e25ab8310fedb` — 리졸버 = 프록시, 철회 불가 |
 | PREAPPROVAL_V2_SCHEMA_UID | `0x6129028349364d805d7a858b82e65e293351ba60ee1e40efcf1e8de7409d9d4d` — 리졸버 없음, 철회 가능. 데이터 `(campaignId, termId, briefHash, draftHash)` |
 
 ```bash
-set -a && . ./.env && . ./.env.v2 && set +a
+# (최초 배포 기록. 지금 다시 돌린다면 PRIVATE_KEY 는 프로젝트 지갑, V2_OWNER 는 새 v2 owner 주소다 — 「키」)
+eval "$(script/env-keychain.sh project)" && V2_OWNER=0xdc0a64763aE15987A25A89d551361885ea894AB7 \
 ATTESTOR=0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA \
 forge script script/DeployV2.s.sol:DeployV2 --rpc-url giwa_sepolia --broadcast \
   --verify --verifier blockscout --verifier-url https://sepolia-explorer.giwa.io/api/
 ```
 
 ⚠️ **스키마의 리졸버는 영원히 고정이다.** 프록시를 버리면 위 두 스키마도 버린다 — 구현만 바꿀 때는 `upgradeToAndCall`.
-⚠️ 관리(`setTrustedAttestor` · `unfreeze` · `setPaused` · 업그레이드)는 `.env.v2` 의 소유자 키로 한다. 배포 키가 아니다.
+⚠️ 관리(`setTrustedAttestor` · `unfreeze` · `setPaused` · 업그레이드)는 v2 owner 키(`script/env-keychain.sh v2-owner`)로 한다. 배포 키·광고주 키가 아니다.
 ⚠️ v1 `setPaused(true)` 는 웹 · 도구가 v2 로 옮긴 뒤에 한다 (`ESCROW-V2.md` §7).
 
 ### 2.1.0 — 마감 늘리기 (`extendDeadline`) · 2026-10-28
@@ -500,16 +501,16 @@ forge script script/DeployV2.s.sol:DeployV2 --rpc-url giwa_sepolia --broadcast \
 |---|---|
 | 새 구현 배포 | `0x8875EE2304AF9436f9d0527Ad4F9c8C99530B8E0` · tx `0xc126102a14530b0f6d6b33ba039c8bfd1c72a9a4488720f8cf5a0ec3e7810d8d` (배포 키) · Blockscout verify 완료 |
 | 소유자 가스 | 소유자 잔고가 0 이었다 — 배포 키에서 0.00001 ETH (tx `0x596186b19437f4d9c0536410a27cdebd8ad83c114b5c8d2bf7610e9569e16ae3`) |
-| `upgradeToAndCall` | tx `0x918e825ec0f5a2a63ba9613285655ecdb3133426786cebe176325cda99abc49a` (블록 39,839,413 · `.env.v2` 소유자 키) |
+| `upgradeToAndCall` | tx `0x918e825ec0f5a2a63ba9613285655ecdb3133426786cebe176325cda99abc49a` (블록 39,839,413 · 당시 v2 owner `0x27Fc…` — 11-10 폐기) |
 | 올리기 전 확인 | `forge test` 전부 · 포크에서 실배포 프록시를 올려 본 `test/GiwaUpgradeV2.t.sol`(#1000000 저장값 동일 · 소유자만 · 광고주만 늘림) · `QA_V2_IMPL=<포크 구현> tools/qaV2Fork.mts` 32/32 · 올린 포크에서 `tools/qaMissionsFork.mts` 35/35 |
 | 올린 뒤 확인 | 구현 슬롯 = 새 구현 · `VERSION` 2.1.0 · `nextCampaignId` 1,000,022 그대로 · #1000000 튜플 그대로 |
 
 ```bash
-set -a && . ./.env && set +a
+eval "$(script/env-keychain.sh project)"     # 구현 배포는 아무 키나 된다 — 프로젝트 지갑으로
 forge create contracts/CampaignEscrowV2.sol:CampaignEscrowV2 --rpc-url giwa_sepolia --private-key $PRIVATE_KEY --broadcast
-set -a && . ./.env.v2 && set +a
+eval "$(script/env-keychain.sh v2-owner)"    # 업그레이드는 v2 owner 만
 cast send 0x431333FF1FacB1224b30d13155FAc87Adf468Aa0 "upgradeToAndCall(address,bytes)" <새 구현> 0x \
-  --rpc-url giwa_sepolia --private-key $V2_OWNER_PRIVATE_KEY
+  --rpc-url giwa_sepolia --private-key $PRIVATE_KEY
 forge verify-contract <새 구현> contracts/CampaignEscrowV2.sol:CampaignEscrowV2 \
   --chain-id 91342 --verifier blockscout --verifier-url https://sepolia-explorer.giwa.io/api/ --watch
 ```
@@ -630,50 +631,63 @@ verify는 가스를 쓰지 않는다.
 EAS 스키마는 한 번 등록되면 재사용된다. `DeployDemo`가 `getSchema`로 먼저
 확인하므로 몇 번을 재배포해도 안전하다.
 
-## 배포 키
+## 키
 
-루트 `.env`에 있고, **저장소에 커밋돼 있다.**
+**저장소에 키를 두지 않는다** (2026-11-10). 키는 Mac 키체인에 있고 `script/env-keychain.sh` 로 그때그때 환경변수로 꺼낸다.
+키체인을 못 쓰는 곳(SSH 세션 · Mac Studio)은 `~/.config/naru/<이름>.env`(chmod 600, `PRIVATE_KEY=0x…` 한 줄)를 읽는다.
 
-```
-PRIVATE_KEY=0x…
-DEPLOYER_ADDRESS=0x0E260345BAACF04437775dD407DD63e05772f4a1
-```
-
-이 저장소가 private이고 키가 쥔 것이 테스트넷 자산뿐이라, 클론 한 번으로 바로
-배포·시연이 되도록 일부러 커밋했다 (사용자 결정, 2026-08-01). 하위 디렉터리의
-`.env`와 `*.local`은 기기마다 다르므로 계속 무시한다 (`.gitignore`).
-
-### ⚠️ 공개로 돌리기 전에 키를 교체할 것
-
-이 키가 `CampaignEscrow`의 owner다. owner는 ERC-1967 프록시를 업그레이드할 수 있고,
-업그레이드는 사실상 에스크로 인출 권한이다. 지금 잠긴 건 가짜 토큰(mKRW)이라 실제
-손해는 없지만, **저장소를 심사용으로 공개하는 순간 이 권한이 같이 열린다.**
-
-교체 절차 (가스 약 0.00003 ETH):
+| 역할 | 주소 | 키체인 서비스 | `env-keychain.sh` |
+|---|---|---|---|
+| 에스크로 v1 owner (`0xD8D6…6251`) | `0xaF023A0ac6Ce5DB71753508A63c134A62c31004F` | `naru:escrow-v1-owner` | `v1-owner` |
+| 에스크로 v2 owner (`0x4313…8Aa0`) | `0xdc0a64763aE15987A25A89d551361885ea894AB7` | `naru:escrow-v2-owner` | `v2-owner` |
+| 프로젝트 지갑 — NPT · mKRW · ETH 보관, 새 배포 | `0x27369b9F11645107A656681B0e2Af0031541Cd7d` | `naru:project-wallet` | `project` |
+| 옛 광고주 — 진행 중 캠페인(#1000000 · #1000023 · #1000024 · 시즌) | `0x0E260345BAACF04437775dD407DD63e05772f4a1` | `naru:legacy-brand-0x0E26` | `brand` (기본) |
+| (폐기) 옛 v2 owner | `0x27FcceD6B858ACD6d620D72a546C66623cA9755E` | `naru:retired-v2-owner-0x27Fc` | — |
+| 어테스터 | `0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA` | Jenkins `NARU_ATTESTOR_KEY` | — |
 
 ```bash
-cast wallet new                                   # 새 키 생성
-cast send 0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 \
-  "transferOwnership(address)" <새 주소> \
-  --private-key $PRIVATE_KEY --rpc-url giwa_sepolia
+cd web && eval "$(../script/env-keychain.sh)"           # 기본: 옛 광고주 — 진행 중 캠페인 도구(addWeeklyMissions · extendDeadline …)
+cd web && eval "$(../script/env-keychain.sh project)"   # 프로젝트 지갑
 ```
 
-이력에도 남아 있다 — `web/real.mts`를 통해 `4929402`에 들어갔다가 `585a50c`에서
-지워졌다. 교체하면 그 키는 아무 권한도 없는 죽은 키가 되므로 이력 정리는 필요 없다.
+### 2026-11-10 키 교체
 
-키를 잃어버리면 배포한 에스크로를 업그레이드할 수 없다. 그때는 새로 배포하고
-`web/.env.local`의 주소만 갈아끼우면 된다 — 테스트넷 데이터는 버려도 되는 값이다.
+예전엔 배포 키(루트 `.env`)와 v2 owner 키(`.env.v2`)를 일부러 커밋했다(2026-08-01 결정 · 테스트넷 자산뿐).
+그 사이 저장소를 받은 기기(82.82 · win2 빌드 에이전트 · Mac · Mac Studio)마다 사본이 퍼졌고, narupay.com 라이브가 이
+테스트넷 컨트랙트 위에서 돌아 owner 권한(= 업그레이드 = 금고)이 곧 서비스 전체였다. 그래서 권한과 자산을 새 지갑으로 옮기고
+파일을 지웠다. **git 기록에 남은 두 키는 노출된 것으로 본다.**
+
+| 한 일 | tx |
+|---|---|
+| v1 `transferOwnership` → `0xaF02…004F` | `0x9692458df211ba0b938a83d46f0df010f3aa6bd6d25688630d5445ce23f0fd6e` |
+| v2 `transferOwnership` → `0xdc0a…4AB7` | `0x9e92d4156ad64ce7d19ddda61414abcce4aeeb8e14f30b942207161d8bc072c2` |
+| NPT 896,500,000 → 프로젝트 지갑 | `0x18548ce0e29ef54b9e8481320e82615bae0ec12a2484725ed08fbcf2594dc10b` |
+| mKRW 984,630,000 → 프로젝트 지갑 | `0xffd738c8928b91e380f43b577e9fbfa46e435c5eb5600468612b45fa2aea8677` |
+| ETH → 프로젝트 지갑 (옛 광고주에 가스 0.0003 남김) | `0x58a0586c…bec2` · `0x700b6a42…1a` |
+
+**못 옮긴 것 — 광고주 자리.** 캠페인의 광고주(brand)는 캠페인을 만든 주소로 고정이고 바꾸는 함수가 없다. 그래서
+진행 중 캠페인은 옛 광고주 `0x0E26` 로만 미션을 붙이고 · 마감을 늘리고 · 남은 예치금을 회수(`refundUnreleased` → 광고주에게)한다.
+예치된 NPT 약 1억 340만 개가 여기 묶여 있다.
+
+- 옛 광고주에는 **자산을 쌓아 두지 않는다.** 예치 도구(`addWeeklyMissions` · `topUpSeason` 등)를 돌리기 직전에
+  `web/tools/fundBrand.mts` 로 프로젝트 지갑에서 모자란 만큼만 보낸다.
+- 캠페인이 끝나고 회수하면 바로 프로젝트 지갑으로 옮긴다.
+- 다음 시즌 · 새 캠페인부터는 프로젝트 지갑을 광고주로 쓴다(브랜드 정보 `setBrandInfo` 를 새 주소로 먼저 발급).
+- Mac Studio `~/x-watch/repost-watch.mjs`(리포스트 적립)는 `~/.config/naru/legacy-brand.env` 로 옛 광고주 로그인을 한다.
+
+메인넷에서는 owner 를 EOA 가 아니라 멀티시그 + 타임락으로 둔다. 키를 잃어버리면 배포한 에스크로를 업그레이드할 수 없다 —
+그때는 새로 배포하고 `web/.env.local`의 주소만 갈아끼운다(테스트넷 데이터는 버려도 되는 값이다).
 
 ## 실제 GIWA Sepolia 배포
 
 배포 주소에 가스가 필요하다. 총 **0.0000058 ETH**면 충분하다 (포크에서 실측).
 
-1. https://faucet.giwa.io 에서 `0x0E260345BAACF04437775dD407DD63e05772f4a1` 로 받는다.
+1. https://faucet.giwa.io 에서 배포할 주소(지금은 프로젝트 지갑 `0x27369b9F11645107A656681B0e2Af0031541Cd7d`)로 받는다.
    Cloudflare 봇 검사가 걸려 있어 사람이 직접 열어야 한다.
 2. 배포한다.
 
 ```bash
-source .env
+eval "$(script/env-keychain.sh project)"
 PRIVATE_KEY=$PRIVATE_KEY forge script script/DeployDemo.s.sol:DeployDemo \
   --rpc-url https://sepolia-rpc.giwa.io --broadcast
 ```

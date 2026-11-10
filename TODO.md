@@ -266,7 +266,7 @@ EAS 스키마 UID와 대조하므로 무슨 어테스테이션을 발급해도 `
    (배열은 EIP-712 규칙대로 `keccak256(abi.encodePacked(tokens))`) · `claimManyBySig(who, tokens, to, deadline, sig)` — 같은 `nonces[who]++`,
    토큰 중복 · 빈 배열 거절, 토큰마다 `_claim`. 금액 0 인 토큰은 건너뛴다(한 토큰이 비었다고 전체가 되돌면 안 된다)
 2. 저장소 배치 변경 없음 — 함수와 상수만. `forge test` 에 서명 재사용 · 순서 바꾼 배열 · 다른 `to` 케이스
-3. 업그레이드는 v2 소유자 키(`.env.v2`). 가스 잔고 먼저 확인
+3. 업그레이드는 v2 owner 키(`script/env-keychain.sh v2-owner`, DEPLOY.md §키). 가스 잔고 먼저 확인
 4. web: `/api/claim` 이 `tokens[]` 를 받게, 받기 카드는 토큰이 둘 이상이면 `모두 받기`
 
 ## 3. 화면

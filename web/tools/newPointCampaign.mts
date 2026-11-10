@@ -16,7 +16,7 @@
  *
  * 실행 (루트 `.env` 의 `PRIVATE_KEY` 가 광고주 겸 NPT 발행자다):
  *
- *   set -a && . ../.env && set +a
+ *   eval "$(../script/env-keychain.sh)"   # 옛 광고주 키 — 키체인(DEPLOY.md 「키」)
  *   NEXT_PUBLIC_ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 \
  *   NEXT_PUBLIC_GIWA_RPC=https://sepolia-rpc.giwa.io \
  *   NEXT_PUBLIC_ATTESTOR_ADDRESS=0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA \

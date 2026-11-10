@@ -7,7 +7,7 @@
  *
  * 순서는 주간 미션과 같다 — **메타 먼저, 체인 나중**. 중간에 멈추면 다시 돌리면 남은 것만 붙인다.
  *
- *   cd web && set -a && . ../.env && set +a
+ *   cd web && eval "$(../script/env-keychain.sh)"   # 옛 광고주 키 — 키체인(DEPLOY.md 「키」)
  *   NEXT_PUBLIC_ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 \
  *   NEXT_PUBLIC_ATTESTOR_ADDRESS=0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA \
  *   CAMPAIGN=1000024 DRY=1 npx tsx tools/addRepostMissions.mts

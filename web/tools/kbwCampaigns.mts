@@ -8,7 +8,7 @@
  *
  * 실행 (루트 `.env` 의 `PRIVATE_KEY` 가 광고주다):
  *
- *   set -a && . ../.env && set +a
+ *   eval "$(../script/env-keychain.sh)"   # 옛 광고주 키 — 키체인(DEPLOY.md 「키」)
  *   NEXT_PUBLIC_ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 \
  *   NEXT_PUBLIC_TOKEN_ADDRESS=0xdB2d41665926CE5Ca1E6d6F6e912Bbc4461F9F3f \
  *   NEXT_PUBLIC_GIWA_RPC=https://sepolia-rpc.giwa.io \

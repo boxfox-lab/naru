@@ -10,7 +10,7 @@
  * 순서는 관리 화면과 같다 — **메타 먼저, 체인 나중** (`pages/app/p/[slug].tsx` · M5 리뷰 H1).
  * 메타 발급이 실패하면 아무것도 안 바뀐 것이고, 체인 추가가 실패하면 메타에 항목이 더 있을 뿐이다.
  *
- *   cd web && set -a && . ../.env && set +a
+ *   cd web && eval "$(../script/env-keychain.sh)"   # 옛 광고주 키 — 키체인(DEPLOY.md 「키」)
  *   NEXT_PUBLIC_ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 \
  *   NEXT_PUBLIC_ATTESTOR_ADDRESS=0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA \
  *   NEXT_PUBLIC_SOCIAL_SCHEMA_UID=0xf0ca456e54eaa1c6ed15c2b6967fa5a60c1c47d1718532bfc20f46fc489591df \

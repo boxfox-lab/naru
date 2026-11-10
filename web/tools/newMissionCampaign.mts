@@ -7,7 +7,7 @@
  * 퀴즈 답은 **운영 서버의 비밀**로 잠가야 한다(`lib/server/quiz.ts`). 그래서 운영 사이트에 소유 지갑으로
  * 로그인해서 `/api/mission/quiz-lock` 을 부른다. 답은 `QUIZ_ANSWERS`(쉼표)로 넘기고 파일에 남기지 않는다.
  *
- *   cd web && set -a && . ../.env && set +a
+ *   cd web && eval "$(../script/env-keychain.sh)"   # 옛 광고주 키 — 키체인(DEPLOY.md 「키」)
  *   NEXT_PUBLIC_ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 \
  *   NEXT_PUBLIC_ATTESTOR_ADDRESS=0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA \
  *   QUIZ_ANSWERS=… DRY=1 npx tsx tools/newMissionCampaign.mts

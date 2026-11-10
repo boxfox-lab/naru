@@ -4,7 +4,7 @@
  * 포크 QA(`qaMissionsFork.mts`)가 서버 코드를 포크에서 돌린다면, 이건 **배포된 그대로**를 본다 — Jenkins 가 넣은
  * 비밀(퀴즈 · 세션), 색인기, 공개 RPC, 쿠키까지.
  *
- *   cd web && set -a && . ../.env && set +a && \
+ *   cd web && eval "$(../script/env-keychain.sh)"   # 옛 광고주 키 — 키체인(DEPLOY.md 「키」) && \
  *   NEXT_PUBLIC_ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 npx tsx tools/qaLive.mts
  *
  * - 광고주 · 참여자는 매번 새 지갑이다. 가스는 배포 키(`PRIVATE_KEY`)가 조금씩 보낸다. NPT 는 누구나 발행한다
