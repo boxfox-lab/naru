@@ -559,8 +559,21 @@ export function missionProblem(mission: Mission): string | null {
  */
 const UNASKED_IN_MISSIONS = new Set(["ad_disclosure", "no_return_promise"]);
 
-export function enforcedRules(mission: Pick<Mission, "rules">): Mission["rules"] {
-  return mission.rules.filter((r) => !UNASKED_IN_MISSIONS.has(r.check ?? ""));
+/**
+ * 코드를 요구하지 않는 미션의 코드. 이 캠페인(#1000026 NaruPay × HodlerStation 공동 미션)은 소개 트윗이 두 계정을 모두 태그해야 하니
+ * 그 자체가 이 캠페인의 표시다 — 코드를 넣게 하면 글이 어색해진다(2026-11-13 사용자 결정). 규칙은 미션 해시로 체인에 고정돼
+ * 못 고치므로 판정(`enforcedRules`)과 초안(`tweetDraft`)에서만 뺀다. 다른 미션(NARU-M1 등)은 그대로다.
+ */
+const CODE_NOT_ASKED = new Set(["NARU-H1"]);
+
+function codeNotAsked(mission: Partial<Pick<Mission, "params">>): boolean {
+  const code = mission.params?.code;
+  return typeof code === "string" && CODE_NOT_ASKED.has(code);
+}
+
+export function enforcedRules(mission: Pick<Mission, "rules"> & Partial<Pick<Mission, "params">>): Mission["rules"] {
+  const noCode = codeNotAsked(mission);
+  return mission.rules.filter((r) => !UNASKED_IN_MISSIONS.has(r.check ?? "") && !(noCode && r.check === "code_in_head"));
 }
 
 /** 트윗 초안. 미션이 요구한 것(코드 · 태그 · 광고 표기)과 초대자를 미리 넣는다 */
@@ -573,7 +586,7 @@ export function tweetDraft(mission: Mission, inviter: string | null, me: string 
   /* 본문 후보가 있으면 맨 앞에 — 코드는 "앞 세 줄 안" 이면 되므로 본문 바로 다음 줄에 둔다 */
   const texts = draftTexts(mission);
   if (texts.length > 0) lines.push(texts[((textIndex % texts.length) + texts.length) % texts.length].trim());
-  if (typeof mission.params.code === "string" && mission.params.code) lines.push(mission.params.code);
+  if (typeof mission.params.code === "string" && mission.params.code && !codeNotAsked(mission)) lines.push(mission.params.code);
   const tags: string[] = [];
   for (const r of mission.rules) {
     if (r.check !== "mentions_any") continue;

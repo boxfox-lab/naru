@@ -691,3 +691,25 @@ console.log("\n✓ 미션 항목 전부 통과");
   const mixed = {...INTRO, template: "tweet", params: {...INTRO.params, texts: ["한국어 하나", "한국어 둘", "English one"]}} as any;
   ok("한국어 · 영어 섞이면 영어가 첫 후보", m.draftTextIndex(mixed, "anyone") === 2 && m.draftTextIndex(mixed, "someone-else") === 2);
 }
+
+{
+  console.log("\nHodlerStation 공동 미션은 코드를 요구하지 않는다 (2026-11-13)");
+  const m = await import("../lib/core/mission.js");
+  const {checkBrief} = await import("../lib/core/brief.js");
+  const TAGS = {id: "t1", kind: "must" as const, text: "두 계정 태그", check: "mentions_any" as const, params: {handles: ["@narupay_com", "@hodlerstation"], min: 2}};
+  const CODE = {id: "t2", kind: "must" as const, text: "코드", check: "code_in_head" as const};
+  const hod = {template: "tweet", params: {code: "NARU-H1"}, rules: [TAGS, CODE]} as any;
+  const other = {template: "tweet", params: {code: "NARU-M1"}, rules: [TAGS, CODE]} as any;
+  ok("H1 미션은 코드 규칙을 뺀다", m.enforcedRules(hod).every((r: any) => r.check !== "code_in_head"));
+  ok("H1 미션도 태그 규칙은 남는다", m.enforcedRules(hod).some((r: any) => r.check === "mentions_any"));
+  ok("다른 미션(NARU-M1)은 코드 규칙이 그대로다", m.enforcedRules(other).some((r: any) => r.check === "code_in_head"));
+  const draft = m.tweetDraft(hod, null, "alice");
+  ok("H1 초안에 코드가 없다", !draft.includes("NARU-H1"), draft);
+  ok("H1 초안에 두 계정이 들어간다", draft.includes("@narupay_com") && draft.includes("@hodlerstation"), draft);
+  ok("다른 미션 초안엔 코드가 그대로 들어간다", m.tweetDraft(other, null, "alice").includes("NARU-M1"));
+  const camp = (mission: any) => ({terms: [{mission, kind: "post"}], rules: [], discountCode: ""}) as any;
+  const states = (body: string, mission: any) => checkBrief(body, camp(mission), 0).map((r: any) => r.state);
+  ok("두 계정 태그만으로 H1 판정을 통과한다", states("Joined the NaruPay x HodlerStation mission @narupay_com @hodlerstation", hod).every((s: string) => s === "pass"));
+  ok("한 계정만 태그하면 H1 판정이 떨어진다", states("Joined the mission @narupay_com", hod).includes("fail"));
+  ok("NARU-M1 은 코드 없이 쓰면 여전히 떨어진다", states("hello @narupay_com @hodlerstation", other).includes("fail"));
+}
