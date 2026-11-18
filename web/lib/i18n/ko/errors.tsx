@@ -107,6 +107,8 @@ export const errors = {
   daily_done_today: "오늘은 이미 체크인했어요. 한국 시간 0시에 다시 열려요.",
   daily_full: "오늘 자리가 다 찼어요. 한국 시간 0시에 다시 열려요.",
   daily_cap_unreadable: "지금 오늘 자리를 세지 못했어요. 잠시 뒤 다시 눌러 주세요.",
+  ip_wallet_limit: "오늘 이 네트워크에서 받을 수 있는 지갑 수를 다 썼어요. 한국 시간 0시에 다시 열려요.",
+  ip_wallet_unreadable: "지금 받기 자격을 확인하지 못했어요. 잠시 뒤 다시 눌러 주세요.",
   quiz_bad_answers: "답을 모두 채워 주세요.",
   quiz_disabled: "퀴즈 확인이 아직 설정되지 않았어요.",
   submissions_disabled: "제출 받기가 아직 설정되지 않았어요.",

@@ -11,6 +11,7 @@ import {attestorReady, joinOnchain, revertCode} from "@/lib/server/attestor";
 import {resolveQualification} from "@/lib/server/qualification";
 import {readSession, requireSession} from "@/lib/server/session";
 import {withLock} from "@/lib/server/locks";
+import {admitWallet} from "@/lib/server/walletGate";
 import {payOrphans} from "@/lib/server/ledger";
 import {payJoinMissions} from "@/lib/server/missions";
 
@@ -59,6 +60,9 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (typeof campaignId !== "number") {
     return res.status(400).json({error: "campaignId is required"});
   }
+  /* 체인을 읽기 전에 — 파밍 요청이 RPC 쿼터까지 먹지 않게 (`walletGate.ts`) */
+  const gate = await admitWallet(req, session.address);
+  if (!gate.ok) return res.status(200).json({status: "rejected", code: gate.code});
 
   const chain = await readChainCampaign(campaignId);
   if (!chain) return res.status(400).json({error: "no such campaign on chain"});

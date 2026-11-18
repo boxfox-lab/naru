@@ -13,6 +13,7 @@ import {readChainCampaign} from "./chainCampaign";
 import {withLock} from "./locks";
 import {payJoinMissions, payMission, termUnpayable, verifiedMission} from "./missions";
 import {readSession, requireSession} from "./session";
+import {admitWallet} from "./walletGate";
 
 /**
  * 참여자가 스스로 청구하는 미션의 공통 입구 — tx · 보유 · 퀴즈 (`pages/api/mission/*`).
@@ -58,6 +59,10 @@ export async function openClaim(req: NextApiRequest, res: NextApiResponse, templ
   const body = (req.body ?? {}) as Record<string, unknown>;
   const {campaignId, termId} = body;
   if (!isIndex(campaignId) || !isIndex(termId)) return (res.status(400).json({error: "campaignId and termId are required"}), null);
+
+  /* 체인을 읽기 전에 — 파밍 요청이 RPC 쿼터까지 먹지 않게 (`walletGate.ts`) */
+  const gate = await admitWallet(req, recipient);
+  if (!gate.ok) return fail("rejected", gate.code);
 
   const chain = await readChainCampaign(campaignId);
   if (!chain) return (res.status(400).json({error: "no such campaign on chain"}), null);

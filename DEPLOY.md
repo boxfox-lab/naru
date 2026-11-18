@@ -165,6 +165,19 @@ web 서버가 뜰 때 `instrumentation.ts` 가 텔레그램 `getUpdates` 롱폴�
 | 에스크로 등록 | `setCredentialConfig(CREDENTIAL_SCHEMA_UID, 새_어테스터)` — tx `0xcd04d0e1…e8efaa` |
 | 가스 | 0.002 ETH 충전 (tx `0x223d9931…ddb4ba`) |
 
+⚠️ **가스가 바닥나면 지급이 전부 멈추고, 로그에는 `attest reverted` 로만 찍힌다** (2026-11-16~18).
+노드가 수수료를 붙인 `eth_estimateGas` 의 잔고 부족을 `execution reverted` 로 돌려줘서 컨트랙트 문제처럼 보인다.
+그때는 새 지갑 1,174개 파밍이 3시간에 0.0014 ETH 를 태웠고, 이틀 동안 아무도 몰랐다. 그래서 둘을 붙였다:
+
+- **경보** — 색인기가 10분마다 잔고를 보고 `ATTESTOR_LOW_ETH`(0.0003) 아래면 LAEM #봇-로그에 한 번, 하루 넘게
+  안 풀리면 #업무에 하루 한 번, 풀리면 #봇-로그에 알린다 (`backend/src/module/alert/`). 토큰은 Jenkins Credentials
+  `NARU_ALERT_DISCORD_TOKEN`(Denis Agent 봇) → `ALERT_DISCORD_TOKEN`
+- **IP 당 지갑 상한** — 참여 · 셀프 청구 미션은 한 IP(Cloudflare `cf-connecting-ip`, IPv6 는 /64)에서 하루 지갑 3개까지
+  (`web/lib/server/walletGate.ts`, `WALLETS_PER_IP_PER_DAY` 로 바꾼다)
+
+채우기: `eval "$(script/env-keychain.sh project)" && cast send 0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA --value 0.001ether --private-key $PRIVATE_KEY --rpc-url https://sepolia-rpc.giwa.io`
+(2026-11-18 0.001 ETH · tx `0x3d9c5540…c75f`)
+
 ⚠️ **이미 만들어진 캠페인의 `attestor` 는 바꿀 수 없다.** 옛 키로 만들어진 캠페인
 0~3번은 우리가 `pay()` 를 부를 수 없다. 크리에이터 목록에서 그런 캠페인을 걸러낸다
 (`foreignAttestor`) — 조건을 채워도 돈이 안 나가므로 권하면 헛일이 된다.
@@ -274,6 +287,7 @@ alias 를 tsc 가 출력에 그대로 남기므로, 안 돌리면 `MODULE_NOT_FO
 | 자격증명 | 변수 |
 |---|---|
 | `NARU_DB_URL` | `DATABASE_URL` — Postgres 접속 URL (비밀번호 포함) |
+| `NARU_ALERT_DISCORD_TOKEN` | `ALERT_DISCORD_TOKEN` — 어테스터 가스 경보를 보낼 Discord 봇 토큰 (2026-11-18) |
 
 **나머지: `/var/lib/jenkins/naru-backend.env`** (`chmod 600` · 소유자 `jenkins`). 잡이
 빌드할 때 이걸 `backend/.env` 로 복사하고, 그 뒤에 자격증명 값을 덧붙인다. 파일에 `DATABASE_URL` 이 남아 있어도

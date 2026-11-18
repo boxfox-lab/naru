@@ -9,6 +9,7 @@ import {IndexerModule} from "@module/indexer/indexer.module";
 import {ReadModule} from "@module/read/read.module";
 import {SubmissionModule} from "@module/submission/submission.module";
 import {StoreModule} from "@module/store/store.module";
+import {AlertModule} from "@module/alert/alert.module";
 import {HealthController} from "./health.controller";
 
 @Module({
@@ -32,6 +33,7 @@ import {HealthController} from "./health.controller";
     ReadModule,
     SubmissionModule,
     StoreModule,
+    AlertModule,
   ],
   controllers: [HealthController],
 })

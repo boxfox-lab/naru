@@ -158,3 +158,22 @@ export const MAX_BLOCKS_PER_TICK = big("MAX_BLOCKS_PER_TICK", "500000");
 
 /** 읽기 응답을 Redis 에 얼마나 들고 있을지 (초). 0 이면 캐시 안 함 */
 export const READ_CACHE_TTL_S = num("READ_CACHE_TTL_S", 15);
+
+/* ───────────────────────────── 경보 ───────────────────────────── */
+
+/**
+ * 어테스터 지갑 — web 이 이 키로 참여 · 지급 · 받기 트랜잭션을 낸다(가스 우리). 잔고가 떨어지면 지급이 전부 멈추는데
+ * 노드는 잔고 부족을 `execution reverted` 로 돌려줘서 로그만 봐서는 컨트랙트 문제처럼 보인다 (2026-11-16, 이틀 동안 몰랐다).
+ */
+export const ATTESTOR_ADDRESS = str("ATTESTOR_ADDRESS", "0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA");
+
+/** 이 아래로 떨어지면 알린다 (ETH). 평소 하루 0.00002 · 파밍이 몰리면 3시간에 0.0014 를 썼다 */
+export const ATTESTOR_LOW_ETH = str("ATTESTOR_LOW_ETH", "0.0003");
+
+/**
+ * 경보를 보낼 Discord 봇 토큰. **비밀이다 — Jenkins Credentials `NARU_ALERT_DISCORD_TOKEN`.** 비면 로그로만 남긴다.
+ * 채널 기본값은 LAEM #봇-로그(고장) · #업무(하루 넘게 안 풀린 고장). #업무에는 사람이 할 일만 둔다.
+ */
+export const ALERT_DISCORD_TOKEN = str("ALERT_DISCORD_TOKEN");
+export const ALERT_LOG_CHANNEL = str("ALERT_LOG_CHANNEL", "1562279271051829288");
+export const ALERT_WORK_CHANNEL = str("ALERT_WORK_CHANNEL", "1557047824439320788");

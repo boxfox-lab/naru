@@ -75,6 +75,8 @@ export const errors: typeof Ko = {
   daily_done_today: "You already checked in today. It reopens at midnight Korea time.",
   daily_full: "Today's spots are full. It reopens at midnight Korea time.",
   daily_cap_unreadable: "Couldn't count today's spots right now. Try again shortly.",
+  ip_wallet_limit: "This network has reached today's wallet limit. It reopens at midnight Korea time.",
+  ip_wallet_unreadable: "Couldn't check eligibility right now. Try again shortly.",
   quiz_bad_answers: "Fill in every answer.",
   quiz_disabled: "Quiz checking isn't set up yet.",
   submissions_disabled: "Submissions aren't set up yet.",

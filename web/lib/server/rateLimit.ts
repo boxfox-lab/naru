@@ -83,5 +83,46 @@ export function clientKey(req: NextApiRequest): string {
     .split(",")
     .map((v) => v.trim())
     .filter(Boolean);
-  return chain[chain.length - 1] ?? req.socket?.remoteAddress ?? "unknown";
+  const hop = chain[chain.length - 1] ?? req.socket?.remoteAddress ?? "unknown";
+  /*
+   * narupay.com 은 Cloudflare 뒤에 있다 — 마지막 홉은 사람이 아니라 Cloudflare 엣지라서 수천 명이 IP 몇십 개로 뭉친다
+   * (2026-11-16 파밍 4,662건이 엣지 161개로 찍혔다). 마지막 홉이 Cloudflare 일 때만 `cf-connecting-ip` 를 믿는다 —
+   * 원 서버로 바로 들어오는 요청은 그 헤더를 지어낼 수 있다.
+   */
+  if (isCloudflare(hop)) {
+    const cf = req.headers["cf-connecting-ip"];
+    const real = (Array.isArray(cf) ? cf[0] : cf)?.trim();
+    if (real) return real;
+  }
+  return hop;
+}
+
+/* https://www.cloudflare.com/ips-v4 · ips-v6 (2026-11-18). 바뀌면 여기를 고친다 */
+const CF_V4 = [
+  "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18",
+  "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17",
+  "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+].map((cidr) => {
+  const [ip, bits] = cidr.split("/");
+  return {base: v4ToInt(ip), mask: Number(bits) === 0 ? 0 : (~0 << (32 - Number(bits))) >>> 0};
+});
+/* 모두 /32 이상의 접두사라 앞 두 그룹(/32)으로 가르고, /29 하나만 따로 본다 */
+const CF_V6_32 = ["2400:cb00", "2606:4700", "2803:f800", "2405:b500", "2405:8100", "2c0f:f248"];
+
+function v4ToInt(ip: string): number {
+  return ip.split(".").reduce((n, p) => ((n << 8) | Number(p)) >>> 0, 0);
+}
+
+export function isCloudflare(ip: string): boolean {
+  const v4 = ip.startsWith("::ffff:") ? ip.slice(7) : ip;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(v4)) {
+    const n = v4ToInt(v4);
+    return CF_V4.some(({base, mask}) => (n & mask) >>> 0 === (base & mask) >>> 0);
+  }
+  const groups = ip.toLowerCase().split(":");
+  if (groups.length < 3) return false;
+  const head = `${groups[0]}:${groups[1]}`;
+  if (CF_V6_32.includes(head)) return true;
+  /* 2a06:98c0::/29 — 둘째 그룹의 위 13비트 */
+  return groups[0] === "2a06" && (parseInt(groups[1] || "0", 16) & 0xfff8) === 0x98c0;
 }
