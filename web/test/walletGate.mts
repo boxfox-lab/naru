@@ -62,6 +62,19 @@ ok("넷째 지갑은 막힌다", !fourth.ok && fourth.code === "ip_wallet_limit"
 ok("다른 IP 는 따로 센다", (await admitWallet(from("5.6.7.8"), w(4), now)).ok);
 ok("다음 날(KST)이면 다시 열린다", (await admitWallet(from("1.2.3.4"), w(4), now + 86_400_000)).ok);
 
+console.log("admitWallet (IPv6 /48 에 10개)");
+ok("/48 묶음", ipBucket("2606:54c1:1:14ed::1", 48) === "2606:54c1:1::/48");
+let passed = 0;
+for (let i = 0; i < 6; i++) {
+  /* 파밍처럼 /64 를 바꿔 가며 칸마다 3개씩 */
+  for (let j = 0; j < 3; j++) {
+    const r = await admitWallet(from(`2606:54c1:1:${(0x100 + i).toString(16)}::${j + 1}`), w(1000 + i * 3 + j), now);
+    if (r.ok) passed++;
+  }
+}
+ok("/64 를 바꿔도 /48 에서 10개까지만", passed === 10, `${passed}개`);
+ok("다른 /48 은 따로 센다", (await admitWallet(from("2606:54c1:2:1::1"), w(2000), now)).ok);
+
 if (fail > 0) {
   console.error(`\n${fail}건 실패`);
   process.exit(1);
