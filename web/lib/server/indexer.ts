@@ -207,6 +207,10 @@ export interface AttestationRow {
 
 interface AttestationPage extends IndexedAt {
   rows: AttestationRow[];
+  /** 이어 받을 것이 더 있나 — 옛 색인기는 이 칸이 없다 */
+  hasMore?: boolean;
+  /** 다음 쪽 `after` (`블록:로그순번`) */
+  nextAfter?: string | null;
 }
 
 /** 색인기가 한 번에 주는 최대치. `AttestationQueryDto.limit` 의 `@Max` 와 같아야 한다 */
@@ -216,29 +220,48 @@ const ATTESTATION_LIMIT = 2000;
  * 한 스키마의 어테스테이션 전부, **오래된 것부터**. 같은 대상에 여러 번 붙었으면
  * 나중 것이 뒤에 온다 — 부르는 쪽이 `at(-1)` 로 최신을 고르는 관례에 맞춘다.
  *
- * ⚠️ **한도에 닿으면 던진다.** 이 API 에는 아직 페이지네이션이 없다.
- * 잘린 목록을 조용히 주면 "아직 안 묶인 핸들" 이나 "제목 없는 캠페인" 으로
- * 보이는데, 화면에서는 진짜 없는 것과 구분되지 않는다. 닿으면 색인기에
- * 페이지네이션을 붙여야 한다 (지급 목록처럼 `afterId`).
+ * **한도(2000)를 넘으면 `after` 로 이어 받는다** (2026-11-30). 전에는 던졌고, 부르는 쪽이 체인을 하나씩 다시
+ * 읽었다 — perfV2 가 4,451건이 되자 청소(`sweepOrphans`)가 5분마다 `getAttestation` 수천 번으로 공개 노드 쿼터를
+ * 넘겨 실패했다. 첫 쪽엔 `after` 를 안 붙인다 — 옛 색인기(모르는 칸은 400)에도 첫 쪽은 그대로 통한다.
+ *
+ * ⚠️ 옛 색인기가 한도만큼 주고 `hasMore` 가 없으면 던진다 — 잘린 목록을 "전부" 로 주지 않는다.
  */
 export async function fetchAttestations(
   schema: IndexedSchema,
   opts: {attester?: Address; recipient?: Address; liveOnly?: boolean} = {},
 ): Promise<AttestationRow[]> {
-  const q = new URLSearchParams({schema, limit: String(ATTESTATION_LIMIT)});
-  if (opts.attester) q.set("attester", opts.attester);
-  if (opts.recipient) q.set("recipient", opts.recipient);
-  if (opts.liveOnly) q.set("liveOnly", "true");
-  const data = await get<AttestationPage>(`/v1/attestations?${q.toString()}`);
-  /* v2 스키마는 줄기가 따로다 — 그 줄기의 백필을 봐야 빈 목록을 믿는다 */
-  requireBackfilled(data, V2_SCHEMAS.has(schema) ? "eas-v2" : "eas", `${schema} 어테스테이션`);
-  if (data.rows.length >= ATTESTATION_LIMIT) {
-    throw new Error(
-      `${schema} 어테스테이션이 한 쪽 한도(${ATTESTATION_LIMIT})에 닿았다. 색인기에 페이지네이션을 붙여야 한다`,
-    );
+  const rows: AttestationRow[] = [];
+  let after: string | null = null;
+  const deadline = Date.now() + ATTESTATION_TOTAL_MS;
+  for (let page = 0; page < ATTESTATION_MAX_PAGES; page++) {
+    if (page > 0 && Date.now() > deadline) throw new Error(`${schema} 어테스테이션 이어 받기가 ${ATTESTATION_TOTAL_MS / 1000}초를 넘었다`);
+    const q = new URLSearchParams({schema, limit: String(ATTESTATION_LIMIT)});
+    if (opts.attester) q.set("attester", opts.attester);
+    if (opts.recipient) q.set("recipient", opts.recipient);
+    if (opts.liveOnly) q.set("liveOnly", "true");
+    if (after) q.set("after", after);
+    const data = await get<AttestationPage>(`/v1/attestations?${q.toString()}`);
+    /* v2 스키마는 줄기가 따로다 — 그 줄기의 백필을 봐야 빈 목록을 믿는다 */
+    requireBackfilled(data, V2_SCHEMAS.has(schema) ? "eas-v2" : "eas", `${schema} 어테스테이션`);
+    rows.push(...data.rows);
+    if (data.hasMore === true) {
+      /* 커서가 비었거나 제자리면 잘린 목록을 "전부" 로 주지 않는다 */
+      if (!data.nextAfter || data.nextAfter === after) throw new Error(`${schema} 어테스테이션 이어 받기 커서가 비었거나 제자리다`);
+      after = data.nextAfter;
+      continue;
+    }
+    if (data.hasMore === undefined && data.rows.length >= ATTESTATION_LIMIT) {
+      throw new Error(`${schema} 어테스테이션이 한 쪽 한도(${ATTESTATION_LIMIT})에 닿았는데 색인기가 이어 받기를 모른다(옛 색인기)`);
+    }
+    return rows;
   }
-  return data.rows;
+  throw new Error(`${schema} 어테스테이션이 ${ATTESTATION_MAX_PAGES}쪽을 넘었다`);
 }
+
+/** 쪽 수 상한 — 무한히 돌지 않게. 2000 × 50 = 10만 건 */
+const ATTESTATION_MAX_PAGES = 50;
+/** 전체 상한 — 쪽마다 시간 초과(3초)가 따로라 요청 경로(진행 조회)가 오래 붙잡히지 않게 */
+const ATTESTATION_TOTAL_MS = 10_000;
 
 /* ─────────── 참여 인원 ─────────── */
 

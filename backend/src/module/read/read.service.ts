@@ -300,7 +300,7 @@ export class ReadService {
   async attestationList(q: AttestationQueryDto) {
     /* v1 때 스키마와 v2 스키마는 줄기가 다르다 (`eas` · `eas-v2`). 이름은 겹치지 않는다 */
     const schemaUid = SCHEMA_UIDS[q.schema] ?? SCHEMA_UIDS_V2[q.schema];
-    if (!schemaUid) return {rows: [], ...(await this.indexedAt())};
+    if (!schemaUid) return {rows: [], hasMore: false, nextAfter: null, ...(await this.indexedAt())};
 
     const qb = this.attestations
       .createQueryBuilder("a")
@@ -308,15 +308,27 @@ export class ReadService {
       /* 오래된 것부터. 같은 대상에 여러 번 붙었으면 나중 것이 이긴다 */
       .orderBy("a.block_number", "ASC")
       .addOrderBy("a.log_index", "ASC")
-      .limit(q.limit);
+      /* 하나 더 읽어 `hasMore` 를 정한다 — 잘린 응답을 "전부" 로 읽지 않게 */
+      .limit(q.limit + 1);
     if (q.attester) qb.andWhere("a.attester = :attester", {attester: q.attester.toLowerCase()});
     if (q.recipient) {
       qb.andWhere("a.recipient = :recipient", {recipient: q.recipient.toLowerCase()});
     }
     if (q.liveOnly) qb.andWhere("a.revocation_time = '0'");
+    /*
+     * 이어 받기 — 정렬과 같은 (블록, 로그순번) 으로 자른다. 한 스키마는 한 줄기(`eas` · `eas-v2`)에만 있고
+     * 로그순번은 블록 안에서 유일하니 둘이 겹치지 않는다는 가정이다 — 겹치면 쪽 경계에서 한 건이 빠진다.
+     */
+    if (q.after) {
+      const [afterBlock, afterLog] = q.after.split(":");
+      qb.andWhere("(a.block_number, a.log_index) > (:afterBlock, :afterLog)", {afterBlock, afterLog: Number(afterLog)});
+    }
 
-    const rows = await qb.getMany();
-    return {rows, ...(await this.indexedAt())};
+    const found = await qb.getMany();
+    const hasMore = found.length > q.limit;
+    const rows = hasMore ? found.slice(0, q.limit) : found;
+    const last = rows[rows.length - 1];
+    return {rows, hasMore, nextAfter: hasMore && last ? `${last.blockNumber}:${last.logIndex}` : null, ...(await this.indexedAt())};
   }
 }
 

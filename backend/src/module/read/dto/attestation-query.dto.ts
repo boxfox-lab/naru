@@ -40,4 +40,12 @@ export class AttestationQueryDto {
   @Min(1)
   @Max(2000)
   limit: number = 1000;
+
+  /**
+   * 이어 받기 — 앞 쪽 응답의 `nextAfter`(`블록:로그순번`). 순서가 블록 · 로그순번이라 그 뒤부터 준다.
+   * 한 스키마가 한도(2000)를 넘으면 웹이 체인을 하나씩 다시 읽어 쿼터를 다 썼다 (perfV2 4,451건, 2026-11-30)
+   */
+  @IsOptional()
+  @Matches(/^\d{1,18}:\d{1,9}$/, {message: "after 는 블록:로그순번 이다 (앞 응답의 nextAfter)"})
+  after?: string;
 }
