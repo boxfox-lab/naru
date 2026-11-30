@@ -455,7 +455,11 @@ GASOK Phase 3 파트너 혜택으로 Quicknode(Accelerate · 12개월)와 Alchem
 코드는 환경변수 `GIWA_RPC_URLS`(쉼표로 여럿)를 읽는다. 적은 순서대로 묻고, 전부 실패하면 공개 노드로 간다.
 **비어 있으면 공개 노드만 쓴다 — 전과 똑같다.** 그래서 키 없이 먼저 배포해도 된다.
 
-### 키를 받으면 (아직 안 했다)
+### 키를 받으면 — **web 은 2026-11-30 묶었다 (Alchemy 무료 키 하나)**
+
+> Credentials `NARU_GIWA_RPC_URLS`(Alchemy `naru-server`) → `naru-frontend` 잡 `deployCreds` + 배포 `.env.local` 의 `GIWA_RPC_URLS`.
+> 바꾸기 전 잡 설정은 서버 `/root/naru-frontend-config.backup-20261130.xml`. 묶은 뒤 `[rpc]` 집계에 `#1:eth_call` · `#1:eth_sendRawTransaction` 이 찍힌다.
+> **naru-backend 는 안 묶었다**(아래 사정). Quicknode 를 받으면 쉼표로 뒤에 더하고, 로그까지 큰 구간을 받으면 `GIWA_RPC_PAID_LOGS=1`.
 
 > 2026-11-30: Alchemy 앱 `naru-server`(`aefunk5ge228bpvo`, GIWA Sepolia)를 만들었다(boxfoxsg619 Google 로그인). **아직 안 묶었다** —
 > 무료 요금제는 `eth_getLogs` 를 **10블록**까지만 받는다. 우리 요청 대부분이 1만 블록 단위 로그 조회라 그대로 묶으면 로그 조회가 깨진다.
