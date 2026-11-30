@@ -320,6 +320,30 @@ ok("보낸 양이 모자라면 tx_too_small", code(judgeTx({...facts, logs: [swa
 ok("지원 안 하는 체인은 거부", missionProblem({...evMission, params: {...evMission.params, chain: 999}}) !== null);
 ok("체인 칸 없는 옛 tx 미션은 GIWA 로 통과", missionProblem(txMission) === null);
 ok("이벤트 모양이 틀리면 예치 전에 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...evDrafts[0], event: "swap!"}]}), [{...evDrafts[0], event: "swap!"}] as any) === "tx_event");
+/* 남이 보내 주는 tx — Mergit 바운티 지급. settle 은 검증자가 보내고 개발자는 topic 2, 검증자는 topic 3 */
+const SETTLED = "BountySettled(uint256,address,address,uint256,uint256,bytes32)";
+const MERGIT = "0x" + "a1".repeat(20);
+const VERIFIER = "0x" + "c3".repeat(20);
+const settleLog = (dev: string, ver = VERIFIER) => ({address: MERGIT, topics: [k256(hx(SETTLED)), amt(51n), pad(dev), pad(ver)], data: "0x"});
+const bounty = {template: "onchain_tx", params: {to: MERGIT, since: 1_000, event: SETTLED, actorTopic: 2, topicIs: [`3:${VERIFIER}`], title: "Mergit 바운티", topic: "Mergit 바운티를 받은 지급 tx 해시를 넣으세요"}, rules: []} as any;
+const settleFacts = {status: "success" as const, from: VERIFIER, to: MERGIT, logs: [settleLog(USER)], time: 2_000};
+ok("받는 쪽 미션 — 검증자가 보낸 지급 tx 도 받은 개발자면 통과", missionProblem(bounty) === null && judgeTx(settleFacts, bounty, USER, 3_000).ok);
+const other = judgeTx({...settleFacts, logs: [settleLog("0x" + "dd".repeat(20))]}, bounty, USER, 3_000) as any;
+ok("남이 받은 지급 tx 는 탈락 · 받은 지갑을 돌려준다", other.code === "tx_not_actor" && other.sender === "0x" + "dd".repeat(20));
+ok("한 tx 에 여러 지급 — 내 것이 뒤에 있어도 통과", judgeTx({...settleFacts, logs: [settleLog("0x" + "dd".repeat(20)), settleLog(USER)]}, bounty, USER, 3_000).ok);
+ok("다른 컨트랙트가 같은 이벤트를 남기면 탈락", code(judgeTx({...settleFacts, to: "0x" + "cc".repeat(20), logs: [{...settleLog(USER), address: "0x" + "cc".repeat(20)}]}, bounty, USER, 3_000)) === "tx_wrong_target");
+ok("노드가 대문자 topic 을 줘도 통과", judgeTx({...settleFacts, logs: [{...settleLog(USER), topics: settleLog(USER).topics.map((x) => x.toUpperCase().replace("0X", "0x"))}]}, bounty, USER, 3_000).ok);
+ok("actorTopic 만 있고 topicIs 가 없으면 거부 (자기 승인 지급)", missionProblem({...bounty, params: {...bounty.params, topicIs: undefined}}) !== null);
+ok("받는 쪽 미션에 보낸 양 조건은 거부", missionProblem({...bounty, params: {...bounty.params, spendToken: USDT, spendRaw: "1"}}) !== null);
+ok("topicIs 같은 번호 두 번은 거부", missionProblem({...bounty, params: {...bounty.params, topicIs: [`3:${VERIFIER}`, `3:${USER}`]}}) !== null);
+ok("topicIs 만 쓰면 보낸 주소 검사는 그대로", code(judgeTx({...settleFacts, logs: [settleLog(USER)]}, {...bounty, params: {...bounty.params, actorTopic: undefined, topicIs: [`3:${VERIFIER}`]}}, USER, 3_000)) === "tx_not_sender");
+ok("공식 검증자가 아닌 지급은 탈락 (자기 바운티 자기 승인)", code(judgeTx({...settleFacts, from: USER, logs: [settleLog(USER, USER)]}, bounty, USER, 3_000)) === "tx_no_event");
+ok("지급 이벤트가 없으면 탈락", code(judgeTx({...settleFacts, logs: [{...settleLog(USER), topics: [TRANSFER]}]}, bounty, USER, 3_000)) === "tx_no_event");
+ok("actorTopic 은 이벤트가 있어야 한다", missionProblem({...bounty, params: {...bounty.params, event: undefined}}) !== null);
+ok("actorTopic 범위 밖은 거부", missionProblem({...bounty, params: {...bounty.params, actorTopic: 4}}) !== null);
+ok("topicIs 주소가 대문자면 거부", missionProblem({...bounty, params: {...bounty.params, topicIs: [`3:${VERIFIER.toUpperCase().replace("0X", "0x")}`]}}) !== null);
+ok("topicIs 가 참여자 자리를 덮으면 거부", missionProblem({...bounty, params: {...bounty.params, topicIs: [`2:${VERIFIER}`]}}) !== null);
+ok("actorTopic 없는 옛 미션은 여전히 보낸 주소로 본다", code(judgeTx(settleFacts, {...bounty, params: {to: MERGIT, since: 1_000, event: SETTLED}}, USER, 3_000)) === "tx_not_sender");
 
 const holdDrafts = [{template: "hold", reward: 100, slots: 10, chain: 91342, token: USDT.toUpperCase().replace("0X", "0x"), minRaw: "1000000", label: "1 USDT"}];
 const sHold = seasonCampaign({...base, drafts: holdDrafts});

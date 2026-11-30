@@ -1093,6 +1093,8 @@ function TxBody({id, termId, mission, viewer}: {id: number; termId: number; miss
   ];
   if (mission.params.spendLabel) rows.push([M.minSpend, String(mission.params.spendLabel)]);
   if (typeof mission.params.since === "number") rows.push([M.since, M.sinceValue(new Date(mission.params.since * 1000).toLocaleDateString())]);
+  /* 남이 보내 주는 tx(바운티 지급 등)에선 참여자가 이벤트에 적힌 쪽이다 — 불일치 패널 이름도 바꾼다 */
+  const byActor = mission.params.actorTopic !== undefined;
   return (
     <>
       <TxNoteSection mission={mission} />
@@ -1107,7 +1109,7 @@ function TxBody({id, termId, mission, viewer}: {id: number; termId: number; miss
             <InfoRows
               tone="bad"
               rows={[
-                [M.txSentBy, <span key="s" className="font-mono">{`${mismatch.slice(0, 6)}…${mismatch.slice(-4)}`}</span>],
+                [byActor ? M.txActor : M.txSentBy, <span key="s" className="font-mono">{`${mismatch.slice(0, 6)}…${mismatch.slice(-4)}`}</span>],
                 [M.txLoggedIn, <span key="m" className="font-mono">{me ? `${me.slice(0, 6)}…${me.slice(-4)}` : "—"}</span>],
               ]}
             />
@@ -1125,7 +1127,7 @@ function TxBody({id, termId, mission, viewer}: {id: number; termId: number; miss
             run(async () => {
               const r = await claimTxMission({campaignId: id, termId, hash: hash.trim()});
               /* 보낸 주소가 다르면 패널을 띄우고, 맞거나 다른 오류면 치운다 */
-              setMismatch(r.code === "tx_not_sender" && r.sender ? r.sender : null);
+              setMismatch((r.code === "tx_not_sender" || r.code === "tx_not_actor") && r.sender ? r.sender : null);
               if (done(r)) setHash("");
             })
           }

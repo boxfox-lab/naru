@@ -484,6 +484,21 @@ export function missionProblem(mission: Mission): string | null {
       if (spendToken !== undefined && (!LOWER_ADDRESS.test(String(spendToken)) || !POSITIVE_INT.test(String(spendRaw)))) return "onchain_tx spend needs a token and a positive raw amount";
       const sl = mission.params.spendLabel;
       if (sl !== undefined && (typeof sl !== "string" || sl.length > 60)) return "onchain_tx spendLabel is up to 60 chars";
+      const {actorTopic, topicIs} = mission.params;
+      /* 이벤트 인자로 판정하는 칸은 이벤트가 있어야 뜻이 있다 */
+      if ((actorTopic !== undefined || topicIs !== undefined) && ev === undefined) return "onchain_tx actorTopic/topicIs need event";
+      if (actorTopic !== undefined && (actorTopic !== 1 && actorTopic !== 2 && actorTopic !== 3)) return "onchain_tx actorTopic is 1, 2 or 3";
+      /* 보낸 주소를 안 보는 대신 "누가 이 이벤트를 남기게 했나" 를 고정해야 한다 — 없으면 자기 바운티를 자기가 승인해 받는다 */
+      if (actorTopic !== undefined && topicIs === undefined) return "onchain_tx actorTopic needs topicIs";
+      /* 보낸 양은 참여자가 보낸 Transfer 로 센다 — 받는 쪽 미션에선 뜻이 없다 */
+      if (actorTopic !== undefined && spendToken !== undefined) return "onchain_tx actorTopic cannot take spendToken";
+      if (topicIs !== undefined) {
+        /* "번호:주소" 목록 — params 는 평평한 값만 싣는다 */
+        const pairs = Array.isArray(topicIs) ? topicIs.map((s) => String(s).split(":")) : [];
+        const dup = new Set(pairs.map(([i]) => i)).size !== pairs.length;
+        if (pairs.length === 0 || dup || pairs.some(([i, a, rest]) => rest !== undefined || !/^[123]$/.test(i) || !LOWER_ADDRESS.test(String(a)) || Number(i) === actorTopic))
+          return "onchain_tx topicIs is a list of \"<topic 1-3, not the actor>:<lowercase address>\"";
+      }
     }
     if (mission.template === "hold") {
       if (!evmChain(mission.params.chain) || mission.params.chain === undefined) return "hold needs a supported chain";

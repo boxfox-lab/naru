@@ -582,6 +582,7 @@ export const project = {
     sinceValue: (date: string) => `${date} 이후`,
     txHashTitle: "보낸 tx 해시",
     txSentBy: "이 tx 를 보낸 지갑",
+    txActor: "이 tx 에 적힌 지갑",
     txLoggedIn: "로그인한 지갑",
     accruedProgress: (n: number, max: number) => `${n} / ${max} 적립`,
     holdOnly: "이만큼 갖고 있으면 돼요",

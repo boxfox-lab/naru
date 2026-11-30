@@ -569,6 +569,7 @@ export const project: Dict["project"] = {
     sinceValue: (date: string) => `after ${date}`,
     txHashTitle: "Transaction hash",
     txSentBy: "Wallet that sent this tx",
+    txActor: "Wallet named in this tx",
     txLoggedIn: "Signed-in wallet",
     accruedProgress: (n: number, max: number) => `${n} / ${max} earned`,
     holdOnly: "Hold at least this much",

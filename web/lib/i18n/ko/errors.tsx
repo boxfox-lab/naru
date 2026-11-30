@@ -88,6 +88,7 @@ export const errors = {
   tx_not_found: "그 체인에서 이 tx 를 찾지 못했어요. 방금 보냈다면 잠시 뒤 다시 눌러 주세요.",
   tx_failed: "실패한 tx 예요. 성공한 tx 만 인정돼요.",
   tx_not_sender: "이 tx 는 로그인한 지갑이 보낸 게 아니에요.",
+  tx_not_actor: "이 tx 에 적힌 지갑이 로그인한 지갑이 아니에요.",
   tx_wrong_target: "이 미션의 컨트랙트를 쓴 tx 가 아니에요.",
   tx_too_early: "미션이 열리기 전에 보낸 tx 예요.",
   tx_too_late: "캠페인 마감 뒤에 보낸 tx 예요.",

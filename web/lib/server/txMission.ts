@@ -10,12 +10,16 @@ import type {Mission} from "@/lib/core/types";
  * 참여자가 tx 해시를 내면 GIWA 영수증으로 본다. 판정 근거가 체인이라 누구나 같은 해시로 다시 확인할 수 있다.
  *
  * - 성공한 tx 여야 한다
- * - **보낸 주소가 참여자 지갑**이어야 한다. 남의 tx 해시를 주워 오면 여기서 걸린다
+ * - **보낸 주소가 참여자 지갑**이어야 한다. 남의 tx 해시를 주워 오면 여기서 걸린다 (`actorTopic` 미션은 아래처럼 이벤트 인자로 본다)
  * - 대상 컨트랙트를 직접 불렀거나(`to`), 그 컨트랙트가 로그를 남겼어야 한다 — 라우터 · 애그리게이터를
  *   거친 스왑은 `to` 가 라우터라서 로그로 본다
  * - 미션을 만든 뒤(`since`) · 시즌 마감 전에 들어간 블록이어야 한다. 시즌 전에 쓴 tx 로 받지 못한다
  * - (선택) `event`: 대상 컨트랙트가 그 이벤트를 남겼어야 한다 — "스왑했다" 를 "아무 함수나 불렀다" 와 가른다
  * - (선택) `spendToken` · `spendRaw`: 참여자가 그 토큰을 이만큼 이상 보냈어야 한다 (`Transfer(from = 참여자)` 합)
+ * - (선택) `actorTopic`: 참여자를 보낸 주소 대신 **그 이벤트의 indexed 인자**(topic 번호 1~3)로 찾는다. 남이 보내 주는
+ *   tx 로 받는 미션용이다 — 예: Mergit 바운티 지급(`BountySettled`)은 검증자가 보내고, 받은 개발자는 topic 2 에 있다
+ * - (선택) `topicIs`: 그 이벤트의 indexed 인자가 이 주소여야 한다 (`["3:<검증자>"]` — 번호:소문자 주소). 아무나 검증자를 정할 수 있는
+ *   컨트랙트에서 "공식 검증자가 승인한 것만" 으로 좁힌다
  *
  * 체인은 미션의 `chain` 이다 (없으면 GIWA). 돈은 GIWA 에스크로에서 나가고, 다른 체인은 읽기만 한다.
  *
@@ -27,6 +31,8 @@ export type TxVerdict =
   | {ok: true}
   /* 보낸 주소가 세션 지갑과 다를 땐 실제 보낸 주소도 같이 돌려준다 — 화면이 "이 tx 를 보낸 지갑 vs 로그인한 지갑" 을 나란히 보여 준다 */
   | {ok: false; code: "tx_not_sender"; sender: string}
+  /* 받는 쪽 미션(`actorTopic`)에서 이 tx 가 다른 지갑에 준 것일 때 — 받은 지갑을 같이 돌려준다 */
+  | {ok: false; code: "tx_not_actor"; sender: string}
   | {
       ok: false;
       code: "tx_not_found" | "tx_failed" | "tx_wrong_target" | "tx_no_event" | "tx_too_small" | "tx_too_early" | "tx_too_late" | "tx_unreadable";
@@ -53,13 +59,21 @@ export const isTxHash = (v: unknown): v is Hex => typeof v === "string" && HASH.
 /** 체인을 읽지 않는 판정 — 테스트가 이걸 직접 부른다 */
 export function judgeTx(facts: TxFacts, mission: Mission, recipient: string, deadline: number): TxVerdict {
   if (facts.status !== "success") return {ok: false, code: "tx_failed"};
-  if (facts.from.toLowerCase() !== recipient.toLowerCase()) return {ok: false, code: "tx_not_sender", sender: facts.from};
+  const actorTopic = mission.params.actorTopic as number | undefined;
+  if (actorTopic === undefined && facts.from.toLowerCase() !== recipient.toLowerCase()) return {ok: false, code: "tx_not_sender", sender: facts.from};
   const target = String(mission.params.to).toLowerCase();
   const fromTarget = facts.logs.filter((l) => l.address.toLowerCase() === target);
   if (facts.to?.toLowerCase() !== target && fromTarget.length === 0) return {ok: false, code: "tx_wrong_target"};
   if (typeof mission.params.event === "string") {
     const topic = keccak256(toHex(mission.params.event.replace(/\s+/g, "")));
-    if (!fromTarget.some((l) => l.topics[0]?.toLowerCase() === topic)) return {ok: false, code: "tx_no_event"};
+    const required = ((mission.params.topicIs ?? []) as string[]).map((s) => s.split(":") as [string, string]);
+    const events = fromTarget.filter((l) => l.topics[0]?.toLowerCase() === topic && required.every(([i, addr]) => l.topics[Number(i)]?.toLowerCase() === padTopic(addr)));
+    if (events.length === 0) return {ok: false, code: "tx_no_event"};
+    if (actorTopic !== undefined && !events.some((l) => l.topics[actorTopic]?.toLowerCase() === padTopic(recipient))) {
+      /* 받은 주소가 다르면 그 주소를 보여 준다 — 화면의 "이 tx 의 지갑 vs 로그인한 지갑" 패널이 쓴다 */
+      const actor = events[0].topics[actorTopic];
+      return {ok: false, code: "tx_not_actor", sender: actor ? `0x${actor.slice(-40)}` : ""};
+    }
   }
   if (typeof mission.params.spendToken === "string") {
     if (spentBy(facts.logs, mission.params.spendToken, recipient) < BigInt(String(mission.params.spendRaw))) return {ok: false, code: "tx_too_small"};
@@ -71,9 +85,12 @@ export function judgeTx(facts: TxFacts, mission: Mission, recipient: string, dea
 
 const TRANSFER = keccak256(toHex("Transfer(address,address,uint256)"));
 
+/** 주소를 indexed 인자 모양(32바이트)으로 */
+const padTopic = (addr: string) => `0x${addr.toLowerCase().replace(/^0x/, "").padStart(64, "0")}`;
+
 /** 참여자가 이 tx 에서 그 토큰을 보낸 합. ERC-721 `Transfer` 는 값이 topic 에 있어 data 가 비므로 0 으로 센다 */
 export function spentBy(logs: TxLog[], token: string, who: string): bigint {
-  const from = `0x${who.toLowerCase().replace(/^0x/, "").padStart(64, "0")}`;
+  const from = padTopic(who);
   let sum = 0n;
   for (const l of logs) {
     if (l.address.toLowerCase() !== token.toLowerCase() || l.topics[0]?.toLowerCase() !== TRANSFER) continue;
