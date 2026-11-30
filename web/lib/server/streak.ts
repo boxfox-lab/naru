@@ -2,7 +2,7 @@ import {keccak256, toHex, type Address} from "viem";
 import {isV2} from "@/lib/chain";
 import type {ChainCampaign} from "@/lib/chain/campaignMeta";
 import {readCampaignMetasFor, readUnitsClaimed, readWorkUsed} from "@/lib/chain/onchain";
-import {roomLeft, shiftDay, streakDue, streakLength, streakProgress} from "@/lib/core/mission";
+import {roomLeft, shiftDay, streakDue, streakLength, streakProgress, trustToday} from "@/lib/core/mission";
 import type {Mission} from "@/lib/core/types";
 import {sources} from "./campaignCache";
 import type {PayoutResult} from "./attestor";
@@ -63,13 +63,13 @@ export async function payStreaks(chain: ChainCampaign, dailyTermId: number, reci
     }
     try {
       /*
-       * 체크인 읽기 실패는 "안 했다" 로 친다 — 보너스를 늦출 뿐이다.
-       * 보너스 읽기 실패는 던진다 — "안 받았다" 로 치면 연속 8일째에 한 번 더 나간다
+       * 오늘 체크인은 방금 적립됐다 — 다시 읽지 않는다(`trustToday`, 2026-11-30: #1000025 에서 받을 17명 · 23건이 안 나갔다).
+       * 지난날 체크인 · 보너스 읽기 실패는 던진다 — "안 했다" 로 치면 조용히 안 주고, "안 받았다" 로 치면 두 번 준다
        */
       const due = await streakDue(
         today,
         s.days,
-        (day) => used(chain.id, dailyEvidence(who, day)).catch(() => false),
+        trustToday(today, (day) => used(chain.id, dailyEvidence(who, day))),
         (day) => used(chain.id, streakKey(who, day)),
       );
       if (!due) {
@@ -78,6 +78,7 @@ export async function payStreaks(chain: ChainCampaign, dailyTermId: number, reci
       }
       const claimed = await readUnitsClaimed(chain.id, s.termId, recipient);
       if (claimed === null) {
+        console.error("[streak] cap unreadable — bonus left for the next check-in");
         outcomes.push({status: "skipped", termId: s.termId, code: "cap_unreadable"});
         continue;
       }
@@ -88,8 +89,9 @@ export async function payStreaks(chain: ChainCampaign, dailyTermId: number, reci
       const result = await payMission({chain, termId: s.termId, recipient, mission: s.mission, evidence: streakKey(who, today)});
       outcomes.push({status: "paid", termId: s.termId, days: s.days, result});
     } catch (err) {
-      const message = (err as Error).message ?? "streak failed";
-      console.error("[streak] pay failed:", message);
+      /* viem 메시지 전체에는 유료 RPC 주소(키 포함)가 남는다 — 짧은 메시지만 */
+      const e = err as {shortMessage?: string; name?: string};
+      console.error("[streak] failed:", e.shortMessage ?? e.name ?? "streak failed");
       outcomes.push({status: "failed", termId: s.termId, code: "streak_failed"});
     }
   }

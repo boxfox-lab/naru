@@ -449,7 +449,7 @@ console.log("\n[매일 체크인 · 초대 상한 (MISSION-GAPS.md B1 · D1)]");
 
 console.log("\n[연속 출석 보너스 daily_streak]");
 {
-  const {shiftDay, streakDue, streakLength, streakFromDays, streakProgress} = await import("../lib/core/mission.js");
+  const {shiftDay, streakDue, streakLength, streakFromDays, streakProgress, trustToday} = await import("../lib/core/mission.js");
   const {draftToTerm, draftProblem, seasonCampaign, seasonProblem} = await import("../lib/core/catalog.js");
   const NO = {tags: () => "", code: () => "", disclosure: "", noPromise: "", reply: () => "", quote: () => ""};
   ok("날짜를 앞뒤로 민다 (달 · 해 넘김)", shiftDay("20261101", -1) === "20261031" && shiftDay("20261231", 1) === "20270101");
@@ -465,6 +465,10 @@ console.log("\n[연속 출석 보너스 daily_streak]");
   ok("14일째는 다시 준다 (7일 전 받았다)", await streakDue(T, 7, set(daysFrom(T, 14)), set([shiftDay(T, -7)])));
   ok("어제 보너스 적립이 실패했으면 오늘 준다 (8일 연속 · 보너스 없음)", await streakDue(T, 7, set(daysFrom(T, 8)), set([])));
   ok("보너스 읽기 실패는 던진다 (두 번 주지 않게)", await streakDue(T, 7, set(daysFrom(T, 7)), async () => { throw new Error("rpc"); }).then(() => false, () => true));
+  ok("적립 직후 노드가 늦어 오늘이 안 보여도 7일째에 준다 (trustToday)", await streakDue(T, 7, trustToday(T, set(daysFrom(shiftDay(T, -1), 6))), set([])));
+  ok("trustToday 없이 오늘이 안 보이면 못 준다 (11월 버그 재현)", !(await streakDue(T, 7, set(daysFrom(shiftDay(T, -1), 6)), set([]))));
+  ok("trustToday — 지난날은 그대로 묻는다", !(await streakDue(T, 7, trustToday(T, set(daysFrom(shiftDay(T, -1), 5))), set([]))));
+  ok("지난날 체크인 읽기 실패는 던진다 (조용히 안 주지 않게)", await streakDue(T, 7, trustToday(T, async () => { throw new Error("rpc"); }), set([])).then(() => false, () => true));
 
   ok("진척: 3일 연속 · 보너스 없음 → 3/7", JSON.stringify(streakProgress(3, null, 7)) === JSON.stringify({count: 3, left: 4}));
   ok("진척: 보너스 받은 날은 0 부터", streakProgress(7, 0, 7).count === 0);

@@ -95,6 +95,15 @@ export async function streakLength(last: string, checked: (day: string) => Promi
 }
 
 /**
+ * 방금 적립한 오늘 체크인은 체인에 묻지 않고 "했다" 로 친다. 적립 직후 읽으면 노드가 한 블록 늦어 "안 했다" 가 나오고,
+ * 그러면 연속이 0 이 된다 — 2026-11 내내 보너스가 거의 안 나간 원인이다
+ */
+export const trustToday =
+  (today: string, checked: (day: string) => Promise<boolean>) =>
+  (day: string): Promise<boolean> =>
+    day === today ? Promise.resolve(true) : checked(day);
+
+/**
  * 오늘 연속 보너스를 줄 차례인가. 오늘 포함 `days` 일을 다 체크인했고, 직전 `days - 1` 일 안에 보너스를 받은 적이 없어야 한다 —
  * 그래서 연속 `days` 일마다 한 번이다 (7일 연속이면 7일째 · 14일째 …)
  */
