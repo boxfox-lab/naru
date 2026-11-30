@@ -2,7 +2,8 @@
  * 트윗 미션으로 적립된 지갑 · 글 주소를 CSV 로 뽑는다 — 파트너가 자기 보상(Vorda XP 등)을 따로 줄 때 넘긴다 (`lib/server/postProof.ts`).
  * 기록은 색인 서버 store 에 있다(127.0.0.1:3170 만 듣는다) — 82.82 에서 돌린다.
  *
- *   cd web && INDEXER_URL=http://127.0.0.1:3170 CAMPAIGN=1000027 TERM=2 npx tsx tools/exportPostProofs.mts > vorda-posts.csv
+ *   cd web && INDEXER_URL=http://127.0.0.1:3170 CAMPAIGN=<Vorda 2회차 번호> TERM=2 npx tsx tools/exportPostProofs.mts > vorda-posts.csv
+ *   (TERM 은 소개 글 2 · 자랑 글 5)
  *
  * 각 줄은 체인의 적립(`workUsed(keccak256("post:<id>"))`)과 대조해 `onchain` 칸에 적는다 — 기록만 있고 체인에 없으면 넘기지 않는다.
  */

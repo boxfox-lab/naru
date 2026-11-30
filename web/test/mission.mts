@@ -683,7 +683,7 @@ console.log("\n[연속 출석 보너스 daily_streak]");
   const {keccak256, toHex} = await import("viem");
   const V = await import("../tools/vorda/campaign.mjs");
   const {ko} = await import("../lib/i18n/ko/index.js");
-  const drafts = V.vordaDrafts();
+  const drafts = V.vordaDrafts("0x" + "ab".repeat(32));
   const NPT = "0x0Fb37512EB43FAC134b2c0a0F9ec36D278F9b19A";
   const c = {
     ...seasonCampaign({brand: "NARU", title: V.BRAND_INFO.title, token: {symbol: "NPT", address: NPT, decimals: 18}, days: 20, minFollowers: 10, drafts, copy: ko.project.admin.rule}),
@@ -691,15 +691,20 @@ console.log("\n[연속 출석 보너스 daily_streak]");
     status: "active",
   } as any;
   ok("예치 검사 통과", seasonProblem(c, drafts, NPT) === null, String(seasonProblem(c, drafts, NPT)));
-  ok("예산 90만 NPT (500 · 1,000 · 1,500 × 300)", c.funded === 900_000 && c.terms.every((t: any) => t.maxUnits === 300 && t.perPerson === 1), String(c.funded));
+  ok("예산 490만 NPT · 미션 8개", c.funded === 4_900_000 && c.terms.length === 8, String(c.funded));
+  ok("기본 미션은 5,000명 · 1인 1회", [0, 1, 2, 3, 5].every((i) => c.terms[i].maxUnits === 5_000 && c.terms[i].perPerson === 1));
+  ok("액티브 트레이더는 1인 5회 · 1만 건", c.terms[4].perPerson === 5 && c.terms[4].maxUnits === 10_000);
+  ok("크리에이터 수수료 500건 · 졸업 50건", c.terms[6].maxUnits === 500 && c.terms[7].maxUnits === 50);
+  ok("퀴즈 답 해시가 없으면 예치 검사가 막는다", seasonProblem(c, V.vordaDrafts(), NPT) !== null);
   ok("참여 조건은 선례와 같다 (평판 · X · 팔로워 10+)", c.access === "reputation" && c.eligibility.minFollowers === 10 && c.eligibility.platform === "X");
   ok("기간은 12-07 0시 ~ 12-20 23:59:59 KST", V.OPENS_AT === Date.UTC(2026, 11, 6, 15) / 1000 && V.CLOSES_AT === Date.UTC(2026, 11, 20, 14, 59, 59) / 1000);
-  ok("세 미션 모두 기간이 체인 params 에 고정된다", c.terms.every((t: any) => t.mission.params.opensAt === V.OPENS_AT && t.mission.params.closesAt === V.CLOSES_AT));
+  ok("모든 미션의 기간이 체인 params 에 고정된다", c.terms.every((t: any) => t.mission.params.opensAt === V.OPENS_AT && t.mission.params.closesAt === V.CLOSES_AT));
   /* 익스플로러 실제 로그의 topic0 앞자리와 대조 (2026-11-30) */
   ok("Trade 이벤트 topic0 = 0xd5bfddbe72…", keccak256(toHex(V.VORDA.tradeEvent)).startsWith("0xd5bfddbe72"));
   ok("TokenCreated 이벤트 topic0 = 0x062b450ec4…", keccak256(toHex(V.VORDA.createdEvent)).startsWith("0x062b450ec4"));
-  const [trade, launch, tweet] = c.terms.map((t: any) => t.mission);
-  ok("tx 미션: 런치패드 · GIWA · 기간 시작 뒤 tx 만", [trade, launch].every((x: any) => x.params.to === V.VORDA.launchpad && x.params.chain === 91342 && x.params.since === V.OPENS_AT));
+  ok("Graduated · CreatorFeesClaimed topic0 = 0x1c858049e7… · 0xd046302bdc… (실제 로그 63 · 81건과 대조, 2026-11-30)", keccak256(toHex(V.VORDA.graduatedEvent)).startsWith("0x1c858049e7") && keccak256(toHex(V.VORDA.feesClaimedEvent)).startsWith("0xd046302bdc"));
+  const [trade, launch, tweet, quiz, active, brag, fees, grad] = c.terms.map((t: any) => t.mission);
+  ok("tx 미션: 런치패드 · GIWA · 기간 시작 뒤 tx 만", [trade, launch, active, fees, grad].every((x: any) => x.params.to === V.VORDA.launchpad && x.params.chain === 91342 && x.params.since === V.OPENS_AT));
   ok("tx 미션 이름 · 안내가 메타에 실린다", m.missionTitle(trade) === "First trade on Vorda" && m.missionTitle(launch) === "Launch a token on Vorda" && launch.params.topic === V.LAUNCH_NOTE);
 
   /* 판정 — 체인을 읽지 않는 judgeTx 로 */
@@ -716,15 +721,26 @@ console.log("\n[연속 출석 보너스 daily_streak]");
   ok("(한계) 발행 tx 는 첫 거래로도 통과한다 — 안내문으로만 가른다", judgeTx(launchTx, trade, ME, V.CLOSES_AT).ok);
   ok("기간 전 tx → tx_too_early", (judgeTx(facts([log(V.VORDA.tradeEvent)], V.OPENS_AT - 1), trade, ME, V.CLOSES_AT) as any).code === "tx_too_early");
   ok("남이 보낸 tx → tx_not_sender", (judgeTx(buyTx, trade, "0x" + "bb".repeat(20), V.CLOSES_AT) as any).code === "tx_not_sender");
+  ok("매수 tx → 액티브 트레이더 통과", judgeTx(buyTx, active, ME, V.CLOSES_AT).ok);
+  const gradTx = facts([log(V.VORDA.tradeEvent), log(V.VORDA.graduatedEvent)]);
+  ok("졸업 매수 tx → 졸업 통과 · 그냥 매수는 tx_no_event", judgeTx(gradTx, grad, ME, V.CLOSES_AT).ok && (judgeTx(buyTx, grad, ME, V.CLOSES_AT) as any).code === "tx_no_event");
+  const claimTx = facts([log(V.VORDA.feesClaimedEvent)]);
+  ok("수수료 수령 tx → 크리에이터 통과 · 남이 보낸 수령은 tx_not_sender", judgeTx(claimTx, fees, ME, V.CLOSES_AT).ok && (judgeTx(claimTx, fees, "0x" + "bb".repeat(20), V.CLOSES_AT) as any).code === "tx_not_sender");
+  ok("미션 이름이 서로 다르다 (카드를 고를 수 있게)", new Set(c.terms.map((t: any) => m.missionTitle(t.mission))).size === 8);
+  ok("퀴즈: 문항 셋 · 답은 메타에 없다", quiz.template === "quiz" && quiz.params.questions.length === 3 && !JSON.stringify(quiz.params).match(/"answers?"/));
+  ok("퀴즈 문항 200자 안", V.QUIZ.every((q: string) => q.length <= 200));
   ok("공개 전 지급은 not_open, 마감 뒤는 mission_closed", m.windowUnpayable(trade, V.OPENS_AT - 1) === "not_open" && m.windowUnpayable(trade, V.CLOSES_AT + 1) === "mission_closed" && m.windowUnpayable(trade, V.OPENS_AT) === null);
 
   /* 트윗 — 두 계정 태그 · 코드 없음 · 기간 안 글만 */
   ok("트윗: 코드 규칙이 없고 두 계정 태그(min 2)", !tweet.rules.some((r: any) => r.check === "code_in_head") && tweet.rules.some((r: any) => r.check === "mentions_any" && r.params.min === 2 && r.params.handles.includes("@VordaLaunch")));
-  for (const [i] of V.TWEETS.entries()) {
-    const d = m.tweetDraft(tweet, null, "alice", i, "https://narupay.com/naru?ref=abcdefghijklmno");
-    ok(`트윗 후보 ${i + 1}: 두 계정 · 280자 안`, d.includes("@narupay_com") && d.includes("@VordaLaunch") && [...d].length <= 280, `${[...d].length}자`);
+  for (const [mm, texts] of [[tweet, V.TWEETS], [brag, V.BRAG_TWEETS]] as const) {
+    for (const [i] of texts.entries()) {
+      const d = m.tweetDraft(mm, null, "alice", i, "https://narupay.com/naru?ref=abcdefghijklmno");
+      ok(`트윗 후보 ${i + 1}: 두 계정 · 280자 안`, d.includes("@narupay_com") && d.includes("@VordaLaunch") && [...d].length <= 280, `${[...d].length}자`);
+    }
   }
-  ok("문구에 줄표가 없다", [...V.TWEETS, V.TRADE_NOTE, V.LAUNCH_NOTE].every((x: string) => !/[—–]/.test(x)));
+  ok("자랑 글도 두 계정 태그(min 2)", brag.rules.some((r: any) => r.check === "mentions_any" && r.params.min === 2 && r.params.handles.includes("@VordaLaunch")));
+  ok("문구에 줄표가 없다", [...V.TWEETS, ...V.BRAG_TWEETS, ...V.QUIZ, V.TRADE_NOTE, V.LAUNCH_NOTE, V.ACTIVE_NOTE, V.CREATOR_NOTE, V.GRAD_NOTE, V.BRAG_NOTE].every((x: string) => !/[—–]/.test(x)));
   const camp1 = {terms: [{mission: tweet, kind: "post"}], rules: [], discountCode: ""} as any;
   const states = (body: string) => checkBrief(body, camp1, 0).map((r: any) => r.state);
   ok("두 계정 태그한 글은 통과", states("Made my first trade on Vorda @narupay_com @VordaLaunch").every((x: string) => x === "pass"));
@@ -736,11 +752,11 @@ console.log("\n[연속 출석 보너스 daily_streak]");
   const legacy = {onchainId: 6, terms: [{kind: "post"}]} as any;
   const before = (V.OPENS_AT - 60) * 1000, after = (V.OPENS_AT + 60) * 1000;
   ok("공개 전: Vorda 섹션 없음 · 기존 미션 캠페인은 그대로", JSON.stringify(visibleMissionCampaigns([always, c, legacy], before).map((x: any) => x.onchainId)) === "[1000024]");
-  ok("공개 뒤: Vorda 섹션이 선다 · 미션 셋", JSON.stringify(visibleMissionCampaigns([always, c, legacy], after).map((x: any) => x.onchainId)) === "[1000024,1000099]" && missionRefs(c, after).length === 3);
+  ok("공개 뒤: Vorda 섹션이 선다 · 미션 여덟", JSON.stringify(visibleMissionCampaigns([always, c, legacy], after).map((x: any) => x.onchainId)) === "[1000024,1000099]" && missionRefs(c, after).length === 8);
   ok("마감 뒤: 닫힌 미션으로 남는다(섹션은 선다)", visibleMissionCampaigns([c], (V.CLOSES_AT + 60) * 1000).length === 1);
 
   /* 미션 칸 검사 */
-  ok("title 은 tx 미션만", m.missionProblem({...tweet, params: {...tweet.params, title: "x"}}) !== null);
+  ok("title 은 tx · X 글 · 퀴즈만", m.missionProblem({...tweet, params: {...tweet.params, title: "x"}}) === null && m.missionProblem({template: "join", params: {title: "x"}, rules: []} as any) !== null);
   ok("title 41자는 막는다", m.missionProblem({...trade, params: {...trade.params, title: "x".repeat(41)}}) !== null);
   ok("tx 미션 topic 201자는 막는다", m.missionProblem({...trade, params: {...trade.params, topic: "x".repeat(201)}}) !== null);
   ok("join 에 topic 은 막는다", m.missionProblem({template: "join", params: {topic: "x"}, rules: []} as any) !== null);

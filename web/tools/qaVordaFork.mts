@@ -7,8 +7,10 @@
  *   cd web && npx tsx tools/qaVordaFork.mts
  *
  * 보는 것: 예치 · 메타 · 마감 맞추기 → 공개 전 지급 막힘(not_open) → 시계를 12-07 뒤로 → 토큰 발행 · 매수 tx 를 직접 내서
- * `/api/mission/tx` 로 적립 → 이벤트가 다른 tx · 이미 쓴 tx · 참여 안 한 사람 거절 → 마감 뒤 막힘(mission_closed).
- * 트윗 판정은 X 관측이 필요해 여기서 안 본다 (`test/mission.mts` 가 규칙 판정을 본다).
+ * `/api/mission/tx` 로 적립 → 이벤트가 다른 tx · 이미 쓴 tx · 참여 안 한 사람 거절 → 액티브 트레이더 5회 상한 →
+ * 남의 매수로 쌓인 창작자 수수료 수령 → 커브를 다 채워 졸업 → 마감 뒤 막힘(mission_closed).
+ * 트윗 판정은 X 관측이 필요해 여기서 안 본다 (`test/mission.mts` 가 규칙 판정을 본다). 퀴즈는 답 잠금 · 대조만 본다
+ * (청구 API 는 오답 횟수를 색인 서버에 적어서 여기선 못 부른다).
  */
 import {createTestClient, createPublicClient, createWalletClient, http, parseAbi, parseUnits, type Address, type Hex} from "viem";
 import {generatePrivateKey, privateKeyToAccount} from "viem/accounts";
@@ -38,8 +40,8 @@ Object.assign(process.env, {
 });
 
 const chain = {id: 91342, name: "fork", nativeCurrency: {name: "E", symbol: "E", decimals: 18}, rpcUrls: {default: {http: [RPC]}}} as const;
-const test = createTestClient({chain, mode: "anvil", transport: http(RPC)});
-const pub = createPublicClient({chain, transport: http(RPC)});
+const test = createTestClient({chain, mode: "anvil", transport: http(RPC, {timeout: 180_000})});
+const pub = createPublicClient({chain, transport: http(RPC, {timeout: 180_000})});
 
 let pass = 0, failN = 0;
 function check(name: string, ok: boolean, extra = "") {
@@ -50,7 +52,7 @@ function check(name: string, ok: boolean, extra = "") {
 for (const a of [attAcc.address, A.address, B.address, V2_OWNER, PROJECT]) await test.setBalance({address: a, value: parseUnits("10", 18)});
 await test.impersonateAccount({address: V2_OWNER});
 await test.impersonateAccount({address: PROJECT});
-const ownerW = createWalletClient({account: V2_OWNER, chain, transport: http(RPC)});
+const ownerW = createWalletClient({account: V2_OWNER, chain, transport: http(RPC, {timeout: 180_000})});
 await pub.waitForTransactionReceipt({hash: await ownerW.writeContract({address: V2, abi: parseAbi(["function setTrustedAttestor(address,bool)"]), functionName: "setTrustedAttestor", args: [attAcc.address, true]})});
 
 const V = await import("./vorda/campaign.mjs");
@@ -62,7 +64,7 @@ const onchain = await import("../lib/chain/onchain");
 const {signSession, newSession} = await import("../lib/server/session");
 const txApi = (await import("../pages/api/mission/tx")).default;
 
-const bw = createWalletClient({account: PROJECT, chain, transport: http(RPC)});
+const bw = createWalletClient({account: PROJECT, chain, transport: http(RPC, {timeout: 180_000})});
 const provider = {
   async request({method, params}: {method: string; params?: unknown[]}) {
     if (method === "eth_call") { const [c] = params as [{to: Hex; data: Hex}]; return (await pub.call({to: c.to, data: c.data})).data ?? "0x"; }
@@ -74,8 +76,11 @@ const provider = {
   },
 };
 
-/* 예치 — 도구(newVordaMission)와 같은 입력 */
-const drafts = V.vordaDrafts();
+/* 예치 — 도구(newVordaMission)와 같은 입력. 퀴즈 답은 이 포크의 서버 비밀로 잠근다 */
+const quizLib = await import("../lib/server/quiz");
+const {answerHash: quizHash} = quizLib.lockAnswers(["B", "A", "A"]);
+check("퀴즈: 정답 대조 · 오답 거절", quizLib.matchAnswers(quizHash, ["b", " a", "A"]) && !quizLib.matchAnswers(quizHash, ["A", "A", "A"]));
+const drafts = V.vordaDrafts(quizHash);
 const days = Math.floor((V.CLOSES_AT - Math.floor(Date.now() / 1000)) / 86_400);
 const campaign = {
   ...seasonCampaign({brand: V.BRAND_INFO.brand, about: V.BRAND_INFO.about, site: V.BRAND_INFO.site, title: V.BRAND_INFO.title, token: {symbol: "NPT", address: NPT, decimals: 18}, days, minFollowers: 10, drafts, copy: ko.project.admin.rule}),
@@ -123,9 +128,10 @@ const LP = parseAbi([
   "function createToken(string name,string symbol,string uri,uint16 creatorFeeBps,uint256 minTokensOut,address referrer) payable",
   "function buy(address token,uint256 minTokensOut,address referrer) payable",
   "event TokenCreated(address indexed token, address indexed creator, string name, string symbol, string uri, uint16 creatorFeeBps, uint256 virtualEth, uint256 virtualToken)",
+  "function claimCreatorFees()",
 ]);
 const LAUNCHPAD = V.VORDA.launchpad as Address;
-const aw = createWalletClient({account: A, chain, transport: http(RPC)});
+const aw = createWalletClient({account: A, chain, transport: http(RPC, {timeout: 180_000})});
 const ZERO = "0x0000000000000000000000000000000000000000" as Address;
 const launchHash = await aw.writeContract({address: LAUNCHPAD, abi: LP, functionName: "createToken", args: ["NARU QA", "NQA", "https://narupay.com", 100, 0n, ZERO], value: parseUnits("0.001", 18)});
 const launchRc = await pub.waitForTransactionReceipt({hash: launchHash});
@@ -149,6 +155,65 @@ check("참여 안 한 사람 → join_first", r.code === "join_first", `${r.stat
 const u0 = await onchain.readUnitsClaimed(cid, 0, A.address);
 const u1 = await onchain.readUnitsClaimed(cid, 1, A.address);
 check("체인 적립: 첫 거래 1 · 발행 1", u0 === 1 && u1 === 1, `${u0} ${u1}`);
+
+/* 액티브 트레이더 — 매수 6번, 5번까지만 */
+const T = {active: 4, fees: 6, grad: 7};
+let activePaid = 0;
+for (let i = 0; i < 6; i++) {
+  const h = await aw.writeContract({address: LAUNCHPAD, abi: LP, functionName: "buy", args: [token, 0n, ZERO], value: parseUnits("0.0005", 18)});
+  await pub.waitForTransactionReceipt({hash: h});
+  r = await tx(A.address, T.active, h);
+  if (r.status === "paid") activePaid++;
+  else if (i < 5) console.log(`   액티브 ${i + 1}번째 실패: ${r.status} ${r.code ?? ""}`);
+  else check("액티브 6번째 → 상한", r.status !== "paid", `${r.status} ${r.code ?? ""}`);
+}
+check("액티브 트레이더 5번 적립", activePaid === 5 && (await onchain.readUnitsClaimed(cid, T.active, A.address)) === 5, `${activePaid}`);
+
+/* 크리에이터 수수료 — B 가 A 의 토큰을 사서 수수료가 쌓이면 A 가 받아 간다 */
+await att.joinOnchain({campaignId: cid, influencer: B.address, credential: {score: 0, followers: 50, category: "", platform: "X"}});
+const bwB = createWalletClient({account: B, chain, transport: http(RPC, {timeout: 180_000})});
+const bBuy = await bwB.writeContract({address: LAUNCHPAD, abi: LP, functionName: "buy", args: [token, 0n, ZERO], value: parseUnits("0.05", 18)});
+await pub.waitForTransactionReceipt({hash: bBuy});
+const claimHash = await aw.writeContract({address: LAUNCHPAD, abi: LP, functionName: "claimCreatorFees"});
+const claimRc = await pub.waitForTransactionReceipt({hash: claimHash});
+check("창작자 수수료 수령 tx 성공", claimRc.status === "success", claimRc.status);
+r = await tx(B.address, T.fees, claimHash);
+check("남의 수령 tx → 거절", r.status !== "paid", `${r.status} ${r.code ?? ""}`);
+r = await tx(A.address, T.fees, claimHash);
+check("크리에이터 월급날: 수령 tx → 적립", r.status === "paid", JSON.stringify(r).slice(0, 160));
+/* 쌓인 수수료가 없으면 수령이 되돌려져야 한다 — 아니면 만들기만 하고 바로 받아 300 NPT 를 공짜로 가져간다 */
+let emptyClaim = "sent";
+try {
+  const h = await aw.writeContract({address: LAUNCHPAD, abi: LP, functionName: "claimCreatorFees"});
+  emptyClaim = (await pub.waitForTransactionReceipt({hash: h})).status;
+} catch (err) {
+  emptyClaim = "reverted";
+}
+check("수수료 0 일 때 수령은 되돌려진다", emptyClaim === "reverted", emptyClaim);
+
+/* 졸업 — B 가 커브가 다 찰 때까지 산다. 졸업시킨 매수 tx 를 B 가 낸다 */
+const GRAD = "0x1c858049e7";
+let gradHash: Hex | null = null;
+for (let i = 0; i < 12 && !gradHash; i++) {
+  let h: Hex;
+  try {
+    h = await bwB.writeContract({address: LAUNCHPAD, abi: LP, functionName: "buy", args: [token, 0n, ZERO], value: parseUnits("0.4", 18)});
+  } catch (err) {
+    console.log(`   졸업 매수 ${i + 1}: 되돌림 ${(err as {shortMessage?: string}).shortMessage ?? ""}`);
+    break;
+  }
+  const rc = await pub.waitForTransactionReceipt({hash: h});
+  if (rc.logs.some((l) => l.topics[0]?.startsWith(GRAD))) gradHash = h;
+}
+check("커브를 채워 졸업", !!gradHash, gradHash ?? "졸업 안 함");
+if (gradHash) {
+  r = await tx(A.address, T.grad, gradHash);
+  check("남이 졸업시킨 tx → 거절", r.status !== "paid", `${r.status} ${r.code ?? ""}`);
+  r = await tx(B.address, T.grad, bBuy);
+  check("그냥 매수 tx → 졸업 미션 tx_no_event", r.code === "tx_no_event", `${r.status} ${r.code ?? ""}`);
+  r = await tx(B.address, T.grad, gradHash);
+  check("졸업 사냥꾼: 졸업 매수 tx → 적립", r.status === "paid", JSON.stringify(r).slice(0, 160));
+}
 
 /* 마감 뒤 */
 Date.now = () => (V.CLOSES_AT + 60) * 1000;

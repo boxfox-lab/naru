@@ -1,6 +1,9 @@
 /**
  * Vorda × NARU 파트너 공동 미션 — 설정만 둔다 (예치는 `tools/newVordaMission.mts`, 검사는 `test/mission.mts`).
  *
+ * 2회차 설정(2026-11-30 사용자 결정): 5,000명이 약 490만 NPT 를 나눠 갖는 규모 · 미션 8개. 1차 예치(#1000027 · 미션 3개 ·
+ * 300건 · 단가 500~1,500)는 단가가 체인에 고정이라 고칠 수 없어 공개 전에 내렸다(`RETIRED_CAMPAIGN_IDS`).
+ *
  * Vorda(vorda.io)는 GIWA 의 본딩 커브 런치패드다. 런치패드 컨트랙트가 발행에 `TokenCreated`, 사고팔기에 `Trade` 를 남긴다
  * (익스플로러 verify 소스 · 실제 로그 topic0 로 대조함 2026-11-30). tx 를 보낸 주소(`from`)가 거래자 · 발행자 본인 EOA 다.
  *
@@ -30,13 +33,19 @@ export const VORDA = {
   /* 익스플로러 ABI 의 정확한 모양 — 공백 없이. topic0 는 0xd5bfddbe72… · 0x062b450ec4… */
   tradeEvent: "Trade(address,address,bool,uint256,uint256,uint256,uint256,uint256,uint256,uint256)",
   createdEvent: "TokenCreated(address,address,string,string,string,uint16,uint256,uint256)",
+  /* 커브가 다 찬 매수 tx 안에서 난다(2026-11-30 실제 졸업 tx 3건 대조 — 보낸 사람 = 그 tx 의 Trade.trader) */
+  graduatedEvent: "Graduated(address,uint256,uint256)",
+  /* 창작자가 `claimCreatorFees()` 를 부를 때 — topic 1 = creator = tx 보낸 사람 */
+  feesClaimedEvent: "CreatorFeesClaimed(address,uint256)",
 } as const;
 
 export const OPENS_AT = kstMidnight("2026-12-07");
 /** 12-20 23:59:59 KST */
 export const CLOSES_AT = kstMidnight("2026-12-20") + 86_400 - 1;
-/** 미션당 건수 (2026-11-30 사용자 결정). 모자라면 topUp */
-export const SLOTS = 300;
+/** 기본 미션 건수 = 받을 사람 수 (2026-11-30 사용자 결정 「5천 명」) */
+export const SLOTS = 5_000;
+/** 거래를 여러 번 하는 미션의 1인 횟수 */
+export const ACTIVE_TRADES = 5;
 
 /*
  * 트윗 후보 — 유저가 자기 계정에 올리는 글이라 유저 목소리로 짧게. 영어(Vorda 커뮤니티 · X 문맥). 줄표 · 과장 없이.
@@ -48,30 +57,75 @@ export const TWEETS = [
   "Launching a token on Vorda is way simpler than I expected. Trying it on GIWA testnet with the NARU missions 👇",
   "Doing the Vorda x NARU missions on GIWA testnet. Trade or launch a token on Vorda, then claim NPT on NARU 👇",
 ];
+/** 두 번째 글 — 내가 만든 토큰 자랑. Vorda 가 인증 글 XP 를 지갑당 2개까지 줘서 짝을 맞췄다 */
+export const BRAG_TWEETS = [
+  "Launched my own token on Vorda for the Vorda x NARU missions. Who's buying first? 👇",
+  "My token is live on Vorda, GIWA testnet. Trying to get it to graduate before the missions end 🎓",
+  "Built a token on Vorda in two minutes. Now I need traders so I can claim my creator fees 👀",
+];
+export const BRAG_NOTE =
+  "Show off the token you launched on Vorda: its name, ticker or link. Use a different post from your first one.";
 
 export const TRADE_NOTE =
   "Buy or sell any token on vorda.io from the wallet you use on NARU, then paste that tx hash. Use a separate trade, not your launch tx. One tx counts for one mission only.";
 export const LAUNCH_NOTE =
   "Launch a token on vorda.io from the wallet you use on NARU, then paste the launch tx hash. A launch tx can only be used here, not for the first trade mission.";
+export const ACTIVE_NOTE =
+  "Every buy or sell on vorda.io from your NARU wallet counts, up to 5. Paste each tx hash. A tx already used for another mission can't be used again.";
+export const CREATOR_NOTE =
+  "When people trade a token you launched, you earn creator fees. Claim them on vorda.io from your NARU wallet, then paste the claim tx hash.";
+export const GRAD_NOTE =
+  "Be the buyer that fills a token's bonding curve on vorda.io. Paste that graduating buy here first, not in a trade mission. One tx counts once.";
+
+/*
+ * 퀴즈 — 문항만 여기 둔다. 답은 운영 서버 비밀로 잠그고(`QUIZ_VORDA` 환경 변수, 쉼표) 파일에 안 남긴다 (`lib/server/quiz.ts`).
+ * 근거: 런치패드 ABI(익스플로러 verify) — 가상 준비금 본딩 커브 · `Graduated` 뒤 `Migrated(token, pair)` · `CreatorFeesClaimed(creator)`
+ */
+export const QUIZ = [
+  "Vorda 새 토큰 가격은 무엇으로 정해질까요? What sets a new token's price on Vorda? A) 운영팀이 정함 The team B) 본딩 커브 Bonding curve C) 고정 가격 Fixed price",
+  "본딩 커브가 다 차면 토큰은 어떻게 될까요? What happens when a token's curve fills up? A) DEX 풀로 졸업 Graduates to a DEX pool B) 소각 Burned C) 거래 영구 정지 Trading stops",
+  "Vorda 토큰의 크리에이터 수수료는 누가 받을까요? Who earns creator fees on a Vorda token? A) 토큰을 만든 사람 The creator B) 첫 구매자 The first buyer C) 아무도 No one",
+];
 
 const WINDOW = {opensAt: OPENS_AT, closesAt: CLOSES_AT};
 
-export function vordaDrafts(): MissionDraft[] {
+/** 미션 8개 — 순서가 화면 순서다. 예산 합 490만 NPT */
+export function vordaDrafts(quizAnswerHash?: string): MissionDraft[] {
   const tx = {reward: 0, slots: SLOTS, perPerson: 1, to: VORDA.launchpad, since: OPENS_AT, chain: VORDA.chainId, ...WINDOW};
+  const tweet = {template: "tweet" as const, tags: ["@narupay_com", VORDA.handle], minTags: 2, code: "", disclosure: false, noPromise: false, ...WINDOW};
   return [
-    /* 0 첫 거래 — Trade 이벤트 */ {...tx, template: "onchain_tx", reward: 500, event: VORDA.tradeEvent, title: "First trade on Vorda", topic: TRADE_NOTE},
-    /* 1 토큰 발행 — TokenCreated 이벤트 */ {...tx, template: "onchain_tx", reward: 1_000, event: VORDA.createdEvent, title: "Launch a token on Vorda", topic: LAUNCH_NOTE},
-    /* 2 Vorda 소개 글 — 두 계정 모두 태그 */ {
-      template: "tweet",
-      reward: 1_500,
-      slots: SLOTS,
-      tags: ["@narupay_com", VORDA.handle],
-      minTags: 2,
-      code: "",
-      disclosure: false,
-      noPromise: false,
-      texts: TWEETS,
-      ...WINDOW,
+    /* 0 첫 거래 — Trade */ {...tx, template: "onchain_tx", reward: 100, event: VORDA.tradeEvent, title: "First trade on Vorda", topic: TRADE_NOTE},
+    /* 1 토큰 발행 — TokenCreated */ {...tx, template: "onchain_tx", reward: 200, event: VORDA.createdEvent, title: "Launch a token on Vorda", topic: LAUNCH_NOTE},
+    /* 2 Vorda 소개 글 */ {...tweet, reward: 300, slots: SLOTS, texts: TWEETS, title: "Post about Vorda x NARU"},
+    /* 3 퀴즈 */ {template: "quiz", reward: 100, slots: SLOTS, questions: QUIZ, answerHash: quizAnswerHash, title: "Vorda quiz", ...WINDOW},
+    /* 4 액티브 트레이더 — Trade 최대 5번 */ {
+      ...tx,
+      template: "onchain_tx",
+      reward: 20,
+      slots: SLOTS * 2,
+      perPerson: ACTIVE_TRADES,
+      event: VORDA.tradeEvent,
+      title: "Active trader (up to 5 trades)",
+      topic: ACTIVE_NOTE,
+    },
+    /* 5 내 토큰 자랑 글 */ {...tweet, reward: 200, slots: SLOTS, texts: BRAG_TWEETS, title: "Show off your token", topic: BRAG_NOTE},
+    /* 6 크리에이터 수수료 받기 — CreatorFeesClaimed(creator = tx 보낸 사람) */ {
+      ...tx,
+      template: "onchain_tx",
+      reward: 300,
+      slots: 500,
+      event: VORDA.feesClaimedEvent,
+      title: "Claim your creator fees",
+      topic: CREATOR_NOTE,
+    },
+    /* 7 졸업시키기 — Graduated(매수 tx 안에서 난다 · 보낸 사람 = 마지막 매수자) */ {
+      ...tx,
+      template: "onchain_tx",
+      reward: 1_000,
+      slots: 50,
+      event: VORDA.graduatedEvent,
+      title: "Graduate a token",
+      topic: GRAD_NOTE,
     },
   ];
 }

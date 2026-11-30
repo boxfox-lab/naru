@@ -43,6 +43,8 @@ export type MissionDraftBody =
       reply?: string;
       /** 이번 주 주제 — 모달에 보인다. 판정에 안 쓰고 번역하지 않는다 */
       topic?: string;
+      /** 카드 이름 (`TITLE_MAX`) — X 글 미션이 둘 이상일 때 가른다. 판정에는 안 쓴다 */
+      title?: string;
       /** 본문 후보 1~3개 — 작성 창에 미리 채운다 (`DRAFT_TEXTS`) */
       texts?: string[];
       /** 이 X 글을 인용해야 한다 — 글 주소나 id. 비우면 안 건다 */
@@ -91,7 +93,7 @@ export type MissionDraftBody =
   /** `minRaw` 는 최소 단위 정수 문자열 — 화면이 소수 자릿수를 읽어 바꿔 넣는다 */
   | {template: "hold"; reward: number; slots: number; chain: number; token: string; minRaw: string; label?: string}
   /** `answerHash` 는 서버가 잠근 값 (`/api/mission/quiz-lock`). 답 자체는 저장하지 않는다 */
-  | {template: "quiz"; reward: number; slots: number; questions: string[]; answerHash?: string}
+  | {template: "quiz"; reward: number; slots: number; questions: string[]; answerHash?: string; title?: string}
   /** 대상은 화면이 미리 풀어 둔다 (`/api/mission/fc-target`) — 사람이 적은 이름 · 주소는 `label` 로만 남는다 */
   | {template: "farcaster"; reward: number; slots: number; action: "follow" | "recast" | "reply"; fid?: number; cast?: string; label?: string}
   | {template: "discord_join"; reward: number; slots: number; guild: string; url?: string}
@@ -151,7 +153,7 @@ export function draftMission(d: MissionDraft, copy: RuleCopy): Mission {
   if (d.opensAt) extra.opensAt = d.opensAt;
   if (d.closesAt) extra.closesAt = d.closesAt;
   if ((d.template === "tweet" || d.template === "onchain_tx") && d.topic?.trim()) extra.topic = d.topic.trim();
-  if (d.template === "onchain_tx" && d.title?.trim()) extra.title = d.title.trim();
+  if ((d.template === "onchain_tx" || d.template === "tweet" || d.template === "quiz") && d.title?.trim()) extra.title = d.title.trim();
   if (d.template === "tweet") {
     const texts = (d.texts ?? []).map((x) => x.trim()).filter(Boolean);
     if (texts.length > 0) extra.texts = texts;
@@ -373,7 +375,7 @@ export function draftProblem(d: MissionDraft): string | null {
   if (d.template === "tweet" && ((d.reply?.trim() && !xPostId(d.reply)) || (d.quote?.trim() && !xPostId(d.quote)))) return "post_link";
   if (d.opensAt !== undefined && d.closesAt !== undefined && d.opensAt >= d.closesAt) return "window";
   if ((d.template === "tweet" || d.template === "onchain_tx") && (d.topic?.length ?? 0) > TOPIC_MAX) return "topic";
-  if (d.template === "onchain_tx" && (d.title?.length ?? 0) > TITLE_MAX) return "tx_title";
+  if ((d.template === "onchain_tx" || d.template === "tweet" || d.template === "quiz") && (d.title?.length ?? 0) > TITLE_MAX) return "tx_title";
   if (d.template === "tweet" && d.texts?.some((x) => x.trim()) && missionProblem(draftMission(d, NO_COPY))?.includes("text")) return "texts";
   if (d.template === "telegram_join" && !d.chat) return "tg_chat";
   /* 관리자가 아니면 들어오는 순간 적립이 조용히 실패한다 — 만들 때 막는다 (C7). 모르면(안 불러옴) 막는다 */

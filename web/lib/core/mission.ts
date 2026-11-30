@@ -230,15 +230,17 @@ export const TOPIC_MAX = 200;
 export const TOPIC_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "onchain_tx"];
 
 /**
- * tx 미션의 이름(`title`). 한 캠페인에 tx 미션이 둘 이상이면 카드가 모두 「온체인에서 써 보기」로 같아 고를 수 없다 —
- * "Vorda 에서 첫 거래" · "Vorda 에서 토큰 발행" 처럼 이름을 붙인다. 체인 메타에 실리고 번역하지 않는다
+ * 미션의 이름(`title`). 한 캠페인에 tx 미션이 둘 이상이면 카드가 모두 「온체인에서 써 보기」로 같아 고를 수 없다 —
+ * "Vorda 에서 첫 거래" · "Vorda 에서 토큰 발행" 처럼 이름을 붙인다. 체인 메타에 실리고 번역하지 않는다.
+ * X 글 · 퀴즈도 한 캠페인에 둘이면 같은 이름이 된다 — Vorda 2회차(2026-11-30)의 소개 글 · 내 토큰 자랑 글
  */
 export const TITLE_MAX = 40;
+export const TITLE_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "onchain_tx", "quiz"];
 
 /** 미션이 스스로 단 이름. 없으면 null — 화면은 템플릿 이름(`t.project.template`)을 쓴다 */
 export function missionTitle(m: Pick<Mission, "template" | "params">): string | null {
   const title = m.params?.title;
-  return m.template === "onchain_tx" && typeof title === "string" && title.trim() ? title.trim() : null;
+  return TITLE_TEMPLATES.includes(m.template) && typeof title === "string" && title.trim() ? title.trim() : null;
 }
 
 /**
@@ -464,7 +466,7 @@ export function missionProblem(mission: Mission): string | null {
     if (typeof topic !== "string" || !topic.trim() || topic.length > TOPIC_MAX) return `topic is 1..${TOPIC_MAX} chars`;
   }
   if (mission.params.title !== undefined) {
-    if (mission.template !== "onchain_tx") return "title is for onchain_tx missions";
+    if (!TITLE_TEMPLATES.includes(mission.template)) return "title is for tweet, onchain_tx and quiz missions";
     const title = mission.params.title;
     if (typeof title !== "string" || !title.trim() || title.length > TITLE_MAX) return `title is 1..${TITLE_MAX} chars`;
   }

@@ -94,7 +94,9 @@ export async function loadProjectPage(slug: string): Promise<ProjectPageResult> 
     .filter((c) => c.status === "active" && !retired(c))
     .sort((a, b) => Number(isMission(b)) - Number(isMission(a)) || byNewest(a, b))
     .map((c) => hideScheduled(c, now));
-  const past = mine.filter((c) => c.status !== "active" || retired(c)).sort(byNewest).map((c) => hideScheduled(c, now));
+  /* 한 번도 지급하지 않고 내린 캠페인은 지난 목록에도 안 세운다 — 다시 예치한 Vorda 1차(#1000027)가 같은 이름으로 두 번 보였다 */
+  const neverPaid = (c: Campaign) => retired(c) && c.released === 0 && c.terms.every((t) => t.spent === 0);
+  const past = mine.filter((c) => (c.status !== "active" || retired(c)) && !neverPaid(c)).sort(byNewest).map((c) => hideScheduled(c, now));
 
   let leaderboards: Leaderboard[] = [];
   let rankUnreadable = false;

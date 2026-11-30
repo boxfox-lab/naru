@@ -80,23 +80,31 @@ GIWA · 한국 web3 일반 유저, 소규모 크립토 KOL, 파트너 프로젝�
 
 **HodlerStation × NARU** — v2 #1000026 (2026-11-16 시작일에 예치, 코드 `NARU-H1` 은 요구하지 않는다 · `CODE_NOT_ASKED`).
 
-**Vorda × NARU** (2026-11-30 예치 · 12-07 0시 ~ 12-20 23:59:59 KST). 도구 `tools/newVordaMission.mts` · 설정 `tools/vorda/campaign.mts` ·
-포크 관통 `tools/qaVordaFork.mts`. Vorda(vorda.io)는 GIWA 본딩 커브 런치패드 `0xb36e…d5fB`, X `@VordaLaunch`.
+**Vorda × NARU** (12-07 0시 ~ 12-20 23:59:59 KST). 도구 `tools/newVordaMission.mts` · 설정 `tools/vorda/campaign.mts` ·
+포크 관통 `tools/qaVordaFork.mts`(발행 · 매수 · 5회 상한 · 창작자 수수료 수령 · 졸업까지 실제 런치패드로). Vorda(vorda.io)는 GIWA 본딩 커브 런치패드 `0xb36e…d5fB`, X `@VordaLaunch`.
+
+2회차 설정(2026-11-30 사용자 결정 「5천 명이 약 490만 NPT 를 나눠 갖게」). 1차 예치 **#1000027**(미션 3개 · 300건 · 단가 500~1,500 · 90만 NPT)은
+단가가 체인에 고정이라 고칠 수 없어 공개 전에 내렸다(`RETIRED_CAMPAIGN_IDS`, 지급 0건). 90만은 2027-01-03 뒤 `refundUnreleased`.
 
 | # | 미션 | 판정 | NPT | 건수 |
 |---|---|---|---|---|
-| 0 | 첫 거래 | `onchain_tx` · 런치패드 `Trade(address,address,bool,uint256×7)` · 보낸 주소 = 참여 지갑 | 500 | 300 |
-| 1 | 토큰 발행 | `onchain_tx` · `TokenCreated(address,address,string,string,string,uint16,uint256,uint256)` | 1,000 | 300 |
-| 2 | Vorda 소개 글 | 트윗 · `@narupay_com` `@VordaLaunch` 둘 다 태그(min 2) · 코드 없음 · 기간 안 글 · 후보 3개 | 1,500 | 300 |
+| 0 | 첫 거래 | `onchain_tx` · 런치패드 `Trade(address,address,bool,uint256×7)` · 보낸 주소 = 참여 지갑 | 100 | 5,000 |
+| 1 | 토큰 발행 | `onchain_tx` · `TokenCreated(address,address,string,string,string,uint16,uint256,uint256)` | 200 | 5,000 |
+| 2 | Vorda 소개 글 | 트윗 · `@narupay_com` `@VordaLaunch` 둘 다 태그(min 2) · 코드 없음 · 기간 안 글 · 후보 3개 | 300 | 5,000 |
+| 3 | Vorda 퀴즈 | 3문항(본딩 커브 · 졸업 · 창작자 수수료). 답은 서버 비밀로 잠금(`QUIZ_VORDA`) | 100 | 5,000 |
+| 4 | 액티브 트레이더 | `Trade` · 1인 5회 | 20 | 10,000 |
+| 5 | 내 토큰 자랑 글 | 트윗 · 두 계정 태그 · 첫 글과 다른 글(글은 캠페인에서 한 번만 쓰인다) | 200 | 5,000 |
+| 6 | 크리에이터 수수료 받기 | `CreatorFeesClaimed(address,uint256)` · 보낸 주소 = 창작자 | 300 | 500 |
+| 7 | 졸업시키기 | `Graduated(address,uint256,uint256)` · 커브를 다 채운 매수 tx 를 낸 사람 | 1,000 | 50 |
 
-- 예산 90만 NPT · 광고주 = 프로젝트 지갑 · 참여 조건은 선례와 같다(평판 · X · 팔로워 10+)
-- **시작 전에 예치했다.** 세 미션 모두 `opensAt` · `closesAt` 이 미션 해시에 고정돼 있어 그 전엔 지급이 막히고(`windowUnpayable`),
+- 예산 490만 NPT · 1인 최대 2,300 · 광고주 = 프로젝트 지갑 · 참여 조건은 선례와 같다(평판 · X · 팔로워 10+)
+- **시작 전에 예치한다.** 모든 미션에 `opensAt` · `closesAt` 이 미션 해시에 고정돼 있어 그 전엔 지급이 막히고(`windowUnpayable`),
   미션이 전부 공개 전인 캠페인은 `/naru` 에 섹션을 세우지 않는다(`visibleMissionCampaigns`). 컨트랙트가 시각을 직접 보지는 않는다 — 판정은 우리 어테스터다
-- tx 미션 카드는 이름(`title`)과 안내(`topic`)를 미션 params 로 싣는다 — 둘 다 「온체인에서 써 보기」로 보이면 고를 수 없다
-- ⚠️ 발행 tx 에도 첫 매수 `Trade` 가 남아 「첫 거래」로도 통과한다. 같은 tx 는 캠페인에서 한 번만 쓰이므로 안내문으로 따로 하라고 적었다(판정으로 막지 않음)
-- ⚠️ 이벤트만 본다 — Vorda 의 어뷰징 규칙(자전 거래 · 자기 토큰 사고팔기)은 거르지 않는다. 파일럿이라 받아들였다
-- Vorda 는 인증된 글마다 200 XP(지갑당 2개까지)를 따로 준다. 넘길 지갑 · 글 주소는 적립 때 색인 서버 store `post-proof` 에 남고
-  (`lib/server/postProof.ts` — 체인엔 글 id 가 해시로만 있다), `tools/exportPostProofs.mts` 로 체인 적립과 대조해 CSV 로 뽑는다(82.82 에서)
+- 미션 카드는 이름(`title`)을 params 로 싣는다 — tx · X 글 · 퀴즈(`TITLE_TEMPLATES`). 같은 종류가 둘이면 고를 수 없다
+- ⚠️ 발행 · 졸업 tx 에도 `Trade` 가 남아 거래 미션으로도 통과한다. 같은 tx 는 캠페인에서 한 번만 쓰이므로 안내문으로 따로 하라고 적었다(판정으로 막지 않음)
+- ⚠️ 이벤트만 본다 — Vorda 의 어뷰징 규칙(자전 거래 · 자기 토큰 사고팔기)은 거르지 않는다. 파일럿이라 받아들였다. 자기 토큰을 스스로 사서 창작자 수수료를 만들 수도 있다
+- Vorda 는 인증된 글마다 200 XP(지갑당 2개까지)를 따로 준다 — 소개 글 · 자랑 글 두 개와 짝이 맞는다. 넘길 지갑 · 글 주소는 적립 때 색인 서버 store `post-proof` 에 남고
+  (`lib/server/postProof.ts` — 체인엔 글 id 가 해시로만 있다), `tools/exportPostProofs.mts` 로 체인 적립과 대조해 CSV 로 뽑는다(82.82 에서, 항목 2 · 5)
 
 ### 파트너
 

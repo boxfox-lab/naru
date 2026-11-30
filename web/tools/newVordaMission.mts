@@ -9,7 +9,10 @@
  *
  *   cd web && eval "$(../script/env-keychain.sh project)"
  *   DRY=1 npx tsx tools/newVordaMission.mts        # 미션 · 문구 · 예산만 찍는다 (키 없어도 된다)
- *   npx tsx tools/newVordaMission.mts              # 예치 → 메타 공개 → 마감을 12-20 23:59:59 KST 로
+ *   QUIZ_VORDA=<답1>,<답2>,<답3> npx tsx tools/newVordaMission.mts   # 퀴즈 답 잠그기 → 예치 → 메타 공개 → 마감을 12-20 23:59:59 KST 로
+ *   RESUME=<캠페인 번호> QUIZ_HASH=<처음 잠근 해시> npx tsx tools/newVordaMission.mts   # 예치는 됐는데 메타 · 마감에서 멈췄을 때 — 다시 예치하지 않는다
+ *
+ * 퀴즈 답은 운영 서버 비밀로 잠근다(`/api/mission/quiz-lock` — 프로젝트 지갑으로 로그인). 답은 파일에 안 남긴다.
  *
  * ⚠️ 예치 뒤에는 미션 · 참여 조건 · 문구를 못 바꾼다(체인 고정). 마감은 늘리기만 된다.
  */
@@ -20,8 +23,9 @@ import {CHAIN_ENABLED, GIWA_SEPOLIA, NPT_ADDRESS} from "../lib/chain";
 import {campaignRulesHash, extendDeadline, fundCampaign, publishCampaignMeta} from "../lib/chain/fund";
 import {seasonCampaign, seasonProblem} from "../lib/core/catalog";
 import {missionAccessProblem, missionHash, missionTermsProblem, tweetDraft} from "../lib/core/mission";
+import {loginMessage} from "../lib/identity/signedMessages";
 import {ko} from "../lib/i18n/ko";
-import {BRAND_INFO, CLOSES_AT, OPENS_AT, SLOTS, TWEETS, vordaDrafts} from "./vorda/campaign.mjs";
+import {BRAND_INFO, CLOSES_AT, OPENS_AT, QUIZ, SLOTS, vordaDrafts} from "./vorda/campaign.mjs";
 
 const RPC = process.env.NEXT_PUBLIC_GIWA_RPC || "https://sepolia-rpc.giwa.io";
 const SITE = process.env.SITE || "https://narupay.com";
@@ -67,7 +71,44 @@ const provider: EthereumProvider = {
   },
 };
 
-const drafts = vordaDrafts();
+/* ─── 퀴즈 답 잠그기 (`addWeeklyMissions.mts` 와 같은 길) ─── */
+let cookie = "";
+async function login(): Promise<void> {
+  const keep = (r: Response) => {
+    const jar = new Map(cookie.split("; ").filter(Boolean).map((c) => [c.split("=")[0], c] as const));
+    for (const c of r.headers.getSetCookie?.() ?? []) jar.set(c.split("=")[0], c.split(";")[0]);
+    cookie = [...jar.values()].join("; ");
+  };
+  const n = await fetch(`${SITE}/api/session/nonce`);
+  keep(n);
+  const {nonce} = (await n.json()) as {nonce: string};
+  const signature = await account.signMessage({message: loginMessage(nonce)});
+  const r = await fetch(`${SITE}/api/session`, {method: "POST", headers: {"content-type": "application/json", cookie}, body: JSON.stringify({address: account.address, signature, nonce})});
+  keep(r);
+  if (!r.ok) throw new Error(`로그인 실패 ${r.status}`);
+}
+async function lockQuiz(): Promise<string> {
+  /* 다시 돌릴 때 — 이미 잠근 해시(메타와 같아야 한다). 0 해시(DRY) · 모양이 틀린 값은 아무도 못 푸는 퀴즈가 된다 */
+  if (process.env.QUIZ_HASH) {
+    const h = process.env.QUIZ_HASH.trim();
+    if (!/^0x[0-9a-f]{64}$/.test(h) || /^0x0+$/.test(h)) throw new Error("QUIZ_HASH 모양이 틀렸다 (0 해시는 DRY 용)");
+    return h;
+  }
+  const answers = (process.env.QUIZ_VORDA ?? "").split(",").map((a) => a.trim()).filter(Boolean);
+  if (answers.length !== QUIZ.length) {
+    if (DRY) return "0x" + "0".repeat(64);
+    throw new Error(`QUIZ_VORDA 는 답 ${QUIZ.length}개 (쉼표)`);
+  }
+  if (DRY) return "0x" + "0".repeat(64);
+  await login();
+  const r = await fetch(`${SITE}/api/mission/quiz-lock`, {method: "POST", headers: {"content-type": "application/json", cookie}, body: JSON.stringify({answers})});
+  const body = (await r.json()) as {status: string; answerHash?: string};
+  if (body.status !== "ok" || !body.answerHash) throw new Error(`퀴즈 잠그기 실패: ${JSON.stringify(body)}`);
+  console.log(`퀴즈 답 잠금 · ${body.answerHash.slice(0, 12)}… (다시 돌릴 땐 QUIZ_HASH=${body.answerHash})`);
+  return body.answerHash;
+}
+
+const drafts = vordaDrafts(await lockQuiz());
 const campaign = {
   ...seasonCampaign({
     brand: BRAND_INFO.brand,
@@ -94,7 +135,7 @@ for (const [i, t] of campaign.terms.entries()) {
   const m = t.mission!;
   console.log(`  ${i} ${m.template.padEnd(10)} ${t.unitPrice.toLocaleString()} NPT × ${t.maxUnits} (1인 ${t.perPerson}) · ${missionHash(m).slice(0, 10)} · ${JSON.stringify(m.params).slice(0, 160)}`);
   if (m.template === "tweet") {
-    for (const [k] of TWEETS.entries()) {
+    for (const [k] of ((m.params.texts as string[] | undefined) ?? []).entries()) {
       const draft = tweetDraft(m, null, null, k, "https://narupay.com/naru?ref=yourhandle");
       console.log(`     ${draft.length}자 │ ${draft.replace(/\n/g, " ⏎ ")}`);
     }
@@ -111,16 +152,34 @@ if (DRY) process.exit(0);
 /* NPT 는 10억 고정이라 발행할 수 없다 — 모자라면 멈춘다 */
 if (have < need) throw new Error(`NPT 잔고 ${have / 10n ** 18n} < 예치 ${need / 10n ** 18n}`);
 
-const funded = await fundCampaign(provider, account.address, campaign);
-if (!funded.onChain || funded.onchainId === undefined) {
-  console.error("예치 실패:", funded.error ?? "온체인으로 나가지 않았습니다");
-  process.exit(1);
+/*
+ * 이어 하기 — 그냥 다시 돌리면 490만 NPT 를 한 번 더 예치한다. 예치가 된 뒤 멈췄으면 RESUME=<번호> 로 메타 · 마감만 한다.
+ * 그 캠페인의 광고주 · 항목 수가 지금 설정과 같은지 보고 나서다
+ */
+const RESUME = Number(process.env.RESUME ?? "");
+let funded: {onchainId: number; txHash?: string; decimals?: number};
+if (process.env.RESUME) {
+  if (!Number.isSafeInteger(RESUME) || RESUME < 1_000_000) throw new Error("RESUME=<v2 캠페인 번호>");
+  const {readChainCampaign} = await import("../lib/chain/onchain");
+  const prev = await readChainCampaign(RESUME);
+  if (!prev || prev.brand.toLowerCase() !== account.address.toLowerCase() || prev.terms.length !== campaign.terms.length)
+    throw new Error(`#${RESUME} 는 이 지갑 · 이 설정(항목 ${campaign.terms.length}개)의 캠페인이 아니다`);
+  if (!process.env.QUIZ_HASH) throw new Error("RESUME 에는 처음 잠근 QUIZ_HASH 가 꼭 있어야 한다 — 새로 잠그면 메타 해시가 체인과 어긋난다");
+  funded = {onchainId: RESUME};
+  console.log(`이어 하기 · #${RESUME} (예치 건너뜀)`);
+} else {
+  const f = await fundCampaign(provider, account.address, campaign);
+  if (!f.onChain || f.onchainId === undefined) {
+    console.error("예치 실패:", f.error ?? "온체인으로 나가지 않았습니다");
+    process.exit(1);
+  }
+  funded = {onchainId: f.onchainId, txHash: f.txHash, decimals: f.decimals};
+  console.log(`예치 완료 · 캠페인 #${f.onchainId} · tx ${f.txHash}`);
 }
-console.log(`예치 완료 · 캠페인 #${funded.onchainId} · tx ${funded.txHash}`);
 
-const meta = await publishCampaignMeta(provider, account.address, campaign, funded.onchainId, funded.decimals);
+const meta = await publishCampaignMeta(provider, account.address, campaign, funded.onchainId, funded.decimals ?? 18);
 if (meta.error) {
-  console.error(`정보 공개 실패: ${meta.error} — 미션이 메타에 없으면 판정되지 않는다. 다시 시도할 것`);
+  console.error(`정보 공개 실패: ${meta.error} — 미션이 메타에 없으면 판정되지 않는다. RESUME=${funded.onchainId} QUIZ_HASH=<위 해시> 로 다시 (그냥 다시 돌리면 또 예치한다)`);
   process.exit(1);
 }
 console.log(`정보 공개 완료 · tx ${meta.txHash}`);
