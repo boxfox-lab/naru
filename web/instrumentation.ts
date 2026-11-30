@@ -10,6 +10,17 @@
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  /*
+   * IPv4 먼저 (2026-11-30). 82.82 는 IPv6 길이 막혀 있는데 Node 의 기본 연결(v4 · v6 동시 시도)이 그 때문에 ETIMEDOUT 으로 끝났다 —
+   * 텔레그램 getUpdates 가 5초마다 `fetch failed` 로 떨어져 그룹 가입 적립(telegram_join)을 못 받았다. curl · family:4 는 됐다.
+   * `NARU_IPV4_FIRST=0` 이면 끈다
+   */
+  if ((process.env.NARU_IPV4_FIRST ?? "1") !== "0") {
+    const {setDefaultAutoSelectFamily} = await import("node:net");
+    const {setDefaultResultOrder} = await import("node:dns");
+    setDefaultAutoSelectFamily(false);
+    setDefaultResultOrder("ipv4first");
+  }
   /* 로그 누적 캐시를 디스크에 — 재시작마다 처음부터 다시 훑어 쿼터를 넘기던 것을 막는다. 빌드도 같이 쓴다 */
   const {installLogCacheStore} = await import("./lib/server/logCacheStore");
   installLogCacheStore();
