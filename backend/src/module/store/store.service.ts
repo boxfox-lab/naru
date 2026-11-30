@@ -13,7 +13,7 @@ import {KvEntry, StoreMember} from "@entity";
  */
 
 /** 이름공간 — 아무 이름이나 받으면 오타가 새 표처럼 쌓인다 */
-export const NAMESPACES = ["daily", "quiz", "pending-join", "tg-group", "referral-retry", "ip-wallets"] as const;
+export const NAMESPACES = ["daily", "quiz", "pending-join", "tg-group", "referral-retry", "ip-wallets", "post-proof"] as const;
 const NS = new Set<string>(NAMESPACES);
 const KEY_MAX = 200;
 const MEMBER_MAX = 120;

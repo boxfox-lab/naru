@@ -4,7 +4,7 @@ import {cx} from "@/components/ui";
 import {isV2} from "@/lib/chain";
 import {chainAddressUrl, evmChain} from "@/lib/chain/evmChains";
 import {ensureWalletProvider} from "@/lib/chain/walletConnect";
-import {dailyKey, draftTextIndex, draftTexts, enforcedRules, engageTarget, missionWindow, replyTarget, tweetDraft} from "@/lib/core/mission";
+import {dailyKey, draftTextIndex, draftTexts, enforcedRules, engageTarget, missionTitle, missionWindow, replyTarget, tweetDraft} from "@/lib/core/mission";
 import {campaignEnd} from "@/lib/core/seasonStats";
 import {submissionMessage, type SubmissionRow} from "@/lib/core/submission";
 import {formatUnits, resolveToken} from "@/lib/core/tokens";
@@ -261,7 +261,7 @@ export function MissionModal({mission: ref, viewer, next}: {mission: MissionRef;
   const state = missionState(ref, st, viewer.xHandle);
   const mine = st?.session ? st.campaigns?.[campaign.onchainId!] : undefined;
   const {num, unit} = splitAmount(term.unitPrice, ref);
-  const name = mission.template === "referral" && campaign.terms[mission.params.source as number]?.mission?.template === "keep_post" ? P.referralKeep.title : P.template[mission.template];
+  const name = mission.template === "referral" && campaign.terms[mission.params.source as number]?.mission?.template === "keep_post" ? P.referralKeep.title : (missionTitle(mission) ?? P.template[mission.template]);
   const season = seasonLabel(campaign, viewer.projectName, locale, P.page.seasonLabel);
   const done = state.kind === "done";
 
@@ -511,7 +511,7 @@ function NextMission({mission: ref, viewer}: {mission: MissionRef; viewer: Viewe
       <span className="min-w-0 flex-1">
         <span className="block text-[12px] text-dim">{P.modal.next}</span>
         <span className="block truncate text-[14px] font-bold text-fg">
-          {P.template[ref.term.mission!.template]} · +{num}
+          {missionTitle(ref.term.mission!) ?? P.template[ref.term.mission!.template]} · +{num}
         </span>
       </span>
       <Glyph name="chevron" className="text-dim" />
@@ -587,6 +587,25 @@ function TopicSection({mission}: {mission: Mission}) {
       {closes !== null ? (
         <p suppressHydrationWarning className="mt-1.5 text-[13px] text-muted">
           {M.closesLead(kstClosesLabel(closes, locale))}
+        </p>
+      ) : null}
+    </Section>
+  );
+}
+
+/** tx 미션의 안내(`topic`) · 확인 마감 — 체인 메타에 실린 문장이라 번역하지 않는다 */
+function TxNoteSection({mission}: {mission: Mission}) {
+  const M = useT().project.modal;
+  const locale = useLocale();
+  const note = typeof mission.params.topic === "string" ? mission.params.topic : null;
+  const closes = missionWindow(mission).closesAt;
+  if (!note && closes === null) return null;
+  return (
+    <Section title={M.txNoteTitle}>
+      {note ? <p className="text-[15px] leading-relaxed text-fg">{note}</p> : null}
+      {closes !== null ? (
+        <p suppressHydrationWarning className="mt-1.5 text-[13px] text-muted">
+          {M.txClosesLead(kstClosesLabel(closes, locale))}
         </p>
       ) : null}
     </Section>
@@ -1076,6 +1095,7 @@ function TxBody({id, termId, mission, viewer}: {id: number; termId: number; miss
   if (typeof mission.params.since === "number") rows.push([M.since, M.sinceValue(new Date(mission.params.since * 1000).toLocaleDateString())]);
   return (
     <>
+      <TxNoteSection mission={mission} />
       <Section title={M.txOnly}>
         <InfoRows rows={rows} />
       </Section>

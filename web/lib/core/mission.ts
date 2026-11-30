@@ -213,8 +213,24 @@ export function postInWindow(m: Pick<Mission, "params">, createdAtSec: number | 
   return "ok";
 }
 
-/** 트윗 미션의 이번 주 주제 — 체인 메타에 실리고 번역하지 않는다. 판정에는 안 쓴다 */
+/**
+ * 미션 설명(`topic`) — 체인 메타에 실리고 번역하지 않는다. 판정에는 안 쓴다.
+ * 트윗은 이번 주 주제, tx 미션은 "어디서 무엇을 하라" 는 안내다 (파트너 공동 미션 · Vorda 2026-12)
+ */
 export const TOPIC_MAX = 200;
+export const TOPIC_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "onchain_tx"];
+
+/**
+ * tx 미션의 이름(`title`). 한 캠페인에 tx 미션이 둘 이상이면 카드가 모두 「온체인에서 써 보기」로 같아 고를 수 없다 —
+ * "Vorda 에서 첫 거래" · "Vorda 에서 토큰 발행" 처럼 이름을 붙인다. 체인 메타에 실리고 번역하지 않는다
+ */
+export const TITLE_MAX = 40;
+
+/** 미션이 스스로 단 이름. 없으면 null — 화면은 템플릿 이름(`t.project.template`)을 쓴다 */
+export function missionTitle(m: Pick<Mission, "template" | "params">): string | null {
+  const title = m.params?.title;
+  return m.template === "onchain_tx" && typeof title === "string" && title.trim() ? title.trim() : null;
+}
 
 /**
  * 트윗 미션의 본문 후보 (`texts`) — 우리가 써 둔 문장을 작성 창에 미리 채운다. 참여자가 창작할 부담을 없앤다.
@@ -434,9 +450,14 @@ export function missionProblem(mission: Mission): string | null {
     }
   }
   if (mission.params.topic !== undefined) {
-    if (mission.template !== "tweet") return "topic is for tweet missions";
+    if (!TOPIC_TEMPLATES.includes(mission.template)) return "topic is for tweet and onchain_tx missions";
     const topic = mission.params.topic;
     if (typeof topic !== "string" || !topic.trim() || topic.length > TOPIC_MAX) return `topic is 1..${TOPIC_MAX} chars`;
+  }
+  if (mission.params.title !== undefined) {
+    if (mission.template !== "onchain_tx") return "title is for onchain_tx missions";
+    const title = mission.params.title;
+    if (typeof title !== "string" || !title.trim() || title.length > TITLE_MAX) return `title is 1..${TITLE_MAX} chars`;
   }
   /* 게시물이 아닌 미션은 규칙 문장이 없다 — 판정 근거가 체인(참여 · 지급 기록)이다 */
   if (mission.template !== "tweet") {

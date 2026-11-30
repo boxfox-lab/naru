@@ -49,6 +49,15 @@ export function missionRefs(c: Campaign, now = Date.now()): MissionRef[] {
   return out;
 }
 
+/**
+ * 섹션으로 세울 미션 캠페인 — 지금 보이는 미션이 하나라도 있는 것만.
+ * 미션이 전부 공개 전인 캠페인(시작일 전에 예치해 둔 파트너 공동 미션)을 세우면 카드 없는 빈 섹션에 마감 · 예산 칩만 뜬다.
+ * 공개 전에는 완전히 숨긴다는 결정(2026-10-29)을 캠페인 단위로도 지킨다.
+ */
+export function visibleMissionCampaigns(open: Campaign[], now = Date.now()): Campaign[] {
+  return open.filter((c) => c.terms.some((t) => t.mission) && missionRefs(c, now).length > 0);
+}
+
 export const missionKey = (r: {campaign: Campaign; termId: number}) => `${r.campaign.onchainId}-${r.termId}`;
 
 export function missionState(ref: MissionRef, status: MissionStatusResponse | null, xHandle: string | null, now = Date.now()): MissionState {
