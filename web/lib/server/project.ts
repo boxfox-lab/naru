@@ -9,12 +9,13 @@ import {
 } from "viem";
 import {privateKeyToAccount} from "viem/accounts";
 import {nonceManager} from "viem";
-import {ATTESTOR_ADDRESS, EAS_ADDRESS, GIWA_SEPOLIA, isAddress} from "@/lib/chain";
+import {ATTESTOR_ADDRESS, EAS_ADDRESS, isAddress} from "@/lib/chain";
 import {getLogsCached} from "@/lib/chain/onchain";
 import {decodeProject, encodeProject, PROJECT_SCHEMA_UID} from "@/lib/chain/project";
 import {giwaTransport, waitReceipt} from "@/lib/chain/rpc";
 import {resolveProjects, type Project, type ProjectEntry, type ProjectRecord} from "@/lib/core/project";
 import {fetchAttestations, INDEXER_ENABLED} from "./indexer";
+import {SERVER_CHAIN} from "./serverChain";
 
 /**
  * 프로젝트 레코드 — 발급과 색인 (PROJECT-PAGES.md §2).
@@ -27,12 +28,8 @@ import {fetchAttestations, INDEXER_ENABLED} from "./indexer";
 
 const KEY = (process.env.ATTESTOR_PRIVATE_KEY ?? "").trim();
 
-const chain = {
-  id: GIWA_SEPOLIA.id,
-  name: GIWA_SEPOLIA.name,
-  nativeCurrency: GIWA_SEPOLIA.currency,
-  rpcUrls: {default: {http: [GIWA_SEPOLIA.rpc]}},
-} as const;
+/** 팁을 작게 주는 서버 tx 체인 (`serverChain.ts`) */
+const chain = SERVER_CHAIN;
 
 const EAS_ABI = parseAbi([
   "struct AttestationRequestData { address recipient; uint64 expirationTime; bool revocable; bytes32 refUID; bytes data; uint256 value; }",

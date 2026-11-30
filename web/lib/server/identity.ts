@@ -13,10 +13,11 @@ import {
 } from "viem";
 import {privateKeyToAccount} from "viem/accounts";
 import {nonceManager} from "viem";
-import {EAS_ADDRESS, ESCROW_FROM_BLOCK, GIWA_SEPOLIA} from "@/lib/chain";
+import {EAS_ADDRESS, ESCROW_FROM_BLOCK} from "@/lib/chain";
 import {getLogsCached} from "@/lib/chain/onchain";
 import {giwaTransport, waitReceipt} from "@/lib/chain/rpc";
 import {fetchAttestations, INDEXER_ENABLED} from "./indexer";
+import {SERVER_CHAIN} from "./serverChain";
 
 /**
  * 크리에이터 신원 — 온체인 기록.
@@ -50,12 +51,8 @@ export function identityReady(): boolean {
   return /^0x[0-9a-fA-F]{64}$/.test(KEY) && /^0x[0-9a-fA-F]{64}$/.test(IDENTITY_SCHEMA_UID);
 }
 
-const chain = {
-  id: GIWA_SEPOLIA.id,
-  name: GIWA_SEPOLIA.name,
-  nativeCurrency: GIWA_SEPOLIA.currency,
-  rpcUrls: {default: {http: [GIWA_SEPOLIA.rpc]}},
-} as const;
+/** 팁을 작게 주는 서버 tx 체인 (`serverChain.ts`) */
+const chain = SERVER_CHAIN;
 
 const EAS_ABI = parseAbi([
   "struct AttestationRequestData { address recipient; uint64 expirationTime; bool revocable; bytes32 refUID; bytes data; uint256 value; }",

@@ -30,6 +30,7 @@ import {ESCROW_V2_ABI, getLogsChunked} from "@/lib/chain/onchain";
 import {fetchAttestations, INDEXER_ENABLED} from "./indexer";
 import {giwaTransport, waitReceipt} from "@/lib/chain/rpc";
 import {readChainCampaign} from "./chainCampaign";
+import {SERVER_CHAIN} from "./serverChain";
 
 /** `ChainCampaign.access` 는 v1 번호다 — Open 0 · Allowlist 1 · Reputation 2 (v2 원래 번호는 1) */
 const ACCESS_REPUTATION = 2;
@@ -71,12 +72,8 @@ export function attestorReady(): boolean {
   );
 }
 
-const chain = {
-  id: GIWA_SEPOLIA.id,
-  name: GIWA_SEPOLIA.name,
-  nativeCurrency: GIWA_SEPOLIA.currency,
-  rpcUrls: {default: {http: [GIWA_SEPOLIA.rpc]}},
-} as const;
+/** 팁을 작게 주는 서버 tx 체인 (`serverChain.ts`) */
+const chain = SERVER_CHAIN;
 
 function clients() {
   /*
