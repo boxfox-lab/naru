@@ -1,4 +1,4 @@
-import {missionAccessProblem, missionProblem, missionTermsProblem, STREAK_DAYS, TOPIC_MAX} from "./mission";
+import {missionAccessProblem, missionProblem, missionTermsProblem, STREAK_DAYS, TITLE_MAX, TOPIC_MAX} from "./mission";
 import {PAY_TOKENS} from "./tokens";
 
 const RESERVED_SYMBOLS = new Set(PAY_TOKENS.map((t) => t.symbol.toUpperCase()));
@@ -83,6 +83,10 @@ export type MissionDraftBody =
       spendRaw?: string;
       /** 화면에 보일 양 — "100 USDT". 판정에는 안 쓴다 */
       spendLabel?: string;
+      /** 카드 이름 (`TITLE_MAX`) — tx 미션이 둘 이상일 때 가른다. 판정에는 안 쓴다 */
+      title?: string;
+      /** 무엇을 하라는 안내 (`TOPIC_MAX`) — 모달에 보인다. 판정에는 안 쓴다 */
+      topic?: string;
     }
   /** `minRaw` 는 최소 단위 정수 문자열 — 화면이 소수 자릿수를 읽어 바꿔 넣는다 */
   | {template: "hold"; reward: number; slots: number; chain: number; token: string; minRaw: string; label?: string}
@@ -146,7 +150,8 @@ export function draftMission(d: MissionDraft, copy: RuleCopy): Mission {
   const extra: Mission["params"] = {};
   if (d.opensAt) extra.opensAt = d.opensAt;
   if (d.closesAt) extra.closesAt = d.closesAt;
-  if (d.template === "tweet" && d.topic?.trim()) extra.topic = d.topic.trim();
+  if ((d.template === "tweet" || d.template === "onchain_tx") && d.topic?.trim()) extra.topic = d.topic.trim();
+  if (d.template === "onchain_tx" && d.title?.trim()) extra.title = d.title.trim();
   if (d.template === "tweet") {
     const texts = (d.texts ?? []).map((x) => x.trim()).filter(Boolean);
     if (texts.length > 0) extra.texts = texts;
@@ -367,7 +372,8 @@ export function draftProblem(d: MissionDraft): string | null {
   if (d.template === "discord_join" && !/^https:\/\/(discord\.gg|discord\.com\/invite)\/[A-Za-z0-9-]+$/.test(d.url?.trim() ?? "")) return "discord_url";
   if (d.template === "tweet" && ((d.reply?.trim() && !xPostId(d.reply)) || (d.quote?.trim() && !xPostId(d.quote)))) return "post_link";
   if (d.opensAt !== undefined && d.closesAt !== undefined && d.opensAt >= d.closesAt) return "window";
-  if (d.template === "tweet" && (d.topic?.length ?? 0) > TOPIC_MAX) return "topic";
+  if ((d.template === "tweet" || d.template === "onchain_tx") && (d.topic?.length ?? 0) > TOPIC_MAX) return "topic";
+  if (d.template === "onchain_tx" && (d.title?.length ?? 0) > TITLE_MAX) return "tx_title";
   if (d.template === "tweet" && d.texts?.some((x) => x.trim()) && missionProblem(draftMission(d, NO_COPY))?.includes("text")) return "texts";
   if (d.template === "telegram_join" && !d.chat) return "tg_chat";
   /* 관리자가 아니면 들어오는 순간 적립이 조용히 실패한다 — 만들 때 막는다 (C7). 모르면(안 불러옴) 막는다 */

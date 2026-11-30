@@ -23,6 +23,7 @@ import {attestorReady, payOnchain, revertCode} from "@/lib/server/attestor";
 import {resolveQualification} from "@/lib/server/qualification";
 import {readSession, requireSession, type Session} from "@/lib/server/session";
 import {withLock} from "@/lib/server/locks";
+import {postProof, recordPostProof} from "@/lib/server/postProof";
 import {sources} from "@/lib/server/campaignCache";
 
 /**
@@ -521,6 +522,10 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
      * 실패해도 이 사람의 지급은 끝났다. 발급 뒤 지급만 실패한 몫은 장부가 나중에 줍는다.
      */
     if (countsReferral) triggerReferral(result.attestationUid);
+    /* 파트너가 자기 보상을 따로 주려면 지갑 · 글 주소가 필요하다 — 체인엔 글 id 가 해시로만 남는다 (`postProof.ts`) */
+    if (mission?.template === "tweet" && seen.observation.platform === "x") {
+      void recordPostProof(postProof({campaignId, termId, wallet: recipient, handle: seen.observation.authorHandle, postId: seen.observation.postId}));
+    }
     return res.status(200).json({status: "paid", ...result});
   } catch (err) {
     const message = (err as Error).message ?? "payout failed";

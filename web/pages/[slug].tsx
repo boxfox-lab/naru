@@ -8,14 +8,14 @@ import {Footer} from "@/components/landing/Page";
 import {cx} from "@/components/ui";
 import {Glyph, MissionIcon} from "@/components/project/MissionIcon";
 import {MissionModal, splitAmount, type Viewer} from "@/components/project/MissionModal";
-import {daysUntil, earnedUnits, isSettled, kstClosesLabel, missionKey, missionRefs, missionState, orderForVisitor, seasonLabel, type MissionRef, type MissionState} from "@/components/project/missionState";
+import {daysUntil, earnedUnits, isSettled, kstClosesLabel, missionKey, missionRefs, missionState, visibleMissionCampaigns, orderForVisitor, seasonLabel, type MissionRef, type MissionState} from "@/components/project/missionState";
 import {AccountCard, LoginButton, LoginCard, RankCard, type ClaimDone} from "@/components/project/ProjectSide";
 import {EarningsSheet} from "@/components/project/EarningsSheet";
 import {EditableHead, EditBar, useProjectEditor} from "@/components/project/ProjectEditor";
 import {readMissionStatus, readSession, type MissionStatusResponse} from "@/remotes";
 import {daysLeft} from "@/lib/landing/campaigns";
 import {slugProblem, type Project} from "@/lib/core/project";
-import {missionWindow} from "@/lib/core/mission";
+import {missionTitle, missionWindow} from "@/lib/core/mission";
 import {amountText, resolveToken} from "@/lib/core/tokens";
 import type {Campaign} from "@/lib/core/types";
 import {isRetiredTerm} from "@/lib/chain";
@@ -241,7 +241,8 @@ function ProjectBody({
 
   const refs = open.flatMap(missionRefs);
   /* 미션이 없는 옛 캠페인(매체별 글 캠페인)은 미션처럼 크게 세우지 않고 아래 한 판에 줄로 */
-  const missionCampaigns = open.filter((c) => c.terms.some((x) => x.mission));
+  /* 미션이 전부 공개 전인 캠페인은 세우지 않는다 — 카드 없는 빈 섹션이 된다 (`visibleMissionCampaigns`) */
+  const missionCampaigns = visibleMissionCampaigns(open);
   const legacy = open.filter((c) => !c.terms.some((x) => x.mission));
   const openKey = typeof router.query.m === "string" ? router.query.m : null;
   const current = refs.find((r) => missionKey(r) === openKey) ?? null;
@@ -535,7 +536,7 @@ function MissionCard({mission: ref, state, viewer}: {mission: MissionRef; state:
   const mission = ref.term.mission!;
   const keepReferral = mission.template === "referral" && ref.campaign.terms[mission.params.source as number]?.mission?.template === "keep_post";
   const {num, unit} = splitAmount(ref.term.unitPrice, ref);
-  const name = keepReferral ? P.referralKeep.title : P.template[mission.template];
+  const name = keepReferral ? P.referralKeep.title : (missionTitle(mission) ?? P.template[mission.template]);
   const per = mission.template === "referral" ? ` ${P.page.perFriend}` : mission.template === "daily_checkin" ? ` ${P.page.perDay}` : "";
   const off = state.kind === "locked" || state.kind === "exhausted";
   const closes = missionWindow(mission).closesAt;
@@ -588,7 +589,7 @@ function ClosedRow({mission: ref, state, viewer}: {mission: MissionRef; state: M
         <span className={cx(off && "opacity-50")}>
           <MissionIcon template={mission.template} />
         </span>
-        <span className={cx("min-w-0 flex-1 truncate text-[14px] font-bold", off ? "text-dim" : "text-fg")}>{keepReferral ? P.referralKeep.title : P.template[mission.template]}</span>
+        <span className={cx("min-w-0 flex-1 truncate text-[14px] font-bold", off ? "text-dim" : "text-fg")}>{keepReferral ? P.referralKeep.title : (missionTitle(mission) ?? P.template[mission.template])}</span>
         {state.kind === "done" ? (
           <span className="a-tag a-tag-ok"><Dot />{C.accrued}</span>
         ) : state.kind === "wait" ? (

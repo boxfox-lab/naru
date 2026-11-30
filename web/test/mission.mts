@@ -645,6 +645,84 @@ console.log("\n[연속 출석 보너스 daily_streak]");
   ok("코드 규칙이 있어도 코드가 비면 넣지 않음", (draftSeed(beauty.slice(1), "  ") as any).text === "");
 }
 
+{
+  console.log("\n[Vorda × NARU 공동 미션 (2026-12-07 ~ 12-20)]");
+  const m = await import("../lib/core/mission.js");
+  const {seasonCampaign, seasonProblem} = await import("../lib/core/catalog.js");
+  const {judgeTx} = await import("../lib/server/txMission.js");
+  const {visibleMissionCampaigns, missionRefs} = await import("../components/project/missionState.js");
+  const {postProof, postProofKey} = await import("../lib/server/postProof.js");
+  const {keccak256, toHex} = await import("viem");
+  const V = await import("../tools/vorda/campaign.mjs");
+  const {ko} = await import("../lib/i18n/ko/index.js");
+  const drafts = V.vordaDrafts();
+  const NPT = "0x0Fb37512EB43FAC134b2c0a0F9ec36D278F9b19A";
+  const c = {
+    ...seasonCampaign({brand: "NARU", title: V.BRAND_INFO.title, token: {symbol: "NPT", address: NPT, decimals: 18}, days: 20, minFollowers: 10, drafts, copy: ko.project.admin.rule}),
+    onchainId: 1000099,
+    status: "active",
+  } as any;
+  ok("예치 검사 통과", seasonProblem(c, drafts, NPT) === null, String(seasonProblem(c, drafts, NPT)));
+  ok("예산 90만 NPT (500 · 1,000 · 1,500 × 300)", c.funded === 900_000 && c.terms.every((t: any) => t.maxUnits === 300 && t.perPerson === 1), String(c.funded));
+  ok("참여 조건은 선례와 같다 (평판 · X · 팔로워 10+)", c.access === "reputation" && c.eligibility.minFollowers === 10 && c.eligibility.platform === "X");
+  ok("기간은 12-07 0시 ~ 12-20 23:59:59 KST", V.OPENS_AT === Date.UTC(2026, 11, 6, 15) / 1000 && V.CLOSES_AT === Date.UTC(2026, 11, 20, 14, 59, 59) / 1000);
+  ok("세 미션 모두 기간이 체인 params 에 고정된다", c.terms.every((t: any) => t.mission.params.opensAt === V.OPENS_AT && t.mission.params.closesAt === V.CLOSES_AT));
+  /* 익스플로러 실제 로그의 topic0 앞자리와 대조 (2026-11-30) */
+  ok("Trade 이벤트 topic0 = 0xd5bfddbe72…", keccak256(toHex(V.VORDA.tradeEvent)).startsWith("0xd5bfddbe72"));
+  ok("TokenCreated 이벤트 topic0 = 0x062b450ec4…", keccak256(toHex(V.VORDA.createdEvent)).startsWith("0x062b450ec4"));
+  const [trade, launch, tweet] = c.terms.map((t: any) => t.mission);
+  ok("tx 미션: 런치패드 · GIWA · 기간 시작 뒤 tx 만", [trade, launch].every((x: any) => x.params.to === V.VORDA.launchpad && x.params.chain === 91342 && x.params.since === V.OPENS_AT));
+  ok("tx 미션 이름 · 안내가 메타에 실린다", m.missionTitle(trade) === "First trade on Vorda" && m.missionTitle(launch) === "Launch a token on Vorda" && launch.params.topic === V.LAUNCH_NOTE);
+
+  /* 판정 — 체인을 읽지 않는 judgeTx 로 */
+  const ME = "0x" + "aa".repeat(20);
+  const topic = (sig: string) => keccak256(toHex(sig));
+  const log = (sig: string) => ({address: "0xb36ee0ACEAe9685c3fCe5e6cB9e05D385f7bd5fB", topics: [topic(sig), "0x" + "0".repeat(64)], data: "0x"});
+  const facts = (logs: any[], time = V.OPENS_AT + 3600) => ({status: "success" as const, from: ME, to: "0xb36ee0ACEAe9685c3fCe5e6cB9e05D385f7bd5fB", logs, time});
+  const buyTx = facts([log(V.VORDA.tradeEvent)]);
+  const launchTx = facts([log(V.VORDA.tradeEvent), log(V.VORDA.createdEvent)]);
+  ok("매수 tx → 첫 거래 통과", judgeTx(buyTx, trade, ME, V.CLOSES_AT).ok);
+  ok("매수 tx → 토큰 발행은 tx_no_event", (judgeTx(buyTx, launch, ME, V.CLOSES_AT) as any).code === "tx_no_event");
+  ok("발행 tx → 토큰 발행 통과", judgeTx(launchTx, launch, ME, V.CLOSES_AT).ok);
+  /* 알려진 한계: 발행 tx 에도 첫 매수 Trade 가 남아 첫 거래로도 통과한다. 같은 tx 는 한 번만 쓰여(`tx:<해시>`) 둘 다는 못 받는다 */
+  ok("(한계) 발행 tx 는 첫 거래로도 통과한다 — 안내문으로만 가른다", judgeTx(launchTx, trade, ME, V.CLOSES_AT).ok);
+  ok("기간 전 tx → tx_too_early", (judgeTx(facts([log(V.VORDA.tradeEvent)], V.OPENS_AT - 1), trade, ME, V.CLOSES_AT) as any).code === "tx_too_early");
+  ok("남이 보낸 tx → tx_not_sender", (judgeTx(buyTx, trade, "0x" + "bb".repeat(20), V.CLOSES_AT) as any).code === "tx_not_sender");
+  ok("공개 전 지급은 not_open, 마감 뒤는 mission_closed", m.windowUnpayable(trade, V.OPENS_AT - 1) === "not_open" && m.windowUnpayable(trade, V.CLOSES_AT + 1) === "mission_closed" && m.windowUnpayable(trade, V.OPENS_AT) === null);
+
+  /* 트윗 — 두 계정 태그 · 코드 없음 · 기간 안 글만 */
+  ok("트윗: 코드 규칙이 없고 두 계정 태그(min 2)", !tweet.rules.some((r: any) => r.check === "code_in_head") && tweet.rules.some((r: any) => r.check === "mentions_any" && r.params.min === 2 && r.params.handles.includes("@VordaLaunch")));
+  for (const [i] of V.TWEETS.entries()) {
+    const d = m.tweetDraft(tweet, null, "alice", i, "https://narupay.com/naru?ref=abcdefghijklmno");
+    ok(`트윗 후보 ${i + 1}: 두 계정 · 280자 안`, d.includes("@narupay_com") && d.includes("@VordaLaunch") && [...d].length <= 280, `${[...d].length}자`);
+  }
+  ok("문구에 줄표가 없다", [...V.TWEETS, V.TRADE_NOTE, V.LAUNCH_NOTE].every((x: string) => !/[—–]/.test(x)));
+  const camp1 = {terms: [{mission: tweet, kind: "post"}], rules: [], discountCode: ""} as any;
+  const states = (body: string) => checkBrief(body, camp1, 0).map((r: any) => r.state);
+  ok("두 계정 태그한 글은 통과", states("Made my first trade on Vorda @narupay_com @VordaLaunch").every((x: string) => x === "pass"));
+  ok("Vorda 만 태그하면 떨어진다", states("Made my first trade on Vorda @VordaLaunch").includes("fail"));
+  ok("기간 전에 쓴 글은 too_early", m.postInWindow(tweet, V.OPENS_AT - 60) === "too_early" && m.postInWindow(tweet, V.OPENS_AT + 60) === "ok");
+
+  /* 화면 — 공개 전 캠페인은 /naru 에 섹션을 세우지 않는다 */
+  const always = {onchainId: 1000024, terms: [{mission: {template: "join", params: {}, rules: []}, perPerson: 1}]} as any;
+  const legacy = {onchainId: 6, terms: [{kind: "post"}]} as any;
+  const before = (V.OPENS_AT - 60) * 1000, after = (V.OPENS_AT + 60) * 1000;
+  ok("공개 전: Vorda 섹션 없음 · 기존 미션 캠페인은 그대로", JSON.stringify(visibleMissionCampaigns([always, c, legacy], before).map((x: any) => x.onchainId)) === "[1000024]");
+  ok("공개 뒤: Vorda 섹션이 선다 · 미션 셋", JSON.stringify(visibleMissionCampaigns([always, c, legacy], after).map((x: any) => x.onchainId)) === "[1000024,1000099]" && missionRefs(c, after).length === 3);
+  ok("마감 뒤: 닫힌 미션으로 남는다(섹션은 선다)", visibleMissionCampaigns([c], (V.CLOSES_AT + 60) * 1000).length === 1);
+
+  /* 미션 칸 검사 */
+  ok("title 은 tx 미션만", m.missionProblem({...tweet, params: {...tweet.params, title: "x"}}) !== null);
+  ok("title 41자는 막는다", m.missionProblem({...trade, params: {...trade.params, title: "x".repeat(41)}}) !== null);
+  ok("tx 미션 topic 201자는 막는다", m.missionProblem({...trade, params: {...trade.params, topic: "x".repeat(201)}}) !== null);
+  ok("join 에 topic 은 막는다", m.missionProblem({template: "join", params: {topic: "x"}, rules: []} as any) !== null);
+
+  /* 파트너 내보내기용 기록 — 지갑 · 글 주소 */
+  const pp = postProof({campaignId: 1000099, termId: 2, wallet: "0xABCDEF0000000000000000000000000000000001", handle: "@Alice", postId: "1999"});
+  ok("글 기록: 지갑 소문자 · 핸들 @ 없음 · 글 주소", pp.wallet === "0xabcdef0000000000000000000000000000000001" && pp.handle === "Alice" && pp.url === "https://x.com/Alice/status/1999");
+  ok("글 기록 열쇠는 캠페인:항목:지갑", postProofKey(1000099, 2, "0xABC") === "1000099:2:0xabc");
+}
+
 if (fail > 0) {
   console.log(`\n✗ ${fail}건 실패`);
   process.exit(1);

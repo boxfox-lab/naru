@@ -9,7 +9,7 @@
  * 부르는 쪽이 실패를 어떻게 다룰지 정한다 (거르는 쪽이면 막고, 다시 할 일이면 로그를 남긴다).
  */
 
-export type StoreNs = "daily" | "quiz" | "pending-join" | "tg-group" | "referral-retry" | "ip-wallets";
+export type StoreNs = "daily" | "quiz" | "pending-join" | "tg-group" | "referral-retry" | "ip-wallets" | "post-proof";
 
 const BASE = (process.env.INDEXER_URL ?? "").trim().replace(/\/+$/, "");
 const REMOTE = BASE.length > 0;
