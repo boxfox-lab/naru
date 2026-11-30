@@ -12,6 +12,7 @@
  *   NEXT_PUBLIC_ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 DRY=1 npx tsx tools/backfillStreaks.mts
  *
  * BRIDGE=20261117,20261128 — 우리 장애로 아무도 체크인할 수 없던 날을 "한 날" 로 친다(사용자 결정이 있을 때만).
+ * PAUSE_MS(기본 6000) — 보낼 때 후보마다 쉰다. 라이브 앱과 공개 노드 쿼터를 나눠 쓴다.
  */
 import {keccak256, pad, toHex, type Address} from "viem";
 import {ESCROW_V2_ADDRESS} from "../lib/chain";
@@ -104,10 +105,19 @@ const used = (key: string) => retry(() => readWorkUsed(chain.id, keccak256(toHex
 const [checkins, bonuses] = await accruedDays([DAILY_TERM, term.termId]);
 console.log(`#${CAMPAIGN} 체크인 지갑 ${checkins.size} · 보너스 항목 ${term.termId} (${term.days}일) · 오늘 ${today}${BRIDGE.size ? ` · 이어 붙인 날 ${[...BRIDGE]}` : ""}`);
 
+/*
+ * 공개 노드 쿼터(24초 162건)는 이 서버 IP 를 같이 쓰는 라이브 앱과 나눈다 — 위의 캠페인 · 메타 읽기가 쿼터를 다 쓰고
+ * 첫 전송이 `over rate limit` 으로 떨어졌다(2026-11-30). 후보마다 쉬고, 첫 전송 전엔 더 쉰다
+ */
+const PAUSE_MS = Number(process.env.PAUSE_MS ?? 6_000);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+if (!DRY) await sleep(PAUSE_MS * 5);
+
 let paid = 0;
 let due = 0;
 for (const [who, days] of checkins) {
   for (const day of owedDays(days, bonuses.get(who) ?? new Set(), term.days, today)) {
+    if (!DRY) await sleep(PAUSE_MS);
     /* 익스플로러 날짜를 믿지 않는다 — 그날까지 n 일 체크인을 체인 근거로 다시 확인하고, 그날 열쇠가 비었는지 본다 */
     const checked = (d: string) => (BRIDGE.has(d) ? Promise.resolve(true) : used(dailyEvidence(who, d)));
     if ((await streakLength(day, checked, term.days)) < term.days || (await used(streakKey(who, day)))) {
