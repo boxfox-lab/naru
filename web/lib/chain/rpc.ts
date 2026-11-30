@@ -1,4 +1,4 @@
-import {fallback, http, TransactionReceiptNotFoundError, type TransactionReceipt} from "viem";
+import {fallback, http, TransactionReceiptNotFoundError, type TransactionReceipt, type Transport} from "viem";
 import {GIWA_SEPOLIA} from "./index";
 
 /**
@@ -66,11 +66,20 @@ function isLocalRpc(url: string): boolean {
   }
 }
 
-export function giwaTransport() {
+/**
+ * `eth_getLogs` 를 유료 노드에 보내지 않는다 — 기본값 (2026-11-30).
+ *
+ * 유료 RPC 첫 키는 Alchemy 무료 요금제다. 무료는 `eth_getLogs` 를 **10블록**까지만 받는데 우리는 1만 블록 덩이로 묻는다 —
+ * 유료 노드로 보내면 매번 거절당하고 넘어가며 요청만 늘린다. 로그는 디스크 캐시(`logCacheStore.ts`)로 꼬리만 읽으니
+ * 공개 노드로 충분하고, 유료 노드는 지급 · 영수증 · 상태 읽기에 쓴다. 로그도 큰 구간을 받는 요금제면 `GIWA_RPC_PAID_LOGS=1`.
+ */
+const LOGS_ON_PAID = (process.env.GIWA_RPC_PAID_LOGS ?? "").trim() === "1";
+
+export function giwaTransport(): Transport {
   const paid = paidRpcUrls();
   const pub = rpcTransport(GIWA_SEPOLIA.rpc);
   if (paid.length === 0) return pub;
-  return fallback(
+  const both = fallback(
     [
       /* 요청 집계에 URL 대신 순번을 쓴다 — URL 에 키가 들어 있어 로그에 남기면 안 된다 */
       ...paid.map((url, i) =>
@@ -80,6 +89,12 @@ export function giwaTransport() {
     ],
     {retryCount: 0},
   );
+  if (LOGS_ON_PAID) return both;
+  return (config) => {
+    const main = both(config);
+    const logs = pub(config);
+    return {...main, request: ((args, opts) => (args.method === "eth_getLogs" ? logs.request(args, opts) : main.request(args, opts))) as typeof main.request};
+  };
 }
 
 /*

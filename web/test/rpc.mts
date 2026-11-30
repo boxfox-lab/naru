@@ -66,6 +66,16 @@ ok(
   `dead=${dead.hits()} pub=${pub.hits()}`,
 );
 ok("적은 순서대로 — 죽은 것 다음 산 것", (await blockWith(`${dead.url}, ${paid.url}`)) === 16n && pub.hits() === 0);
+{
+  /* 로그 조회는 유료 노드에 안 간다 — Alchemy 무료는 getLogs 10블록까지라 매번 거절당한다 (2026-11-30) */
+  process.env.GIWA_RPC_URLS = paid.url;
+  for (const n of [dead, paid, pub]) n.reset();
+  const t = giwaTransport()({});
+  await t.request({method: "eth_getLogs", params: [{fromBlock: "0x0", toBlock: "0x10"}]});
+  ok("eth_getLogs 는 공개 노드로", pub.hits() === 1 && paid.hits() === 0, `paid=${paid.hits()} pub=${pub.hits()}`);
+  await t.request({method: "eth_call", params: [{to: "0x0000000000000000000000000000000000000000", data: "0x"}, "latest"]});
+  ok("그 밖은 유료 노드로", paid.hits() === 1 && pub.hits() === 1, `paid=${paid.hits()} pub=${pub.hits()}`);
+}
 ok("공백·빈 칸은 버린다", (process.env.GIWA_RPC_URLS = ` ${paid.url} ,, `, paidRpcUrls()).length === 1);
 
 for (const n of [dead, paid, pub]) n.close();
