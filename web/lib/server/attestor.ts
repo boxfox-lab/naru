@@ -28,9 +28,9 @@ import {
 } from "@/lib/chain";
 import {ESCROW_V2_ABI, getLogsChunked} from "@/lib/chain/onchain";
 import {fetchAttestations, INDEXER_ENABLED} from "./indexer";
-import {giwaTransport, waitReceipt} from "@/lib/chain/rpc";
+import {giwaTransport} from "@/lib/chain/rpc";
 import {readChainCampaign} from "./chainCampaign";
-import {SERVER_CHAIN} from "./serverChain";
+import {SERVER_CHAIN, SERVER_TX_FEES, waitServerReceipt} from "./serverChain";
 
 /** `ChainCampaign.access` 는 v1 번호다 — Open 0 · Allowlist 1 · Reputation 2 (v2 원래 번호는 1) */
 const ACCESS_REPUTATION = 2;
@@ -196,6 +196,7 @@ async function attest(args: {
 }): Promise<Hex> {
   const {wallet, pub} = clients();
   const hash = await wallet.writeContract({
+    ...SERVER_TX_FEES,
     address: EAS_ADDRESS as Address,
     abi: EAS_ABI,
     functionName: "attest",
@@ -215,7 +216,7 @@ async function attest(args: {
   });
   if (args.out) args.out.hash = hash;
   /* UID는 블록 타임스탬프에 의존한다. 시뮬레이션이 아니라 영수증에서 읽는다 */
-  const receipt = await waitReceipt(pub, hash);
+  const receipt = await waitServerReceipt(pub, hash, wallet.account.address);
   if (receipt.status !== "success") throw new Error("issuing the attestation failed");
   const logs = parseEventLogs({abi: EAS_ABI, eventName: "Attested", logs: receipt.logs});
   const uid = logs[0]?.args.uid;
@@ -557,12 +558,13 @@ export async function joinOnchain(input: JoinInput): Promise<JoinResult> {
   });
 
   const joinTx = await wallet.writeContract({
+    ...SERVER_TX_FEES,
     address: escrow,
     abi: ESCROW_ABI,
     functionName: "joinCampaign",
     args: [id, credentialUid],
   });
-  const receipt = await waitReceipt(pub, joinTx);
+  const receipt = await waitServerReceipt(pub, joinTx, wallet.account.address);
   if (receipt.status !== "success") throw new Error("the join transaction failed");
 
   return {already: false, credentialUid, joinTx};
@@ -827,12 +829,13 @@ export async function payOnchain(input: PayoutInput): Promise<PayoutResult> {
    */
   try {
     const payTx = await wallet.writeContract({
+      ...SERVER_TX_FEES,
       address: escrow,
       abi: ESCROW_ABI,
       functionName: "pay",
       args: [id, BigInt(input.termId), uid],
     });
-    const receipt = await waitReceipt(pub, payTx);
+    const receipt = await waitServerReceipt(pub, payTx, wallet.account.address);
     if (receipt.status !== "success") throw new Error("the payout transaction failed");
     return {...(out as PayoutResult), payTx};
   } catch (err) {
@@ -850,12 +853,13 @@ export async function payExisting(campaignId: number, termId: number, uid: Hex):
   if (!attestorReady()) throw new Error("attestor is not configured (ATTESTOR_PRIVATE_KEY)");
   const {wallet, pub} = clients();
   const payTx = await wallet.writeContract({
+    ...SERVER_TX_FEES,
     address: ESCROW_ADDRESS as Address,
     abi: ESCROW_ABI,
     functionName: "pay",
     args: [BigInt(campaignId), BigInt(termId), uid],
   });
-  const receipt = await waitReceipt(pub, payTx);
+  const receipt = await waitServerReceipt(pub, payTx, wallet.account.address);
   if (receipt.status !== "success") throw new Error("the payout transaction failed");
   return payTx;
 }
@@ -902,12 +906,13 @@ export async function relayClaim(input: {who: Address; token: Address; to: Addre
   if (!attestorReady()) throw new Error("attestor is not configured (ATTESTOR_PRIVATE_KEY)");
   const {wallet, pub} = clients();
   const hash = await wallet.writeContract({
+    ...SERVER_TX_FEES,
     address: ESCROW_V2_ADDRESS as Address,
     abi: CLAIM_ABI,
     functionName: "claimBySig",
     args: [input.who, input.token, input.to, BigInt(input.deadline), input.signature],
   });
-  const receipt = await waitReceipt(pub, hash);
+  const receipt = await waitServerReceipt(pub, hash, wallet.account.address);
   if (receipt.status !== "success") throw new Error("the claim transaction failed");
   return hash;
 }

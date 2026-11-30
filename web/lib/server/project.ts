@@ -12,10 +12,10 @@ import {nonceManager} from "viem";
 import {ATTESTOR_ADDRESS, EAS_ADDRESS, isAddress} from "@/lib/chain";
 import {getLogsCached} from "@/lib/chain/onchain";
 import {decodeProject, encodeProject, PROJECT_SCHEMA_UID} from "@/lib/chain/project";
-import {giwaTransport, waitReceipt} from "@/lib/chain/rpc";
+import {giwaTransport} from "@/lib/chain/rpc";
 import {resolveProjects, type Project, type ProjectEntry, type ProjectRecord} from "@/lib/core/project";
 import {fetchAttestations, INDEXER_ENABLED} from "./indexer";
-import {SERVER_CHAIN} from "./serverChain";
+import {SERVER_CHAIN, SERVER_TX_FEES, waitServerReceipt} from "./serverChain";
 
 /**
  * 프로젝트 레코드 — 발급과 색인 (PROJECT-PAGES.md §2).
@@ -223,6 +223,7 @@ export async function issueProject(owner: Address, record: ProjectRecord): Promi
   }
   const wallet = createWalletClient({account, chain, transport: giwaTransport()});
   const hash = await wallet.writeContract({
+    ...SERVER_TX_FEES,
     address: EAS_ADDRESS as Address,
     abi: EAS_ABI,
     functionName: "attest",
@@ -241,7 +242,7 @@ export async function issueProject(owner: Address, record: ProjectRecord): Promi
       },
     ],
   });
-  const receipt = await waitReceipt(pub(), hash);
+  const receipt = await waitServerReceipt(pub(), hash, wallet.account.address);
   if (receipt.status !== "success") throw new Error("the project record transaction failed");
   const uid = parseEventLogs({abi: EAS_ABI, eventName: "Attested", logs: receipt.logs})[0]?.args.uid;
   if (!uid) throw new Error("no UID found in the Attested event");

@@ -15,9 +15,9 @@ import {privateKeyToAccount} from "viem/accounts";
 import {nonceManager} from "viem";
 import {EAS_ADDRESS, ESCROW_FROM_BLOCK} from "@/lib/chain";
 import {getLogsCached} from "@/lib/chain/onchain";
-import {giwaTransport, waitReceipt} from "@/lib/chain/rpc";
+import {giwaTransport} from "@/lib/chain/rpc";
 import {fetchAttestations, INDEXER_ENABLED} from "./indexer";
-import {SERVER_CHAIN} from "./serverChain";
+import {SERVER_CHAIN, SERVER_TX_FEES, waitServerReceipt} from "./serverChain";
 
 /**
  * 크리에이터 신원 — 온체인 기록.
@@ -179,6 +179,7 @@ export async function issueIdentity(input: {
   const {wallet, pub} = clients();
 
   const hash = await wallet.writeContract({
+    ...SERVER_TX_FEES,
     address: EAS_ADDRESS as Address,
     abi: EAS_ABI,
     functionName: "attest",
@@ -205,7 +206,7 @@ export async function issueIdentity(input: {
     ],
   });
 
-  const receipt = await waitReceipt(pub, hash);
+  const receipt = await waitServerReceipt(pub, hash, wallet.account.address);
   if (receipt.status !== "success") throw new Error("the identity record transaction failed");
   const logs = parseEventLogs({abi: EAS_ABI, eventName: "Attested", logs: receipt.logs});
   const uid = logs[0]?.args.uid;

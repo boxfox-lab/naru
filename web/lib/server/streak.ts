@@ -52,7 +52,11 @@ export type StreakOutcome =
  * (연속이 이어지는 한 "직전 N-1일 안에 보너스 없음" 이 그대로라 다음 날 준다).
  */
 export async function payStreaks(chain: ChainCampaign, dailyTermId: number, recipient: Address, today: string): Promise<StreakOutcome[]> {
-  const terms = await streakTermsFor(chain, dailyTermId).catch(() => []);
+  const terms = await streakTermsFor(chain, dailyTermId).catch((err) => {
+    /* 못 읽으면 이번 체크인엔 보너스를 안 본다 — 조용히 넘어가면 11월처럼 아무도 모른다 */
+    console.error("[streak] terms unreadable:", (err as {shortMessage?: string; name?: string}).shortMessage ?? (err as Error).name);
+    return [] as StreakTerm[];
+  });
   const who = recipient.toLowerCase();
   const outcomes: StreakOutcome[] = [];
   for (const s of terms) {

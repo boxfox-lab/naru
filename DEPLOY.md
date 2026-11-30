@@ -164,6 +164,7 @@ web 서버가 뜰 때 `instrumentation.ts` 가 텔레그램 `getUpdates` 롱폴�
 | 키 보관 | Jenkins Credentials(Secret text) `NARU_ATTESTOR_KEY` |
 | 에스크로 등록 | `setCredentialConfig(CREDENTIAL_SCHEMA_UID, 새_어테스터)` — tx `0xcd04d0e1…e8efaa` |
 | 가스 | 0.002 ETH 충전 (tx `0x223d9931…ddb4ba`) |
+| 팁 | 서버 tx 는 우선순위 팁 1만 wei(`web/lib/server/serverChain.ts`). 블록이 차서 지급이 늦어지면 Jenkins 잡 `.env.local` 에 `SERVER_GAS_TIP_WEI=<정수 wei>` 를 넣어 올린다. 노드 기본값(1,000,000 wei)이면 한 건 약 0.00000048 ETH, 1만 wei 면 약 0.000000005 ETH (2026-11-30) |
 
 ⚠️ **가스가 바닥나면 지급이 전부 멈추고, 로그에는 `attest reverted` 로만 찍힌다** (2026-11-16~18).
 노드가 수수료를 붙인 `eth_estimateGas` 의 잔고 부족을 `execution reverted` 로 돌려줘서 컨트랙트 문제처럼 보인다.
