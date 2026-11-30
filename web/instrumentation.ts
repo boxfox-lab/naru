@@ -4,12 +4,15 @@
  * 지급 실패분 청소를 5분마다, 초대 재시도를 1분마다 돌린다 (`sweepOrphans` · `runReferralRetries`). 발급은 됐는데 `pay()` 가 실패한 지급은 체인에
  * 남아 있고, 전에는 받는 사람이 다시 청구해야만 나갔다 — 초대 보상은 받는 사람이 청구하지 않는다.
  *
- * 어테스터 키가 있는 서버(배포)에서만 돈다. 로컬 개발 · 빌드에서는 아무것도 안 한다.
+ * 어테스터 키가 있는 서버(배포)에서만 돈다. 로컬 개발 · 빌드에서는 아무것도 안 한다(로그 캐시 저장소만 꽂는다).
  * ⚠️ PM2 인스턴스가 1 이라는 전제다 (`ecosystem.config.js`). 여럿이면 청소도 여럿이 돈다 —
  * 같은 어테스테이션은 컨트랙트가 한 번만 받으므로 돈이 두 번 나가지는 않지만 가스를 버린다.
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  /* 로그 누적 캐시를 디스크에 — 재시작마다 처음부터 다시 훑어 쿼터를 넘기던 것을 막는다. 빌드도 같이 쓴다 */
+  const {installLogCacheStore} = await import("./lib/server/logCacheStore");
+  installLogCacheStore();
   if (process.env.NEXT_PHASE === "phase-production-build") return;
   if (!(process.env.ATTESTOR_PRIVATE_KEY ?? "").trim()) return;
 

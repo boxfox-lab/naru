@@ -440,6 +440,13 @@ curl -s https://narupay.com/api/campaigns | head -c 120           # error 가 �
 
 ---
 
+## 로그 캐시는 디스크에 남는다 (2026-11-30)
+
+`getLogsCached` 의 누적 로그를 jenkins 홈 `~/.naru-log-cache/` 에 둔다(`web/lib/server/logCacheStore.ts`). 전에는 재시작마다
+에스크로 시작 블록부터 다시 훑어(키마다 천 덩이 넘게) 공개 노드 쿼터를 몇 분씩 넘겼고, 그동안 체크인 · 지급이 떨어졌다.
+파일 이름에 설정 지문(주소 · 스키마 · 시작 블록 · RPC · 어테스터 키 해시)이 들어가서 그 값이 바뀌면 처음부터 한 번 읽는다.
+이상하면 그 폴더를 지우면 된다(다음 조회가 처음부터 읽는다). 끄기: `NARU_LOG_CACHE=0`.
+
 ## 유료 RPC — Jenkins Credentials 하나를 web 과 색인기가 같이 쓴다 (2026-11-09)
 
 GASOK Phase 3 파트너 혜택으로 Quicknode(Accelerate · 12개월)와 Alchemy($1,000 크레딧)를 받았다.
@@ -449,6 +456,10 @@ GASOK Phase 3 파트너 혜택으로 Quicknode(Accelerate · 12개월)와 Alchem
 **비어 있으면 공개 노드만 쓴다 — 전과 똑같다.** 그래서 키 없이 먼저 배포해도 된다.
 
 ### 키를 받으면 (아직 안 했다)
+
+> 2026-11-30: Alchemy 앱 `naru-server`(`aefunk5ge228bpvo`, GIWA Sepolia)를 만들었다(boxfoxsg619 Google 로그인). **아직 안 묶었다** —
+> 무료 요금제는 `eth_getLogs` 를 **10블록**까지만 받는다. 우리 요청 대부분이 1만 블록 단위 로그 조회라 그대로 묶으면 로그 조회가 깨진다.
+> 크레딧 코드(메일 11/09 「Your Alchemy credits」, 90일)로 Pay As You Go 로 올린 뒤 묶는다. Quicknode 는 쿠폰(메일 11/11)만 받았고 가입 전이다.
 
 1. Credentials(Secret text) `NARU_GIWA_RPC_URLS` 를 만든다. 값 예: `https://<quicknode 엔드포인트>/<토큰>/,https://giwa-sepolia.g.alchemy.com/v2/<키>`
    — API 로 만들 수 있다 (`/credentials/store/system/domain/_/createCredentials`). Jenkins 재시작은 필요 없다

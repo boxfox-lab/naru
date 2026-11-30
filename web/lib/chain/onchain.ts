@@ -499,6 +499,8 @@ export async function getLogsChunked<T>(
   fromBlock: bigint,
   toBlock: bigint,
   fetch: (from: bigint, to: bigint) => Promise<T[]>,
+  /** 배치 하나를 다 읽을 때마다 — 그 배치 끝 블록과 그 배치에서 받은 로그. 중간에 실패해도 앞은 남긴다 (`getLogsCached`) */
+  onBatch?: (head: bigint, logs: T[]) => void,
 ): Promise<T[]> {
   /*
    * ⚠️ **순차로 돌면 넓은 구간에서 라우트가 죽는다.** 에스크로 시작 블록부터 보면
@@ -521,7 +523,9 @@ export async function getLogsChunked<T>(
     await waitOutCooldown();
     /* 한 덩이라도 끝내 실패하면 던진다 — 못 읽은 것을 "없다"로 바꾸지 않는다 */
     const done = await Promise.all(batch.map(([f, t]) => fetchSplitting(f, t, fetch, 0)));
-    for (const chunk of done) out.push(...chunk);
+    const got = done.flat();
+    out.push(...got);
+    onBatch?.(batch[batch.length - 1][1], got);
   }
   return out;
 }
@@ -534,8 +538,13 @@ export async function getLogsChunked<T>(
  * 그래서 읽은 데까지를 들고 있다가 **다음부터는 새로 쌓인 블록만** 묻는다.
  * GIWA 는 1초 블록이라 보통 몇 덩이로 끝난다.
  *
- * ⚠️ 프로세스 안에만 산다 (`lib/server/campaignCache.ts` 와 같은 전제). 실패하면
- * 캐시를 갱신하지 않고 던진다 — 못 읽은 것을 "없다"로 바꾸지 않는다.
+ * 실패하면 던진다 — 못 읽은 것을 "없다"로 바꾸지 않는다. 다만 **그때까지 다 읽은 배치는 남긴다**:
+ * 끝까지 읽은 블록(`head`)과 거기까지의 로그만 들고 있으니 "없다"가 아니라 "여기까지 읽었다"다.
+ *
+ * **서버에서는 디스크에도 둔다** (`setLogCacheStore`, `lib/server/logCacheStore.ts`, 2026-11-30).
+ * 전에는 프로세스 안에만 살아서 배포 · 재시작마다 에스크로 시작 블록부터 다시 훑었다(키마다 천 덩이 넘게).
+ * 공개 노드 쿼터(분당 약 400건)를 몇 분씩 넘겨 그동안 체크인 · 지급이 `RPC Request failed` 로 떨어졌고,
+ * 쿼터가 찬 채로 전체 조회가 중간에 실패하면 받은 것을 버리고 처음부터 다시 훑어 더 오래 막혔다.
  */
 
 /** 재조직으로 뒤집힐 수 있는 꼬리는 겹쳐 다시 읽는다 */
@@ -555,6 +564,44 @@ interface CacheEntry {
 
 const logCache = new Map<string, CacheEntry>();
 
+/** 프로세스 밖 보관 — 서버만 꽂는다. 브라우저 · 테스트는 비어 있어 전과 같다 */
+export interface LogCacheStore {
+  load(key: string): Promise<CacheEntry | null>;
+  save(key: string, entry: CacheEntry): Promise<void>;
+}
+export type {CacheEntry as LogCacheEntry};
+
+let logStore: LogCacheStore | null = null;
+/** 디스크에서 이미 찾아본 열쇠 — 없던 것을 매번 다시 찾지 않는다 */
+const storeTried = new Set<string>();
+const lastSaved = new Map<string, number>();
+/** 디스크에 쓰는 간격. 전체 조회 중에도 이만큼마다 진행분을 남긴다 */
+const STORE_EVERY_MS = 60_000;
+
+export function setLogCacheStore(store: LogCacheStore | null): void {
+  logStore = store;
+  storeTried.clear();
+  lastSaved.clear();
+}
+
+async function loadStored(key: string): Promise<CacheEntry | undefined> {
+  const mem = logCache.get(key);
+  if (mem || !logStore || storeTried.has(key)) return mem;
+  storeTried.add(key);
+  const disk = await logStore.load(key).catch(() => null);
+  if (disk && !logCache.has(key)) logCache.set(key, disk);
+  return logCache.get(key);
+}
+
+function storeLater(key: string, force = false): void {
+  const entry = logCache.get(key);
+  if (!logStore || !entry) return;
+  const now = Date.now();
+  if (!force && now - (lastSaved.get(key) ?? 0) < STORE_EVERY_MS) return;
+  lastSaved.set(key, now);
+  void logStore.save(key, entry).catch((err) => console.error(`[logs] ${key} 저장 실패:`, (err as Error).message));
+}
+
 function locate(l: Located): string {
   return `${l.blockNumber ?? "?"}:${l.transactionHash ?? "?"}:${l.logIndex ?? "?"}`;
 }
@@ -573,36 +620,49 @@ export async function getLogsCached<T extends Located>(
   toBlock: bigint,
   fetch: (from: bigint, to: bigint) => Promise<T[]>,
 ): Promise<T[]> {
-  const prev = logCache.get(key);
+  const stored = await loadStored(key);
+  /* 시작 블록이 바뀌었으면(재배포) 들고 있던 것을 못 믿는다. 머리가 한참 앞서 있으면 체인이 바뀐 것이다(포크 재시작) */
+  const prev = stored && stored.from === fromBlock && stored.head <= toBlock + LOG_MAX_SPAN ? stored : undefined;
+  /* 노드마다 머리가 조금씩 다르다 — 뒤처진 노드가 준 머리면 새로 읽을 것이 없다. 전엔 여기서 처음부터 다시 훑었다 */
+  if (prev && prev.head >= toBlock) return prev.logs as T[];
 
-  /* 시작 블록이 바뀌었으면(재배포) 들고 있던 것을 못 믿는다 */
-  if (!prev || prev.from !== fromBlock || prev.head > toBlock) {
-    const logs = await getLogsChunked(fromBlock, toBlock, fetch);
-    logCache.set(key, {from: fromBlock, head: toBlock, logs});
-    return logs;
+  const restart = !prev ? fromBlock : prev.head > fromBlock + REORG_OVERLAP ? prev.head - REORG_OVERLAP + 1n : fromBlock;
+  const merged = prev ? (prev.logs as T[]).filter((l) => (l.blockNumber ?? 0n) < restart) : [];
+  const seen = new Set(merged.map(locate));
+  const add = (logs: T[]) => {
+    for (const l of logs) {
+      const at = locate(l);
+      if (seen.has(at)) continue;
+      seen.add(at);
+      merged.push(l);
+    }
+  };
+
+  try {
+    await getLogsChunked(restart, toBlock, fetch, (head, got) => {
+      add(got);
+      /* 여기까지는 다 읽었다 — 다음 배치에서 실패해도 다음 호출은 이 뒤부터 묻는다 */
+      logCache.set(key, {from: fromBlock, head, logs: merged});
+      storeLater(key);
+    });
+  } catch (err) {
+    storeLater(key, true);
+    throw err;
   }
-
-  const restart = prev.head > REORG_OVERLAP ? prev.head - REORG_OVERLAP + 1n : fromBlock;
-  const fresh = restart <= toBlock ? await getLogsChunked(restart, toBlock, fetch) : [];
-
-  const kept = (prev.logs as T[]).filter((l) => (l.blockNumber ?? 0n) < restart);
-  const seen = new Set(kept.map(locate));
-  const merged = [...kept];
-  for (const l of fresh) {
-    const at = locate(l);
-    if (seen.has(at)) continue;
-    seen.add(at);
-    merged.push(l);
-  }
-
   logCache.set(key, {from: fromBlock, head: toBlock, logs: merged});
+  storeLater(key, !prev);
   return merged;
 }
 
 /** 도구·테스트용. 다음 호출이 통째로 다시 읽는다 */
 export function clearLogCache(key?: string): void {
-  if (key === undefined) logCache.clear();
-  else logCache.delete(key);
+  if (key === undefined) {
+    logCache.clear();
+    storeTried.clear();
+  } else {
+    logCache.delete(key);
+    storeTried.delete(key);
+  }
 }
 
 /* ─────────────────── 레이트리밋 (구간 거절과 다른 병이다) ───────────────────

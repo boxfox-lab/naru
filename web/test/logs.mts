@@ -17,7 +17,7 @@ const ok = (label: string, cond: boolean, extra = "") => {
   if (!cond) fail++;
 };
 
-const {getLogsCached, clearLogCache} = await import("../lib/chain/onchain.js");
+const {getLogsCached, clearLogCache, setLogCacheStore} = await import("../lib/chain/onchain.js");
 const {LOG_MAX_SPAN: SPAN} = await import("../lib/chain/index.js");
 
 type Log = {blockNumber: bigint; logIndex: number; transactionHash: string};
@@ -146,6 +146,101 @@ console.log("\n7) 한도는 GIWA 가 실제로 받는 폭이다");
 {
   /* 2026-09-30 에 10만 → 1만으로 내려갔다. 다시 바뀌면 여기가 먼저 알려 준다 */
   ok("10,000 블록", SPAN === 10_000n, String(SPAN));
+}
+
+console.log("\n8) 중간에 실패해도 다 읽은 배치는 남는다 — 다음엔 그 뒤부터 묻는다 (2026-11-30)");
+{
+  clearLogCache();
+  const head = SPAN * 12n - 1n; // 12덩이 = 배치 두 개(8 + 4)
+  const blocks = [5n, SPAN * 9n + 5n];
+  await getLogsCached("t:resume", 0n, head, (f, t) => {
+    if (f >= SPAN * 8n) return Promise.reject(new Error("boom"));
+    return fakeChain(blocks)(f, t);
+  }).then(
+    () => ok("실패를 던진다", false),
+    () => ok("실패를 던진다", true),
+  );
+  const asked: Array<[bigint, bigint]> = [];
+  const again = await getLogsCached("t:resume", 0n, head, (f, t) => {
+    asked.push([f, t]);
+    return fakeChain(blocks)(f, t);
+  });
+  ok("두 건 다 모인다", again.length === 2, `${again.length}건`);
+  ok("첫 배치를 다시 묻지 않는다", asked[0][0] > SPAN * 7n, `${asked[0][0]}부터 · ${asked.length}덩이`);
+}
+
+console.log("\n9) 뒤처진 노드가 준 머리면 새로 묻지 않는다 (처음부터 다시 훑지 않는다)");
+{
+  clearLogCache();
+  await getLogsCached("t:lag", 0n, SPAN * 2n, fakeChain([5n]));
+  let asked = 0;
+  const lagged = await getLogsCached("t:lag", 0n, SPAN * 2n - 3n, (f, t) => {
+    asked++;
+    return fakeChain([5n])(f, t);
+  });
+  ok("묻지 않는다", asked === 0, `${asked}회`);
+  ok("들고 있던 것을 준다", lagged.length === 1);
+}
+
+console.log("\n10) 저장소가 있으면 재시작 뒤에도 이어 읽는다");
+{
+  clearLogCache();
+  const disk = new Map<string, unknown>();
+  setLogCacheStore({
+    load: async (k) => (disk.get(k) as never) ?? null,
+    save: async (k, e) => void disk.set(k, structuredClone(e)),
+  });
+  const head1 = SPAN * 3n;
+  await getLogsCached("t:disk", 0n, head1, fakeChain([5n, SPAN + 5n]));
+  await new Promise((r) => setTimeout(r, 0));
+  ok("처음 읽은 것을 저장한다", disk.has("t:disk"));
+
+  /* 재시작 — 메모리를 비우고 저장소를 다시 꽂는다 */
+  clearLogCache();
+  const asked: Array<[bigint, bigint]> = [];
+  const after = await getLogsCached("t:disk", 0n, head1 + SPAN, (f, t) => {
+    asked.push([f, t]);
+    return fakeChain([5n, SPAN + 5n, head1 + 7n])(f, t);
+  });
+  ok("저장분 + 새 로그", after.length === 3, `${after.length}건`);
+  ok("꼬리만 묻는다", asked.length <= 2 && asked[0][0] > SPAN * 2n, `${asked[0]?.[0]}부터 · ${asked.length}덩이`);
+  setLogCacheStore(null);
+}
+
+console.log("\n11) 디스크 저장소는 bigint 를 그대로 되살린다");
+{
+  const {mkdtemp, rm} = await import("node:fs/promises");
+  const {tmpdir} = await import("node:os");
+  const {join} = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "naru-logs-"));
+  process.env.NARU_LOG_CACHE_DIR = dir;
+  const {fileLogCacheStore} = await import("../lib/server/logCacheStore.js");
+  const entry = {from: 1n, head: 99n, logs: [{blockNumber: 7n, logIndex: 0, transactionHash: "0x1", args: {amount: 10n ** 20n, who: "0xab"}}]};
+  await fileLogCacheStore.save("t:file", entry);
+  const back = await fileLogCacheStore.load("t:file");
+  const log = back?.logs[0] as {blockNumber: bigint; args: {amount: bigint; who: string}} | undefined;
+  ok("머리 · 시작이 bigint", back?.from === 1n && back?.head === 99n);
+  ok("로그 안 bigint 도 되살린다", log?.blockNumber === 7n && log?.args.amount === 10n ** 20n && log?.args.who === "0xab");
+  ok("없는 열쇠는 null", (await fileLogCacheStore.load("t:none")) === null);
+
+  /* 겹쳐 저장해도 파일이 안 깨진다 */
+  await Promise.all([1n, 2n, 3n, 4n].map((h) => fileLogCacheStore.save("t:race", {from: 0n, head: h, logs: []})));
+  ok("겹쳐 저장해도 읽힌다", (await fileLogCacheStore.load("t:race")) !== null);
+
+  /* 깨진 파일은 null — 처음부터 다시 읽으면 된다 */
+  const {readdir, writeFile} = await import("node:fs/promises");
+  const raceFile = (await readdir(dir)).find((f) => f.endsWith("t_race.json"))!;
+  await writeFile(join(dir, raceFile), "{not json");
+  ok("깨진 파일은 null", (await fileLogCacheStore.load("t:race")) === null);
+
+  /* 조회 조건(주소 · 스키마 · 어테스터)이 바뀌면 옛 파일을 안 읽는다 */
+  const before = process.env.NEXT_PUBLIC_ESCROW_V2_ADDRESS;
+  process.env.NEXT_PUBLIC_ESCROW_V2_ADDRESS = "0x000000000000000000000000000000000000dEaD";
+  ok("설정이 바뀌면 옛 캐시를 안 읽는다", (await fileLogCacheStore.load("t:file")) === null);
+  if (before === undefined) delete process.env.NEXT_PUBLIC_ESCROW_V2_ADDRESS;
+  else process.env.NEXT_PUBLIC_ESCROW_V2_ADDRESS = before;
+  ok("설정을 되돌리면 다시 읽는다", (await fileLogCacheStore.load("t:file")) !== null);
+  await rm(dir, {recursive: true, force: true});
 }
 
 console.log(fail === 0 ? "\n전부 통과" : `\n실패 ${fail}건`);
