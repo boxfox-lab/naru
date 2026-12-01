@@ -10,14 +10,18 @@
  *   TOKEN=NPT AMOUNT=500000 npx tsx tools/fundBrand.mts         # 서명 한 번
  *   TOKEN=ETH AMOUNT=0.001 npx tsx tools/fundBrand.mts          # 가스
  *
- * `AMOUNT` 은 사람이 읽는 단위(소수 가능). 받는 쪽은 옛 광고주로 고정이다 — 다른 데로 보내는 도구가 아니다.
+ * `AMOUNT` 은 사람이 읽는 단위(소수 가능). 받는 쪽은 옛 광고주(기본) 또는 `TO=daily`(#1000025 광고주 0xaCAc) 둘뿐이다 — 다른 데로 보내는 도구가 아니다.
  */
 import {createPublicClient, createWalletClient, encodeFunctionData, formatUnits, http, parseAbi, parseUnits} from "viem";
 import {privateKeyToAccount} from "viem/accounts";
 import {GIWA_SEPOLIA} from "../lib/chain";
 
 const RPC = process.env.NEXT_PUBLIC_GIWA_RPC || "https://sepolia-rpc.giwa.io";
-const BRAND = "0x0E260345BAACF04437775dD407DD63e05772f4a1" as const;
+/** 받는 쪽은 이 둘뿐이다 — 기본은 옛 광고주, `TO=daily` 는 #1000025 「NARU 데일리」 광고주(키체인 naru:project-wallet-next) */
+const BRANDS = {legacy: "0x0E260345BAACF04437775dD407DD63e05772f4a1", daily: "0xaCAc15ce971D48012c26aCbDF2ae62DD8446dCF2"} as const;
+const TO = (process.env.TO ?? "legacy") as keyof typeof BRANDS;
+if (!BRANDS[TO]) throw new Error("TO 는 legacy · daily 중 하나");
+const BRAND = BRANDS[TO];
 const PROJECT = "0x27369b9F11645107A656681B0e2Af0031541Cd7d" as const;
 const TOKENS: Record<string, `0x${string}`> = {
   NPT: "0x0Fb37512EB43FAC134b2c0a0F9ec36D278F9b19A",
@@ -40,7 +44,7 @@ let hash: `0x${string}` | undefined;
 if (TOKEN === "ETH") {
   const value = parseUnits(AMOUNT, 18);
   const have = await pub.getBalance({address: PROJECT});
-  console.log(`ETH ${AMOUNT} → 옛 광고주 (프로젝트 지갑 잔고 ${formatUnits(have, 18)})`);
+  console.log(`ETH ${AMOUNT} → ${TO} ${BRAND} (프로젝트 지갑 잔고 ${formatUnits(have, 18)})`);
   if (value > have) throw new Error("프로젝트 지갑 ETH 가 모자라다");
   if (!DRY) hash = await wallet.sendTransaction({to: BRAND, value});
 } else {
@@ -51,7 +55,7 @@ if (TOKEN === "ETH") {
     pub.readContract({address: token, abi: erc20, functionName: "balanceOf", args: [PROJECT]}),
     pub.readContract({address: token, abi: erc20, functionName: "balanceOf", args: [BRAND]}),
   ]);
-  console.log(`${TOKEN} ${AMOUNT} → 옛 광고주 (프로젝트 지갑 ${formatUnits(have, decimals)} · 옛 광고주 지금 ${formatUnits(brandHave, decimals)})`);
+  console.log(`${TOKEN} ${AMOUNT} → ${TO} ${BRAND} (프로젝트 지갑 ${formatUnits(have, decimals)} · 받는 쪽 지금 ${formatUnits(brandHave, decimals)})`);
   if (value > have) throw new Error(`프로젝트 지갑 ${TOKEN} 이 모자라다`);
   if (!DRY) hash = await wallet.sendTransaction({to: token, data: encodeFunctionData({abi: erc20, functionName: "transfer", args: [BRAND, value]})});
 }
