@@ -80,6 +80,15 @@ export const CREATOR_NOTE =
  */
 export const CREATOR_NOTE_V2 =
   "Launch your token on vorda.io with a creator fee above 0% (0% leaves nothing to claim). When people trade it, claim your fees from your NARU wallet, then paste the claim tx hash.";
+/**
+ * 고친 글 미션 — 태그만 단 글은 안 된다. Vorda 토큰 페이지 링크(`vorda.io/token/…`)나 스크린샷이 있어야 한다(`link_or_media`).
+ * Vorda 가 XP 를 주는 기준(12/1)과 맞췄다. 옛 2 · 5 는 이 조건이 없어 9 · 10 으로 다시 붙이고 내렸다
+ */
+export const PROOF_LINKS = ["vorda.io/token/"];
+export const INTRO_NOTE_V2 =
+  "Post about what you did on Vorda: add your token's vorda.io/token/… link or a screenshot of your trade or launch. Tag-only posts don't count.";
+export const BRAG_NOTE_V2 =
+  "Show off the token you launched: add its vorda.io/token/… link or a screenshot. Use a different post from your first one.";
 export const GRAD_NOTE =
   "Be the buyer that fills a token's bonding curve on vorda.io. Paste that graduating buy here first, not in a trade mission. One tx counts once.";
 
@@ -146,10 +155,17 @@ export const BRAND_INFO = {
 
 /**
  * #1000028 에 나중에 붙인 항목 — `tools/vorda/addVordaTerms.mts`. 순서대로 항목 8, 9 … 가 된다.
- *   8 크리에이터 수수료 받기(문구 고침) — 6 을 대신한다
+ *   8  크리에이터 수수료 받기(문구 고침) — 6 을 대신한다
+ *   9  Vorda 소개 글(토큰 링크 · 스크린샷 필수) — 2 를 대신한다
+ *   10 내 토큰 자랑 글(토큰 링크 · 스크린샷 필수) — 5 를 대신한다
  */
 export function vordaFixDrafts(): MissionDraft[] {
-  const creator = vordaDrafts()[6];
-  if (creator.template !== "onchain_tx") throw new Error("항목 6 이 onchain_tx 가 아니다");
-  return [{...creator, topic: CREATOR_NOTE_V2}];
+  const old = vordaDrafts();
+  const [intro, brag, creator] = [old[2], old[5], old[6]];
+  if (creator.template !== "onchain_tx" || intro.template !== "tweet" || brag.template !== "tweet") throw new Error("항목 2 · 5 · 6 모양이 예상과 다르다");
+  return [
+    {...creator, topic: CREATOR_NOTE_V2},
+    {...intro, topic: INTRO_NOTE_V2, proof: PROOF_LINKS},
+    {...brag, topic: BRAG_NOTE_V2, proof: PROOF_LINKS},
+  ];
 }

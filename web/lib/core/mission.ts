@@ -426,8 +426,10 @@ export function missionAccessProblem(access: string, terms: Pick<Term, "mission"
 
 const HANDLE = /^@[A-Za-z0-9_]{1,15}$/;
 /** 기계가 통과·탈락을 가르는 규칙. 이게 하나도 없으면 아무 글이나 돈이 나간다 */
-const MACHINE_MUST = new Set(["mentions_any", "code_in_head", "ad_disclosure", "vegan_mention", "replies_to", "quotes", "engages_author"]);
+const MACHINE_MUST = new Set(["mentions_any", "code_in_head", "ad_disclosure", "vegan_mention", "replies_to", "quotes", "engages_author", "link_or_media"]);
 export const ENGAGE_KINDS = ["quote", "reply"] as const;
+/** `link_or_media` 링크 앞부분 — 소문자 호스트 + `/` 로 시작하는 경로 */
+export const LINK_PREFIX = {max: 5, chars: 100, shape: /^(?!www\.)[a-z0-9-]+(?:\.[a-z0-9-]+)+\/[a-z0-9._~\-/]*$/} as const;
 
 /**
  * 미션 하나가 판정할 수 있는 모양인가. 예치 전에도, 지급 때(`termVerified`)도 본다.
@@ -585,6 +587,14 @@ export function missionProblem(mission: Mission): string | null {
       }
       /* 기간이 없으면 그 계정의 아무 옛 글이나 인용해 계속 낼 수 있다 — 기간 미션에만 쓴다 */
       if (typeof mission.params.opensAt !== "number" || typeof mission.params.closesAt !== "number") return `rule ${r.id}: engages_author needs opensAt and closesAt`;
+    }
+    if (r.check === "link_or_media") {
+      const links = r.params?.links;
+      if (!Array.isArray(links) || links.length === 0 || links.length > LINK_PREFIX.max) return `rule ${r.id}: link_or_media needs 1..${LINK_PREFIX.max} links`;
+      /* 스킴 · www 없는 소문자 `호스트/경로` — 판정이 그렇게 비교한다. 다른 모양이면 영영 통과 못 한다 */
+      if (!links.every((l) => typeof l === "string" && l.length <= LINK_PREFIX.chars && LINK_PREFIX.shape.test(l))) {
+        return `rule ${r.id}: links look like "vorda.io/token/" (lowercase host/path, no scheme or www)`;
+      }
     }
     if (r.check === "code_in_head") {
       const code = mission.params.code;

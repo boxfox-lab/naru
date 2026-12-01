@@ -2,7 +2,9 @@
  * Vorda 2회차(#1000028)에 고친 항목을 붙인다 — 항목은 체인에 고정돼 고칠 수 없어서, 고친 것을 뒤에 붙이고 옛것은 내린다
  * (`RETIRED_TERMS` — 서버가 지급을 막고 화면이 숨긴다).
  *
- *   8 크리에이터 수수료 받기 — 문구에 「수수료 0% 초과로 발행」을 넣었다(Vorda 12/1). 6 을 대신한다
+ *   8  크리에이터 수수료 받기 — 문구에 「수수료 0% 초과로 발행」을 넣었다(Vorda 12/1). 6 을 대신한다
+ *   9  Vorda 소개 글 — Vorda 토큰 링크나 스크린샷이 있어야 한다(`link_or_media`). 2 를 대신한다
+ *   10 내 토큰 자랑 글 — 같은 조건. 5 를 대신한다
  *
  * 순서는 `addSeasonTerms.mts` 와 같다 — **서버 배포(RETIRED_TERMS) 먼저, 그다음 메타, 마지막에 체인.**
  * 메타 발급이 실패하면 아무것도 안 바뀐 것이고, 체인 추가가 실패하면 메타에 항목이 더 있을 뿐이다.
@@ -31,7 +33,7 @@ const CAMPAIGN = 1_000_028;
 /** 처음 예치한 항목 수 — 이 수일 때만 붙인다(두 번 돌려도 두 번 안 붙는다) */
 const BASE_TERMS = 8;
 /** 붙이는 항목이 대신하는 옛 항목 — 서버에 먼저 내려가 있어야 한다 */
-const REPLACES = [6];
+const REPLACES = [6, 2, 5];
 const PROJECT_WALLET = "0x27369b9F11645107A656681B0e2Af0031541Cd7d";
 
 if (!CHAIN_ENABLED) throw new Error("NEXT_PUBLIC_ESCROW_ADDRESS 가 없다");

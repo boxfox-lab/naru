@@ -114,6 +114,12 @@ export type RuleCheckKind =
    */
   | "mentions_any"
   /**
+   * 본문에 `params.links` 중 하나로 시작하는 링크(뒤에 무언가 더 붙은 것)가 있거나, 글에 사진 · 영상이 붙어 있는가.
+   * "태그만 단 글" 말고 실제로 한 것(토큰 페이지 링크 · 스크린샷)을 보여 달라는 미션용이다 (Vorda 12/1).
+   * 사진 · 영상은 관측해야 안다 — 초안 화면에선 링크가 없으면 `later` 다
+   */
+  | "link_or_media"
+  /**
    * `params.post`(X 글 id)에 단 답글인가. 판정 근거는 관측한 글의 답글 대상 id 다 (`PostContext`).
    * 리트윗은 참여자가 낼 자기 글 URL 이 없어 판정할 수 없다 — 퍼뜨리기 미션은 답글 · 인용으로 한다
    */
@@ -149,6 +155,8 @@ export interface BriefRule {
 export interface RuleParams {
   /** `@` 를 붙인 핸들. 비교는 대소문자를 가리지 않는 정확 일치다 */
   handles?: string[];
+  /** `link_or_media` — 스킴 없이 소문자 `호스트/경로 앞부분`(`vorda.io/token/`). `www.` 는 떼고 비교한다 */
+  links?: string[];
   min?: number;
   /** `replies_to` · `quotes` 의 대상 X 글 id (숫자 문자열) */
   post?: string;

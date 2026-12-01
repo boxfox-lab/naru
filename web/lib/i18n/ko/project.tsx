@@ -390,6 +390,7 @@ export const project = {
       quote: (id: string) => `x.com/i/status/${id} 를 인용`,
       engage: (handle: string, kinds: Array<"quote" | "reply">) =>
         kinds.length === 2 ? `기간 안 ${handle} 글을 인용하거나 그 글에 답글` : kinds[0] === "quote" ? `기간 안 ${handle} 글을 인용` : `기간 안 ${handle} 글에 답글`,
+      proof: (links: string[]) => `${links.map((l) => `${l}…`).join(" 또는 ")} 링크를 넣거나 스크린샷을 붙이기`,
     },
     problem: {
       title: "캠페인 이름을 적어 주세요.",
@@ -557,7 +558,7 @@ export const project = {
     rulesResult: "판정 결과",
     rulesCount: (n: number) => `${n}개`,
     /** 규칙 이름은 체인에 실린 원문(한국어)을 그대로 쓴다 — 영어 화면만 `check` 로 옮긴다 */
-    ruleLabel: (_check: string, _p: {handles: string[]; code: string}): string | null => null,
+    ruleLabel: (_check: string, _p: {handles: string[]; code: string; links?: string[]}): string | null => null,
     rulesPass: (pass: number, n: number) => `${pass} / ${n} 통과`,
     allPassed: (n: number) => `조건 ${n}개를 모두 지켰어요`,
     fixCount: (n: number) => `고칠 것 ${n}개`,

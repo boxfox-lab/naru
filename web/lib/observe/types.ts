@@ -79,6 +79,8 @@ export interface Observation {
   replyTo?: string | null;
   /** 인용한 글 id. 규칙은 이것과 본문 링크를 같이 본다 (`quotes`) */
   quoted?: string | null;
+  /** 글에 붙은 사진 · 영상 수 (X 만 안다). 못 아는 매체는 undefined — `link_or_media` 규칙이 본다 */
+  media?: number;
   metrics: {like?: number; reply?: number; share?: number; view?: number};
   /**
    * 관측 근거의 해시. 제3자가 같은 주소를 다시 쳐서 대조하는 기준점이다.

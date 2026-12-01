@@ -379,6 +379,7 @@ export const project: Dict["project"] = {
       quote: (id: string) => `Quote x.com/i/status/${id}`,
       engage: (handle: string, kinds: Array<"quote" | "reply">) =>
         `${kinds.length === 2 ? "Quote or reply to" : kinds[0] === "quote" ? "Quote" : "Reply to"} a ${handle} post from this window`,
+      proof: (links: string[]) => `Include a link to ${links.map((l) => `${l}…`).join(" or ")}, or attach a screenshot`,
     },
     problem: {
       title: "Name the campaign.",
@@ -537,13 +538,14 @@ export const project: Dict["project"] = {
     rulesTitle: "Criteria",
     rulesResult: "Result",
     rulesCount: (n: number) => `${n}`,
-    ruleLabel: (check: string, p: {handles: string[]; code: string}): string | null =>
+    ruleLabel: (check: string, p: {handles: string[]; code: string; links?: string[]}): string | null =>
       ({
         mentions_any: `Tag ${p.handles.join(" or ") || "the project"}`,
         code_in_head: `Code ${p.code || "—"} in the first three lines`,
         ad_disclosure: "Add #ad",
         no_return_promise: "No promises of profit or value",
         mentions_giwa_project: "Tag at least one GIWA project",
+        link_or_media: `Add a ${(p.links ?? []).map((l) => `${l}…`).join(" or ") || "project"} link or a screenshot`,
       })[check] ?? null,
     rulesPass: (pass: number, n: number) => `${pass} / ${n} passed`,
     allPassed: (n: number) => `All ${n} criteria met`,

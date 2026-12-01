@@ -99,6 +99,8 @@ interface TweetResult {
     urls?: Array<{url?: string; expanded_url?: string}>;
     media?: Array<{url?: string}>;
   };
+  /** 붙은 사진 · 영상 (`type` photo · video · animated_gif). 실측 2026-12-01 */
+  mediaDetails?: Array<{type?: string}>;
   tombstone?: unknown;
 }
 
@@ -181,6 +183,8 @@ async function fetchOnce(postId: string): Promise<ObserveResult> {
     superseded: isSuperseded(json.id_str ?? postId, json.edit_control?.edit_tweet_ids),
     replyTo: json.in_reply_to_status_id_str ?? null,
     quoted: json.quoted_tweet?.id_str ?? json.quoted_status_id_str ?? null,
+    /* 인용한 글의 사진은 안 센다 — 그 칸은 `quoted_tweet` 안에 따로 온다 */
+    media: Math.max(json.mediaDetails?.length ?? 0, json.entities?.media?.length ?? 0),
     metrics: {like: json.favorite_count, reply: json.conversation_count},
     /*
      * ⚠️ X 만 응답 바이트를 그대로 해시한다. 이미 지급된 기록들이 이 계산으로

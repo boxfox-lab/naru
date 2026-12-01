@@ -89,6 +89,8 @@ export interface PostContext {
   platform: string;
   replyTo?: string | null;
   quoted?: string | null;
+  /** 글에 붙은 사진 · 영상 수. 못 아는 매체 · 관측 전이면 undefined — `link_or_media` 는 그때 사진으로 통과시키지 않는다 */
+  media?: number;
   /**
    * 인용 · 답글 **대상 글**의 작성자와 작성 시각 — `engages_author` 가 본다. 서버가 대상 글을 한 번 더 관측해서 채운다
    * (`lib/server/engage.ts`). 대상이 없으면 null, 관측을 안 했으면 undefined.
@@ -125,6 +127,32 @@ function judgeEngage(rule: BriefRule, post: PostContext | undefined): RuleCheck[
 /** 본문에 `x.com/…/status/<id>` 링크가 있는가. X 는 글 링크를 붙이면 인용 카드로 그린다 */
 function linksPost(body: string, id: string): boolean {
   return new RegExp(`(?:x|twitter)\\.com/[A-Za-z0-9_]+/status(?:es)?/${id}(?![0-9])`, "i").test(body);
+}
+
+/**
+ * 본문의 링크가 `prefixes` 중 하나로 시작하고 그 뒤에 무언가 더 있는가(`vorda.io/token/` 만 붙인 건 안 된다).
+ * 스킴 · `www.` 는 떼고 소문자로 본다. X 는 t.co 를 펼친 본문(`restored`)을 넘긴다
+ */
+export function linksTo(body: string, prefixes: string[]): boolean {
+  const want = prefixes.map((p) => p.trim().toLowerCase()).filter(Boolean);
+  if (want.length === 0) return false;
+  for (const m of body.matchAll(/(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+\/[^\s)<>"']*)/gi)) {
+    const url = m[1].toLowerCase();
+    /* 앞이 글자면 다른 도메인의 꼬리다 (`notvorda.io/…`) */
+    const before = body[m.index! - 1] ?? "";
+    if (!m[0].includes("://") && /[a-z0-9.-]/i.test(before)) continue;
+    if (want.some((p) => url.startsWith(p) && url.length > p.length)) return true;
+  }
+  return false;
+}
+
+function judgeLinkOrMedia(rule: BriefRule, body: string, post: PostContext | undefined): RuleCheck["state"] {
+  const links = rule.params?.links ?? [];
+  /* 명단이 비어 있으면 무엇을 봐야 할지 모른다. 통과시키지 않는다 */
+  if (links.length === 0) return "fail";
+  if (linksTo(body, links)) return "pass";
+  if (!post) return "later";
+  return (post.media ?? 0) > 0 ? "pass" : "fail";
 }
 
 function judgePost(rule: BriefRule, body: string, post: PostContext | undefined): RuleCheck["state"] {
@@ -204,6 +232,10 @@ function checkRules(body: string, rules: BriefRule[], discountCode: string, post
       case "replies_to":
       case "quotes": {
         const state = judgePost(rule, body, post);
+        return {...base, state, note: state === "later" ? {code: "afterPost"} : undefined};
+      }
+      case "link_or_media": {
+        const state = judgeLinkOrMedia(rule, body, post);
         return {...base, state, note: state === "later" ? {code: "afterPost"} : undefined};
       }
       case "engages_author": {

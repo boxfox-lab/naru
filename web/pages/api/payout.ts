@@ -303,7 +303,12 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
    */
   const judgeTerm = mission?.template === "keep_post" ? (mission.params.source as number) : termId;
   /* 답글 · 인용 규칙은 본문 밖(관측한 글의 답글 대상 · 인용 대상)을 본다 — 지급에서는 항상 넘긴다 */
-  const post: PostContext = {platform: seen.observation.platform, replyTo: seen.observation.replyTo, quoted: seen.observation.quoted};
+  const post: PostContext = {
+    platform: seen.observation.platform,
+    replyTo: seen.observation.replyTo,
+    quoted: seen.observation.quoted,
+    media: seen.observation.media,
+  };
   /* 작성자 기준 인용 · 답글 — 대상 글을 한 번 더 관측해 작성자 · 시각을 붙인다. 기간은 판정하는 미션의 것 */
   const judged = mission ? missionMeta?.terms[judgeTerm]?.mission : undefined;
   if (judged) {

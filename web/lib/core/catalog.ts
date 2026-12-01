@@ -41,6 +41,11 @@ export type MissionDraftBody =
       noPromise: boolean;
       /** 이 X 글에 단 답글이어야 한다 — 글 주소나 id. 비우면 안 건다 */
       reply?: string;
+      /**
+       * 이 링크(`vorda.io/token/`) 중 하나를 넣거나 사진 · 영상을 붙여야 한다(`link_or_media`). 비우면 안 건다.
+       * 태그만 단 글 말고 실제로 한 것을 보여 달라는 미션용 (Vorda 12/1)
+       */
+      proof?: string[];
       /** 이번 주 주제 — 모달에 보인다. 판정에 안 쓰고 번역하지 않는다 */
       topic?: string;
       /** 카드 이름 (`TITLE_MAX`) — X 글 미션이 둘 이상일 때 가른다. 판정에는 안 쓴다 */
@@ -126,6 +131,8 @@ export interface RuleCopy {
   quote: (postId: string) => string;
   /** `engages_author` 규칙 문장 — 체인 메타에 실린다 */
   engage: (handle: string, kinds: Array<"quote" | "reply">) => string;
+  /** `link_or_media` 규칙 문장. 없으면 영어 기본 문장 */
+  proof?: (links: string[]) => string;
 }
 
 /** 초안 길이만 잴 때 쓰는 빈 문장 — 규칙 문장은 초안에 안 들어간다 (`tweetDraft`) */
@@ -181,6 +188,11 @@ function baseMission(d: MissionDraft, copy: RuleCopy): Mission {
         const handle = `@${d.engage.handle.trim().replace(/^@/, "")}`;
         const kinds = (["quote", "reply"] as const).filter((k) => d.engage!.kinds.includes(k));
         rules.push({id: "t7", kind: "must", text: copy.engage(handle, kinds), check: "engages_author", params: {authorId: d.engage.authorId.trim(), handle, kinds}});
+      }
+      const links = (d.proof ?? []).map((l) => l.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "")).filter(Boolean);
+      if (links.length > 0) {
+        const text = copy.proof?.(links) ?? `Include a link to ${links.map((l) => `${l}…`).join(" or ")}, or attach a screenshot`;
+        rules.push({id: "t8", kind: "must", text, check: "link_or_media", params: {links}});
       }
       return {template: "tweet", params: d.code.trim() ? {code: d.code.trim()} : {}, rules};
     }

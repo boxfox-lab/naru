@@ -3,7 +3,7 @@
  * 기록은 색인 서버 store 에 있다(127.0.0.1:3170 만 듣는다) — 82.82 에서 돌린다.
  *
  *   cd web && INDEXER_URL=http://127.0.0.1:3170 CAMPAIGN=<Vorda 2회차 번호> TERM=2 npx tsx tools/exportPostProofs.mts > vorda-posts.csv
- *   (TERM 은 소개 글 2 · 자랑 글 5)
+ *   (TERM 은 소개 글 9 · 자랑 글 10 — 12/1 에 링크 · 스크린샷 조건을 넣어 다시 붙였다. 내린 2 · 5 엔 적립이 없다)
  *
  * 각 줄은 체인의 적립(`workUsed(keccak256("post:<id>"))`)과 대조해 `onchain` 칸에 적는다 — 기록만 있고 체인에 없으면 넘기지 않는다.
  */
