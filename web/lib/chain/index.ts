@@ -100,8 +100,9 @@ export const RETIRED_TERMS: Readonly<Record<number, readonly number[]>> = {
   /*
    * Vorda 2회차(2026-12-01) — 6 크리에이터 수수료: 문구에 「수수료 0% 초과로 발행」이 빠졌다 → 8.
    * 2 소개 글 · 5 자랑 글: 태그만 단 글도 통과했다 → 토큰 링크나 스크린샷을 요구하는 9 · 10
+   * 3 퀴즈: 우리가 만든 3문항 → Vorda 가 보낸 문항으로 바꾼 11 (12/1)
    */
-  1_000_028: [2, 5, 6],
+  1_000_028: [2, 3, 5, 6],
 };
 export const isRetiredTerm = (campaignId: number, termId: number) => RETIRED_TERMS[campaignId]?.includes(termId) ?? false;
 

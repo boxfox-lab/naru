@@ -706,7 +706,16 @@ console.log("\n[연속 출석 보너스 daily_streak]");
     ok("고친 수수료 항목: 0% 초과 안내가 들어간다", /above 0%/.test(String(t8.mission!.params.topic)), String(t8.mission!.params.topic));
     ok("고친 수수료 항목: 문구 말고는 6 과 같다", t8.unitPrice === c.terms[6].unitPrice && t8.maxUnits === c.terms[6].maxUnits && t8.mission!.params.event === c.terms[6].mission.params.event && t8.mission!.params.closesAt === c.terms[6].mission.params.closesAt);
     ok("고친 항목 3개를 붙여 11개로 미션 검사 통과", m.missionTermsProblem(all) === null && m.missionAccessProblem(c.access, all) === null, String(m.missionTermsProblem(all)));
-    ok("#1000028 은 2 · 5 · 6 을 내린다", [2, 5, 6].every((i) => isRetiredTerm(1_000_028, i)) && [0, 1, 3, 4, 7, 8, 9, 10].every((i) => !isRetiredTerm(1_000_028, i)));
+    ok("#1000028 은 2 · 3 · 5 · 6 을 내린다", [2, 3, 5, 6].every((i) => isRetiredTerm(1_000_028, i)) && [0, 1, 4, 7, 8, 9, 10, 11].every((i) => !isRetiredTerm(1_000_028, i)));
+    /* 12/1 — 퀴즈를 Vorda 가 보낸 문항으로 바꿔 11 을 붙이고 3 을 내렸다 (`addVordaQuiz.mts`) */
+    const hash = "0x" + "ab".repeat(32);
+    const t11 = draftToTerm(V.vordaQuizV2Draft(hash), 11, ko.project.admin.rule);
+    const all12 = [...all, t11];
+    ok("새 퀴즈: 12개로 미션 검사 통과", m.missionTermsProblem(all12) === null && m.missionAccessProblem(c.access, all12) === null, String(m.missionTermsProblem(all12)));
+    ok("새 퀴즈: 보상 · 건수 · 1인 1회 · 기간이 옛 퀴즈와 같다", t11.unitPrice === c.terms[3].unitPrice && t11.maxUnits === c.terms[3].maxUnits && t11.perPerson === 1 && t11.mission!.params.opensAt === V.OPENS_AT && t11.mission!.params.closesAt === V.CLOSES_AT);
+    ok("새 퀴즈: 5문항 · 200자 안 · 답 해시가 실린다", V.QUIZ_V2.length === 5 && V.QUIZ_V2.every((q: string) => q.length <= m.QUIZ_LIMITS.length) && t11.mission!.params.answerHash === hash);
+    const keys = (q: string) => q.split(/\s(?=[A-D]\)\s)/).slice(1).map((o) => o[0]).join("");
+    ok("새 퀴즈: 화면이 문항마다 보기 A~D 넷으로 가른다", V.QUIZ_V2.every((q: string) => keys(q) === "ABCD"), V.QUIZ_V2.map(keys).join(","));
     const proofRule = (t: any) => t.mission.rules.find((r: any) => r.check === "link_or_media");
     ok("고친 글 미션 9 · 10 은 토큰 링크 · 스크린샷 규칙이 있다", proofRule(t9)?.params?.links?.[0] === "vorda.io/token/" && proofRule(t10)?.kind === "must");
     ok("고친 글 미션은 단가 · 건수 · 태그가 옛것과 같다", t9.unitPrice === c.terms[2].unitPrice && t9.maxUnits === c.terms[2].maxUnits && t10.unitPrice === c.terms[5].unitPrice && t10.maxUnits === c.terms[5].maxUnits && t9.mission!.rules.some((r: any) => r.check === "mentions_any"));

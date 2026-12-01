@@ -169,3 +169,23 @@ export function vordaFixDrafts(): MissionDraft[] {
     {...brag, topic: BRAG_NOTE_V2, proof: PROOF_LINKS},
   ];
 }
+
+/*
+ * 퀴즈 2판 — Vorda(Berluen)가 12/1 보낸 8문항 중 1 · 2 · 3 · 6 · 8 을 보기만 줄여 쓴다(정답은 그대로 B · C · A · B · A).
+ * 퀴즈 미션은 문항 5개 · 문항당 200자까지라(`QUIZ_LIMITS`) 8문항을 원문대로 넣을 수 없다.
+ * 화면은 "문제 A) … B) …" 를 보기 단추로 가른다(`MissionModal` 의 `splitQuiz`) — 답은 글자 하나다. 영어만 둔다(두 말로는 200자를 넘는다)
+ */
+export const QUIZ_V2 = [
+  "On Vorda's bonding curve, how does a token's price move? A) Fixed until it graduates B) Up when people buy, down when they sell C) Set by the creator once a day D) Down on buys, up on sells",
+  "What makes a Vorda token graduate? A) A USD market cap target B) A set number of trading days C) All 800M tokens on the curve are bought D) The creator presses a graduate button",
+  "What happens when a token graduates? A) Its ETH and 200M reserved tokens go to a Uniswap V2 pool, LP burned B) The ETH goes to the creator C) The curve stays open D) Buyers get their ETH back",
+  "Which is true about a Vorda creator fee? A) Always 1% B) 0–4%, picked at launch, fixed after C) 0–4%, can change anytime D) 0–10%, picked at launch",
+  "How many free tokens does a creator get at launch? A) None, they buy on the curve like everyone else B) 20% of supply C) 5%, locked until graduation D) 200M at graduation",
+];
+
+/** 퀴즈 2판 — 옛 퀴즈(항목 3)와 보상 · 자리 · 기간은 같고 문항 · 답만 바뀐다 */
+export function vordaQuizV2Draft(answerHash: string): MissionDraft {
+  const quiz = vordaDrafts()[3];
+  if (quiz.template !== "quiz") throw new Error("항목 3 모양이 예상과 다르다");
+  return {...quiz, questions: QUIZ_V2, answerHash};
+}
