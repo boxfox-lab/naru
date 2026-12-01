@@ -97,6 +97,8 @@ export const RETIRED_CAMPAIGN_IDS: ReadonlySet<number> = new Set([
  */
 export const RETIRED_TERMS: Readonly<Record<number, readonly number[]>> = {
   1_000_024: [6, 7, 8],
+  /* Vorda 2회차 — 6 크리에이터 수수료: 문구에 「수수료 0% 초과로 발행」이 빠졌다. 고친 문구로 8 을 붙였다(2026-12-01) */
+  1_000_028: [6],
 };
 export const isRetiredTerm = (campaignId: number, termId: number) => RETIRED_TERMS[campaignId]?.includes(termId) ?? false;
 

@@ -696,6 +696,18 @@ console.log("\n[연속 출석 보너스 daily_streak]");
   ok("액티브 트레이더는 1인 5회 · 1만 건", c.terms[4].perPerson === 5 && c.terms[4].maxUnits === 10_000);
   ok("크리에이터 수수료 500건 · 졸업 50건", c.terms[6].maxUnits === 500 && c.terms[7].maxUnits === 50);
   ok("퀴즈 답 해시가 없으면 예치 검사가 막는다", seasonProblem(c, V.vordaDrafts(), NPT) !== null);
+  {
+    /* 12/1 — 수수료 문구를 고쳐 항목 8 을 붙이고 6 을 내렸다 (`addVordaTerms.mts`) */
+    const {isRetiredTerm} = await import("../lib/chain/index.js");
+    const {draftToTerm} = await import("../lib/core/catalog.js");
+    const [fix] = V.vordaFixDrafts();
+    const t8 = draftToTerm(fix, 8, ko.project.admin.rule);
+    const all = [...c.terms, t8];
+    ok("고친 수수료 항목: 0% 초과 안내가 들어간다", /above 0%/.test(String(t8.mission!.params.topic)), String(t8.mission!.params.topic));
+    ok("고친 수수료 항목: 문구 말고는 6 과 같다", t8.unitPrice === c.terms[6].unitPrice && t8.maxUnits === c.terms[6].maxUnits && t8.mission!.params.event === c.terms[6].mission.params.event && t8.mission!.params.closesAt === c.terms[6].mission.params.closesAt);
+    ok("고친 수수료 항목: 9개로 미션 검사 통과", m.missionTermsProblem(all) === null && m.missionAccessProblem(c.access, all) === null, String(m.missionTermsProblem(all)));
+    ok("#1000028 은 6 만 내린다", isRetiredTerm(1_000_028, 6) && [0, 1, 2, 3, 4, 5, 7, 8].every((i) => !isRetiredTerm(1_000_028, i)));
+  }
   ok("참여 조건은 선례와 같다 (평판 · X · 팔로워 10+)", c.access === "reputation" && c.eligibility.minFollowers === 10 && c.eligibility.platform === "X");
   ok("기간은 12-07 0시 ~ 12-20 23:59:59 KST", V.OPENS_AT === Date.UTC(2026, 11, 6, 15) / 1000 && V.CLOSES_AT === Date.UTC(2026, 11, 20, 14, 59, 59) / 1000);
   ok("모든 미션의 기간이 체인 params 에 고정된다", c.terms.every((t: any) => t.mission.params.opensAt === V.OPENS_AT && t.mission.params.closesAt === V.CLOSES_AT));

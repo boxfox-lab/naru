@@ -74,6 +74,12 @@ export const ACTIVE_NOTE =
   "Every buy or sell on vorda.io from your NARU wallet counts, up to 5. Paste each tx hash. A tx already used for another mission can't be used again.";
 export const CREATOR_NOTE =
   "When people trade a token you launched, you earn creator fees. Claim them on vorda.io from your NARU wallet, then paste the claim tx hash.";
+/**
+ * 고친 수수료 문구 — 크리에이터 수수료는 발행할 때 0~4% 로 고르고, 0% 면 받을 게 없다(Vorda 12/1 지적).
+ * 옛 문구(`CREATOR_NOTE`, 항목 6)는 체인에 고정돼 고칠 수 없어 이 문구로 항목 8 을 붙이고 6 은 내렸다(`RETIRED_TERMS`)
+ */
+export const CREATOR_NOTE_V2 =
+  "Launch your token on vorda.io with a creator fee above 0% (0% leaves nothing to claim). When people trade it, claim your fees from your NARU wallet, then paste the claim tx hash.";
 export const GRAD_NOTE =
   "Be the buyer that fills a token's bonding curve on vorda.io. Paste that graduating buy here first, not in a trade mission. One tx counts once.";
 
@@ -137,3 +143,13 @@ export const BRAND_INFO = {
   site: "https://narupay.com",
   why: "Vorda and NARU run this joint mission together. Rewards are deposited up front and every payout is recorded on chain.",
 };
+
+/**
+ * #1000028 에 나중에 붙인 항목 — `tools/vorda/addVordaTerms.mts`. 순서대로 항목 8, 9 … 가 된다.
+ *   8 크리에이터 수수료 받기(문구 고침) — 6 을 대신한다
+ */
+export function vordaFixDrafts(): MissionDraft[] {
+  const creator = vordaDrafts()[6];
+  if (creator.template !== "onchain_tx") throw new Error("항목 6 이 onchain_tx 가 아니다");
+  return [{...creator, topic: CREATOR_NOTE_V2}];
+}
