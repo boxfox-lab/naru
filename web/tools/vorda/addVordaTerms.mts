@@ -78,28 +78,39 @@ if (!meta) throw new Error(`#${CAMPAIGN} 의 맞는 메타가 없다`);
 
 const base: Campaign = {...campaignFromChain(onchain, meta), tokenAddress: meta.tokenAddress};
 const fixes = vordaFixDrafts();
-const metaHasFixes = base.terms.length === BASE_TERMS + fixes.length;
-if (onchain.terms.length !== BASE_TERMS) throw new Error(`체인 항목이 ${onchain.terms.length}개다 — ${BASE_TERMS}개일 때만 붙인다. 이미 붙였나?`);
-/* 메타만 먼저 올라가고 멈춘 경우(SKIP_META 로 다시) — 체인에 있는 8개만 기준으로 삼는다 */
-const kept = {...base, terms: base.terms.slice(0, BASE_TERMS)};
 const additions = fixes.map((d, i) => draftToTerm(d, BASE_TERMS + i, ko.project.admin.rule));
-const all = [...kept.terms, ...additions];
+/* 처음 8개는 체인 그대로, 뒤에 붙일 것 — 이미 체인에 붙은 것은 해시가 같아야 하고 남은 것만 붙인다(중간에 멈췄을 때 이어 붙인다) */
+const done = onchain.terms.length - BASE_TERMS;
+if (done < 0 || done > additions.length) throw new Error(`체인 항목이 ${onchain.terms.length}개다 — ${BASE_TERMS}~${BASE_TERMS + additions.length}개일 때만 돈다`);
+for (let i = 0; i < done; i++) {
+  if (onchain.terms[BASE_TERMS + i].briefHash.toLowerCase() !== missionHash(additions[i].mission!).toLowerCase()) throw new Error(`체인의 항목 ${BASE_TERMS + i} 이 지금 초안과 다르다`);
+}
+if (done === additions.length) {
+  console.log(`#${CAMPAIGN} 에 이미 다 붙어 있다`);
+  process.exit(0);
+}
+const kept = {...base, terms: [...base.terms.slice(0, BASE_TERMS), ...additions.slice(0, done)]};
+const all = [...base.terms.slice(0, BASE_TERMS), ...additions];
 const problem = missionTermsProblem(all) ?? missionAccessProblem(kept.access, all);
 if (problem) throw new Error(`미션 검사 실패: ${problem}`);
-if (metaHasFixes && !process.env.SKIP_META) throw new Error("메타에 이미 붙인 항목이 있다 — SKIP_META=1 로 체인만 붙인다");
+/* 메타는 체인과 달리 원본(`meta.terms`)을 본다 — `campaignFromChain` 은 체인 항목 수만큼만 만든다 */
+const metaHasFixes = meta.terms.length >= BASE_TERMS + additions.length;
 if (metaHasFixes) {
   for (const [i, t] of additions.entries()) {
-    if (missionHash(base.terms[BASE_TERMS + i].mission!) !== missionHash(t.mission!)) throw new Error(`메타의 항목 ${BASE_TERMS + i} 이 지금 초안과 다르다`);
+    const m = meta.terms[BASE_TERMS + i].mission;
+    if (!m || missionHash(m) !== missionHash(t.mission!)) throw new Error(`올라간 메타의 항목 ${BASE_TERMS + i} 이 지금 초안과 다르다 — 메타를 다시 올린다(SKIP_META 없이)`);
   }
 }
+if (metaHasFixes && !process.env.SKIP_META) throw new Error("메타에 이미 붙인 항목이 있다 — SKIP_META=1 로 체인만 붙인다");
+if (!metaHasFixes && process.env.SKIP_META) throw new Error("메타에 붙일 항목이 없다 — SKIP_META 없이 돌린다");
 
 console.log(`광고주  ${account.address}`);
 console.log(`캠페인  #${CAMPAIGN} ${kept.title}`);
 for (const [i, t] of all.entries()) {
-  const tag = i >= BASE_TERMS ? "＋" : isRetiredTerm(CAMPAIGN, i) ? "－" : " ";
+  const tag = i >= BASE_TERMS + done ? "＋" : isRetiredTerm(CAMPAIGN, i) ? "－" : " ";
   console.log(`${tag} ${i} ${t.mission!.params.title ?? t.mission!.template} · ${t.unitPrice} × ${t.maxUnits} · ${missionHash(t.mission!).slice(0, 10)}`);
 }
-const need = additions.reduce((s, t) => s + t.budget, 0);
+const need = additions.slice(done).reduce((s, t) => s + t.budget, 0);
 console.log(`예치    ${need.toLocaleString()} NPT`);
 if (DRY) process.exit(0);
 
@@ -117,10 +128,12 @@ if (process.env.SKIP_META) {
 }
 
 let current = kept;
-for (const term of additions) {
+for (const term of additions.slice(done)) {
   const r = await addMissionTerm(provider, account.address, current, term);
-  if (!r.ok) throw new Error(`항목 ${current.terms.length} 추가 실패: ${r.error} — 메타는 이미 올라가 있다. SKIP_META=1 로 다시`);
+  if (!r.ok) throw new Error(`항목 ${current.terms.length} 추가 실패: ${r.error} — 메타는 이미 올라가 있다. 잠시 뒤 SKIP_META=1 로 다시(붙은 것은 건너뛴다)`);
   console.log(`항목 ${current.terms.length} 추가 · tx ${r.txHash}`);
   current = {...current, terms: [...current.terms, term]};
+  /* 뒤처진 노드가 방금 붙인 항목을 아직 못 보면 다음 추가가 STALE_TERMS 로 떨어진다 — 체인 항목 수가 따라올 때까지 기다린다 */
+  for (let i = 0; i < 20 && (await readChainCampaign(CAMPAIGN))?.terms.length !== current.terms.length; i++) await new Promise((r) => setTimeout(r, 3_000));
 }
 console.log(`\n#${CAMPAIGN} 에 고친 항목을 붙였다 → /naru`);

@@ -331,10 +331,14 @@ export function isMissionCampaign(terms: Pick<Term, "mission">[]): boolean {
  * 옛 캠페인은 첫 `post` 항목이다. 미션 캠페인은 **첫 트윗 미션**이다 — 참여 보상 · 게시 유지도
  * 종류가 `post` 라서, 종류로 고르면 참여 보상 항목으로 게시물을 청구하게 된다.
  */
-export function firstPostTermId(terms: Pick<Term, "mission" | "kind">[]): number {
+export function firstPostTermId(
+  terms: Pick<Term, "mission" | "kind">[],
+  /** 내린 항목(`RETIRED_TERMS`)은 건너뛴다 — 지급이 `mission_closed` 로 막혀 있다 */
+  retired: (termId: number) => boolean = () => false,
+): number {
   return isMissionCampaign(terms)
-    ? terms.findIndex((t) => t.mission?.template === "tweet")
-    : terms.findIndex((t) => t.kind === "post");
+    ? terms.findIndex((t, i) => t.mission?.template === "tweet" && !retired(i))
+    : terms.findIndex((t, i) => t.kind === "post" && !retired(i));
 }
 
 /**

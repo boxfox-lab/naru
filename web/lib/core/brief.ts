@@ -1,5 +1,6 @@
 import {keccak256, toHex} from "viem";
 import type {BriefRule, Campaign, RuleCheck} from "./types";
+import {isRetiredTerm} from "../chain";
 import {enforcedRules, firstPostTermId, isMissionCampaign} from "./mission";
 
 /**
@@ -70,7 +71,8 @@ export function checkBrief(body: string, campaign: Campaign, termId?: number, po
    * (`lib/flows/postSubmission.ts` 의 `postTermId`). 판정도 그 항목으로 맞춘다 —
    * 캠페인 규칙(미션 캠페인에선 빈 배열)으로 보면 화면은 다 통과시키고 서버가 떨어뜨린다.
    */
-  const idx = termId ?? (isMissionCampaign(campaign.terms) ? firstPostTermId(campaign.terms) : -1);
+  const retired = (i: number) => campaign.onchainId !== undefined && isRetiredTerm(campaign.onchainId, i);
+  const idx = termId ?? (isMissionCampaign(campaign.terms) ? firstPostTermId(campaign.terms, retired) : -1);
   const mission = idx >= 0 ? campaign.terms[idx]?.mission : undefined;
   if (mission) {
     const code = typeof mission.params.code === "string" ? mission.params.code : "";
@@ -133,6 +135,12 @@ function linksPost(body: string, id: string): boolean {
  * 본문의 링크가 `prefixes` 중 하나로 시작하고 그 뒤에 무언가 더 있는가(`vorda.io/token/` 만 붙인 건 안 된다).
  * 스킴 · `www.` 는 떼고 소문자로 본다. X 는 t.co 를 펼친 본문(`restored`)을 넘긴다
  */
+/**
+ * 앞부분 뒤 첫 경로 조각 — 지갑 · 토큰 주소(`0x` + 40자) 이거나 영숫자 8자 이상이어야 한다.
+ * 안내 문구의 `vorda.io/token/…` 를 그대로 붙이거나 `/x` 만 붙인 링크를 거른다 (리뷰 12/1)
+ */
+const LINK_TAIL = /^(?:0x[0-9a-f]{40}|(?!0x)[a-z0-9_-]{8,})(?:[/?#][^\s]*|[.,!?;:]+)?$/;
+
 export function linksTo(body: string, prefixes: string[]): boolean {
   const want = prefixes.map((p) => p.trim().toLowerCase()).filter(Boolean);
   if (want.length === 0) return false;
@@ -141,7 +149,7 @@ export function linksTo(body: string, prefixes: string[]): boolean {
     /* 앞이 글자면 다른 도메인의 꼬리다 (`notvorda.io/…`) */
     const before = body[m.index! - 1] ?? "";
     if (!m[0].includes("://") && /[a-z0-9.-]/i.test(before)) continue;
-    if (want.some((p) => url.startsWith(p) && url.length > p.length)) return true;
+    if (want.some((p) => url.startsWith(p) && LINK_TAIL.test(url.slice(p.length)))) return true;
   }
   return false;
 }
