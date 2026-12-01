@@ -1,26 +1,26 @@
 /**
- * 프로젝트 지갑 → 옛 광고주(0x0E26…f4a1)로 NPT·mKRW·ETH 를 필요한 만큼만 보낸다 (2026-11-10, DEPLOY.md 「키」).
+ * 프로젝트 지갑 → 광고주(0xaCAc…dCF2)로 NPT·mKRW·ETH 를 필요한 만큼만 보낸다 (DEPLOY.md 「키」).
  *
- * 진행 중 캠페인(#1000000 · #1000023 · #1000024 · 시즌)은 0x0E26 이 광고주라 그 키로만 미션을 붙이고 충전한다.
- * 그런데 그 키는 git 기록에 노출돼서 자산은 프로젝트 지갑으로 옮겨 뒀다. 예치 도구(addWeeklyMissions · topUpSeason 등)는
- * 광고주 잔고가 모자라면 멈추므로, 돌리기 직전에 이걸로 모자란 만큼만 채운다. 옛 광고주에 넉넉히 쌓아 두지 말 것.
+ * 진행 중 캠페인(#1000000~4 · #1000020~25)은 2026-12-01 `migrateBrand` 로 노출된 옛 키 0x0E26 에서 0xaCAc 로 넘어왔다.
+ * 미션을 붙이고 충전하는 건 이 광고주 키로만 된다. 예치 도구(addWeeklyMissions · topUpSeason 등)는 광고주 잔고가
+ * 모자라면 멈추므로, 돌리기 직전에 이걸로 모자란 만큼만 채운다. 광고주에 넉넉히 쌓아 두지 말 것.
  *
  *   cd web && eval "$(../script/env-keychain.sh project)"
  *   TOKEN=NPT AMOUNT=500000 DRY=1 npx tsx tools/fundBrand.mts   # 무엇을 보낼지만
  *   TOKEN=NPT AMOUNT=500000 npx tsx tools/fundBrand.mts         # 서명 한 번
  *   TOKEN=ETH AMOUNT=0.001 npx tsx tools/fundBrand.mts          # 가스
  *
- * `AMOUNT` 은 사람이 읽는 단위(소수 가능). 받는 쪽은 옛 광고주(기본) 또는 `TO=daily`(#1000025 광고주 0xaCAc) 둘뿐이다 — 다른 데로 보내는 도구가 아니다.
+ * `AMOUNT` 은 사람이 읽는 단위(소수 가능). 받는 쪽은 광고주 0xaCAc(기본 · `TO=daily` 도 같은 곳) 또는 `TO=legacy`(옛 0x0E26, v1 회수용) 둘뿐이다 — 다른 데로 보내는 도구가 아니다.
  */
 import {createPublicClient, createWalletClient, encodeFunctionData, formatUnits, http, parseAbi, parseUnits} from "viem";
 import {privateKeyToAccount} from "viem/accounts";
 import {GIWA_SEPOLIA} from "../lib/chain";
 
 const RPC = process.env.NEXT_PUBLIC_GIWA_RPC || "https://sepolia-rpc.giwa.io";
-/** 받는 쪽은 이 둘뿐이다 — 기본은 옛 광고주, `TO=daily` 는 #1000025 「NARU 데일리」 광고주(키체인 naru:project-wallet-next) */
-const BRANDS = {legacy: "0x0E260345BAACF04437775dD407DD63e05772f4a1", daily: "0xaCAc15ce971D48012c26aCbDF2ae62DD8446dCF2"} as const;
-const TO = (process.env.TO ?? "legacy") as keyof typeof BRANDS;
-if (!BRANDS[TO]) throw new Error("TO 는 legacy · daily 중 하나");
+/** 받는 쪽은 이 둘뿐이다 — 기본은 이관받은 광고주 0xaCAc(키체인 naru:project-wallet-next, `daily` 는 옛 이름), `legacy` 는 옛 0x0E26 */
+const BRANDS = {brand: "0xaCAc15ce971D48012c26aCbDF2ae62DD8446dCF2", daily: "0xaCAc15ce971D48012c26aCbDF2ae62DD8446dCF2", legacy: "0x0E260345BAACF04437775dD407DD63e05772f4a1"} as const;
+const TO = (process.env.TO ?? "brand") as keyof typeof BRANDS;
+if (!BRANDS[TO]) throw new Error("TO 는 brand · legacy 중 하나");
 const BRAND = BRANDS[TO];
 const PROJECT = "0x27369b9F11645107A656681B0e2Af0031541Cd7d" as const;
 const TOKENS: Record<string, `0x${string}`> = {

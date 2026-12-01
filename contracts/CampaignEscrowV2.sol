@@ -148,7 +148,7 @@ contract CampaignEscrowV2 is
                                 CONSTANTS
     //////////////////////////////////////////////////////////////*/
 
-    string public constant VERSION = "2.1.0";
+    string public constant VERSION = "2.2.0";
     /// @notice v1 캠페인 id 와 겹치지 않게 v2 는 이 번호부터 센다 (ESCROW-V2.md §7)
     uint256 public constant FIRST_CAMPAIGN_ID = 1_000_000;
     uint32 public constant MIN_CLAIM_GRACE = 3 days;
@@ -251,6 +251,7 @@ contract CampaignEscrowV2 is
     event Claimed(address indexed who, address indexed token, address to, uint256 amount);
     event PayoutFrozen(uint256 indexed campaignId, address indexed influencer);
     event PayoutUnfrozen(uint256 indexed campaignId, address indexed influencer);
+    event BrandMigrated(uint256 indexed campaignId, address indexed from, address indexed to);
     event ToppedUp(uint256 indexed campaignId, uint256 indexed termId, uint256 amount);
     event Refunded(uint256 indexed campaignId, uint256 amount);
     event PausedSet(PauseKind kind, bool paused);
@@ -320,6 +321,24 @@ contract CampaignEscrowV2 is
         else if (kind == PauseKind.Accrue) l.pausedAccrue = v;
         else l.pausedClaim = v;
         emit PausedSet(kind, v);
+    }
+
+    /**
+     * @notice 광고주 키가 노출됐을 때 캠페인의 광고주 자리를 새 주소로 옮긴다 (2026-12-01).
+     * @dev 옛 배포 키 `0x0E26` 이 git 기록에 남아 있는데, 광고주는 마감 뒤 남은 예산 회수 · 분쟁 동결 · 메타 발급 권한을 쥔다.
+     *      `from` 을 함께 받아 지금 광고주가 그 주소인 캠페인만 옮긴다 — 소유자라도 남의 캠페인을 가로채지 못하게.
+     *      돈 · 항목 · 적립 · 마감은 건드리지 않는다. 메타 어테스테이션은 광고주가 발급하므로 새 광고주가 다시 낸다.
+     */
+    function migrateBrand(uint256[] calldata campaignIds, address from, address to) external onlyOwner {
+        if (to == address(0) || to == from) revert BadRecipient();
+        Layout storage l = _l();
+        for (uint256 i; i < campaignIds.length; ++i) {
+            Campaign storage c = l.campaigns[campaignIds[i]];
+            if (c.brand == address(0)) revert UnknownCampaign();
+            if (c.brand != from) revert NotBrand();
+            c.brand = to;
+            emit BrandMigrated(campaignIds[i], from, to);
+        }
     }
 
     /// @notice 동결 해제. 분쟁 해소와 위반 오탐 구제를 겸한다

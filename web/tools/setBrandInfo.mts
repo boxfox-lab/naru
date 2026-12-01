@@ -17,7 +17,7 @@
  *
  * 실행 — 환경변수는 `newCampaign.mts` 헤더와 같다:
  *
- *   eval "$(../script/env-keychain.sh)"   # 옛 광고주 키 — 키체인(DEPLOY.md 「키」)
+ *   eval "$(../script/env-keychain.sh)"   # 광고주 키(0xaCAc, 12-01 이관) — 키체인(DEPLOY.md 「키」)
  *   CAMPAIGN_ID=6 WHY='…' WANTED='…' NEXT_PUBLIC_ESCROW_ADDRESS=… … npx tsx tools/setBrandInfo.mts
  *
  * `DRY=1` 을 주면 보낼 내용만 찍고 끝낸다. 온체인 쓰기 전에 한 번 보는 편이 낫다.

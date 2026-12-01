@@ -13,7 +13,7 @@
  *
  * 실행 (루트 `.env` 의 `PRIVATE_KEY` 가 광고주 = `/naru` 의 소유 지갑이다):
  *
- *   cd web && eval "$(../script/env-keychain.sh)"   # 옛 광고주 키 — 키체인(DEPLOY.md 「키」)
+ *   cd web && eval "$(../script/env-keychain.sh)"   # 광고주 키(0xaCAc, 12-01 이관) — 키체인(DEPLOY.md 「키」)
  *   NEXT_PUBLIC_ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 \
  *   NEXT_PUBLIC_ATTESTOR_ADDRESS=0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA \
  *   SEASON_DAYS=28 DRY=1 npx tsx tools/newSeasonCampaign.mts

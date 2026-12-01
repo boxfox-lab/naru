@@ -132,11 +132,12 @@ ok("v1 지급 + v2 적립이 같은 토큰이면 합친다", merged.length === 1
 {
   /* 소유 지갑을 옮긴 프로젝트 — 예전 광고주 캠페인도 그 프로젝트 것으로 센다 (2026-11-10 키 교체) */
   const naru = {slug: "naru", owner: "0x27369b9F11645107A656681B0e2Af0031541Cd7d"};
-  ok("naru: 새 소유 지갑이 먼저, 예전 광고주가 뒤", JSON.stringify(projectBrands(naru)) === JSON.stringify(["0x27369b9f11645107a656681b0e2af0031541cd7d", "0x0e260345baacf04437775dd407dd63e05772f4a1"]));
+  ok("naru: 새 소유 지갑이 먼저, 예전 광고주가 뒤", JSON.stringify(projectBrands(naru)) === JSON.stringify(["0x27369b9f11645107a656681b0e2af0031541cd7d", "0xacac15ce971d48012c26acbdf2ae62dd8446dcf2", "0x0e260345baacf04437775dd407dd63e05772f4a1"]));
   ok("naru: 예전 광고주 캠페인도 naru 것", isProjectBrand(naru, "0x0E260345BAACF04437775dD407DD63e05772f4a1"));
+  ok("naru: 이관받은 광고주(0xaCAc) 캠페인도 naru 것", isProjectBrand(naru, "0xaCAc15ce971D48012c26aCbDF2ae62DD8446dCF2"));
   ok("naru: 새 소유 지갑 캠페인", isProjectBrand(naru, "0x27369b9f11645107a656681b0e2af0031541cd7d"));
   ok("naru: 남의 주소는 아니다", !isProjectBrand(naru, "0x0000000000000000000000000000000000000001") && !isProjectBrand(naru, null));
-  ok("소유자가 아직 옛 키여도 중복 없이 하나", projectBrands({slug: "naru", owner: "0x0E260345BAACF04437775dD407DD63e05772f4a1"}).length === 1);
+  ok("소유자가 아직 옛 키여도 중복이 없다", projectBrands({slug: "naru", owner: "0x0E260345BAACF04437775dD407DD63e05772f4a1"}).length === 2);
   ok("다른 프로젝트는 소유 지갑만", JSON.stringify(projectBrands({slug: "kachi", owner: "0xAbC0000000000000000000000000000000000001"})) === JSON.stringify(["0xabc0000000000000000000000000000000000001"]));
   ok("다른 프로젝트는 naru 의 예전 광고주를 못 가져간다", !isProjectBrand({slug: "kachi", owner: "0xabc0000000000000000000000000000000000001"}, "0x0e260345baacf04437775dd407dd63e05772f4a1"));
 }

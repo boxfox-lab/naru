@@ -506,7 +506,7 @@ Jenkins 2.580 이 500 을 낸다 — 바꾸지 않은 설정을 그대로 올려
 | | |
 |---|---|
 | 프록시 | `0x431333FF1FacB1224b30d13155FAc87Adf468Aa0` (verify 완료) |
-| 구현 | **`0x8875EE2304AF9436f9d0527Ad4F9c8C99530B8E0`** (verify 완료) · `VERSION` 2.1.0 — 2026-10-28 `upgradeToAndCall` (아래 §2.1.0). 이전 구현 `0x7F36c7DB0aaf129240132BDC300F2e4799268640` (2.0.0) |
+| 구현 | **`0xd09A60bC6fC3bBFad11769931b4570675cb275d8`** · `VERSION` 2.2.0 — 2026-12-01 `upgradeToAndCall` (`migrateBrand` 추가, 아래 「키」 §광고주 이관). 이전 구현 `0x8875EE2304AF9436f9d0527Ad4F9c8C99530B8E0` (2.1.0, verify 완료) · `0x7F36c7DB0aaf129240132BDC300F2e4799268640` (2.0.0) |
 | 배포 블록 | **38,095,508** (색인 · 로그 읽기 시작점) |
 | 소유자 | **`0xdc0a64763aE15987A25A89d551361885ea894AB7`** — 키체인 `naru:escrow-v2-owner` (2026-11-10 이전, 아래 「키」). 옛 소유자 `0x27Fc…755E` 는 저장소에 커밋됐던 키라 폐기. ⚠️ 메인넷 전에 멀티시그 + 타임락 |
 | 믿는 어테스터 | `0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA` (지금 어테스터 · `setTrustedAttestor`) |
@@ -549,7 +549,7 @@ forge verify-contract <새 구현> contracts/CampaignEscrowV2.sol:CampaignEscrow
 ```
 
 ⚠️ **마감을 늘리는 서명은 광고주(캠페인을 예치한 지갑)만 할 수 있다** — 소유자 키가 아니다. NARU 미션 캠페인(#1000000~)의
-광고주는 배포 키 `0x0E26…f4a1` 이다. 화면은 관리 화면 `/app/p/naru` 의 `마감 늘리기`, 도구는 `web/tools/extendDeadline.mts`.
+광고주는 `0xaCAc…dCF2` 다(2026-12-01 `0x0E26` 에서 이관, `env-keychain.sh brand`). 화면은 관리 화면 `/app/p/naru` 의 `마감 늘리기`, 도구는 `web/tools/extendDeadline.mts`.
 
 ## NPT — NaruPoint (GIWA Sepolia, 2026-10-29)
 
@@ -674,12 +674,14 @@ EAS 스키마는 한 번 등록되면 재사용된다. `DeployDemo`가 `getSchem
 | 에스크로 v1 owner (`0xD8D6…6251`) | `0xaF023A0ac6Ce5DB71753508A63c134A62c31004F` | `naru:escrow-v1-owner` | `v1-owner` |
 | 에스크로 v2 owner (`0x4313…8Aa0`) | `0xdc0a64763aE15987A25A89d551361885ea894AB7` | `naru:escrow-v2-owner` | `v2-owner` |
 | 프로젝트 지갑 — NPT · mKRW · ETH 보관, 새 배포 | `0x27369b9F11645107A656681B0e2Af0031541Cd7d` | `naru:project-wallet` | `project` |
-| 옛 광고주 — 진행 중 캠페인(#1000000 · #1000023 · #1000024 · 시즌) | `0x0E260345BAACF04437775dD407DD63e05772f4a1` | `naru:legacy-brand-0x0E26` | `brand` (기본) |
+| 광고주 — 진행 중 캠페인(#1000000~4 · #1000020~25, 12-01 이관) | `0xaCAc15ce971D48012c26aCbDF2ae62DD8446dCF2` | `naru:project-wallet-next` | `brand` (기본) |
+| (노출) 옛 광고주 — v1 캠페인 #11~14 회수용으로만 | `0x0E260345BAACF04437775dD407DD63e05772f4a1` | `naru:legacy-brand-0x0E26` | `legacy` |
+| (예비, 안 씀) 다음 v1 · v2 owner | `0x6FFA97E110504CabebEb8F28f599aa279Eec60aC` · `0xA418D5433F9504977c77BD1998e07b4D2E4085AD` | `naru:escrow-v1-owner-next` · `naru:escrow-v2-owner-next` | — |
 | (폐기) 옛 v2 owner | `0x27FcceD6B858ACD6d620D72a546C66623cA9755E` | `naru:retired-v2-owner-0x27Fc` | — |
 | 어테스터 | `0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA` | Jenkins `NARU_ATTESTOR_KEY` | — |
 
 ```bash
-cd web && eval "$(../script/env-keychain.sh)"           # 기본: 옛 광고주 — 진행 중 캠페인 도구(addWeeklyMissions · extendDeadline …)
+cd web && eval "$(../script/env-keychain.sh)"           # 기본: 광고주 0xaCAc — 진행 중 캠페인 도구(addWeeklyMissions · extendDeadline …)
 cd web && eval "$(../script/env-keychain.sh project)"   # 프로젝트 지갑
 ```
 
@@ -698,17 +700,33 @@ cd web && eval "$(../script/env-keychain.sh project)"   # 프로젝트 지갑
 | mKRW 984,630,000 → 프로젝트 지갑 | `0xffd738c8928b91e380f43b577e9fbfa46e435c5eb5600468612b45fa2aea8677` |
 | ETH → 프로젝트 지갑 (옛 광고주에 가스 0.0003 남김) | `0x58a0586c…bec2` · `0x700b6a42…1a` |
 
-**못 옮긴 것 — 광고주 자리.** 캠페인의 광고주(brand)는 캠페인을 만든 주소로 고정이고 바꾸는 함수가 없다. 그래서
-진행 중 캠페인은 옛 광고주 `0x0E26` 로만 미션을 붙이고 · 마감을 늘리고 · 남은 예치금을 회수(`refundUnreleased` → 광고주에게)한다.
-예치된 NPT 약 1억 340만 개가 여기 묶여 있다.
+**광고주 자리는 2026-12-01 옮겼다** (아래 §광고주 이관). 그 전까지는 광고주를 바꾸는 함수가 없어 진행 중 캠페인이 노출된 `0x0E26` 에 묶여 있었다.
 
-- 옛 광고주에는 **자산을 쌓아 두지 않는다.** 예치 도구(`addWeeklyMissions` · `topUpSeason` 등)를 돌리기 직전에
+### 광고주 이관 (2026-12-01, v2 2.2.0)
+
+저장소를 공개하기 전에 노출된 `0x0E26` 의 권한을 없앴다. 포크 리허설(`test/GiwaBrandMigration.t.sol` — 저장값 보존 · owner 만 ·
+`from` 이 맞는 캠페인만 · 돈과 조건 그대로 · 옛 키는 회수/분쟁/연장 불가 · 새 광고주는 가능)을 실체인 상태로 다시 돌려 통과한 뒤 실행했다.
+
+| 한 일 | tx |
+|---|---|
+| 구현 2.2.0 배포 `0xd09A…75d8` (v2 owner) | `0x2b75b47569e36f62b11b54c0423d0c1e208992c2629bee5b8b641b3f3faab749` |
+| `upgradeToAndCall` | `0xc9504969ac78553c6126cf3752691dfe5b8f6ac0b8250fd4798129a92e6d85dc` |
+| `migrateBrand` #1000000~4 · #1000020~25 → `0xaCAc…dCF2` (`BrandMigrated` 11건) | `0x9b600fa411733b3073f93f3dcb1a2b6ef06ec28be466edbd4ea1f115db504b28` |
+| 메타 재발급 11건 (`web/tools/reattestMeta.mts`) — 화면은 `attester == brand` 인 메타만 인정한다 | REATTEST_TXS |
+| v1 `refundUnreleased` #0 · 1 · 3 · 4 · 5 · 6 · 8 · 9 · 10 · 15 (마감 + 유예 지남) → mKRW 11,340,000 · NPT(v1) 809,900 을 프로젝트 지갑으로 | `0x0E26` nonce 269~280 |
+
+- v1(0.7.0)에는 이관 함수가 없다. #11~14 는 유예가 2026-12-12 께 끝나면 `env-keychain.sh legacy` 로 회수해 프로젝트 지갑으로 옮긴다.
+  #0 · #1 · #3 은 어테스터도 `0x0E26` 였지만 회수로 닫혔다.
+- owner 키(`0xaF02` · `0xdc0a`)는 git 기록에 없어서(12-01 전수 검사) `transferOwnership` 은 하지 않았다. 다음 owner 키는 예비로만 둔다.
+- 키는 Air · Pro 키체인 둘 다에 있다. Pro 키체인은 SSH 접속마다 잠겨 있으니 서명은 Air 에서 한다.
+
+- 광고주에는 **자산을 쌓아 두지 않는다.** 예치 도구(`addWeeklyMissions` · `topUpSeason` 등)를 돌리기 직전에
   `web/tools/fundBrand.mts` 로 프로젝트 지갑에서 모자란 만큼만 보낸다.
 - 캠페인이 끝나고 회수하면 바로 프로젝트 지갑으로 옮긴다.
 - **새 캠페인은 프로젝트 지갑이 광고주다**(`eval "$(script/env-keychain.sh project)"`, 첫 사례 HodlerStation 11/16). `naru` 프로젝트 기록의 소유 지갑도
-  프로젝트 지갑으로 옮겼고, 예전 광고주 `0x0E26` 의 캠페인은 `PROJECT_LEGACY_BRANDS`(`web/lib/core/project.ts`)로 계속 `/naru` 에 딸려 온다.
+  프로젝트 지갑으로 옮겼고, 광고주 `0xaCAc`(이관받은 캠페인) · 옛 `0x0E26`(v1) 의 캠페인은 `PROJECT_LEGACY_BRANDS`(`web/lib/core/project.ts`)로 계속 `/naru` 에 딸려 온다.
   예전 광고주는 목록에만 들어가고 프로젝트 수정 권한은 없다. (브랜드 소개 `setBrandInfo` 는 캠페인마다 붙는 메타라 주소와 상관없다)
-- Mac Studio `~/x-watch/repost-watch.mjs`(리포스트 적립)는 `~/.config/naru/legacy-brand.env` 로 옛 광고주 로그인을 한다.
+- Mac Studio `~/x-watch/repost-watch.mjs`(리포스트 적립)는 `~/.config/naru/legacy-brand.env` 로 광고주 로그인을 한다 — 12-01 부터 그 파일에 `0xaCAc` 키가 들어 있다.
 
 메인넷에서는 owner 를 EOA 가 아니라 멀티시그 + 타임락으로 둔다. 키를 잃어버리면 배포한 에스크로를 업그레이드할 수 없다 —
 그때는 새로 배포하고 `web/.env.local`의 주소만 갈아끼운다(테스트넷 데이터는 버려도 되는 값이다).

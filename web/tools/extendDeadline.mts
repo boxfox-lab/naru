@@ -1,7 +1,7 @@
 /**
  * v2 캠페인의 마감을 늦춘다 (`extendDeadline` · v2 2.1.0 · MISSION-GAPS.md C1). 관리 화면 `마감 늘리기` 와 같은 일을 키로 한다.
  *
- *   cd web && eval "$(../script/env-keychain.sh)"   # 옛 광고주 키 — 키체인(DEPLOY.md 「키」)
+ *   cd web && eval "$(../script/env-keychain.sh)"   # 광고주 키(0xaCAc, 12-01 이관) — 키체인(DEPLOY.md 「키」)
  *   CAMPAIGN=1000000 UNTIL=2026-11-26 DRY=1 npx tsx tools/extendDeadline.mts   # 무엇이 바뀌는지만
  *   CAMPAIGN=1000000 UNTIL=2026-11-26 npx tsx tools/extendDeadline.mts         # 서명 한 번
  *

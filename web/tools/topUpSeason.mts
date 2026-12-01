@@ -4,7 +4,7 @@
  * 예산은 사람 수를 정한다. 초대 보상은 피초대자의 소개 트윗이 적립돼야 나가므로 소개 트윗 예산이
  * 바닥나면 초대도 같이 멈춘다 — 항목 하나만 늘리면 안 되고 같은 배수로 늘린다.
  *
- *   cd web && eval "$(../script/env-keychain.sh)"   # 옛 광고주 키 — 키체인(DEPLOY.md 「키」)
+ *   cd web && eval "$(../script/env-keychain.sh)"   # 광고주 키(0xaCAc, 12-01 이관) — 키체인(DEPLOY.md 「키」)
  *   NEXT_PUBLIC_ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 \
  *   CAMPAIGN=1000000 MULT=10 DRY=1 npx tsx tools/topUpSeason.mts
  *

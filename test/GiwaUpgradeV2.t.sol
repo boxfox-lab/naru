@@ -12,7 +12,12 @@ import {CampaignEscrowV2} from "../contracts/CampaignEscrowV2.sol";
  */
 contract GiwaUpgradeV2Test is Test {
     CampaignEscrowV2 constant PROXY = CampaignEscrowV2(0x431333FF1FacB1224b30d13155FAc87Adf468Aa0);
-    address constant OWNER = 0x27FcceD6B858ACD6d620D72a546C66623cA9755E;
+    /// @dev 소유자는 바뀐다(2026-11-10 키 교체) — 고정값 대신 체인에서 읽는다
+    address OWNER;
+
+    function setUp() public {
+        if (block.chainid == 91342) OWNER = PROXY.owner();
+    }
     /// @dev 미션 캠페인(NARU · NPT) — 2026-11-05 마감
     uint256 constant LIVE = 1_000_000;
     bytes32 constant IMPL_SLOT = 0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc;
@@ -57,7 +62,7 @@ contract GiwaUpgradeV2Test is Test {
         PROXY.upgradeToAndCall(address(next), "");
         assertEq(address(uint160(uint256(vm.load(address(PROXY), IMPL_SLOT)))), address(next));
         assertTrue(oldImpl != address(next));
-        assertEq(PROXY.VERSION(), "2.1.0");
+        assertEq(PROXY.VERSION(), "2.2.0");
         assertEq(PROXY.owner(), OWNER);
         assertEq(_snapshot(), before, "storage changed across upgrade");
 
