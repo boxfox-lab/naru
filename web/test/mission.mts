@@ -359,8 +359,13 @@ ok("actorNotCall 인자가 참여자 칸이면 거부", missionProblem({...bount
 ok("actorNotCall 은 actorTopic 이 있어야 한다", missionProblem({...bounty2, params: {...bounty2.params, actorTopic: undefined, actorNotCall: "getBounty(uint256):1:0"}}) !== null);
 ok("actorNotCall 풀기", JSON.stringify(parseActorNotCall("getBounty(uint256):1:0")) === JSON.stringify({fn: "getBounty(uint256)", arg: 1, word: 0}) && parseActorNotCall("x") === null);
 const calls = actorNotCalls({...settleFacts, logs: [settleLog("0x" + "dd".repeat(20)), settleLog(USER)]}, bounty2, USER);
-ok("물어볼 call 은 내가 받은 지급의 바운티 번호로 하나", calls.length === 1 && calls[0].length === 10 + 64 && calls[0].endsWith(amt(51n).slice(2)));
-ok("actorNotCall 없는 미션은 묻지 않는다", actorNotCalls(settleFacts, bounty, USER).length === 0);
+ok("물어볼 call 은 내가 받은 지급의 바운티 번호로 하나", calls !== null && calls.length === 1 && calls[0].length === 10 + 64 && calls[0].endsWith(amt(51n).slice(2)));
+ok("actorNotCall 없는 미션은 묻지 않는다", actorNotCalls(settleFacts, bounty, USER)!.length === 0);
+ok("바운티 번호 칸이 없는 이벤트면 묻지 않고 못 읽은 것으로", actorNotCalls({...settleFacts, logs: [{...settleLog(USER), topics: [k256(hx(SETTLED)), "0x", pad(USER), pad(VERIFIER)]}]}, bounty2, USER) === null);
+ok("한 tx 에 내 지급이 여섯 건이면 못 읽은 것으로 (call 상한)", actorNotCalls({...settleFacts, logs: [1n, 2n, 3n, 4n, 5n, 6n].map((n) => ({...settleLog(USER), topics: [k256(hx(SETTLED)), amt(n), pad(USER), pad(VERIFIER)]}))}, bounty2, USER) === null);
+ok("다섯 건까지는 묻는다", actorNotCalls({...settleFacts, logs: [1n, 2n, 3n, 4n, 5n].map((n) => ({...settleLog(USER), topics: [k256(hx(SETTLED)), amt(n), pad(USER), pad(VERIFIER)]}))}, bounty2, USER)!.length === 5);
+ok("0 주소가 돌아오면 못 읽은 것 (지워진 기록)", returnsActor("0x" + "00".repeat(64), 0, USER) === null);
+ok("앞 12바이트에 다른 값이 섞여도 같은 주소로 본다", returnsActor("0x" + "ff".repeat(12) + USER.slice(2), 0, USER) === true);
 ok("돈을 건 사람이 나면 자기 지급", returnsActor(pad(USER) + "00".repeat(32), 0, USER) === true);
 ok("돈을 건 사람이 남이면 통과", returnsActor(pad("0x" + "dd".repeat(20)) + "00".repeat(32), 0, USER) === false);
 ok("대문자로 와도 같은 주소로 본다", returnsActor(pad(USER).toUpperCase().replace("0X", "0x"), 0, USER) === true);

@@ -106,21 +106,34 @@ export function parseActorNotCall(v: unknown): {fn: string; arg: number; word: n
   return m ? {fn: m[1], arg: Number(m[2]), word: Number(m[3])} : null;
 }
 
-/** 참여자가 받은 이벤트마다 물어볼 call data (체인을 읽지 않는다 — 테스트가 직접 부른다) */
-export function actorNotCalls(facts: TxFacts, mission: Mission, recipient: string): Hex[] {
+/** 한 tx 에서 물어보는 call 수 상한 — 넘으면 못 읽은 것으로 친다 (RPC 쿼터를 지킨다) */
+export const ACTOR_NOT_CALL_MAX = 5;
+
+/**
+ * 참여자가 받은 이벤트마다 물어볼 call data (체인을 읽지 않는다 — 테스트가 직접 부른다).
+ * 인자로 쓸 topic 이 없는 이벤트가 있거나 상한을 넘으면 null — 0 번을 대신 묻지 않는다(없는 번호에 빈 값을 주는 컨트랙트면 통과로 샌다).
+ */
+export function actorNotCalls(facts: TxFacts, mission: Mission, recipient: string): Hex[] | null {
   const spec = parseActorNotCall(mission.params.actorNotCall);
   const actorTopic = mission.params.actorTopic as number | undefined;
   if (!spec || actorTopic === undefined) return [];
   const mine = matchedEvents(facts, mission).filter((l) => l.topics[actorTopic]?.toLowerCase() === padTopic(recipient));
+  if (mine.some((l) => !/^0x[0-9a-fA-F]{64}$/.test(String(l.topics[spec.arg] ?? "")))) return null;
   const selector = toFunctionSelector(spec.fn);
-  return [...new Set(mine.map((l) => `${selector}${String(l.topics[spec.arg] ?? "").slice(2).padStart(64, "0")}` as Hex))];
+  const calls = [...new Set(mine.map((l) => `${selector}${l.topics[spec.arg].slice(2).toLowerCase()}` as Hex))];
+  return calls.length > ACTOR_NOT_CALL_MAX ? null : calls;
 }
 
-/** 돌아온 값의 그 칸이 참여자 주소인가. 값이 모자라면 null — 못 읽은 것으로 친다 */
+/**
+ * 돌아온 값의 그 칸이 참여자 주소인가. 값이 모자라거나 0 주소면 null — 못 읽은 것으로 친다(지워진 기록을 "남" 으로 보지 않는다).
+ * 주소는 뒤 20바이트만 본다 — 앞 12바이트에 다른 값이 섞여 와도 같은 주소다.
+ */
 export function returnsActor(data: string | undefined, word: number, recipient: string): boolean | null {
   const hex = (data ?? "").replace(/^0x/, "");
   if (hex.length < (word + 1) * 64) return null;
-  return `0x${hex.slice(word * 64, (word + 1) * 64)}`.toLowerCase() === padTopic(recipient);
+  const addr = hex.slice(word * 64 + 24, (word + 1) * 64).toLowerCase();
+  if (/^0+$/.test(addr)) return null;
+  return addr === recipient.toLowerCase().replace(/^0x/, "");
 }
 
 const TRANSFER = keccak256(toHex("Transfer(address,address,uint256)"));
@@ -191,7 +204,11 @@ export async function checkTxMission(input: {hash: Hex; mission: Mission; recipi
   if (spec) {
     const pub = chainClient(input.mission.params.chain);
     if (!pub) return {ok: false, code: "tx_unreadable"};
-    for (const data of actorNotCalls(facts, input.mission, input.recipient)) {
+    /* 지금(latest) 상태로 묻는다 — Mergit 에스크로는 프록시가 아니고 funder 를 바꾸는 함수가 없다(2026-12-02 ABI 확인).
+       funder 가 바뀔 수 있는 컨트랙트에 이 칸을 쓰려면 tx 가 들어간 블록 기준으로 물어야 한다 */
+    const calls = actorNotCalls(facts, input.mission, input.recipient);
+    if (calls === null) return {ok: false, code: "tx_unreadable"};
+    for (const data of calls) {
       let same: boolean | null = null;
       try {
         same = returnsActor((await pub.call({to: String(input.mission.params.to) as Address, data})).data, spec.word, input.recipient);
