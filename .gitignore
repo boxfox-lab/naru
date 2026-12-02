@@ -45,3 +45,10 @@ backend/dist/
 
 # Claude Code 로컬 도구. skills 가 저장소 밖 심볼릭 링크라 커밋하면 남에게는 깨진다
 .claude/
+
+# 공개 레포에 두지 않는 것 (2026-12-02) — 로컬에만 있다: 에이전트 세션 문서 · 일정/기획 메모 · 아웃리치 운영 · 서버 운영
+/CLAUDE.md
+/PLANNING.md
+/GASOK-PHASE3-TALK.md
+/bizdev/
+/ops/
