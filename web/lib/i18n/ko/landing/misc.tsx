@@ -51,6 +51,27 @@ export const misc = {
   },
 
 
+  /* /demo — GASOK Phase 4 최종 피치. 제출한 영상과 그 뒤 다듬은 판을 따로 둔다 */
+  pitch: {
+    pageTitle: "최종 피치 영상 — NARU",
+    pageDescription: "GIWA GASOK Phase 4 최종 평가에 낸 NARU 피치 영상과, 같은 대본으로 소리와 자막을 다듬은 판.",
+    title: "GASOK Phase 4 최종 피치",
+    lead: "제출한 영상과, 제출 뒤 다듬은 판을 따로 둡니다.",
+    submitted: {
+      tag: "제출본",
+      title: "제출한 영상",
+      note: "2026년 11월 30일 마감 전에 낸 영상입니다. 평가 대상은 이 영상입니다.",
+      frameTitle: "NARU 최종 피치 — 제출본",
+    },
+    revised: {
+      tag: "수정본",
+      title: "다듬은 판",
+      note: "대본과 화면은 제출본과 같습니다. 마감 뒤에 녹음 이음새와 음량, 자막 위치와 시각만 손봤습니다.",
+      frameTitle: "NARU 최종 피치 — 수정본",
+    },
+    ctaSite: "서비스 열기",
+    ctaCode: "코드 보기",
+  },
   start: {
     pageTitle: "시작하기 — NARU",
     pageDescription: "크리에이터로 시작할지 광고주로 시작할지 고릅니다.",

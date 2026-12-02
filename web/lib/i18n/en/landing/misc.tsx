@@ -47,6 +47,26 @@ export const misc: typeof Ko = {
   },
 
 
+  pitch: {
+    pageTitle: "Final pitch video — NARU",
+    pageDescription: "The NARU pitch video submitted for the GIWA GASOK Phase 4 final evaluation, and a revised cut of the same script with cleaner audio and subtitles.",
+    title: "GASOK Phase 4 final pitch",
+    lead: "The video we submitted, and a revised cut made afterwards, kept separate.",
+    submitted: {
+      tag: "Submitted",
+      title: "Submitted video",
+      note: "Submitted before the deadline on November 30, 2026. This is the version for evaluation.",
+      frameTitle: "NARU final pitch — submitted",
+    },
+    revised: {
+      tag: "Revised",
+      title: "Revised cut",
+      note: "Same script and slides as the submitted video. After the deadline we only cleaned up the audio joins and levels, and the subtitle placement and timing.",
+      frameTitle: "NARU final pitch — revised",
+    },
+    ctaSite: "Open the app",
+    ctaCode: "View the code",
+  },
   start: {
     pageTitle: "Get started — NARU",
     pageDescription: "Choose whether you're starting as a creator or as an advertiser.",

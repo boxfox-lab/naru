@@ -75,9 +75,9 @@ export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,30}[a-z0-9])$/;
  */
 export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   /* pages/ 최상위 */
-  "app", "me", "docs", "brand", "influencer", "intro-video", "onboarding", "signup", "start",
+  "app", "me", "docs", "brand", "influencer", "intro-video", "onboarding", "signup", "start", "demo",
   /* next.config.js 리다이렉트 — 페이지보다 먼저 걸려 그 slug 의 페이지가 영영 안 열린다 */
-  "demo", "tour", "demo-video", "team", "deck", "deack", "tech-docs",
+  "tour", "demo-video", "team", "deck", "deack", "tech-docs",
   /* Next 특수 경로 */
   "api", "ko", "en", "_next", "static", "public", "404", "500", "index", "_error", "_app", "_document",
   /* 앞으로 쓸 자리 */

@@ -94,8 +94,7 @@ const nextConfig = {
        * 그 주소로 오는 사람은 `데모를 보러` 온 것이지 가입하러 온 것이 아니다.
        * 영상에 양쪽 시점이 다 있어서 이제 그 자리가 실제로 데모다.
        */
-      // 2026-12-01: GASOK Phase 4 최종 평가 폼에 피치 영상 링크로 `narupay.com/demo` 를 냈다 — 최종 피치(v7, YouTube 일부 공개)로 보낸다
-      {source: "/demo", destination: "https://youtu.be/nf0YXBv_flE", permanent: false},
+      // 2026-12-02: `/demo` 는 리다이렉트가 아니라 페이지다(`pages/demo.tsx`) — GASOK Phase 4 최종 피치의 제출본과 수정본을 따로 둔다
       {source: "/tour", destination: "/start", permanent: false},
       {source: "/demo-video", destination: "/intro-video", permanent: false},
       /*
