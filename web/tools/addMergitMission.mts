@@ -12,6 +12,12 @@
  * 그래서 전체 수량을 Mergit 실제 활동에 맞춰 작게 잡는다 — 7/31~11/30 지급 21건 · 받은 개발자 8명, 최근 2주 13건.
  * 차면 항목을 하나 더 붙인다.
  *
+ * **2026-12-02 다시 올림(항목 4, 항목 3 은 `RETIRED_TERMS` 로 내림)** — Mergit(Daniel) 제안:
+ * - 바운티를 건 지갑이 스스로 받은 지급은 뺀다 → `actorNotCall: "getBounty(uint256):1:0"` (에스크로의 getBounty 0번째 칸 = funder)
+ * - 인정하는 검증자는 Mergit 에이전트 + 자체 검증자를 쓰는 팀(지금은 Vorda) → `topicIs: ["3:a|b"]`. 팀이 늘면 항목을 다시 올린다
+ * 지급 0건일 때 바꿨다. SINCE 는 처음 값(1796111652)을 그대로 준다 — 그 뒤 지급은 새 항목으로 받을 수 있다.
+ * 서버(RETIRED_TERMS · 판정 코드)를 먼저 배포하고 돌린다.
+ *
  * 순서는 리포스트 미션과 같다 — **메타 먼저, 체인 나중**.
  *
  *   cd web && export PRIVATE_KEY=$(security find-generic-password -s naru:project-wallet-next -w)
@@ -23,7 +29,7 @@
 import {createPublicClient, createWalletClient, http, parseAbi, parseUnits} from "viem";
 import {privateKeyToAccount} from "viem/accounts";
 import type {EthereumProvider} from "../lib/chain";
-import {CHAIN_ENABLED, GIWA_SEPOLIA} from "../lib/chain";
+import {CHAIN_ENABLED, GIWA_SEPOLIA, isRetiredTerm} from "../lib/chain";
 import {campaignFromChain, metaVerified} from "../lib/chain/campaignMeta";
 import {addMissionTerm, publishCampaignMeta} from "../lib/chain/fund";
 import {readCampaignMetasFor, readChainCampaign} from "../lib/chain/onchain";
@@ -42,7 +48,12 @@ const EXPECT_TERMS = Number(process.env.EXPECT_TERMS ?? "");
 /** 이 시각 뒤 지급만 인정한다. SKIP_META 로 다시 돌릴 땐 처음 값을 그대로 줘야 해시가 메타와 맞는다 */
 const SINCE = Number(process.env.SINCE ?? Math.floor(Date.now() / 1000));
 const MERGIT_ESCROW = "0xffcf206ce1474263aaa3336fb9c8bc3d632e5879";
-const MERGIT_VERIFIER = "0x28df38871ef4beebd6b0d8cd6d4c99bf4fe3852b";
+/** 인정하는 검증자 — Mergit 에이전트 · Vorda 자체 검증자 (Daniel 12/2) */
+const VERIFIERS = ["0x28df38871ef4beebd6b0d8cd6d4c99bf4fe3852b", "0x843e56f72f39ca0857f7c2b472319c97b7165a1f"];
+/** 받은 사람이 바운티를 건 사람이면 탈락 — getBounty(bountyId) 의 0번째 칸이 funder 다 */
+const NOT_FUNDER = "getBounty(uint256):1:0";
+/** 이 항목들을 대신한다 — 서버에서 먼저 내려져 있어야 한다 */
+const REPLACES = [3];
 const SETTLED = "BountySettled(uint256,address,address,uint256,uint256,bytes32)";
 const REWARD = 1_000;
 const PER_PERSON = 3;
@@ -54,6 +65,7 @@ const TOPIC =
   "Mergit 에서 GitHub 이슈 바운티를 해결해 지급받은 뒤 그 지급 tx 해시를 넣으세요.";
 
 if (!CHAIN_ENABLED) throw new Error("NEXT_PUBLIC_ESCROW_ADDRESS 가 없다 — 사용법 참고");
+for (const t of REPLACES) if (!isRetiredTerm(CAMPAIGN, t)) throw new Error(`항목 ${t} 이 RETIRED_TERMS 에 없다 — 서버부터 배포한다`);
 if (!Number.isSafeInteger(EXPECT_TERMS) || EXPECT_TERMS < 1) throw new Error("EXPECT_TERMS=<지금 항목 수> 가 필요하다 (DRY 로 먼저 본다)");
 
 const chain = {id: GIWA_SEPOLIA.id, name: GIWA_SEPOLIA.name, nativeCurrency: GIWA_SEPOLIA.currency, rpcUrls: {default: {http: [RPC]}}} as const;
@@ -109,7 +121,7 @@ const draft = {
 } as MissionDraft;
 const term = draftToTerm(draft, base.terms.length, ko.project.admin.rule);
 /* 받는 쪽 판정 칸은 초안 화면에 없다 — 여기서 싣는다. briefHash 는 이 params 로 다시 계산된다 */
-term.mission = {...term.mission!, params: {...term.mission!.params, actorTopic: 2, topicIs: [`3:${MERGIT_VERIFIER}`]}};
+term.mission = {...term.mission!, params: {...term.mission!.params, actorTopic: 2, topicIs: [`3:${VERIFIERS.join("|")}`], actorNotCall: NOT_FUNDER}};
 const fresh = draftToTerm(draft, base.terms.length, ko.project.admin.rule);
 if (missionHash(fresh.mission!) === missionHash(term.mission)) throw new Error("판정 칸이 해시에 안 들어갔다");
 const all = [...base.terms, term];

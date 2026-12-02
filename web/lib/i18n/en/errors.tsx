@@ -57,6 +57,7 @@ export const errors: typeof Ko = {
   tx_failed: "This tx failed. Only successful txs count.",
   tx_not_sender: "This tx wasn't sent by the wallet you're signed in with.",
   tx_not_actor: "This tx names a different wallet than the one you're signed in with.",
+  tx_self_paid: "Payouts from a bounty you funded yourself don't count.",
   tx_wrong_target: "This tx didn't use this mission's contract.",
   tx_too_early: "This tx was sent before the mission opened.",
   tx_too_late: "This tx was sent after the campaign closed.",

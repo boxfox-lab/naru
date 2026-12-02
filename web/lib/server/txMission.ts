@@ -1,4 +1,4 @@
-import {createPublicClient, keccak256, toHex, TransactionReceiptNotFoundError, type Address, type Hex} from "viem";
+import {createPublicClient, keccak256, toFunctionSelector, toHex, TransactionReceiptNotFoundError, type Address, type Hex} from "viem";
 import {GIWA_SEPOLIA} from "@/lib/chain";
 import {evmChain} from "@/lib/chain/evmChains";
 import {giwaTransport, rpcTransport} from "@/lib/chain/rpc";
@@ -19,7 +19,10 @@ import type {Mission} from "@/lib/core/types";
  * - (선택) `actorTopic`: 참여자를 보낸 주소 대신 **그 이벤트의 indexed 인자**(topic 번호 1~3)로 찾는다. 남이 보내 주는
  *   tx 로 받는 미션용이다 — 예: Mergit 바운티 지급(`BountySettled`)은 검증자가 보내고, 받은 개발자는 topic 2 에 있다
  * - (선택) `topicIs`: 그 이벤트의 indexed 인자가 이 주소여야 한다 (`["3:<검증자>"]` — 번호:소문자 주소). 아무나 검증자를 정할 수 있는
- *   컨트랙트에서 "공식 검증자가 승인한 것만" 으로 좁힌다
+ *   컨트랙트에서 "공식 검증자가 승인한 것만" 으로 좁힌다. 주소를 `|` 로 이으면 그중 하나면 된다 (`"3:<검증자 A>|<검증자 B>"`)
+ * - (선택) `actorNotCall`: 받은 사람이 **돈을 건 사람과 같으면** 떨어뜨린다 (`"getBounty(uint256):1:0"` — 대상 컨트랙트의 그 view 함수를
+ *   이벤트 topic 1 값으로 부르고, 돌아온 0번째 칸 주소가 참여자면 탈락). 자기 바운티를 자기가 받아 포인트를 모으는 것을 막는다
+ *   (Mergit 제안 2026-12-02). 못 읽으면 통과시키지 않는다 — `tx_unreadable`
  *
  * 체인은 미션의 `chain` 이다 (없으면 GIWA). 돈은 GIWA 에스크로에서 나가고, 다른 체인은 읽기만 한다.
  *
@@ -33,6 +36,8 @@ export type TxVerdict =
   | {ok: false; code: "tx_not_sender"; sender: string}
   /* 받는 쪽 미션(`actorTopic`)에서 이 tx 가 다른 지갑에 준 것일 때 — 받은 지갑을 같이 돌려준다 */
   | {ok: false; code: "tx_not_actor"; sender: string}
+  /* 받은 사람이 돈을 건 사람과 같다 (`actorNotCall`) */
+  | {ok: false; code: "tx_self_paid"}
   | {
       ok: false;
       code: "tx_not_found" | "tx_failed" | "tx_wrong_target" | "tx_no_event" | "tx_too_small" | "tx_too_early" | "tx_too_late" | "tx_unreadable";
@@ -65,9 +70,7 @@ export function judgeTx(facts: TxFacts, mission: Mission, recipient: string, dea
   const fromTarget = facts.logs.filter((l) => l.address.toLowerCase() === target);
   if (facts.to?.toLowerCase() !== target && fromTarget.length === 0) return {ok: false, code: "tx_wrong_target"};
   if (typeof mission.params.event === "string") {
-    const topic = keccak256(toHex(mission.params.event.replace(/\s+/g, "")));
-    const required = ((mission.params.topicIs ?? []) as string[]).map((s) => s.split(":") as [string, string]);
-    const events = fromTarget.filter((l) => l.topics[0]?.toLowerCase() === topic && required.every(([i, addr]) => l.topics[Number(i)]?.toLowerCase() === padTopic(addr)));
+    const events = matchedEvents(facts, mission);
     if (events.length === 0) return {ok: false, code: "tx_no_event"};
     if (actorTopic !== undefined && !events.some((l) => l.topics[actorTopic]?.toLowerCase() === padTopic(recipient))) {
       /* 받은 주소가 다르면 그 주소를 보여 준다 — 화면의 "이 tx 의 지갑 vs 로그인한 지갑" 패널이 쓴다 */
@@ -81,6 +84,43 @@ export function judgeTx(facts: TxFacts, mission: Mission, recipient: string, dea
   if (facts.time < (mission.params.since as number)) return {ok: false, code: "tx_too_early"};
   if (facts.time > deadline) return {ok: false, code: "tx_too_late"};
   return {ok: true};
+}
+
+/** 대상 컨트랙트가 남긴 그 이벤트 중 `topicIs` 를 채우는 것. 주소를 `|` 로 이은 칸은 그중 하나면 된다 */
+export function matchedEvents(facts: TxFacts, mission: Mission): TxLog[] {
+  if (typeof mission.params.event !== "string") return [];
+  const target = String(mission.params.to).toLowerCase();
+  const topic = keccak256(toHex(mission.params.event.replace(/\s+/g, "")));
+  const required = ((mission.params.topicIs ?? []) as string[]).map((s) => {
+    const [i, addrs] = s.split(":");
+    return [Number(i), addrs.split("|").map(padTopic)] as const;
+  });
+  return facts.logs.filter(
+    (l) => l.address.toLowerCase() === target && l.topics[0]?.toLowerCase() === topic && required.every(([i, any]) => any.includes(l.topics[i]?.toLowerCase() ?? "")),
+  );
+}
+
+/** `actorNotCall` 을 풀어 준다 — `"getBounty(uint256):1:0"` → 함수 · 인자로 쓸 topic 번호 · 돌아온 값의 몇 번째 칸 */
+export function parseActorNotCall(v: unknown): {fn: string; arg: number; word: number} | null {
+  const m = typeof v === "string" ? /^([A-Za-z_][A-Za-z0-9_]*\(uint256\)):([123]):(\d{1,2})$/.exec(v) : null;
+  return m ? {fn: m[1], arg: Number(m[2]), word: Number(m[3])} : null;
+}
+
+/** 참여자가 받은 이벤트마다 물어볼 call data (체인을 읽지 않는다 — 테스트가 직접 부른다) */
+export function actorNotCalls(facts: TxFacts, mission: Mission, recipient: string): Hex[] {
+  const spec = parseActorNotCall(mission.params.actorNotCall);
+  const actorTopic = mission.params.actorTopic as number | undefined;
+  if (!spec || actorTopic === undefined) return [];
+  const mine = matchedEvents(facts, mission).filter((l) => l.topics[actorTopic]?.toLowerCase() === padTopic(recipient));
+  const selector = toFunctionSelector(spec.fn);
+  return [...new Set(mine.map((l) => `${selector}${String(l.topics[spec.arg] ?? "").slice(2).padStart(64, "0")}` as Hex))];
+}
+
+/** 돌아온 값의 그 칸이 참여자 주소인가. 값이 모자라면 null — 못 읽은 것으로 친다 */
+export function returnsActor(data: string | undefined, word: number, recipient: string): boolean | null {
+  const hex = (data ?? "").replace(/^0x/, "");
+  if (hex.length < (word + 1) * 64) return null;
+  return `0x${hex.slice(word * 64, (word + 1) * 64)}`.toLowerCase() === padTopic(recipient);
 }
 
 const TRANSFER = keccak256(toHex("Transfer(address,address,uint256)"));
@@ -144,5 +184,23 @@ export async function checkTxMission(input: {hash: Hex; mission: Mission; recipi
   }
   if (facts === "not_found") return {ok: false, code: "tx_not_found"};
   if (facts === "unreadable") return {ok: false, code: "tx_unreadable"};
-  return judgeTx(facts, input.mission, input.recipient, input.deadline);
+  const verdict = judgeTx(facts, input.mission, input.recipient, input.deadline);
+  if (!verdict.ok) return verdict;
+  /* 받은 사람이 돈을 건 사람인지 — 판정이 통과한 뒤에만 묻는다(요청 수를 아낀다) */
+  const spec = parseActorNotCall(input.mission.params.actorNotCall);
+  if (spec) {
+    const pub = chainClient(input.mission.params.chain);
+    if (!pub) return {ok: false, code: "tx_unreadable"};
+    for (const data of actorNotCalls(facts, input.mission, input.recipient)) {
+      let same: boolean | null = null;
+      try {
+        same = returnsActor((await pub.call({to: String(input.mission.params.to) as Address, data})).data, spec.word, input.recipient);
+      } catch {
+        same = null;
+      }
+      if (same === null) return {ok: false, code: "tx_unreadable"};
+      if (same) return {ok: false, code: "tx_self_paid"};
+    }
+  }
+  return verdict;
 }

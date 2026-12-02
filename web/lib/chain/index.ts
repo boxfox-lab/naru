@@ -97,6 +97,8 @@ export const RETIRED_CAMPAIGN_IDS: ReadonlySet<number> = new Set([
  */
 export const RETIRED_TERMS: Readonly<Record<number, readonly number[]>> = {
   1_000_024: [6, 7, 8],
+  /* Mergit 바운티(2026-12-02) — 3 은 자기가 건 바운티를 자기가 받는 지급도 통과했다(지급 0건일 때 내림) → 자기 지급을 빼고 검증자를 둘로 늘린 4 */
+  1_000_025: [3],
   /*
    * Vorda 2회차(2026-12-01) — 6 크리에이터 수수료: 문구에 「수수료 0% 초과로 발행」이 빠졌다 → 8.
    * 2 소개 글 · 5 자랑 글: 태그만 단 글도 통과했다 → 토큰 링크나 스크린샷을 요구하는 9 · 10

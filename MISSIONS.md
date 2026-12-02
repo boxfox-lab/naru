@@ -110,6 +110,10 @@ GIWA · 한국 web3 일반 유저, 소규모 크립토 KOL, 파트너 프로젝�
 - Vorda 는 인증된 글마다 200 XP(지갑당 2개까지)를 따로 준다 — 소개 글 · 자랑 글 두 개와 짝이 맞는다. 넘길 지갑 · 글 주소는 적립 때 색인 서버 store `post-proof` 에 남고
   (`lib/server/postProof.ts` — 체인엔 글 id 가 해시로만 있다), `tools/exportPostProofs.mts` 로 체인 적립과 대조해 CSV 로 뽑는다(82.82 에서, 항목 2 · 5)
 
+**Mergit × NARU** — v2 #1000025 「NARU 데일리」의 항목 4 (`tools/addMergitMission.mts`, 광고주 0xaCAc…dCF2). Mergit 에서 GitHub 이슈 바운티를 받은 지급 tx 해시를 내면 1,000 NPT · 1인 3회 · 150건 · 12/31 까지.
+판정: 에스크로 `0xffcf…5879` 의 `BountySettled` · 받은 개발자 = topic 2(`actorTopic`) · 검증자 = Mergit 에이전트나 Vorda 자체 검증자(`topicIs: ["3:a|b"]`) · 바운티를 건 지갑이 스스로 받은 지급은 탈락(`actorNotCall: "getBounty(uint256):1:0"` → `tx_self_paid`).
+항목 3(12/1, 검증자 하나 · 자기 지급 통과)은 Mergit 제안(12/2)으로 지급 0건일 때 내렸다(`RETIRED_TERMS`). 묶인 15만 NPT 는 2027-01-14 뒤 `refundUnreleased`. 검증자 팀이 늘면 항목을 다시 올린다.
+
 ### 파트너
 
 파트너는 각자 미션 대시보드(`narupay.com/<slug>`)를 갖는다 (`PROJECT-PAGES.md`). NARU 페이지에는

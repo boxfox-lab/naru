@@ -344,6 +344,27 @@ ok("actorTopic 범위 밖은 거부", missionProblem({...bounty, params: {...bou
 ok("topicIs 주소가 대문자면 거부", missionProblem({...bounty, params: {...bounty.params, topicIs: [`3:${VERIFIER.toUpperCase().replace("0X", "0x")}`]}}) !== null);
 ok("topicIs 가 참여자 자리를 덮으면 거부", missionProblem({...bounty, params: {...bounty.params, topicIs: [`2:${VERIFIER}`]}}) !== null);
 ok("actorTopic 없는 옛 미션은 여전히 보낸 주소로 본다", code(judgeTx(settleFacts, {...bounty, params: {to: MERGIT, since: 1_000, event: SETTLED}}, USER, 3_000)) === "tx_not_sender");
+/* 검증자 여럿(자체 검증자를 쓰는 팀) · 자기가 건 바운티를 자기가 받는 지급 제외 — Mergit 제안 2026-12-02 */
+const VERIFIER2 = "0x" + "c4".repeat(20);
+const bounty2 = {...bounty, params: {...bounty.params, topicIs: [`3:${VERIFIER}|${VERIFIER2}`], actorNotCall: "getBounty(uint256):1:0"}} as any;
+const {actorNotCalls, returnsActor, parseActorNotCall} = await import("../lib/server/txMission.js");
+ok("검증자 여럿 · 자기 지급 제외 미션은 통과", missionProblem(bounty2) === null);
+ok("검증자 목록의 둘째 검증자가 승인한 지급도 통과", judgeTx({...settleFacts, logs: [settleLog(USER, VERIFIER2)]}, bounty2, USER, 3_000).ok);
+ok("검증자 목록에 없는 검증자는 탈락", code(judgeTx({...settleFacts, logs: [settleLog(USER, USER)]}, bounty2, USER, 3_000)) === "tx_no_event");
+ok("검증자 목록에 같은 주소 두 번은 거부", missionProblem({...bounty2, params: {...bounty2.params, topicIs: [`3:${VERIFIER}|${VERIFIER}`]}}) !== null);
+ok("검증자 목록 여섯 개는 거부", missionProblem({...bounty2, params: {...bounty2.params, topicIs: [`3:${[1, 2, 3, 4, 5, 6].map((n) => "0x" + `a${n}`.repeat(20)).join("|")}`]}}) !== null);
+ok("검증자 목록에 빈 칸은 거부", missionProblem({...bounty2, params: {...bounty2.params, topicIs: [`3:${VERIFIER}|`]}}) !== null);
+ok("actorNotCall 모양이 틀리면 거부", missionProblem({...bounty2, params: {...bounty2.params, actorNotCall: "getBounty(address):1:0"}}) !== null);
+ok("actorNotCall 인자가 참여자 칸이면 거부", missionProblem({...bounty2, params: {...bounty2.params, actorNotCall: "getBounty(uint256):2:0"}}) !== null);
+ok("actorNotCall 은 actorTopic 이 있어야 한다", missionProblem({...bounty2, params: {...bounty2.params, actorTopic: undefined, actorNotCall: "getBounty(uint256):1:0"}}) !== null);
+ok("actorNotCall 풀기", JSON.stringify(parseActorNotCall("getBounty(uint256):1:0")) === JSON.stringify({fn: "getBounty(uint256)", arg: 1, word: 0}) && parseActorNotCall("x") === null);
+const calls = actorNotCalls({...settleFacts, logs: [settleLog("0x" + "dd".repeat(20)), settleLog(USER)]}, bounty2, USER);
+ok("물어볼 call 은 내가 받은 지급의 바운티 번호로 하나", calls.length === 1 && calls[0].length === 10 + 64 && calls[0].endsWith(amt(51n).slice(2)));
+ok("actorNotCall 없는 미션은 묻지 않는다", actorNotCalls(settleFacts, bounty, USER).length === 0);
+ok("돈을 건 사람이 나면 자기 지급", returnsActor(pad(USER) + "00".repeat(32), 0, USER) === true);
+ok("돈을 건 사람이 남이면 통과", returnsActor(pad("0x" + "dd".repeat(20)) + "00".repeat(32), 0, USER) === false);
+ok("대문자로 와도 같은 주소로 본다", returnsActor(pad(USER).toUpperCase().replace("0X", "0x"), 0, USER) === true);
+ok("돌아온 값이 모자라면 못 읽은 것", returnsActor("0x", 0, USER) === null && returnsActor(undefined, 0, USER) === null);
 
 const holdDrafts = [{template: "hold", reward: 100, slots: 10, chain: 91342, token: USDT.toUpperCase().replace("0X", "0x"), minRaw: "1000000", label: "1 USDT"}];
 const sHold = seasonCampaign({...base, drafts: holdDrafts});
@@ -706,6 +727,7 @@ console.log("\n[연속 출석 보너스 daily_streak]");
     ok("고친 수수료 항목: 0% 초과 안내가 들어간다", /above 0%/.test(String(t8.mission!.params.topic)), String(t8.mission!.params.topic));
     ok("고친 수수료 항목: 문구 말고는 6 과 같다", t8.unitPrice === c.terms[6].unitPrice && t8.maxUnits === c.terms[6].maxUnits && t8.mission!.params.event === c.terms[6].mission.params.event && t8.mission!.params.closesAt === c.terms[6].mission.params.closesAt);
     ok("고친 항목 3개를 붙여 11개로 미션 검사 통과", m.missionTermsProblem(all) === null && m.missionAccessProblem(c.access, all) === null, String(m.missionTermsProblem(all)));
+    ok("#1000025 는 옛 Mergit 항목 3 을 내린다", isRetiredTerm(1_000_025, 3) && [0, 1, 2, 4].every((i) => !isRetiredTerm(1_000_025, i)));
     ok("#1000028 은 2 · 3 · 5 · 6 을 내린다", [2, 3, 5, 6].every((i) => isRetiredTerm(1_000_028, i)) && [0, 1, 4, 7, 8, 9, 10, 11].every((i) => !isRetiredTerm(1_000_028, i)));
     /* 12/1 — 퀴즈를 Vorda 가 보낸 문항으로 바꿔 11 을 붙이고 3 을 내렸다 (`addVordaQuiz.mts`) */
     const hash = "0x" + "ab".repeat(32);

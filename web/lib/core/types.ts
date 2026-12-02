@@ -225,7 +225,8 @@ export interface Mission {
    *   `event`(선택 · 대상이 남겨야 할 이벤트 서명 `Swap(address,uint256)`), `spendToken` · `spendRaw`(선택 · 참여자가 이 토큰을
    *   이만큼 이상 보냈어야 한다 — ERC-20 `Transfer` 로그, 최소 단위 정수 문자열),
    *   `actorTopic`(선택 · 1~3 — 참여자를 보낸 주소 대신 그 이벤트의 indexed 인자로 찾는다),
-   *   `topicIs`(선택 · `["3:<소문자 주소>"]` — 그 이벤트의 indexed 인자가 이 주소여야 한다)
+   *   `topicIs`(선택 · `["3:<소문자 주소>"]` — 그 이벤트의 indexed 인자가 이 주소여야 한다. `|` 로 이으면 그중 하나),
+   *   `actorNotCall`(선택 · `"getBounty(uint256):1:0"` — 그 view 함수를 topic 1 값으로 불러 0번째 칸 주소가 참여자면 탈락. 자기가 건 것을 자기가 받는 지급을 뺀다)
    * - `hold`: `chain`, `token`(소문자 주소), `minRaw`(최소 단위 정수 문자열 · NFT 는 개수), `label`(화면용 "100 NPT" · 판정에 안 씀)
    *   tx 의 `spendLabel` 도 같은 뜻이다
    * - `quiz`: `questions`(문항 문장들), `answerHash`(서버 비밀로 만든 답 해시 — `lib/server/quiz.ts`)

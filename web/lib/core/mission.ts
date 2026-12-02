@@ -513,8 +513,19 @@ export function missionProblem(mission: Mission): string | null {
         /* "번호:주소" 목록 — params 는 평평한 값만 싣는다 */
         const pairs = Array.isArray(topicIs) ? topicIs.map((s) => String(s).split(":")) : [];
         const dup = new Set(pairs.map(([i]) => i)).size !== pairs.length;
-        if (pairs.length === 0 || dup || pairs.some(([i, a, rest]) => rest !== undefined || !/^[123]$/.test(i) || !LOWER_ADDRESS.test(String(a)) || Number(i) === actorTopic))
+        /* 주소를 `|` 로 이으면 그중 하나면 된다 (검증자가 여럿인 컨트랙트) — 다섯 개까지, 겹치면 안 된다 */
+        const badAddrs = (a: unknown) => {
+          const list = String(a ?? "").split("|");
+          return list.length > 5 || new Set(list).size !== list.length || list.some((x) => !LOWER_ADDRESS.test(x));
+        };
+        if (pairs.length === 0 || dup || pairs.some(([i, a, rest]) => rest !== undefined || !/^[123]$/.test(i) || badAddrs(a) || Number(i) === actorTopic))
           return "onchain_tx topicIs is a list of \"<topic 1-3, not the actor>:<lowercase address>\"";
+      }
+      const anc = mission.params.actorNotCall;
+      if (anc !== undefined) {
+        /* 받은 사람 ≠ 돈을 건 사람 — 받는 쪽 미션(`actorTopic`)에서만 뜻이 있다. 인자로 쓸 topic 은 참여자 칸이 아니어야 한다 */
+        const m = typeof anc === "string" ? /^[A-Za-z_][A-Za-z0-9_]*\(uint256\):([123]):\d{1,2}$/.exec(anc) : null;
+        if (!m || actorTopic === undefined || Number(m[1]) === actorTopic) return "onchain_tx actorNotCall is \"fn(uint256):<topic 1-3, not the actor>:<return word>\" and needs actorTopic";
       }
     }
     if (mission.template === "hold") {
