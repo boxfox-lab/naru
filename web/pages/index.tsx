@@ -7,7 +7,7 @@ import PartnerCampaigns, {compact} from "@/components/landing/PartnerCampaigns";
 import {Footer, H2 as BaseH2, Section, type H2Props} from "@/components/landing/Page";
 import {Button, cx} from "@/components/ui";
 import {GIWA_SEPOLIA} from "@/lib/chain";
-import {liveMissionCampaigns, MISSIONS_HREF, missionStats, openCampaigns, totalLocked, totalSeats} from "@/lib/landing/campaigns";
+import {liveMissionCampaigns, missionStats, openCampaigns, totalLocked, totalSeats} from "@/lib/landing/campaigns";
 import {partnerCampaigns, type PartnerCampaign} from "@/lib/landing/partners";
 import {useApp, won} from "@/lib/core/store";
 import type {Campaign} from "@/lib/core/types";
@@ -65,7 +65,7 @@ function MissionsBand({list, partners, nowSec}: {list: Campaign[]; partners: Par
             {open > 0 ? M.title(open) : M.titleNone}
           </h2>
           <p className="mt-4 text-[15px] leading-relaxed font-medium whitespace-pre-line text-fg/75 md:text-[16px]">{M.lead}</p>
-          <Link href={MISSIONS_HREF} className="mt-5 inline-flex rounded-full bg-fg px-6 py-3 text-[15px] font-bold text-ink transition-opacity hover:opacity-85">
+          <Link href="/campaigns" className="mt-5 inline-flex rounded-full bg-fg px-6 py-3 text-[15px] font-bold text-ink transition-opacity hover:opacity-85">
             {M.cta} →
           </Link>
         </div>

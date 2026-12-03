@@ -18,7 +18,6 @@ const NAV = [
   {href: "/influencer", key: "creator"},
   {href: "/brand", key: "advertiser"},
   {href: "/campaigns", key: "campaigns"},
-  {href: "/intro-video", key: "introVideo"},
 ] as const;
 
 export function Logo({className}: {className?: string}) {
