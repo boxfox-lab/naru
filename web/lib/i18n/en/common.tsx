@@ -26,6 +26,7 @@ export const common: typeof Ko = {
   nav: {
     creator: "Creators",
     advertiser: "Advertisers",
+    campaigns: "Campaigns",
     introVideo: "Intro video",
   },
   /* 한글 워드마크는 번역하지 않는다 — 로고의 일부다 */

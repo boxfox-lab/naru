@@ -16,17 +16,17 @@ const KST = "Asia/Seoul";
 /** 큰 수 줄여 쓰기 — ko 는 만 단위라 백만 이상이면 소수를 버린다 ("9188.6만" → "9189만"), en 은 소수 한 자리 ("91.9M") */
 export function compact(n: number, locale: Locale): string {
   const digits = locale === "ko" && n >= 1_000_000 ? 0 : 1;
-  return new Intl.NumberFormat(locale === "ko" ? "ko-KR" : "en-US", {notation: "compact", maximumFractionDigits: digits}).format(n);
+  return new Intl.NumberFormat(locale === "ko" ? "ko-KR" : "en-US", {notation: "compact", maximumFractionDigits: digits, useGrouping: true}).format(n);
 }
 const whole = (n: number) => Math.round(n).toLocaleString("en-US");
 
 /** `12월 7일` / `Dec 7` */
-function dayName(ms: number, locale: Locale): string {
+export function dayName(ms: number, locale: Locale): string {
   return new Intl.DateTimeFormat(locale === "ko" ? "ko-KR" : "en-US", {month: locale === "ko" ? "long" : "short", day: "numeric", timeZone: KST}).format(ms);
 }
 
 /** `12.07` */
-function dot(ms: number): string {
+export function dot(ms: number): string {
   const parts = new Intl.DateTimeFormat("en-US", {month: "2-digit", day: "2-digit", timeZone: KST}).formatToParts(ms);
   const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
   return `${get("month")}.${get("day")}`;

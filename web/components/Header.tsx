@@ -17,6 +17,7 @@ import {cx} from "./ui";
 const NAV = [
   {href: "/influencer", key: "creator"},
   {href: "/brand", key: "advertiser"},
+  {href: "/campaigns", key: "campaigns"},
   {href: "/intro-video", key: "introVideo"},
 ] as const;
 

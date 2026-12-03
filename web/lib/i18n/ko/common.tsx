@@ -32,6 +32,7 @@ export const common = {
   nav: {
     creator: "크리에이터",
     advertiser: "광고주",
+    campaigns: "캠페인",
     introVideo: "소개 영상",
   },
   logoSub: "나루",

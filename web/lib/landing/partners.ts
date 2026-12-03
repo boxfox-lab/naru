@@ -48,6 +48,8 @@ export interface PartnerCampaign {
   missions: number;
   /** 항목 예산 합 (토큰 단위) */
   rewards: number;
+  /** 아직 줄 수 있는 것 — 항목 예산 − 쓴 것의 합 (토큰 단위) */
+  left: number;
   seats: number;
   /** 못 셌으면 undefined */
   joined: number | undefined;
@@ -94,6 +96,7 @@ export function partnerCampaigns(list: Campaign[], nowSec = Math.floor(Date.now(
       endsAt: closes.every((v): v is number => v !== null) ? Math.max(...closes) * 1000 : campaignEnd(c),
       missions: terms.length,
       rewards: terms.reduce((n, t) => n + t.budget, 0),
+      left: terms.reduce((n, t) => n + Math.max(0, t.budget - t.spent), 0),
       seats: c.seats,
       joined: c.joined,
       unitPrice: first.unitPrice,

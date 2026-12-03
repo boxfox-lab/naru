@@ -523,7 +523,8 @@ export default function Home({initial, now}: {initial: Campaign[]; now: number})
       <Header />
       <main>
         {missions.length > 0 && <MissionsBand list={missions} partners={partners} nowSec={nowSec} />}
-        <PartnerCampaigns list={partners} allHref={MISSIONS_HREF} />
+        {/* 「전체 캠페인 보기」는 NARU + 파트너를 한 판에 모은 /campaigns 로 (Figma SECTION 13, 12-03) */}
+        <PartnerCampaigns list={partners} allHref="/campaigns" />
         {!adsEmptyButMissions && <Hero list={list} />}
         {!adsEmptyButMissions && <Campaigns list={list} />}
         <WhatItIs list={list} missions={missions} nowSec={nowSec} />
