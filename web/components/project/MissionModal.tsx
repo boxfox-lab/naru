@@ -4,6 +4,7 @@ import {cx} from "@/components/ui";
 import {isV2} from "@/lib/chain";
 import {chainAddressUrl, evmChain} from "@/lib/chain/evmChains";
 import {ensureWalletProvider} from "@/lib/chain/walletConnect";
+import {chainText} from "@/lib/core/partnerPages";
 import {dailyKey, draftTextIndex, draftTexts, enforcedRules, engageTarget, missionTitle, missionWindow, replyTarget, tweetDraft} from "@/lib/core/mission";
 import {campaignEnd} from "@/lib/core/seasonStats";
 import {submissionMessage, type SubmissionRow} from "@/lib/core/submission";
@@ -261,7 +262,7 @@ export function MissionModal({mission: ref, viewer, next}: {mission: MissionRef;
   const state = missionState(ref, st, viewer.xHandle);
   const mine = st?.session ? st.campaigns?.[campaign.onchainId!] : undefined;
   const {num, unit} = splitAmount(term.unitPrice, ref);
-  const name = mission.template === "referral" && campaign.terms[mission.params.source as number]?.mission?.template === "keep_post" ? P.referralKeep.title : (missionTitle(mission) ?? P.template[mission.template]);
+  const name = mission.template === "referral" && campaign.terms[mission.params.source as number]?.mission?.template === "keep_post" ? P.referralKeep.title : (missionTitle(mission, locale) ?? P.template[mission.template]);
   const season = seasonLabel(campaign, viewer.projectName, locale, P.page.seasonLabel);
   const done = state.kind === "done";
 
@@ -504,6 +505,7 @@ function DoneBody({mission: ref, viewer, next}: {mission: MissionRef; viewer: Vi
 
 function NextMission({mission: ref, viewer}: {mission: MissionRef; viewer: Viewer}) {
   const P = useT().project;
+  const locale = useLocale();
   const {num} = splitAmount(ref.term.unitPrice, ref);
   return (
     <button onClick={() => viewer.open(missionKey(ref))} className="flex w-full items-center gap-3 rounded-[18px] bg-surface-2 px-4 py-3 text-left hover:bg-fg/8">
@@ -511,7 +513,7 @@ function NextMission({mission: ref, viewer}: {mission: MissionRef; viewer: Viewe
       <span className="min-w-0 flex-1">
         <span className="block text-[12px] text-dim">{P.modal.next}</span>
         <span className="block truncate text-[14px] font-bold text-fg">
-          {missionTitle(ref.term.mission!) ?? P.template[ref.term.mission!.template]} · +{num}
+          {missionTitle(ref.term.mission!, locale) ?? P.template[ref.term.mission!.template]} · +{num}
         </span>
       </span>
       <Glyph name="chevron" className="text-dim" />
@@ -583,7 +585,7 @@ function TopicSection({mission}: {mission: Mission}) {
   if (!topic && closes === null) return null;
   return (
     <Section title={M.topicTitle}>
-      {topic ? <p className="text-[15px] font-bold leading-relaxed text-fg">{topic}</p> : null}
+      {topic ? <p className="text-[15px] font-bold leading-relaxed text-fg">{chainText(topic, locale)}</p> : null}
       {closes !== null ? (
         <p suppressHydrationWarning className="mt-1.5 text-[13px] text-muted">
           {M.closesLead(kstClosesLabel(closes, locale))}

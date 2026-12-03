@@ -10,6 +10,8 @@
  * `lib/server/project.ts` 에 있다.
  */
 
+import {PARTNER_PAGES} from "./partnerPages";
+
 export interface ProjectLinks {
   /** ⚠️ 링크로 쓰기 전에 `safeHttpUrl` 을 통과시킨다 — 소유자가 적은 문자열이다 */
   site?: string;
@@ -85,6 +87,8 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   /* 우리 · 체인 이름과 헷갈리는 것 — 사칭 자리를 남기지 않는다 */
   "naru", "narupay", "naru-official", "naru-pay", "giwa", "upbit",
   "favicon.ico", "robots.txt", "sitemap.xml",
+  /* 체인 레코드 없이 화면만 나눈 파트너 페이지 — 남이 같은 slug 를 등록하면 그 파트너 미션이 어디에도 안 선다 */
+  ...PARTNER_PAGES.map((p) => p.slug),
 ]);
 
 /**

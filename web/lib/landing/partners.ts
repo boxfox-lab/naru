@@ -2,13 +2,14 @@ import {isRetiredTerm} from "@/lib/chain";
 import {missionPhase, missionWindow} from "@/lib/core/mission";
 import {campaignEnd} from "@/lib/core/seasonStats";
 import type {Campaign} from "@/lib/core/types";
+import {pageShowsTerm, partnerPage} from "@/lib/core/partnerPages";
 import {MISSIONS_HREF} from "./campaigns";
 
 /**
  * 메인에 세우는 파트너 캠페인 (Figma rRQvOFm2bxZYIk7uQwTa7v · SECTION 12, 2026-12-03).
  *
- * 파트너 캠페인도 NARU 지갑이 예치해서 파트너별 프로젝트 페이지가 없다. 그래서 어느 캠페인이
- * 어느 파트너 것인지는 여기 적고, 카드는 허브(`/naru`)의 그 캠페인 자리(`#c<번호>`)로 보낸다.
+ * 파트너 캠페인도 NARU 지갑이 예치해서 체인에는 파트너별 프로젝트 레코드가 없다. 어느 캠페인이 어느 파트너 것인지는
+ * 여기 적고, 카드는 그 파트너 페이지(`/<key>` — `lib/core/partnerPages.ts`, 12-03)로 보낸다.
  * 숫자는 전부 체인 값이다 — 여기서는 캠페인 번호와 이름 · 로고만 정한다.
  *
  * 로고는 각 팀 X 프로필 이미지다(`public/partners/`). Mergit 은 사용 허락을 받았다(12-02).
@@ -21,15 +22,15 @@ export interface PartnerSpec {
   logo: string;
   /** 메인 카드에 세울 캠페인. 없으면 로고 줄에만 선다 */
   campaign?: number;
-  /** 캠페인 안에서 이 파트너 항목만 셀 때 — 미션 제목 앞부분 (NARU 데일리 안의 Mergit 바운티) */
-  termTitlePrefix?: string;
+  /** 한 항목짜리 카드(1회 보상 · 남은 건수)로 그린다 — NARU 데일리 안의 Mergit 바운티 */
+  item?: true;
 }
 
 /** 순서가 카드 순서다. 첫 카드가 큰 카드 */
 export const PARTNERS: readonly PartnerSpec[] = [
   {key: "vorda", name: "Vorda", logo: "/partners/vorda.png", campaign: 1_000_028},
   {key: "hodlerstation", name: "HodlerStation", logo: "/partners/hodlerstation.png", campaign: 1_000_026},
-  {key: "mergit", name: "Mergit", logo: "/partners/mergit.png", campaign: 1_000_025, termTitlePrefix: "Mergit"},
+  {key: "mergit", name: "Mergit", logo: "/partners/mergit.png", campaign: 1_000_025, item: true},
   {key: "ammora", name: "Ammora", logo: "/partners/ammora.png"},
 ];
 
@@ -67,9 +68,11 @@ export function partnerCampaigns(list: Campaign[], nowSec = Math.floor(Date.now(
     if (spec.campaign === undefined) continue;
     const c = list.find((x) => x.onchainId === spec.campaign);
     if (!c) continue;
+    const page = partnerPage(spec.key);
     const alive = c.terms.filter((t, i) => {
       if (!t.mission || isRetiredTerm(spec.campaign!, i)) return false;
-      if (spec.termTitlePrefix && !String(t.mission.params.title ?? "").startsWith(spec.termTitlePrefix)) return false;
+      /* 캠페인 안의 어느 항목이 이 파트너 것인지는 파트너 페이지 정의 하나로 정한다 — 카드 숫자와 도착 페이지가 어긋나지 않게 */
+      if (page && !pageShowsTerm(page, spec.campaign!, i)) return false;
       /* 다 지급한 항목은 /naru 에서 "소진" 이다 — 메인에 진행 중으로 세우지 않는다 */
       if (t.budget - t.spent < t.unitPrice) return false;
       return missionPhase(t.mission, nowSec) !== "ended";
@@ -85,7 +88,7 @@ export function partnerCampaigns(list: Campaign[], nowSec = Math.floor(Date.now(
     const first = terms[0];
     out.push({
       spec,
-      href: `${MISSIONS_HREF}#c${c.onchainId}`,
+      href: partnerPage(spec.key) ? `/${spec.key}` : `${MISSIONS_HREF}#c${c.onchainId}`,
       phase: open ? "open" : "scheduled",
       opensAt: opens.length > 0 ? Math.min(...opens) : null,
       endsAt: closes.every((v): v is number => v !== null) ? Math.max(...closes) * 1000 : campaignEnd(c),

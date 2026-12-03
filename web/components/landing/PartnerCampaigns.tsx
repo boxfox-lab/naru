@@ -220,7 +220,7 @@ export default function PartnerCampaigns({list, allHref}: {list: PartnerCampaign
    * 카드 모양은 자리가 아니라 캠페인 종류로 고른다. 다른 캠페인 안의 한 항목(Mergit — NARU 데일리 안)은
    * 참여 인원이 그 캠페인 전체 수라 흰 카드(1회 보상)로만 그린다. 큰 카드는 통째로 파트너 것인 캠페인 중 첫 번째
    */
-  const isItem = (p: PartnerCampaign) => p.spec.termTitlePrefix !== undefined;
+  const isItem = (p: PartnerCampaign) => p.spec.item === true;
   const first = list.find((p) => !isItem(p)) ?? null;
   const side = list.filter((p) => p !== first).slice(0, 2);
 

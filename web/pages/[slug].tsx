@@ -16,6 +16,7 @@ import {readMissionStatus, readSession, type MissionStatusResponse} from "@/remo
 import {daysLeft} from "@/lib/landing/campaigns";
 import {slugProblem, type Project} from "@/lib/core/project";
 import {missionTitle, missionWindow} from "@/lib/core/mission";
+import {chainText, partnerPage, partnerPageOf, projectAbout} from "@/lib/core/partnerPages";
 import {amountText, resolveToken} from "@/lib/core/tokens";
 import type {Campaign} from "@/lib/core/types";
 import {isRetiredTerm} from "@/lib/chain";
@@ -122,10 +123,15 @@ export default function ProjectPage(props: Props) {
  */
 function ProjectHead({project, sub}: {project: Project; sub: string | null}) {
   const P = useT().project;
+  const locale = useLocale();
+  const about = projectAbout(project.slug, project.about, locale);
   const logo = safeHttpUrl(project.logo);
   const site = safeHttpUrl(project.links.site);
   const telegram = safeHttpUrl(project.links.telegram);
-  const meta: {href: string; label: string; arrow: boolean}[] = [{href: `https://x.com/i/user/${project.xAuthorId}`, label: `@${project.xHandle}`, arrow: false}];
+  const meta: {href: string; label: string; arrow: boolean}[] = [
+    /* 파트너 페이지(`lib/core/partnerPages.ts`)는 체인 레코드가 없어 불변 식별자가 없다 — 핸들 주소로 */
+    {href: project.xAuthorId ? `https://x.com/i/user/${project.xAuthorId}` : `https://x.com/${project.xHandle}`, label: `@${project.xHandle}`, arrow: false},
+  ];
   if (site) meta.push({href: site, label: new URL(site).host.replace(/^www\./, ""), arrow: true});
   if (telegram) meta.push({href: telegram, label: P.telegram, arrow: true});
   return (
@@ -154,7 +160,7 @@ function ProjectHead({project, sub}: {project: Project; sub: string | null}) {
             {sub}
           </p>
         ) : null}
-        {project.about ? <p className="mt-1.5 hidden text-[14px] text-muted sm:block">{project.about}</p> : null}
+        {about ? <p className="mt-1.5 hidden text-[14px] text-muted sm:block">{about}</p> : null}
         <p className="mt-1.5 hidden flex-wrap items-center gap-x-1.5 text-[13px] text-muted sm:flex">
           {meta.map((m, i) => (
             <span key={m.href} className="inline-flex items-center gap-1.5">
@@ -196,6 +202,7 @@ function ProjectBody({
   partners: PartnerMissions[];
 }) {
   const P = useT().project;
+  const locale = useLocale();
   const router = useRouter();
   const slug = project.slug;
   const [status, setStatus] = useState<MissionStatusResponse | null>(null);
@@ -208,13 +215,33 @@ function ProjectBody({
   const ids = open.filter((c) => c.terms.some((t) => t.mission)).map((c) => c.onchainId!);
   const idsKey = ids.join(",");
 
+  /* 파트너 페이지로 나눈 미션의 옛 주소(`/naru?m=1000026-1`)는 그 파트너 페이지의 같은 미션으로 보낸다. 다른 쿼리(ref 등)는 그대로 */
+  useEffect(() => {
+    if (!router.isReady || slug !== HUB_SLUG) return;
+    const m = typeof router.query.m === "string" ? /^(\d+)-(\d+)$/.exec(router.query.m) : null;
+    const page = m ? partnerPageOf(Number(m[1]), Number(m[2])) : undefined;
+    if (!page) return;
+    const {slug: _slug, ...query} = router.query;
+    void router.replace({pathname: `/${page.slug}`, query}, undefined, {scroll: false});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.isReady, router.query.m, slug]);
+
   useEffect(() => {
     if (!router.isReady) return;
     const key = `naru:ref:${slug}`;
     const ref = typeof router.query.ref === "string" ? router.query.ref.replace(/^@/, "") : "";
     try {
       if (HANDLE.test(ref)) sessionStorage.setItem(key, ref);
-      const saved = sessionStorage.getItem(key);
+      let saved = sessionStorage.getItem(key);
+      /*
+       * 파트너 페이지로 나눈 미션(`lib/core/partnerPages.ts`)의 옛 초대 링크는 `/naru?ref=` 다 — 파트너 페이지만 거기서 받은 초대를
+       * 이어받는다. 자기 자리에 옮겨 둬야 지갑 앱으로 넘길 때(`WalletSheet` linkWithInvite)도 남는다
+       */
+      const hubRef = !saved && partnerPage(slug) ? sessionStorage.getItem(`naru:ref:${HUB_SLUG}`) : null;
+      if (hubRef && HANDLE.test(hubRef)) {
+        sessionStorage.setItem(key, hubRef);
+        saved = hubRef;
+      }
       setInviter(saved && HANDLE.test(saved) ? saved : null);
     } catch {
       setInviter(HANDLE.test(ref) ? ref : null);
@@ -359,7 +386,7 @@ function ProjectBody({
                 <ul className="mt-3 space-y-2">
                   {past.map((c) => (
                     <li key={c.id} className="text-[13px] text-dim">
-                      {c.title}
+                      {chainText(c.title, locale)}
                     </li>
                   ))}
                 </ul>
@@ -537,11 +564,11 @@ function MissionCard({mission: ref, state, viewer}: {mission: MissionRef; state:
   const mission = ref.term.mission!;
   const keepReferral = mission.template === "referral" && ref.campaign.terms[mission.params.source as number]?.mission?.template === "keep_post";
   const {num, unit} = splitAmount(ref.term.unitPrice, ref);
-  const name = keepReferral ? P.referralKeep.title : (missionTitle(mission) ?? P.template[mission.template]);
+  const locale = useLocale();
+  const name = keepReferral ? P.referralKeep.title : (missionTitle(mission, locale) ?? P.template[mission.template]);
   const per = mission.template === "referral" ? ` ${P.page.perFriend}` : mission.template === "daily_checkin" ? ` ${P.page.perDay}` : "";
   const off = state.kind === "locked" || state.kind === "exhausted";
   const closes = missionWindow(mission).closesAt;
-  const locale = useLocale();
 
   return (
     <li>
@@ -580,6 +607,7 @@ function MissionCard({mission: ref, state, viewer}: {mission: MissionRef; state:
 function ClosedRow({mission: ref, state, viewer}: {mission: MissionRef; state: MissionState; viewer: Viewer}) {
   const P = useT().project;
   const C = P.page.chip;
+  const locale = useLocale();
   const mission = ref.term.mission!;
   const keepReferral = mission.template === "referral" && ref.campaign.terms[mission.params.source as number]?.mission?.template === "keep_post";
   const {num} = splitAmount(ref.term.unitPrice, ref);
@@ -590,7 +618,7 @@ function ClosedRow({mission: ref, state, viewer}: {mission: MissionRef; state: M
         <span className={cx(off && "opacity-50")}>
           <MissionIcon template={mission.template} />
         </span>
-        <span className={cx("min-w-0 flex-1 truncate text-[14px] font-bold", off ? "text-dim" : "text-fg")}>{keepReferral ? P.referralKeep.title : (missionTitle(mission) ?? P.template[mission.template])}</span>
+        <span className={cx("min-w-0 flex-1 truncate text-[14px] font-bold", off ? "text-dim" : "text-fg")}>{keepReferral ? P.referralKeep.title : (missionTitle(mission, locale) ?? P.template[mission.template])}</span>
         {state.kind === "done" ? (
           <span className="a-tag a-tag-ok"><Dot />{C.accrued}</span>
         ) : state.kind === "wait" ? (
@@ -608,6 +636,7 @@ function ClosedRow({mission: ref, state, viewer}: {mission: MissionRef; state: M
 /** 파트너 대시보드로 보내는 줄 — 허브(`/naru`)에만 (MISSIONS.md §개편 · 파트너) */
 function PartnerMissionList({list}: {list: PartnerMissions[]}) {
   const P = useT().project;
+  const locale = useLocale();
   return (
     <section className="mt-12">
       <h2 className="text-[17px] font-extrabold tracking-[-0.02em] text-fg">{P.page.partners.title}</h2>
@@ -620,7 +649,7 @@ function PartnerMissionList({list}: {list: PartnerMissions[]}) {
               <Link href={`/${p.slug}`} className="group flex items-center gap-3 py-4">
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[14px] font-bold text-fg">{p.name}</span>
-                  {p.about ? <span className="mt-0.5 block truncate text-[12px] text-muted">{p.about}</span> : null}
+                  {p.about ? <span className="mt-0.5 block truncate text-[12px] text-muted">{projectAbout(p.slug, p.about, locale)}</span> : null}
                   <span suppressHydrationWarning className="tnum mt-0.5 block text-[12px] text-dim">
                     {P.page.partners.missions(p.missions)} · {P.deadline(days)}
                   </span>

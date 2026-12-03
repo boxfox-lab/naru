@@ -1,3 +1,4 @@
+import {chainText} from "./partnerPages";
 import {keccak256, toHex} from "viem";
 import {evmChain} from "../chain/evmChains";
 import type {Mission, MissionTemplateId, Term} from "./types";
@@ -238,9 +239,11 @@ export const TITLE_MAX = 40;
 export const TITLE_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "onchain_tx", "quiz"];
 
 /** 미션이 스스로 단 이름. 없으면 null — 화면은 템플릿 이름(`t.project.template`)을 쓴다 */
-export function missionTitle(m: Pick<Mission, "template" | "params">): string | null {
+/** `locale` 을 주면 체인에 한 언어로만 적힌 제목을 그 언어로 바꾼다 (`chainText`) */
+export function missionTitle(m: Pick<Mission, "template" | "params">, locale?: string): string | null {
   const title = m.params?.title;
-  return TITLE_TEMPLATES.includes(m.template) && typeof title === "string" && title.trim() ? title.trim() : null;
+  if (!TITLE_TEMPLATES.includes(m.template) || typeof title !== "string" || !title.trim()) return null;
+  return locale ? chainText(title.trim(), locale) : title.trim();
 }
 
 /**

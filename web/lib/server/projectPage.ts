@@ -1,6 +1,7 @@
 import {rawToTokenUnits, readAllPaid, type PaidEvent} from "@/lib/chain/onchain";
 import {fetchAllEarned, INDEXER_ENABLED} from "./indexer";
-import {RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
+import {isRetiredTerm, RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
+import {PARTNER_PAGES, pageShowsTerm, partnerPage, partnerPageOf, type PartnerPageSpec} from "@/lib/core/partnerPages";
 import {isProjectBrand, type Project} from "@/lib/core/project";
 import type {Campaign} from "@/lib/core/types";
 import {loadChainCampaigns, toCampaigns} from "./campaignCache";
@@ -82,10 +83,13 @@ export type ProjectPageResult = {status: "ok"; data: ProjectPageData} | {status:
 export async function loadProjectPage(slug: string): Promise<ProjectPageResult> {
   const read = await readProjects({allowStale: true});
   if (read.status !== "ok") return {status: "unreadable"};
-  const project = read.projects.get(slug);
-  if (!project) return {status: "not_found"};
+  const scope = scopeFor(slug, read.projects);
+  if (!scope) return {status: "not_found"};
+  const {project} = scope;
 
-  const mine = await projectCampaigns(project);
+  /* 순위는 체인 그대로 센다(`rankCampaigns`). 미션 목록은 다른 페이지로 나간 항목을 가린 모양으로 */
+  const ranked = await scope.rankCampaigns();
+  const mine = ranked.map(scope.show).filter((c): c is Campaign => c !== null);
   const byNewest = (a: Campaign, b: Campaign) => (b.onchainId ?? 0) - (a.onchainId ?? 0);
   /* 내린 캠페인(v2 로 옮긴 시즌)은 "지금 할 수 있는 미션" 에서 뺀다. 순위표에는 받은 만큼 그대로 남는다 */
   const retired = isRetired;
@@ -112,17 +116,17 @@ export async function loadProjectPage(slug: string): Promise<ProjectPageResult> 
    */
   try {
     if (INDEXER_ENABLED) {
-      leaderboards = await rank(mine);
+      leaderboards = await rank(ranked, scope.countsPaid);
     } else {
-      const ranked = rank(mine);
+      const ranking = rank(ranked, scope.countsPaid);
       const result = await Promise.race([
-        ranked,
+        ranking,
         new Promise<null>((resolve) => setTimeout(() => resolve(null), 8_000)),
       ]);
       if (result) leaderboards = result;
       else {
         rankUnreadable = true;
-        ranked.catch((err) => console.error("[projectPage] 순위 읽기 실패(RPC)", err));
+        ranking.catch((err) => console.error("[projectPage] 순위 읽기 실패(RPC)", err));
       }
     }
   } catch (err) {
@@ -156,6 +160,18 @@ async function partnerMissions(projects: Map<string, Project>, hubOwner: string)
         endsAt: Math.max(...open.map(campaignEnd)),
       });
     }
+    /* 체인은 NARU 캠페인이지만 파트너 페이지로 나눠 세운 것 (`lib/core/partnerPages.ts`) */
+    const now = Date.now() / 1000;
+    for (const spec of PARTNER_PAGES) {
+      if (out.some((o) => o.slug === spec.slug)) continue;
+      const open = all.filter((c) => c.onchainId !== undefined && spec.campaigns.some((x) => x.id === c.onchainId));
+      const missions = open.reduce(
+        (n, c) => n + c.terms.filter((t, i) => t.mission && pageShowsTerm(spec, c.onchainId!, i) && !isRetiredTerm(c.onchainId!, i) && missionPhase(t.mission, now) === "open").length,
+        0,
+      );
+      if (missions === 0) continue;
+      out.push({slug: spec.slug, name: spec.name, about: spec.about.ko, logo: spec.logo, xHandle: spec.xHandle, missions, endsAt: Math.max(...open.map(campaignEnd))});
+    }
     return out.sort((a, b) => b.missions - a.missions || a.name.localeCompare(b.name));
   } catch (err) {
     console.error("[projectPage] 파트너 미션 읽기 실패", err);
@@ -185,6 +201,79 @@ async function projectCampaigns(project: Project): Promise<Campaign[]> {
   return toCampaigns(await loadChainCampaigns()).filter(
     (c) => isProjectBrand(project, c.brandAddress) && !c.foreignAttestor && !c.metaMissing,
   );
+}
+
+/**
+ * 페이지 하나가 무엇을 세우나 — 체인 레코드의 프로젝트이거나, 체인은 NARU 캠페인인데 화면만 나눈 파트너 페이지
+ * (`lib/core/partnerPages.ts`). 같은 slug 의 레코드가 있으면 레코드가 이긴다.
+ */
+interface PageScope {
+  project: Project;
+  /** 순위표가 세는 캠페인 — 체인 그대로 */
+  rankCampaigns: () => Promise<Campaign[]>;
+  /** 순위표가 세는 지급. 레코드 프로젝트는 전부(`/naru` 순위를 흔들지 않는다), 파트너 페이지는 그 항목만 */
+  countsPaid: (p: {campaignId: number; termId: number}) => boolean;
+  /** 미션 목록에 세울 모양 — 다른 페이지에 서는 항목은 가린다. 통째로 다른 페이지 것이면 null */
+  show: (c: Campaign) => Campaign | null;
+}
+
+const NO_OWNER = "0x0000000000000000000000000000000000000000";
+/** NARU 의 광고주 주소들 — 소유 지갑(프로젝트 지갑) + 예전 광고주(`projectBrands`) */
+const NARU_BRAND = {slug: HUB_SLUG, owner: "0x27369b9f11645107a656681b0e2af0031541cd7d"};
+const SITE = "https://narupay.com";
+
+function scopeFor(slug: string, projects: Map<string, Project>): PageScope | null {
+  /* 파트너 slug 는 예약어라(`RESERVED_SLUGS`) API 로는 레코드가 안 생긴다. 운영 도구로 생겨도 이 정의가 먼저다 */
+  const spec = partnerPage(slug);
+  if (spec) return partnerScope(spec);
+  const record = projects.get(slug);
+  if (record) {
+    return {
+      project: record,
+      rankCampaigns: () => projectCampaigns(record),
+      countsPaid: () => true,
+      show: (c) => (c.onchainId === undefined ? c : maskTerms(c, (termId) => !partnerPageOf(c.onchainId!, termId))),
+    };
+  }
+  return null;
+}
+
+function partnerScope(spec: PartnerPageSpec): PageScope {
+  const ids = new Set(spec.campaigns.map((c) => c.id));
+  const project: Project = {
+    v: 1,
+    slug: spec.slug,
+    name: spec.name,
+    about: spec.about.ko,
+    logo: `${SITE}${spec.logo}`,
+    links: {...(spec.site ? {site: spec.site} : {}), ...(spec.telegram ? {telegram: spec.telegram} : {})},
+    xHandle: spec.xHandle,
+    /* 체인 레코드가 없다 — 화면은 핸들 주소로 잇는다. 소유 지갑도 없어서 편집 모드가 안 열린다 */
+    xAuthorId: "",
+    owner: NO_OWNER,
+    uid: "",
+    updatedAt: 0,
+  };
+  return {
+    project,
+    rankCampaigns: async () =>
+      toCampaigns(await loadChainCampaigns()).filter(
+        /* NARU 가 예치한 것만 — 번호를 잘못 적어도 남의 캠페인이 NARU 이름의 파트너 페이지에 서지 않게 */
+        (c) => c.onchainId !== undefined && ids.has(c.onchainId) && isProjectBrand(NARU_BRAND, c.brandAddress) && !c.foreignAttestor && !c.metaMissing,
+      ),
+    countsPaid: (p) => pageShowsTerm(spec, p.campaignId, p.termId),
+    show: (c) => (c.onchainId === undefined ? null : maskTerms(c, (termId) => pageShowsTerm(spec, c.onchainId!, termId))),
+  };
+}
+
+/**
+ * 이 페이지에 안 서는 항목을 가린다. 항목 번호는 체인의 것이라 지우지 않고 미션을 비운다 — 목록 · 개수에서 빠지고,
+ * 예산은 쓴 만큼으로 맞춰 "남은 NPT" 에서도 빠진다. 서는 항목이 하나도 없으면 null
+ */
+function maskTerms(c: Campaign, keep: (termId: number) => boolean): Campaign | null {
+  if (c.terms.every((_, i) => keep(i))) return c;
+  if (!c.terms.some((t, i) => keep(i) && t.mission)) return c.terms.some((t) => t.mission) ? null : c;
+  return {...c, terms: c.terms.map((t, i) => (keep(i) ? t : {...t, mission: undefined, budget: t.spent}))};
 }
 
 export interface MyRank extends Standing {
@@ -231,11 +320,11 @@ async function fullBoards(slug: string): Promise<FullBoards | null> {
   const hit = boardMemo.get(slug);
   if (hit && Date.now() - hit.at < BOARD_TTL) return hit.full;
   const read = await readProjects({allowStale: true});
-  const project = read.status === "ok" ? read.projects.get(slug) : undefined;
+  const scope = read.status === "ok" ? scopeFor(slug, read.projects) : null;
   /* 못 읽은 것은 들고 있지 않는다 — 한 번 실패가 30초 동안 "순위 없음" 으로 굳는다 (실배포에서 봤다) */
-  if (!project) return null;
-  const campaigns = await projectCampaigns(project);
-  const paid = await fetchAllEarned();
+  if (!scope) return null;
+  const campaigns = await scope.rankCampaigns();
+  const paid = (await fetchAllEarned()).filter(scope.countsPaid);
   const full = {
     boards: buildLeaderboards(campaigns, paid, new Map(), Infinity, weekStartBlock(Date.now())),
     members: buildMemberNumbers(campaigns, paid),
@@ -263,13 +352,13 @@ export function buildMemberNumbers(
   return new Map([...perToken.entries()].map(([token, events]) => [token, memberNumbers(events)]));
 }
 
-async function rank(campaigns: Campaign[]): Promise<Leaderboard[]> {
+async function rank(campaigns: Campaign[], counts: PageScope["countsPaid"]): Promise<Leaderboard[]> {
   /*
    * 색인 서버가 설정돼 있으면 거기서 읽는다. **실패하면 RPC 로 되돌아가지 않는다** —
    * 되돌아가면 쿼터에 걸려 어차피 안 되고, 그 사이 페이지가 붙잡힌다. 던져서
    * "순위를 못 읽음" 으로 그리는 쪽이 맞다 (`INDEXER_URL` 을 비우면 RPC 로 간다).
    */
-  const paid = INDEXER_ENABLED ? await fetchAllEarned() : await readAllPaid();
+  const paid = (INDEXER_ENABLED ? await fetchAllEarned() : await readAllPaid()).filter(counts);
   const handles = new Map<string, string>();
   for (const id of await identitiesForDisplay()) {
     if (id.platform.toLowerCase() === "x") handles.set(id.address.toLowerCase(), id.handle);
