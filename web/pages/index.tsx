@@ -3,7 +3,7 @@ import Link from "next/link";
 import Header from "@/components/Header";
 import CampaignGrid from "@/components/landing/CampaignGrid";
 import HowItWorks from "@/components/landing/HowItWorks";
-import PartnerCampaigns from "@/components/landing/PartnerCampaigns";
+import PartnerCampaigns, {compact} from "@/components/landing/PartnerCampaigns";
 import {Footer, H2 as BaseH2, Section, type H2Props} from "@/components/landing/Page";
 import {Button, cx} from "@/components/ui";
 import {GIWA_SEPOLIA} from "@/lib/chain";
@@ -385,7 +385,7 @@ function WhatItIs({list, missions, nowSec}: {list: Campaign[]; missions: Campaig
                 <>
                   <p className="mt-3 text-[12px] text-dim">{t.landing.home.what.vaultEscrow}</p>
                   <p className="tnum display mt-1 text-[19px] font-extrabold text-fg">
-                    {new Intl.NumberFormat(locale === "ko" ? "ko-KR" : "en-US", {notation: "compact", maximumFractionDigits: 2}).format(escrow)} NPT
+                    {compact(escrow, locale)} NPT
                   </p>
                 </>
               ) : null}

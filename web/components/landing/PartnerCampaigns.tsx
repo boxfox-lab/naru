@@ -13,8 +13,10 @@ import {useLocale, useT, type Locale} from "@/lib/i18n";
 
 const KST = "Asia/Seoul";
 
-function compact(n: number, locale: Locale): string {
-  return new Intl.NumberFormat(locale === "ko" ? "ko-KR" : "en-US", {notation: "compact", maximumFractionDigits: 1}).format(n);
+/** 큰 수 줄여 쓰기 — ko 는 만 단위라 백만 이상이면 소수를 버린다 ("9188.6만" → "9189만"), en 은 소수 한 자리 ("91.9M") */
+export function compact(n: number, locale: Locale): string {
+  const digits = locale === "ko" && n >= 1_000_000 ? 0 : 1;
+  return new Intl.NumberFormat(locale === "ko" ? "ko-KR" : "en-US", {notation: "compact", maximumFractionDigits: digits}).format(n);
 }
 const whole = (n: number) => Math.round(n).toLocaleString("en-US");
 
