@@ -437,8 +437,9 @@ function MissionSection({c, refs, states, viewer, named}: {c: Campaign; refs: Mi
   const settled = refs.filter((r) => isSettled(stateOf(r)));
   const earned = refs.filter((r) => earnedUnits(r, viewer.status) > 0).length;
 
+  /* 메인의 파트너 카드가 `/naru#c<번호>` 로 이 자리에 보낸다 */
   return (
-    <section className="mt-9">
+    <section id={c.onchainId !== undefined ? `c${c.onchainId}` : undefined} className="mt-9 scroll-mt-24">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-[18px] font-bold tracking-[-0.01em] text-fg">{named && sectionName ? P.page.namedOpen(sectionName) : P.openTitle}</h2>
         <div className="hidden gap-2 sm:flex">

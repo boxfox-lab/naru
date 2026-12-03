@@ -1,0 +1,104 @@
+import {isRetiredTerm} from "@/lib/chain";
+import {missionPhase, missionWindow} from "@/lib/core/mission";
+import {campaignEnd} from "@/lib/core/seasonStats";
+import type {Campaign} from "@/lib/core/types";
+import {MISSIONS_HREF} from "./campaigns";
+
+/**
+ * 메인에 세우는 파트너 캠페인 (Figma rRQvOFm2bxZYIk7uQwTa7v · SECTION 12, 2026-12-03).
+ *
+ * 파트너 캠페인도 NARU 지갑이 예치해서 파트너별 프로젝트 페이지가 없다. 그래서 어느 캠페인이
+ * 어느 파트너 것인지는 여기 적고, 카드는 허브(`/naru`)의 그 캠페인 자리(`#c<번호>`)로 보낸다.
+ * 숫자는 전부 체인 값이다 — 여기서는 캠페인 번호와 이름 · 로고만 정한다.
+ *
+ * 로고는 각 팀 X 프로필 이미지다(`public/partners/`). Mergit 은 사용 허락을 받았다(12-02).
+ */
+export type PartnerKey = "vorda" | "hodlerstation" | "mergit" | "ammora";
+
+export interface PartnerSpec {
+  key: PartnerKey;
+  name: string;
+  logo: string;
+  /** 메인 카드에 세울 캠페인. 없으면 로고 줄에만 선다 */
+  campaign?: number;
+  /** 캠페인 안에서 이 파트너 항목만 셀 때 — 미션 제목 앞부분 (NARU 데일리 안의 Mergit 바운티) */
+  termTitlePrefix?: string;
+}
+
+/** 순서가 카드 순서다. 첫 카드가 큰 카드 */
+export const PARTNERS: readonly PartnerSpec[] = [
+  {key: "vorda", name: "Vorda", logo: "/partners/vorda.png", campaign: 1_000_028},
+  {key: "hodlerstation", name: "HodlerStation", logo: "/partners/hodlerstation.png", campaign: 1_000_026},
+  {key: "mergit", name: "Mergit", logo: "/partners/mergit.png", campaign: 1_000_025, termTitlePrefix: "Mergit"},
+  {key: "ammora", name: "Ammora", logo: "/partners/ammora.png"},
+];
+
+export const GIWA_LOGO = "/partners/giwa.png";
+
+export interface PartnerCampaign {
+  spec: PartnerSpec;
+  href: string;
+  /** 하나라도 열려 있으면 open, 전부 공개 전이면 scheduled */
+  phase: "open" | "scheduled";
+  /** 가장 이른 공개 시각(초). 공개 시각이 없는 항목만 있으면 null */
+  opensAt: number | null;
+  /** 끝나는 시각(ms) — 항목 마감이 모두 있으면 그중 가장 늦은 것, 아니면 캠페인 마감 */
+  endsAt: number;
+  missions: number;
+  /** 항목 예산 합 (토큰 단위) */
+  rewards: number;
+  seats: number;
+  /** 못 셌으면 undefined */
+  joined: number | undefined;
+  /** 첫 항목의 1회 보상 · 남은 건수 · 1인 횟수 — 한 항목짜리 카드(Mergit)가 쓴다 */
+  unitPrice: number;
+  units: number;
+  perPerson: number;
+  token: string;
+}
+
+/**
+ * 진행 중이거나 공개 전인 파트너 캠페인. `list` 는 예치가 끝난 미션 캠페인이다(`liveMissionCampaigns`).
+ * 내린 항목 · 끝난 항목은 세지 않는다. 셀 항목이 없으면 그 파트너는 빠진다
+ */
+export function partnerCampaigns(list: Campaign[], nowSec = Math.floor(Date.now() / 1000)): PartnerCampaign[] {
+  const out: PartnerCampaign[] = [];
+  for (const spec of PARTNERS) {
+    if (spec.campaign === undefined) continue;
+    const c = list.find((x) => x.onchainId === spec.campaign);
+    if (!c) continue;
+    const alive = c.terms.filter((t, i) => {
+      if (!t.mission || isRetiredTerm(spec.campaign!, i)) return false;
+      if (spec.termTitlePrefix && !String(t.mission.params.title ?? "").startsWith(spec.termTitlePrefix)) return false;
+      /* 다 지급한 항목은 /naru 에서 "소진" 이다 — 메인에 진행 중으로 세우지 않는다 */
+      if (t.budget - t.spent < t.unitPrice) return false;
+      return missionPhase(t.mission, nowSec) !== "ended";
+    });
+    /* 열린 항목이 있으면 그것만 센다(나중에 열릴 주간 항목은 /naru 에도 아직 없다). 전부 공개 전일 때만 공개 전 항목을 센다 */
+    const openTerms = alive.filter((t) => missionPhase(t.mission!, nowSec) === "open");
+    const open = openTerms.length > 0;
+    const terms = open ? openTerms : alive;
+    if (terms.length === 0) continue;
+    const windows = terms.map((t) => missionWindow(t.mission!));
+    const opens = windows.map((w) => w.opensAt).filter((v): v is number => v !== null);
+    const closes = windows.map((w) => w.closesAt);
+    const first = terms[0];
+    out.push({
+      spec,
+      href: `${MISSIONS_HREF}#c${c.onchainId}`,
+      phase: open ? "open" : "scheduled",
+      opensAt: opens.length > 0 ? Math.min(...opens) : null,
+      endsAt: closes.every((v): v is number => v !== null) ? Math.max(...closes) * 1000 : campaignEnd(c),
+      missions: terms.length,
+      rewards: terms.reduce((n, t) => n + t.budget, 0),
+      seats: c.seats,
+      joined: c.joined,
+      unitPrice: first.unitPrice,
+      /* 남은 건수 — 예산 − 쓴 것 */
+      units: terms.reduce((n, t) => n + (t.unitPrice > 0 ? Math.floor((t.budget - t.spent) / t.unitPrice) : 0), 0),
+      perPerson: first.perPerson,
+      token: c.token,
+    });
+  }
+  return out;
+}

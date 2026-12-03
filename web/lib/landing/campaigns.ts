@@ -1,4 +1,5 @@
-import {missionPhase} from "@/lib/core/mission";
+import {isRetiredTerm} from "@/lib/chain";
+import {missionPhase, referralGroup} from "@/lib/core/mission";
 import {campaignEnd} from "@/lib/core/seasonStats";
 import type {Campaign} from "@/lib/core/types";
 
@@ -43,15 +44,19 @@ export function liveMissionCampaigns(all: Campaign[]): Campaign[] {
 
 /**
  * 띠에 세울 숫자. **아직 안 열린 주간 미션은 세지 않는다** — 공개 전에는 완전히 숨긴다(2026-10-29 결정).
- * 남은 NPT 는 항목 예산 − 쓴 것의 합이다(체인 값, 토큰 단위)
+ * 내린 항목(`RETIRED_TERMS`)은 남은 NPT 에도, 열린 미션 수에도 넣지 않는다. 초대 단계들은 /naru 처럼 한 장으로 센다
+ * (`missionRefs` 와 같은 규칙). 남은 NPT 는 항목 예산 − 쓴 것의 합이다(체인 값, 토큰 단위)
  */
 export function missionStats(list: Campaign[], nowSec = Math.floor(Date.now() / 1000)): {left: number; open: number; members: number | undefined} {
   let left = 0, open = 0, members: number | undefined = 0;
   for (const c of list) {
-    for (const t of c.terms) {
+    c.terms.forEach((t, i) => {
+      if (c.onchainId !== undefined && isRetiredTerm(c.onchainId, i)) return;
       left += Math.max(0, t.budget - t.spent);
-      if (t.mission && missionPhase(t.mission, nowSec) === "open") open++;
-    }
+      if (!t.mission || missionPhase(t.mission, nowSec) !== "open") return;
+      if (t.mission.template === "referral" && referralGroup(c.terms, t.mission.params.source as number)[0] !== i) return;
+      open++;
+    });
     members = members === undefined || c.joined === undefined ? undefined : members + c.joined;
   }
   return {left, open, members};

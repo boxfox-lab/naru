@@ -1,14 +1,17 @@
+import {useEffect, useState} from "react";
 import Link from "next/link";
 import Header from "@/components/Header";
 import CampaignGrid from "@/components/landing/CampaignGrid";
 import HowItWorks from "@/components/landing/HowItWorks";
+import PartnerCampaigns from "@/components/landing/PartnerCampaigns";
 import {Footer, H2 as BaseH2, Section, type H2Props} from "@/components/landing/Page";
 import {Button, cx} from "@/components/ui";
 import {GIWA_SEPOLIA} from "@/lib/chain";
 import {liveMissionCampaigns, MISSIONS_HREF, missionStats, openCampaigns, totalLocked, totalSeats} from "@/lib/landing/campaigns";
+import {partnerCampaigns, type PartnerCampaign} from "@/lib/landing/partners";
 import {useApp, won} from "@/lib/core/store";
 import type {Campaign} from "@/lib/core/types";
-import {type Dict, useT} from "@/lib/i18n";
+import {type Dict, useLocale, useT} from "@/lib/i18n";
 
 /**
  * 메인 랜딩 — 캠페인이 주인공이다.
@@ -29,10 +32,10 @@ const H2 = (p: H2Props) => <BaseH2 size="compact" {...p} />;
  * 원화 예산 · "Content post" 카드로 그리면 NPT 가 원화로, 출석 체크가 게시물로 읽힌다(2026-11-01).
  * 숫자는 체인 값이고, 아직 안 열린 주간 미션은 세지 않는다
  */
-function MissionsBand({list}: {list: Campaign[]}) {
+function MissionsBand({list, partners, nowSec}: {list: Campaign[]; partners: PartnerCampaign[]; nowSec: number}) {
   const t = useT();
   const M = t.landing.home.missions;
-  const {left, open, members} = missionStats(list);
+  const {left, open, members} = missionStats(list, nowSec);
   const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
   const stat = (label: string, value: string) => (
     <div>
@@ -44,9 +47,24 @@ function MissionsBand({list}: {list: Campaign[]}) {
     <div className="mx-auto max-w-6xl px-6 pt-8 pb-12 md:pt-10 md:pb-16">
       <div className="plate-lime flex flex-col gap-6 p-6 md:flex-row md:items-end md:justify-between md:p-8">
         <div className="max-w-xl">
-          <p className="text-[14px] font-bold text-fg/70">● {M.kicker}</p>
-          <h2 className="display mt-2 text-[30px] leading-tight font-extrabold text-fg md:text-[40px]">{M.title}</h2>
-          <p className="mt-3 text-[15px] leading-relaxed text-fg/75 md:text-[16px]">{M.lead}</p>
+          <div className="flex flex-wrap items-center gap-3">
+            {partners.length > 0 && (
+              <span className="flex -space-x-2.5" aria-hidden>
+                {["/naru-icon-512.png", ...partners.map((p) => p.spec.logo)].map((src) => (
+                  <img key={src} src={src} alt="" width={36} height={36} className="size-9 rounded-full object-cover ring-[3px] ring-[#d6f3a8]" />
+                ))}
+              </span>
+            )}
+            <p className="inline-flex items-center gap-2 rounded-full bg-fg px-3 py-1.5 text-[12.5px] font-bold text-lime">
+              <span className="size-[7px] rounded-full bg-lime" aria-hidden />
+              {partners.length > 0 ? M.kickerPartners(partners.length) : M.kicker}
+            </p>
+          </div>
+          {/* 유저가 오는 이유는 "지금 할 게 있나" 다 — 열린 미션 수를 제목으로 (2026-12-03) */}
+          <h2 className="mt-4 text-[34px] leading-[1.08] font-black tracking-[-0.035em] whitespace-pre-line text-fg md:text-[52px]">
+            {open > 0 ? M.title(open) : M.titleNone}
+          </h2>
+          <p className="mt-4 text-[15px] leading-relaxed font-medium whitespace-pre-line text-fg/75 md:text-[16px]">{M.lead}</p>
           <Link href={MISSIONS_HREF} className="mt-5 inline-flex rounded-full bg-fg px-6 py-3 text-[15px] font-bold text-ink transition-opacity hover:opacity-85">
             {M.cta} →
           </Link>
@@ -168,7 +186,7 @@ interface Orb {
    * "word"는 워드마크 원 — 로고 이미지가 없는 브랜드에 쓴다.
    * 색을 채우지 않는다. BitBake처럼 흰 원에 이름만 얹어야 다른 원들과 한 벌로 보인다.
    * 실존 기업 로고를 광고주 자리에 두면 그 회사가 우리 고객인 것처럼 읽힌다.
-   * 여기 브랜드는 전부 우리가 지어낸 이름이다 — 실존 기업의 로고를 쓰지 않는다.
+   * 그래서 광고주 자리에는 NARU 와 실제로 함께한 파트너(캠페인 · 파트너십 발표)만 둔다 (2026-12-03).
    */
   kind: "mark" | "face" | "pixel";
   /**
@@ -196,12 +214,13 @@ const SIDES: Side[] = [
     href: "/brand",
     orbs: [
       // 가장 큰 원을 금고 쪽(오른쪽)에 붙여 시선이 가운데로 흐르게 한다
-      // 파트너 에이전시 고객사. 로고 원본은 deck/assets/logos/mono_*.png
-      {src: "/brands/eider.png", alt: "EIDER", kind: "mark", pad: 12, size: 104, x: "38%", y: "0%", delay: "0s", dur: "5.2s"},
-      {src: "/brands/dongkook.png", alt: "동국제약", kind: "mark", pad: 16, size: 76, x: "2%", y: "26%", delay: "-1.7s", dur: "6.1s"},
-      {src: "/brands/lg.png", alt: "LG전자", kind: "mark", pad: 20, size: 68, x: "62%", y: "40%", delay: "-3.4s", dur: "4.6s"},
-      {src: "/brands/k2brand.png", alt: "K2 KOREA", kind: "mark", pad: 16, size: 56, x: "24%", y: "58%", delay: "-2.2s", dur: "5.8s"},
-      {src: "/brands/dynafit.png", alt: "다이나핏", kind: "mark", pad: 18, size: 48, x: "66%", y: "76%", delay: "-4.6s", dur: "6.6s"},
+      // NARU 와 캠페인을 돌렸거나 파트너십을 발표한 팀이다 (2026-12-03. Ammora 는 발표만). 전에는 에이전시 고객사 로고(EIDER · LG전자 …)였는데,
+      // NARU 캠페인이 아니라 우리 고객처럼 읽힐 위험이 있어 바꿨다. 로고는 각 팀 X 프로필 이미지(원을 꽉 채운다)
+      {src: "/partners/vorda.png", alt: "Vorda", kind: "face", size: 104, x: "38%", y: "0%", delay: "0s", dur: "5.2s"},
+      {src: "/partners/mergit.png", alt: "Mergit", kind: "face", size: 76, x: "2%", y: "26%", delay: "-1.7s", dur: "6.1s"},
+      {src: "/partners/hodlerstation.png", alt: "HodlerStation", kind: "face", size: 68, x: "62%", y: "40%", delay: "-3.4s", dur: "4.6s"},
+      {src: "/partners/ammora.png", alt: "Ammora", kind: "face", size: 56, x: "24%", y: "58%", delay: "-2.2s", dur: "5.8s"},
+      {src: "/partners/giwa.png", alt: "GIWA", kind: "face", size: 48, x: "66%", y: "76%", delay: "-4.6s", dur: "6.6s"},
     ],
   },
   {
@@ -315,12 +334,15 @@ function OrbCluster({side, align}: {side: Side; align: "left" | "right"}) {
   );
 }
 
-function WhatItIs({list}: {list: Campaign[]}) {
+function WhatItIs({list, missions, nowSec}: {list: Campaign[]; missions: Campaign[]; nowSec: number}) {
   const t = useT();
   const locked = totalLocked(list);
+  /* 광고가 없으면 금고에는 미션 보상이 있다 — 그 남은 NPT 를 세운다 */
+  const escrow = missionStats(missions, nowSec).left;
+  const locale = useLocale();
 
   return (
-    <Section id="how-it-works" className="pt-4 md:pt-6">
+    <Section id="how-it-works" className="pt-16 md:pt-24">
       <H2>
         <span className="text-tide">NARU</span>
         {t.landing.home.what.title1}
@@ -354,12 +376,19 @@ function WhatItIs({list}: {list: Campaign[]}) {
             <div className="plate w-[184px] shrink-0 px-5 py-5 text-center">
               <VaultIcon className="mx-auto size-6 text-tide" />
               {/* 모집 중인 광고가 없으면 ₩0 을 세우지 않는다 — 금고 그림만 남긴다 */}
-              {locked > 0 && (
+              {locked > 0 ? (
                 <>
                   <p className="mt-3 text-[12px] text-dim">{t.landing.home.what.vaultLabel}</p>
                   <p className="tnum display mt-1 text-[19px] font-extrabold text-fg">{won(locked)}</p>
                 </>
-              )}
+              ) : escrow > 0 ? (
+                <>
+                  <p className="mt-3 text-[12px] text-dim">{t.landing.home.what.vaultEscrow}</p>
+                  <p className="tnum display mt-1 text-[19px] font-extrabold text-fg">
+                    {new Intl.NumberFormat(locale === "ko" ? "ko-KR" : "en-US", {notation: "compact", maximumFractionDigits: 2}).format(escrow)} NPT
+                  </p>
+                </>
+              ) : null}
             </div>
 
             <span className="flow hidden md:block md:h-[3px] md:w-28" aria-hidden />
@@ -451,7 +480,7 @@ export async function getStaticProps() {
   try {
     const campaigns = toCampaigns(await loadChainCampaigns());
     /* `undefined` 는 props 로 못 넘어간다 (`joined` 가 그렇다) */
-    return {props: {initial: JSON.parse(JSON.stringify(campaigns)) as Campaign[]}, revalidate: 30};
+    return {props: {initial: JSON.parse(JSON.stringify(campaigns)) as Campaign[], now: Math.floor(Date.now() / 1000)}, revalidate: 30};
   } catch (err) {
     /*
      * ⚠️ **조용히 넘기지 않는다.** 전에는 `catch {}` 였다. 그러면 랜딩이 빈
@@ -459,12 +488,23 @@ export async function getStaticProps() {
      * 실제로 그렇게 나갔고, 화면을 직접 긁어 보고서야 알았다.
      */
     console.error("[landing] 캠페인 목록을 못 읽었다. 빈 목록으로 내보낸다", err);
-    return {props: {initial: [] as Campaign[]}, revalidate: 10};
+    return {props: {initial: [] as Campaign[], now: Math.floor(Date.now() / 1000)}, revalidate: 10};
   }
 }
 
-export default function Home({initial}: {initial: Campaign[]}) {
+export default function Home({initial, now}: {initial: Campaign[]; now: number}) {
   const t = useT();
+  /*
+   * 첫 그림은 페이지를 만든 시각으로 그린다 — ISR 은 몇 시간 묵은 HTML 을 줄 수 있어서, 브라우저 시각으로 그리면
+   * 미션 공개 · 마감 경계에서 서버 HTML 과 어긋난다(하이드레이션 불일치). 붙은 뒤에 지금 시각으로 바꾸고 1분마다 다시 본다
+   */
+  const [nowSec, setNowSec] = useState(now);
+  useEffect(() => {
+    const tick = () => setNowSec(Math.floor(Date.now() / 1000));
+    tick();
+    const id = setInterval(tick, 60_000);
+    return () => clearInterval(id);
+  }, []);
   /*
    * 출처는 체인 하나다. `AppProvider` 가 `/api/campaigns` 를 30초마다 읽어 상태에
    * 넣어 두고, 그게 들어오기 전까지는 서버가 실어 보낸 목록을 쓴다.
@@ -476,15 +516,17 @@ export default function Home({initial}: {initial: Campaign[]}) {
   const missions = missionsFromStore.length > 0 ? missionsFromStore : liveMissionCampaigns(initial);
   /* 미션만 있고 광고가 없으면 원화 통계(₩0 · 0건)와 "모집 중인 광고 없음" 을 세우지 않는다 — 띠가 첫 화면이다 */
   const adsEmptyButMissions = list.length === 0 && missions.length > 0;
+  const partners = partnerCampaigns(missions, nowSec);
 
   return (
     <>
       <Header />
       <main>
-        {missions.length > 0 && <MissionsBand list={missions} />}
+        {missions.length > 0 && <MissionsBand list={missions} partners={partners} nowSec={nowSec} />}
+        <PartnerCampaigns list={partners} allHref={MISSIONS_HREF} />
         {!adsEmptyButMissions && <Hero list={list} />}
         {!adsEmptyButMissions && <Campaigns list={list} />}
-        <WhatItIs list={list} />
+        <WhatItIs list={list} missions={missions} nowSec={nowSec} />
         <Steps />
         <Start />
       </main>

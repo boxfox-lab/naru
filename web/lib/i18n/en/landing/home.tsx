@@ -6,12 +6,56 @@ export const home: typeof Ko = {
   /* ── 미션 띠 — 미션 캠페인이 진행 중일 때 맨 위. 문구는 Gemini(ai-router)가 쓰고 걸렀다 (2026-11-01) ── */
   missions: {
     kicker: "Live",
-    title: "NARU Missions Are Live",
-    lead: "Check in daily, take quizzes and finish weekly missions to earn NPT until Dec 31. Every credit stays on-chain.",
+    kickerPartners: (n: number) => `NARU + ${n} ${n === 1 ? "partner" : "partners"}`,
+    title: (n: number) => `${n} ${n === 1 ? "mission" : "missions"}\nlive now`,
+    titleNone: "NARU Missions",
+    lead: "Check-ins, quizzes and GIWA project missions.\nRewards pre-funded. Every credit on-chain.",
     cta: "Go to Missions",
     left: "NPT left",
     open: "Missions open now",
     members: "Members joined",
+  },
+
+  partners: {
+    kicker: "100% ON-CHAIN",
+    title: "Where the GIWA\necosystem pays out.",
+    lead: "GIWA projects running\n100% on-chain campaigns on NARU.",
+    all: "All campaigns",
+    live: "Live",
+    starts: (d: string) => `Starts ${d}`,
+    until: (d: string) => `Until ${d}`,
+    seats: "spots",
+    rewards: (token: string) => `${token} rewards`,
+    missions: "missions",
+    joined: "members joined",
+    foot: (n: number, rewards: string, token: string) => `${n} missions · ${rewards} ${token} rewards`,
+    units: (n: string) => `${n} spots`,
+    perPerson: (n: number) => `${n} per wallet`,
+    opens: (d: string) => `Opens ${d}`,
+    open: "View missions",
+    strip: "Building with",
+    gasok: "Selected for GIWA GASOK Phase 3",
+    byKey: {
+      vorda: {
+        title: "Vorda × NARU",
+        desc: "GIWA's bonding-curve launchpad. Trade, launch, graduate — all verified on-chain.",
+        chips: ["First trade", "Launch a token", "Graduate", "Quiz"],
+        cta: "",
+      },
+      hodlerstation: {
+        title: "HodlerStation × NARU",
+        desc: "Join · post · quiz → NPT. A joint campaign with the crypto community.",
+        chips: [],
+        cta: "",
+      },
+      mergit: {
+        title: "Mergit Bounty",
+        desc: "per GitHub bounty paid out on GIWA",
+        chips: [],
+        cta: "Find a bounty",
+      },
+      ammora: {title: "Ammora", desc: "", chips: [], cta: ""},
+    },
   },
 
   stats: {
@@ -32,11 +76,12 @@ export const home: typeof Ko = {
     title2: "on terms both sides can trust",
     lead: "Performance is measured against criteria fixed in advance, and only that much is paid out. No budget leaves without results, and no one hits the target and goes unpaid.",
     vaultLabel: "Budget open for creators",
+    vaultEscrow: "Rewards in escrow",
   },
 
   sides: {
     advertiser: {
-      role: "Advertisers",
+      role: "Advertisers & partners",
       line: "Deposit the budget up front, pay only for verified results.",
       cta: "For advertisers",
     },

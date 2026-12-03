@@ -6,12 +6,64 @@ export const home = {
   /* ── 미션 띠 — 미션 캠페인이 진행 중일 때 맨 위. 문구는 Gemini(ai-router)가 쓰고 걸렀다 (2026-11-01) ── */
   missions: {
     kicker: "진행 중",
-    title: "NARU 미션이 열렸어요",
-    lead: "12월 31일까지 출석 체크 · 퀴즈 · 주간 미션으로 NPT를 모을 수 있어요. 적립은 모두 체인에 남아요.",
+    /* 파트너가 있으면 띠 머리에 로고와 같이 붙는다 (2026-12-03 Figma SECTION 12) */
+    kickerPartners: (n: number) => `NARU + 파트너 ${n}곳`,
+    /* 유저가 보는 건 "지금 할 게 몇 개인가" 다. 우리가 미션을 열었다는 사실이 아니다 (12-03 지적) */
+    title: (n: number) => `지금 열린 미션\n${n}개`,
+    titleNone: "NARU 미션",
+    lead: "출석 · 퀴즈부터 GIWA 프로젝트 미션까지.\n보상은 선예치, 적립은 전부 온체인.",
     cta: "미션 참여하기",
     left: "남은 NPT",
     open: "지금 열린 미션",
     members: "참여 멤버",
+  },
+
+  /*
+   * ── 파트너 캠페인 (2026-12-03 Figma SECTION 12) ──
+   * 제목은 대표가 후보 4개 중 고른 것. 권유형(~해 보세요) · 설명형은 Web3 화면에 안 맞아 뺐다
+   */
+  partners: {
+    kicker: "100% ON-CHAIN",
+    title: "GIWA 생태계의 보상이\n모이는 곳.",
+    lead: "GIWA 프로젝트들이 NARU 로 돌리는\n100% 온체인 캠페인.",
+    all: "전체 캠페인 보기",
+    live: "진행 중",
+    /** 날짜는 `12월 7일` 꼴로 들어온다 */
+    starts: (d: string) => `${d} 시작`,
+    until: (d: string) => `${d} 까지`,
+    seats: "자리",
+    rewards: (token: string) => `${token} 보상`,
+    missions: "미션",
+    joined: "명 참여 중",
+    foot: (n: number, rewards: string, token: string) => `미션 ${n}개 · ${rewards} ${token} 보상`,
+    units: (n: string) => `${n}건`,
+    perPerson: (n: number) => `1인 ${n}회`,
+    /* 공개 전 캠페인 — /naru 에 아직 자리가 없어서 누를 곳 없이 여는 날만 적는다 */
+    opens: (d: string) => `${d} 오픈`,
+    open: "미션 보기",
+    strip: "함께하는 팀",
+    gasok: "GIWA GASOK 3차 선정",
+    byKey: {
+      vorda: {
+        title: "Vorda × NARU",
+        desc: "GIWA 본딩커브 런치패드. 거래 · 발행 · 졸업까지 전부 온체인 검증.",
+        chips: ["첫 거래", "토큰 발행", "토큰 졸업", "퀴즈"],
+        cta: "",
+      },
+      hodlerstation: {
+        title: "HodlerStation × NARU",
+        desc: "가입 · 게시 · 퀴즈 → NPT. 크립토 커뮤니티 공동 캠페인.",
+        chips: [] as string[],
+        cta: "",
+      },
+      mergit: {
+        title: "Mergit 바운티",
+        desc: "GIWA 에서 지급된 GitHub 바운티 1건당",
+        chips: [] as string[],
+        cta: "바운티 찾기",
+      },
+      ammora: {title: "Ammora", desc: "", chips: [] as string[], cta: ""},
+    },
   },
 
   stats: {
@@ -35,11 +87,13 @@ export const home = {
      */
     lead: "미리 정한 기준으로 성과를 측정하고, 그만큼만 정산합니다. 성과 없이 나가는 돈도, 달성하고 못 받는 일도 없습니다.",
     vaultLabel: "모집 중인 광고 예산",
+    /* 광고가 없을 때는 미션 보상이 금고에 있다 */
+    vaultEscrow: "에스크로에 묶인 보상",
   },
 
   sides: {
     advertiser: {
-      role: "광고주",
+      role: "광고주 · 파트너",
       line: "예산을 미리 맡기고, 확인된 성과만큼만 냅니다.",
       cta: "광고주 안내",
     },
