@@ -6,3 +6,7 @@ allowBuilds:
   '@reown/appkit': false
   esbuild: true
   sharp: true
+
+# sharp — next 15.5.29 는 ^0.34.3 도 받는다. 0.35.5 미만은 이미지 최적화 RCE(GHSA-2464)에 노출되므로 고정한다.
+overrides:
+  sharp: ^0.35.5
