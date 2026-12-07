@@ -266,7 +266,8 @@ function ProjectBody({
     };
   }, [idsKey, tick, slug]);
 
-  const refs = open.flatMap(missionRefs);
+  /* 함수를 그대로 넘기면 flatMap 의 순번이 `now` 자리로 들어가, 시작 시각이 있는 미션이 전부 「공개 전」으로 숨는다 */
+  const refs = open.flatMap((c) => missionRefs(c));
   /* 미션이 없는 옛 캠페인(매체별 글 캠페인)은 미션처럼 크게 세우지 않고 아래 한 판에 줄로 */
   /* 미션이 전부 공개 전인 캠페인은 세우지 않는다 — 카드 없는 빈 섹션이 된다 (`visibleMissionCampaigns`) */
   const missionCampaigns = visibleMissionCampaigns(open);
