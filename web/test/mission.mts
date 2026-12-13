@@ -370,6 +370,26 @@ ok("돈을 건 사람이 나면 자기 지급", returnsActor(pad(USER) + "00".re
 ok("돈을 건 사람이 남이면 통과", returnsActor(pad("0x" + "dd".repeat(20)) + "00".repeat(32), 0, USER) === false);
 ok("대문자로 와도 같은 주소로 본다", returnsActor(pad(USER).toUpperCase().replace("0X", "0x"), 0, USER) === true);
 ok("돌아온 값이 모자라면 못 읽은 것", returnsActor("0x", 0, USER) === null && returnsActor(undefined, 0, USER) === null);
+/* 이벤트에 사람이 없는 미션 — 대상의 view 함수가 참여자를 알려 준다 (Numen 졸업 → curve(token).creator, 2026-12-13) */
+const GRAD = "Graduated(address,address,uint256,uint256,uint256,uint256)";
+const LAUNCHPAD = "0x" + "b7".repeat(20);
+const TOKEN = "0x" + "e1".repeat(20);
+const gradLog = (token = TOKEN) => ({address: LAUNCHPAD, topics: [k256(hx(GRAD)), pad(token), pad("0x" + "99".repeat(20))], data: "0x"});
+const grad = {template: "onchain_tx", params: {to: LAUNCHPAD, since: 1_000, event: GRAD, actorCall: "curve(address):1:0"}, rules: []} as any;
+const gradFacts = {status: "success" as const, from: "0x" + "dd".repeat(20), to: LAUNCHPAD, logs: [gradLog()], time: 2_000};
+const {actorCalls, parseActorCall} = await import("../lib/server/txMission.js");
+ok("actorCall 미션은 검사를 통과", missionProblem(grad) === null);
+ok("actorCall 미션은 남이 보낸 tx 도 판정을 넘긴다 (참여자는 call 로 가린다)", judgeTx(gradFacts, grad, USER, 3_000).ok);
+ok("actorCall 은 이벤트가 있어야 한다", missionProblem({...grad, params: {...grad.params, event: undefined}}) !== null);
+ok("actorCall 과 actorTopic 은 같이 못 쓴다", missionProblem({...grad, params: {...grad.params, actorTopic: 2, topicIs: [`3:${VERIFIER}`]}}) !== null);
+ok("actorCall 과 보낸 양 조건은 같이 못 쓴다", missionProblem({...grad, params: {...grad.params, spendToken: USDT, spendRaw: "1"}}) !== null);
+ok("actorCall 모양이 틀리면 거부", missionProblem({...grad, params: {...grad.params, actorCall: "curve(bytes):1:0"}}) !== null && missionProblem({...grad, params: {...grad.params, actorCall: "curve(address):4:0"}}) !== null);
+ok("actorCall 풀기", JSON.stringify(parseActorCall("curve(address):1:0")) === JSON.stringify({fn: "curve(address)", arg: 1, word: 0}) && parseActorCall("curve(uint256):2:3")?.word === 3 && parseActorCall("x") === null);
+const gc = actorCalls({...gradFacts, logs: [gradLog(), gradLog()]}, grad);
+ok("물어볼 call 은 토큰마다 하나 (같은 토큰은 한 번)", gc !== null && gc.length === 1 && gc[0].length === 10 + 64 && gc[0].endsWith(TOKEN.slice(2)));
+ok("다른 컨트랙트의 같은 이벤트로는 묻지 않는다", actorCalls({...gradFacts, logs: [{...gradLog(), address: "0x" + "cc".repeat(20)}]}, grad)!.length === 0);
+ok("토큰 칸이 없는 이벤트면 못 읽은 것으로", actorCalls({...gradFacts, logs: [{...gradLog(), topics: [k256(hx(GRAD))]}]}, grad) === null);
+ok("actorCall 없는 옛 미션은 보낸 주소로 본다", code(judgeTx(gradFacts, {...grad, params: {to: LAUNCHPAD, since: 1_000, event: GRAD}}, USER, 3_000)) === "tx_not_sender");
 
 const holdDrafts = [{template: "hold", reward: 100, slots: 10, chain: 91342, token: USDT.toUpperCase().replace("0X", "0x"), minRaw: "1000000", label: "1 USDT"}];
 const sHold = seasonCampaign({...base, drafts: holdDrafts});

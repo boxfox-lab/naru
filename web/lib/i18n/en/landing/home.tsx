@@ -36,6 +36,12 @@ export const home: typeof Ko = {
     strip: "Building with",
     gasok: "Selected for GIWA GASOK Phase 3",
     byKey: {
+      numen: {
+        title: "Numen Cash × NARU",
+        desc: "Coin launchpad on GIWA. Launch, buy, graduate, give your coin a mind — all verified on-chain.",
+        chips: ["Launch a coin", "First buy", "Graduate", "Mind coin"],
+        cta: "",
+      },
       vorda: {
         title: "Vorda × NARU",
         desc: "GIWA's bonding-curve launchpad. Trade, launch, graduate — all verified on-chain.",

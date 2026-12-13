@@ -44,6 +44,12 @@ export const home = {
     strip: "함께하는 팀",
     gasok: "GIWA GASOK 3차 선정",
     byKey: {
+      numen: {
+        title: "Numen Cash × NARU",
+        desc: "GIWA 코인 런치패드. 발행 · 매수 · 졸업 · 마인드 코인까지 전부 온체인 검증.",
+        chips: ["코인 발행", "첫 매수", "코인 졸업", "마인드 코인"],
+        cta: "",
+      },
       vorda: {
         title: "Vorda × NARU",
         desc: "GIWA 본딩커브 런치패드. 거래 · 발행 · 졸업까지 전부 온체인 검증.",

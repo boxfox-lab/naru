@@ -2,7 +2,7 @@ import {useEffect, useState} from "react";
 import Head from "next/head";
 import Link from "next/link";
 import Header from "@/components/Header";
-import {compact, dayName, dot} from "@/components/landing/PartnerCampaigns";
+import {compact, dayName, dot, kstHour} from "@/components/landing/PartnerCampaigns";
 import {Footer} from "@/components/landing/Page";
 import {cx} from "@/components/ui";
 import {chainText} from "@/lib/core/partnerPages";
@@ -318,7 +318,7 @@ function UpcomingCard({p, locale}: {p: PartnerCampaign; locale: Locale}) {
           </dl>
           {opens !== null ? (
             <span className={cx("flex items-center justify-center rounded-full border-[1.5px] border-lime/50 py-3.5 text-[15px] font-bold text-lime")}>
-              {P.opensAt(dayName(opens, locale))}
+              {P.opensAt(dayName(opens, locale), kstHour(opens))}
             </span>
           ) : null}
           <p className="text-[13px] font-medium text-white/60">{P.joinAt(`narupay.com${p.href}`)}</p>

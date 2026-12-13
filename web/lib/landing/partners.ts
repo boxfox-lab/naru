@@ -14,7 +14,7 @@ import {MISSIONS_HREF} from "./campaigns";
  *
  * 로고는 각 팀 X 프로필 이미지다(`public/partners/`). Mergit 은 사용 허락을 받았다(12-02).
  */
-export type PartnerKey = "vorda" | "hodlerstation" | "mergit" | "ammora";
+export type PartnerKey = "numen" | "vorda" | "hodlerstation" | "mergit" | "ammora";
 
 export interface PartnerSpec {
   key: PartnerKey;
@@ -28,6 +28,7 @@ export interface PartnerSpec {
 
 /** 순서가 카드 순서다. 첫 카드가 큰 카드 */
 export const PARTNERS: readonly PartnerSpec[] = [
+  {key: "numen", name: "Numen Cash", logo: "/partners/numen.png", campaign: 1_000_029},
   {key: "vorda", name: "Vorda", logo: "/partners/vorda.png", campaign: 1_000_028},
   {key: "hodlerstation", name: "HodlerStation", logo: "/partners/hodlerstation.png", campaign: 1_000_026},
   {key: "mergit", name: "Mergit", logo: "/partners/mergit.png", campaign: 1_000_025, item: true},

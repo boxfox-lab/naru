@@ -25,6 +25,11 @@ export function dayName(ms: number, locale: Locale): string {
   return new Intl.DateTimeFormat(locale === "ko" ? "ko-KR" : "en-US", {month: locale === "ko" ? "long" : "short", day: "numeric", timeZone: KST}).format(ms);
 }
 
+/** 한국 시각의 시(0~23) — 오픈 시각이 0시가 아닌 캠페인(Numen 18시)도 있다 */
+export function kstHour(ms: number): number {
+  return Number(new Intl.DateTimeFormat("en-US", {hour: "numeric", hourCycle: "h23", timeZone: KST}).format(ms));
+}
+
 /** `12.07` */
 export function dot(ms: number): string {
   const parts = new Intl.DateTimeFormat("en-US", {month: "2-digit", day: "2-digit", timeZone: KST}).formatToParts(ms);

@@ -32,6 +32,16 @@ export interface PartnerPageSpec {
 
 export const PARTNER_PAGES: readonly PartnerPageSpec[] = [
   {
+    slug: "numen",
+    name: "Numen Cash",
+    about: {ko: "GIWA 코인 런치패드 — 코인에 마인드(AI)를 붙여 발행", en: "Coin launchpad on GIWA, where coins can have a mind"},
+    xHandle: "numencash",
+    logo: "/partners/numen.png",
+    site: "https://testnet.numen.cash",
+    /* 12-14 18:00 ~ 12-27 23:59:59 KST (tools/numen/campaign.mts) */
+    campaigns: [{id: 1_000_029}],
+  },
+  {
     slug: "vorda",
     name: "Vorda",
     about: {ko: "GIWA 본딩커브 런치패드", en: "Bonding-curve launchpad on GIWA"},

@@ -23,6 +23,9 @@ import type {Mission} from "@/lib/core/types";
  * - (선택) `actorNotCall`: 받은 사람이 **돈을 건 사람과 같으면** 떨어뜨린다 (`"getBounty(uint256):1:0"` — 대상 컨트랙트의 그 view 함수를
  *   이벤트 topic 1 값으로 부르고, 돌아온 0번째 칸 주소가 참여자면 탈락). 자기 바운티를 자기가 받아 포인트를 모으는 것을 막는다
  *   (Mergit 제안 2026-12-02). 못 읽으면 통과시키지 않는다 — `tx_unreadable`
+ * - (선택) `actorCall`: 참여자를 보낸 주소 · 이벤트 인자 대신 **대상 컨트랙트의 view 함수**로 찾는다 (`"curve(address):1:0"` — 그 이벤트의
+ *   topic 1 값으로 부르고, 돌아온 0번째 칸 주소가 참여자여야 한다). 이벤트에 사람이 안 적히는 일에 쓴다 — Numen 졸업
+ *   (`Graduated(token, pool, …)`)은 누가 보냈든 그 토큰을 만든 사람(`curve(token).creator`)이 받는다(2026-12-13). 못 읽으면 `tx_unreadable`
  *
  * 체인은 미션의 `chain` 이다 (없으면 GIWA). 돈은 GIWA 에스크로에서 나가고, 다른 체인은 읽기만 한다.
  *
@@ -34,7 +37,7 @@ export type TxVerdict =
   | {ok: true}
   /* 보낸 주소가 세션 지갑과 다를 땐 실제 보낸 주소도 같이 돌려준다 — 화면이 "이 tx 를 보낸 지갑 vs 로그인한 지갑" 을 나란히 보여 준다 */
   | {ok: false; code: "tx_not_sender"; sender: string}
-  /* 받는 쪽 미션(`actorTopic`)에서 이 tx 가 다른 지갑에 준 것일 때 — 받은 지갑을 같이 돌려준다 */
+  /* 받는 쪽 미션(`actorTopic`)에서 이 tx 가 다른 지갑에 준 것일 때 · `actorCall` 이 다른 지갑을 돌려줬을 때 — 그 지갑을 같이 돌려준다 */
   | {ok: false; code: "tx_not_actor"; sender: string}
   /* 받은 사람이 돈을 건 사람과 같다 (`actorNotCall`) */
   | {ok: false; code: "tx_self_paid"}
@@ -65,7 +68,9 @@ export const isTxHash = (v: unknown): v is Hex => typeof v === "string" && HASH.
 export function judgeTx(facts: TxFacts, mission: Mission, recipient: string, deadline: number): TxVerdict {
   if (facts.status !== "success") return {ok: false, code: "tx_failed"};
   const actorTopic = mission.params.actorTopic as number | undefined;
-  if (actorTopic === undefined && facts.from.toLowerCase() !== recipient.toLowerCase()) return {ok: false, code: "tx_not_sender", sender: facts.from};
+  /* 참여자를 이벤트 인자(`actorTopic`)나 view 함수(`actorCall` — `checkTxMission` 이 체인을 물어 가린다)로 찾는 미션은 보낸 주소를 안 본다 */
+  if (actorTopic === undefined && mission.params.actorCall === undefined && facts.from.toLowerCase() !== recipient.toLowerCase())
+    return {ok: false, code: "tx_not_sender", sender: facts.from};
   const target = String(mission.params.to).toLowerCase();
   const fromTarget = facts.logs.filter((l) => l.address.toLowerCase() === target);
   if (facts.to?.toLowerCase() !== target && fromTarget.length === 0) return {ok: false, code: "tx_wrong_target"};
@@ -104,6 +109,25 @@ export function matchedEvents(facts: TxFacts, mission: Mission): TxLog[] {
 export function parseActorNotCall(v: unknown): {fn: string; arg: number; word: number} | null {
   const m = typeof v === "string" ? /^([A-Za-z_][A-Za-z0-9_]*\(uint256\)):([123]):(\d{1,2})$/.exec(v) : null;
   return m ? {fn: m[1], arg: Number(m[2]), word: Number(m[3])} : null;
+}
+
+/** `actorCall` 을 풀어 준다 — `"curve(address):1:0"` → 함수 · 인자로 쓸 topic 번호 · 돌아온 값의 몇 번째 칸. 인자는 32바이트 한 칸(주소 · 번호) */
+export function parseActorCall(v: unknown): {fn: string; arg: number; word: number} | null {
+  const m = typeof v === "string" ? /^([A-Za-z_][A-Za-z0-9_]*\((?:uint256|address)\)):([123]):(\d{1,2})$/.exec(v) : null;
+  return m ? {fn: m[1], arg: Number(m[2]), word: Number(m[3])} : null;
+}
+
+/**
+ * `actorCall` 로 물어볼 call data — 그 이벤트마다 하나 (체인을 읽지 않는다). 인자 topic 이 없는 이벤트가 있거나 상한을 넘으면 null
+ */
+export function actorCalls(facts: TxFacts, mission: Mission): Hex[] | null {
+  const spec = parseActorCall(mission.params.actorCall);
+  if (!spec) return [];
+  const events = matchedEvents(facts, mission);
+  if (events.some((l) => !/^0x[0-9a-fA-F]{64}$/.test(String(l.topics[spec.arg] ?? "")))) return null;
+  const selector = toFunctionSelector(spec.fn);
+  const calls = [...new Set(events.map((l) => `${selector}${l.topics[spec.arg].slice(2).toLowerCase()}` as Hex))];
+  return calls.length > ACTOR_NOT_CALL_MAX ? null : calls;
 }
 
 /** 한 tx 에서 물어보는 call 수 상한 — 넘으면 못 읽은 것으로 친다 (RPC 쿼터를 지킨다) */
@@ -199,6 +223,27 @@ export async function checkTxMission(input: {hash: Hex; mission: Mission; recipi
   if (facts === "unreadable") return {ok: false, code: "tx_unreadable"};
   const verdict = judgeTx(facts, input.mission, input.recipient, input.deadline);
   if (!verdict.ok) return verdict;
+  /* 이벤트에 사람이 없는 미션 — view 함수가 돌려준 주소가 참여자여야 한다. 하나라도 맞으면 통과 */
+  const who = parseActorCall(input.mission.params.actorCall);
+  if (who) {
+    const pub = chainClient(input.mission.params.chain);
+    const calls = actorCalls(facts, input.mission);
+    if (!pub || calls === null || calls.length === 0) return {ok: false, code: "tx_unreadable"};
+    let other = "";
+    for (const data of calls) {
+      let ret: string | undefined;
+      try {
+        ret = (await pub.call({to: String(input.mission.params.to) as Address, data})).data;
+      } catch {
+        return {ok: false, code: "tx_unreadable"};
+      }
+      const same = returnsActor(ret, who.word, input.recipient);
+      if (same === null) return {ok: false, code: "tx_unreadable"};
+      if (same) return verdict;
+      other = `0x${(ret ?? "").replace(/^0x/, "").slice(who.word * 64 + 24, (who.word + 1) * 64)}`;
+    }
+    return {ok: false, code: "tx_not_actor", sender: other};
+  }
   /* 받은 사람이 돈을 건 사람인지 — 판정이 통과한 뒤에만 묻는다(요청 수를 아낀다) */
   const spec = parseActorNotCall(input.mission.params.actorNotCall);
   if (spec) {

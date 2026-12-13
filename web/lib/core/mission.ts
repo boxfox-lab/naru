@@ -524,6 +524,13 @@ export function missionProblem(mission: Mission): string | null {
         if (pairs.length === 0 || dup || pairs.some(([i, a, rest]) => rest !== undefined || !/^[123]$/.test(i) || badAddrs(a) || Number(i) === actorTopic))
           return "onchain_tx topicIs is a list of \"<topic 1-3, not the actor>:<lowercase address>\"";
       }
+      const ac = mission.params.actorCall;
+      if (ac !== undefined) {
+        /* 사람이 안 적힌 이벤트(졸업 등) — 대상의 view 함수가 참여자를 알려 준다. 이벤트 인자 · 보낸 양 판정과 같이 쓰지 않는다 */
+        const m = typeof ac === "string" ? /^[A-Za-z_][A-Za-z0-9_]*\((?:uint256|address)\):([123]):\d{1,2}$/.exec(ac) : null;
+        if (!m || ev === undefined || actorTopic !== undefined || spendToken !== undefined || mission.params.actorNotCall !== undefined)
+          return "onchain_tx actorCall is \"fn(address|uint256):<topic 1-3>:<return word>\", needs event and no actorTopic/spendToken/actorNotCall";
+      }
       const anc = mission.params.actorNotCall;
       if (anc !== undefined) {
         /* 받은 사람 ≠ 돈을 건 사람 — 받는 쪽 미션(`actorTopic`)에서만 뜻이 있다. 인자로 쓸 topic 은 참여자 칸이 아니어야 한다 */

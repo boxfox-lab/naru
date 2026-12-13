@@ -90,6 +90,8 @@ export type MissionDraftBody =
       spendRaw?: string;
       /** 화면에 보일 양 — "100 USDT". 판정에는 안 쓴다 */
       spendLabel?: string;
+      /** 참여자를 대상의 view 함수로 찾는다 (선택 · `"curve(address):1:0"` — `lib/server/txMission.ts`). 이벤트에 사람이 없는 일용 */
+      actorCall?: string;
       /** 카드 이름 (`TITLE_MAX`) — tx 미션이 둘 이상일 때 가른다. 판정에는 안 쓴다 */
       title?: string;
       /** 무엇을 하라는 안내 (`TOPIC_MAX`) — 모달에 보인다. 판정에는 안 쓴다 */
@@ -212,6 +214,7 @@ function baseMission(d: MissionDraft, copy: RuleCopy): Mission {
         params.spendRaw = d.spendRaw;
         if (d.spendLabel) params.spendLabel = d.spendLabel.slice(0, 60);
       }
+      if (d.actorCall?.trim()) params.actorCall = d.actorCall.trim();
       return {template: "onchain_tx", params, rules: []};
     }
     case "hold":

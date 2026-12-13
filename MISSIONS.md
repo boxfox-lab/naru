@@ -114,6 +114,29 @@ GIWA · 한국 web3 일반 유저, 소규모 크립토 KOL, 파트너 프로젝�
 판정: 에스크로 `0xffcf…5879` 의 `BountySettled` · 받은 개발자 = topic 2(`actorTopic`) · 검증자 = Mergit 에이전트나 Vorda 자체 검증자(`topicIs: ["3:a|b"]`) · 바운티를 건 지갑이 스스로 받은 지급은 탈락(`actorNotCall: "getBounty(uint256):1:0"` → `tx_self_paid`).
 항목 3(12/1, 검증자 하나 · 자기 지급 통과)은 Mergit 제안(12/2)으로 지급 0건일 때 내렸다(`RETIRED_TERMS`). 묶인 15만 NPT 는 2027-01-14 뒤 `refundUnreleased`. 검증자 팀이 늘면 항목을 다시 올린다.
 
+**Numen Cash × NARU** — v2 **#1000029** (2026-12-13 예치 · 메타 · 마감 12-27 23:59:59 KST 확인, 페이지 `narupay.com/numen`).
+12-14 18:00 ~ 12-27 23:59:59 KST(Numen 창업자 Gizdusum 과 12/9 텔레그램 합의, 마감은 한국 시간이라고 12/13 답함).
+도구 `tools/newNumenMission.mts` · 설정 `tools/numen/campaign.mts` · 실거래 판정 확인 `tools/numen/checkLive.mts`.
+Numen(testnet.numen.cash, X `@numencash`)은 GIWA 코인 런치패드이고 코인에 마인드(AI)를 붙여 발행할 수 있다. 컨트랙트는 Numen 이 보낸 문서(12/10) 그대로.
+
+| # | 미션 | 판정 | NPT | 건수 |
+|---|---|---|---|---|
+| 0 | 코인 발행 | LaunchpadV3 `0x3f75…FFaB` · `TokenLaunched` · 보낸 주소 = 참여 지갑 | 200 | 3,000 |
+| 1 | 첫 매수 | LaunchpadV3 · `CurveBuy` | 100 | 5,000 |
+| 2 | 액티브 트레이더 | `CurveBuy` · 1인 5회 | 20 | 10,000 |
+| 3 | 내 코인 졸업 | `Graduated` · **보낸 사람이 아니라 만든 사람**이 받는다 — `actorCall: "curve(address):1:0"`(토큰 주소로 `curve()` 를 불러 creator 를 읽는다). 마인드 코인은 creator 가 셸 컨트랙트라 안 된다(문구에 적음) | 1,000 | 50 |
+| 4 | 크리에이터 수수료 수령 | FeeEscrow V3 `0xAe06…59dB` · `FeesClaimed` | 300 | 500 |
+| 5 | 마인드 붙여 발행 | MindLauncherV2 `0x36ac…26eB` · `LaunchedWithMind` · 보낸 주소 = 사람 | 300 | 924 (Numen 하루 66개 × 14일) |
+| 6 | Numen x NARU 소개 글 | 트윗 · 두 계정 태그 · `testnet.numen.cash` 링크나 사진 · 영상 | 300 | 5,000 |
+| 7 | 내 코인 자랑 글 | 6 과 같은 조건 · 다른 글 | 200 | 5,000 |
+
+- 예산 4,277,200 NPT · 1인 최대 2,500 · 광고주 = 프로젝트 지갑 · 참여 조건은 Vorda 와 같다(평판 · X · 팔로워 10+)
+- Numen 은 목록을 마인드 코인으로 한정했지만 발행 · 매수는 모든 Numen 코인으로 넓혔다(12/13 답장에 적음)
+- 뺀 것: 졸업 뒤 Ammora 풀 거래(코인마다 풀이 달라 판정 대상을 못 고정) · 마인드 방 대화(체인에 안 남는다 — 지갑 목록 안 받기로 함)
+- Numen 은 인증된 참여자에게 Numen XP 를 따로 준다. 끝나면 글 두 미션의 지갑 · 글 주소를 보낸다:
+  `CAMPAIGN=1000029 TERM=6 npx tsx tools/exportPostProofs.mts` · `TERM=7` (Vorda 와 같은 방법, 82.82 에서)
+- ⚠️ Vorda 와 같이 이벤트만 본다 — 자전 거래 · 자기 코인 매수로 졸업 · 수수료를 만드는 것은 거르지 않는다
+
 ### 파트너
 
 파트너는 각자 미션 대시보드(`narupay.com/<slug>`)를 갖는다 (`PROJECT-PAGES.md`). NARU 페이지에는
