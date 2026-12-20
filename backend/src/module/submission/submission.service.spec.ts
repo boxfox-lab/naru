@@ -231,6 +231,16 @@ describe("SubmissionService.decide", () => {
     expect(await codeOf(svc.decide(await decision(), NOW_MS))).toEqual({status: 400, code: "bad_input"});
   });
 
+  it("should let a repeat submission be rejected when the earlier one took the payout", async () => {
+    const {svc, submissions} = setup({accrued: [{term_id: 0, influencer: "0xbb", n: "1"}]});
+    const earlier = {...stored(), id: "3", createdAt: new Date(NOW_MS - 5000)};
+    submissions.findOne.mockResolvedValueOnce(stored() as any);
+    submissions.find.mockResolvedValue([earlier, stored()] as any);
+    const r = await svc.decide(await decision(), NOW_MS);
+    expect(r.item).toMatchObject({id: "4", status: "rejected"});
+    expect(submissions.save).toHaveBeenCalledWith(expect.objectContaining({id: "4", status: "rejected"}));
+  });
+
   it("should answer no_submission for an unknown id", async () => {
     const {svc} = setup();
     expect(await codeOf(svc.decide(await decision(), NOW_MS))).toEqual({status: 404, code: "no_submission"});

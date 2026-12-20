@@ -137,14 +137,25 @@ export class SubmissionService {
       ok = false;
     }
     if (!ok) fail("bad_signature");
-    const [paidItem] = withPaid([row], await this.paidCounts(row.campaignId, [row]));
+    const paidItem = await this.itemOf(row);
     if (paidItem.status === "paid" && input.status === "rejected") fail("bad_input");
     row.status = input.status;
     row.reason = input.status === "rejected" ? input.reason.trim() : "";
     row.resubmit = input.status === "rejected" ? input.resubmit : true;
     row.decidedAt = new Date(nowMs);
     await this.submissions.save(row);
-    return {ok: true, item: withPaid([row], await this.paidCounts(row.campaignId, [row]))[0]};
+    return {ok: true, item: await this.itemOf(row)};
+  }
+
+  /**
+   * 한 제출의 상태를 목록(`list`)과 같은 기준으로 정한다 — 같은 지갑 · 같은 항목의 제출을 오래된 것부터
+   * 지급 건수만큼 paid 로 본다. 예전엔 이 행 하나만 보고 세서, 이미 지급된 제출 뒤에 같은 지갑이 다시 낸
+   * 제출까지 paid 로 판정해 넘길 수 없었다(2026-12-19 #95, 목록에선 pending).
+   */
+  private async itemOf(row: MissionSubmission): Promise<SubmissionItem> {
+    const siblings = await this.submissions.find({where: {campaignId: row.campaignId, termId: row.termId, address: row.address}});
+    const rows = siblings.some((s) => s.id === row.id) ? siblings.map((s) => (s.id === row.id ? row : s)) : [...siblings, row];
+    return withPaid(rows, await this.paidCounts(row.campaignId, rows)).find((i) => i.id === row.id)!;
   }
 
   /** 사람 · 항목마다 체인에 적립된 건수 (v2 `Accrued` + v1 `Paid`) */
