@@ -636,5 +636,42 @@ console.log("\n13) 엔티티 해독 — 범위를 벗어난 숫자 참조가 던
   ok("일반 엔티티는 그대로", decodeEntities("a&amp;b &#036; &#x24;") === "a&b $ $");
 }
 
+console.log("X 예비 경로 — syndication 403 이면 FxTwitter 로 읽는다 (2026-12-21)");
+{
+  const {parseFxTweet} = await import("../lib/observe/x.js");
+  const {SourceKind} = await import("../lib/observe/types.js");
+  const enc = (s: string) => new TextEncoder().encode(s);
+
+  const media = parseFxTweet(enc(fixture("x/fx-media-link.json")), "2132217000688545943", 1);
+  ok("링크 · 사진 글을 읽는다", media.status === "ok");
+  if (media.status === "ok") {
+    const o = media.observation;
+    ok("작성자 핸들 · id", o.authorHandle === "Manzoor44426743" && o.authorId !== "", `${o.authorHandle} ${o.authorId}`);
+    ok("text 는 t.co 그대로 (인증 코드는 여기서 찾는다)", o.text.includes("https://t.co/"));
+    ok("restored 는 t.co 를 원래 주소로 되돌린다", o.restored.includes("https://narupay.com/vorda?ref=Manzoor44426743"), o.restored);
+    ok("restored 에서 미디어 링크는 뺀다", !o.restored.includes("t.co/"), o.restored);
+    ok("사진 수", o.media === 1, String(o.media));
+    ok("등급은 THIRDPARTY", o.sourceKind === SourceKind.THIRDPARTY);
+    ok("고친 글 여부는 모른다(undefined)", o.superseded === undefined);
+    ok("작성 시각", typeof o.createdAt === "number" && o.createdAt > 1.79e9, String(o.createdAt));
+    const again = parseFxTweet(enc(fixture("x/fx-media-link.json").replace(/"views":\s*\d+/, '"views":999999')), "2132217000688545943", 2);
+    ok("조회수가 바뀌어도 해시는 같다", again.status === "ok" && again.observation.snapshotHash === o.snapshotHash);
+  }
+
+  const quote = parseFxTweet(enc(fixture("x/fx-quote.json")), "2134529164292362469", 1);
+  ok("인용 글의 대상 id", quote.status === "ok" && quote.observation.quoted === "2133366716159926749");
+  ok("답글 아님은 null", quote.status === "ok" && quote.observation.replyTo === null);
+
+  const reply = parseFxTweet(enc(fixture("x/fx-reply.json")), "2126572103902359989", 1);
+  ok("답글 대상 id", reply.status === "ok" && reply.observation.replyTo === "2126569943294742536");
+  ok("답글 앞에 자동으로 붙은 @ 는 restored 에서 뺀다", reply.status === "ok" && !reply.observation.restored.startsWith("@"), reply.status === "ok" ? reply.observation.restored : "");
+
+  ok("요청한 id 와 다른 글이면 버린다", parseFxTweet(enc(fixture("x/fx-quote.json")), "2134529164292362000", 1).status === "unavailable");
+  const missing = parseFxTweet(enc('{"code":404,"message":"NOT_FOUND","tweet":null}'), "1", 1);
+  ok("제3자의 「없음」은 삭제가 아니라 관측 실패", missing.status === "unavailable");
+  ok("작성자 id 가 없으면 관측 실패", parseFxTweet(enc(fixture("x/fx-media-link.json").replace('"id":"988553038095888384"', '"id":""')), "2132217000688545943", 1).status === "unavailable");
+  ok("깨진 응답은 관측 실패", parseFxTweet(enc("<html>"), "1", 1).status === "unavailable");
+}
+
 console.log(fail === 0 ? "\n전부 통과" : `\n실패 ${fail}건`);
 process.exit(fail === 0 ? 0 : 1);

@@ -341,6 +341,13 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
     if (seen.observation.superseded) {
       return res.status(200).json({status: "keep_edited", code: "keep_edited"});
     }
+    /*
+     * X 인데 고친 글인지 모르면(예비 경로 FxTwitter 는 판 정보를 안 준다) 지급하지 않고
+     * 관측 실패로 돌려보낸다. 미달이 아니다 — syndication 이 돌아오면 다시 누르면 된다.
+     */
+    if (seen.observation.platform === "x" && seen.observation.superseded === undefined) {
+      return res.status(200).json({status: "unavailable", reason: "edit state unknown"});
+    }
     let keep: Awaited<ReturnType<typeof checkKeepPost>>;
     try {
       keep = await checkKeepPost({campaignId, recipient: recipient as Address, mission, postId: seen.observation.postId});
@@ -510,7 +517,7 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
       postId: seen.observation.postId,
       observedAt: seen.observation.fetchedAt,
       /* 어느 경로로 봤는지를 어테스테이션에 남긴다 — 감사자가 신뢰도를 구분한다 */
-      sourceKind: adapter.sourceKind,
+      sourceKind: seen.observation.sourceKind ?? adapter.sourceKind,
       credential: {
         score: q.set.score.value,
         followers: q.set.followers.value,
