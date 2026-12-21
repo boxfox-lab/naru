@@ -3,7 +3,7 @@ import type {Address} from "viem";
 import {campaignFromChain, termVerified} from "@/lib/chain/campaignMeta";
 import {readCampaignMetasFor, readMembership, readUnitsClaimed} from "@/lib/chain/onchain";
 import {checkBrief, type PostContext} from "@/lib/core/brief";
-import {latePostAllowed, missionHash, missionTitle, missionWindow, roomLeft} from "@/lib/core/mission";
+import {latePostAllowed, missionHash, missionTitle, missionWindow} from "@/lib/core/mission";
 import {routePostUrl} from "@/lib/observe";
 import {attestorReady, payOnchain, revertCode} from "@/lib/server/attestor";
 import {sources} from "@/lib/server/campaignCache";
@@ -55,6 +55,8 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   const {campaignId, termId, url, dry} = (req.body ?? {}) as Body;
   if (!isIndex(campaignId) || !isIndex(termId)) return res.status(400).json({error: "campaignId and termId are required"});
   if (typeof url !== "string" || !url.trim()) return res.status(400).json({error: "post url is required"});
+  /* 모양이 틀린 `dry` 를 "지급해" 로 읽지 않는다 — 발급은 되돌릴 수 없다 */
+  if (dry !== undefined && typeof dry !== "boolean") return res.status(400).json({error: "dry must be a boolean"});
 
   const chain = await readChainCampaign(campaignId);
   if (!chain) return res.status(400).json({error: "no such campaign on chain"});
@@ -79,10 +81,13 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   const post = seen.observation;
 
   if (!latePostAllowed(mission, post.createdAt, Date.now() / 1000)) {
-    return res.status(200).json({status: "not_late", code: "mission_closed"});
+    return res.status(200).json({status: "not_late", code: "not_late"});
   }
 
-  /* 글 작성자의 X 계정이 묶인 지갑. 핸들로 찾고, 불변 식별자가 있으면 그것까지 같아야 한다 (`payout.ts` 의 `sameAuthor`) */
+  /*
+   * 글 작성자의 X 계정이 묶인 지갑. **불변 식별자까지 같아야** 준다 — 지갑을 핸들로 찾으니 핸들만 대조하면 늘 맞는다.
+   * 놓아준 핸들을 남이 가져가 쓴 글에 옛 주인 지갑이 받게 된다. 식별자를 모르면(옛 신원 기록) 주지 않고 사람이 본다
+   */
   const owned = await handleOwner("X", post.authorHandle);
   if (owned.status !== "ok") return res.status(200).json({status: "unavailable", code: "identity_unreadable"});
   if (!owned.owner) return res.status(200).json({status: "invalid", code: "no_account_link"});
@@ -90,11 +95,8 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   const lookup = await findIdentities(recipient);
   if (lookup.status === "unreadable") return res.status(200).json({status: "unavailable", code: "identity_unreadable"});
   const identity = lookup.identities.find((i) => i.platform.trim().toLowerCase() === "x");
-  const same =
-    identity?.authorId && post.authorId
-      ? identity.authorId === post.authorId
-      : identity?.handle.replace(/^@/, "").trim().toLowerCase() === post.authorHandle.trim().toLowerCase();
-  if (!same) return res.status(200).json({status: "author_mismatch", author: post.authorHandle});
+  if (!post.authorId || !identity?.authorId) return res.status(200).json({status: "author_unverifiable", author: post.authorHandle, recipient});
+  if (identity.authorId !== post.authorId) return res.status(200).json({status: "author_mismatch", author: post.authorHandle});
 
   /* 규칙 판정은 `payout.ts` 와 같다 — 인용 · 답글 대상은 한 번 더 관측해 붙이고, `fail` 만 떨어뜨린다 */
   const context: PostContext = {platform: post.platform, replyTo: post.replyTo, quoted: post.quoted, media: post.media};
@@ -105,7 +107,8 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
     context.engage = eng.engage;
     context.window = {opensAt: w.opensAt ?? undefined, closesAt: w.closesAt ?? undefined};
   }
-  const failed = checkBrief(post.restored, campaignFromChain(chain, meta), termId, context).filter((c) => c.state === "fail");
+  const campaign = campaignFromChain(chain, meta);
+  const failed = checkBrief(post.restored, campaign, termId, context).filter((c) => c.state === "fail");
   if (failed.length > 0) {
     return res.status(200).json({status: "rules_failed", code: "rules_failed", recipient, checks: failed.map((c) => ({text: c.text, note: c.note}))});
   }
@@ -117,7 +120,9 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   }
   const claimed = await readUnitsClaimed(campaignId, termId, recipient);
   if (claimed === null) return res.status(200).json({status: "unavailable", code: "cap_unreadable"});
-  if (roomLeft(chain.terms[termId].maxUnits, claimed) === 0) return res.status(200).json({status: "cap_reached", code: "unit_cap_reached", recipient});
+  /* 1인 상한은 메타 값(`perPerson`)과 체인 값 중 작은 쪽. 0 을 무제한으로 읽지 않는다 (`payout.ts` 와 같다) */
+  const cap = Math.min(campaign.terms[termId]?.perPerson ?? 0, chain.terms[termId].maxUnits);
+  if (cap - claimed <= 0) return res.status(200).json({status: "cap_reached", code: "unit_cap_reached", recipient});
 
   const summary = {recipient, handle: post.authorHandle, title: missionTitle(mission), postId: post.postId};
   if (dry === true) return res.status(200).json({status: "ok", dry: true, ...summary});
