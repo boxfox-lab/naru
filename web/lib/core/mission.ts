@@ -224,6 +224,26 @@ export function postInWindow(m: Pick<Mission, "params">, createdAtSec: number | 
 }
 
 /**
+ * 우리 쪽 관측 장애로 트윗 지급이 전부 멈췄던 구간(unix 초). 이 사이에 닫힌 미션은 유저가 제때 청구할 길이 없었다.
+ *
+ * 2026-12-19 00:36 KST ~ 12-21 16:46 KST — X syndication 403 (예비 경로 배포 06c7321 로 복구). `payUntil` 은 늦은 지급을 받는 끝이다
+ */
+export const POST_OUTAGES: readonly {from: number; to: number; payUntil: number}[] = [
+  {from: Date.UTC(2026, 11, 18, 15, 36) / 1000, to: Date.UTC(2026, 11, 21, 7, 46) / 1000, payUntil: Date.UTC(2027, 0, 3, 14, 59, 59) / 1000},
+];
+
+/**
+ * 장애 때문에 못 받은 글을 마감 뒤에 줘도 되나 (`/api/mission/late-post`).
+ * 장애 중에 닫힌 트윗 미션 · 장애 중에 쓰고 마감 전에 올린 글만 — 마감 뒤에 쓴 글이나 장애 전에 청구할 수 있던 글은 안 된다
+ */
+export function latePostAllowed(m: Pick<Mission, "template" | "params">, createdAtSec: number | null, nowSec: number): boolean {
+  const {closesAt} = missionWindow(m);
+  if (m.template !== "tweet" || closesAt === null || createdAtSec === null || nowSec <= closesAt) return false;
+  if (postInWindow(m, createdAtSec) !== "ok") return false;
+  return POST_OUTAGES.some((o) => closesAt >= o.from && closesAt <= o.to && createdAtSec >= o.from && nowSec <= o.payUntil);
+}
+
+/**
  * 미션 설명(`topic`) — 체인 메타에 실리고 번역하지 않는다. 판정에는 안 쓴다.
  * 트윗은 이번 주 주제, tx 미션은 "어디서 무엇을 하라" 는 안내다 (파트너 공동 미션 · Vorda 2026-12)
  */

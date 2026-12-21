@@ -580,6 +580,19 @@ console.log("\n[연속 출석 보너스 daily_streak]");
   ok("기간이 정수 초가 아니면 막는다", m.missionProblem(weekly({opensAt: 1.5})) !== null && m.missionProblem(weekly({closesAt: "x"})) !== null);
   ok("기간은 해시에 들어간다", m.missionHash(win) !== m.missionHash(weekly({})));
 
+  /* 관측 장애 중에 닫힌 트윗 미션의 늦은 지급 (2026-12-19 ~ 21) */
+  const out = m.POST_OUTAGES[0];
+  const lateW = weekly({opensAt: out.from - 5 * 86_400, closesAt: out.to - 86_400});
+  const closed = out.to - 86_400;
+  ok("늦은 지급 — 장애 중에 쓴 글", m.latePostAllowed(lateW, out.from + 60, out.to + 60) === true);
+  ok("늦은 지급 — 장애 전 글은 안 된다", m.latePostAllowed(lateW, out.from - 60, out.to + 60) === false);
+  ok("늦은 지급 — 마감 뒤에 쓴 글은 안 된다", m.latePostAllowed(lateW, closed + 60, out.to + 60) === false);
+  ok("늦은 지급 — 아직 열린 미션은 원래 입구로", m.latePostAllowed(lateW, out.from + 60, closed - 60) === false);
+  ok("늦은 지급 — 지급 기한 뒤는 안 된다", m.latePostAllowed(lateW, out.from + 60, out.payUntil + 1) === false);
+  ok("늦은 지급 — 작성 시각을 모르면 안 된다", m.latePostAllowed(lateW, null, out.to + 60) === false);
+  ok("늦은 지급 — 장애와 무관하게 닫힌 미션은 안 된다", m.latePostAllowed(win, w0.opensAt + 10, w0.closesAt + 60) === false);
+  ok("늦은 지급 — 기간 없는 미션 · 트윗 아닌 미션은 안 된다", m.latePostAllowed(INTRO as any, out.from + 60, out.to + 60) === false && m.latePostAllowed({...lateW, template: "quiz"} as any, out.from + 60, out.to + 60) === false);
+
   ok("주제 검사 통과", m.missionProblem(weekly({topic: "좋아하는 GIWA 프로젝트 / Your favorite GIWA project"})) === null);
   ok("주제 201자는 막는다", m.missionProblem(weekly({topic: "가".repeat(201)})) !== null);
   ok("주제는 트윗 미션만", m.missionProblem({template: "join", params: {topic: "x"}, rules: []} as any) !== null);
