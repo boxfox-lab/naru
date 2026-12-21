@@ -669,6 +669,7 @@ console.log("X 예비 경로 — syndication 403 이면 FxTwitter 로 읽는다 
   ok("요청한 id 와 다른 글이면 버린다", parseFxTweet(enc(fixture("x/fx-quote.json")), "2134529164292362000", 1).status === "unavailable");
   const missing = parseFxTweet(enc('{"code":404,"message":"NOT_FOUND","tweet":null}'), "1", 1);
   ok("제3자의 「없음」은 삭제가 아니라 관측 실패", missing.status === "unavailable");
+  ok("작성자 id 가 없으면 관측 실패", parseFxTweet(enc(fixture("x/fx-media-link.json").replace('"id":"988553038095888384"', '"id":""')), "2132217000688545943", 1).status === "unavailable");
   ok("깨진 응답은 관측 실패", parseFxTweet(enc("<html>"), "1", 1).status === "unavailable");
 }
 

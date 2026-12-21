@@ -251,7 +251,8 @@ export function parseFxTweet(buf: Uint8Array, postId: string, fetchedAt: number)
   if (!t) return {status: "unavailable", reason: `fxtwitter: no tweet (code ${body.code ?? "?"})`};
   if (t.id !== postId) return {status: "unavailable", reason: "fxtwitter: post id mismatch"};
   const raw = t.raw_text?.text;
-  if (!t.author?.screen_name || typeof raw !== "string") {
+  /* 작성자 id 가 없으면 핸들로만 대조하게 된다 — 핸들은 풀렸다 다시 쓰인다. 받지 않는다 */
+  if (!t.author?.screen_name || !t.author.id || typeof raw !== "string") {
     return {status: "unavailable", reason: "fxtwitter: unexpected response shape"};
   }
 
@@ -265,7 +266,7 @@ export function parseFxTweet(buf: Uint8Array, postId: string, fetchedAt: number)
   /* 조회수 · 좋아요처럼 매번 바뀌는 칸은 빼고 해시한다 — 제3자가 다시 쳐도 같은 값이 나오게 */
   const snapshot = JSON.stringify({
     id: t.id,
-    authorId: t.author.id ?? "",
+    authorId: t.author.id,
     handle: t.author.screen_name,
     text: raw,
     createdAt: t.created_timestamp ?? null,
@@ -276,7 +277,7 @@ export function parseFxTweet(buf: Uint8Array, postId: string, fetchedAt: number)
   const observation: Observation = {
     platform: "x",
     postId: t.id,
-    authorId: t.author.id ?? "",
+    authorId: t.author.id,
     authorHandle: t.author.screen_name,
     text: raw,
     restored,
@@ -315,12 +316,10 @@ async function fetchFxOnce(postId: string): Promise<ObserveResult> {
  * 다른 결과는 원래대로 둔다.
  */
 export async function observeXPost(postId: string, retries = 3): Promise<ObserveResult> {
-  const primary = await fetchOnce(postId);
-  if (primary.status === "unavailable" && primary.reason === "HTTP 403") {
-    return retryObserve(() => fetchFxOnce(postId), retries);
-  }
-  if (primary.status !== "unavailable") return primary;
-  return retryObserve(() => fetchOnce(postId), Math.max(1, retries - 1));
+  return retryObserve(async () => {
+    const primary = await fetchOnce(postId);
+    return primary.status === "unavailable" && primary.reason === "HTTP 403" ? fetchFxOnce(postId) : primary;
+  }, retries);
 }
 
 /** `https://x.com/{handle}` 또는 `@handle` */
