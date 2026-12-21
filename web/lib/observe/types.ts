@@ -93,6 +93,11 @@ export interface Observation {
    */
   snapshotHash: string;
   fetchedAt: number;
+  /**
+   * 이 관측만 어댑터와 다른 경로로 봤을 때의 등급. X 가 syndication 이 막혀
+   * 제3자 예비 경로로 읽었을 때 `THIRDPARTY` 가 들어간다. 없으면 어댑터의 값이다.
+   */
+  sourceKind?: SourceKind;
 }
 
 /**

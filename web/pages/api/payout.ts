@@ -510,7 +510,7 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
       postId: seen.observation.postId,
       observedAt: seen.observation.fetchedAt,
       /* 어느 경로로 봤는지를 어테스테이션에 남긴다 — 감사자가 신뢰도를 구분한다 */
-      sourceKind: adapter.sourceKind,
+      sourceKind: seen.observation.sourceKind ?? adapter.sourceKind,
       credential: {
         score: q.set.score.value,
         followers: q.set.followers.value,

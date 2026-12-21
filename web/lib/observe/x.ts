@@ -6,6 +6,9 @@
  * 둘 다 고칠 것. (합치지 못하는 이유: `web/` 과 `attestor/` 는 독립된 pnpm
  * 프로젝트라 Jenkins 빌드가 `web/` 만 설치한다. 어테스터 소스를 끌어오면 빌드가 깨진다.)
  *
+ * 2026-12-19 부터 syndication 이 403 이라 그때만 FxTwitter 예비 경로로 읽는다(`parseFxTweet`).
+ * 어테스터 CLI(`attestor/`)는 지급 경로가 아니어서 이번에는 고치지 않았다.
+ *
  * 브라우저에서 직접 부를 수 없다 — CDN이 CORS 헤더를 주지 않는다. 그래서 API 라우트가 있다.
  */
 
@@ -198,9 +201,126 @@ async function fetchOnce(postId: string): Promise<ObserveResult> {
   return {status: "ok", observation};
 }
 
-/** 관측 실패는 재시도한다. 삭제는 확정 판정이라 재시도하지 않는다 */
+/**
+ * 예비 경로 — FxTwitter 공개 API (`api.fxtwitter.com`).
+ *
+ * 2026-12-19 새벽부터 syndication `tweet-result` 가 모든 글에 403 을 낸다(이 맥·운영 서버
+ * 모두, 2006년 글 `20` 까지). 그 뒤로 트윗 미션 지급이 전 캠페인에서 멎었다. 그래서
+ * syndication 이 막혔을 때만 이쪽으로 읽는다 (2026-12-21 사용자 결정 — 무료 예비 경로).
+ *
+ * ⚠️ 제3자 서비스다. 그래서 어테스테이션에 `SourceKind.THIRDPARTY` 로 남기고,
+ * 응답의 글 id 가 요청한 id 와 다르면 버린다. 404 는 **삭제로 보지 않는다** —
+ * 제3자의 "없음" 으로 크리에이터를 떨어뜨리지 않는다 (RULES.md §3.2). 관측 실패로 둔다.
+ *
+ * 본문 칸은 syndication 과 같은 뜻으로 맞춘다: `raw_text.text` 가 t.co 그대로의 본문이고
+ * `display_text_range` 도 같은 코드 포인트 구간이다. t.co 는 `url` facet 의 `replacement` 로,
+ * 미디어 링크는 `media` facet 의 `original` 로 되돌린다. 고친 글 정보는 없어서 `superseded`
+ * 는 비워 둔다 (모른다는 뜻).
+ */
+const FX_ENDPOINT = "https://api.fxtwitter.com/status/";
+
+interface FxFacet {
+  type?: string;
+  original?: string;
+  replacement?: string;
+}
+interface FxTweet {
+  id?: string;
+  text?: string;
+  raw_text?: {text?: string; display_text_range?: [number, number]; facets?: FxFacet[]};
+  author?: {id?: string; screen_name?: string};
+  created_timestamp?: number;
+  replying_to_status?: string | null;
+  quote?: {id?: string};
+  media?: {all?: unknown[]};
+  likes?: number;
+  replies?: number;
+  retweets?: number;
+  views?: number | null;
+}
+
+/** 응답 바이트 → 관측. 네트워크와 떼어 둬서 고정 응답으로 시험한다 */
+export function parseFxTweet(buf: Uint8Array, postId: string, fetchedAt: number): ObserveResult {
+  let body: {code?: number; tweet?: FxTweet | null};
+  try {
+    body = JSON.parse(new TextDecoder().decode(buf)) as typeof body;
+  } catch {
+    return {status: "unavailable", reason: "fxtwitter: could not read the response"};
+  }
+  const t = body.tweet;
+  if (!t) return {status: "unavailable", reason: `fxtwitter: no tweet (code ${body.code ?? "?"})`};
+  if (t.id !== postId) return {status: "unavailable", reason: "fxtwitter: post id mismatch"};
+  const raw = t.raw_text?.text;
+  if (!t.author?.screen_name || typeof raw !== "string") {
+    return {status: "unavailable", reason: "fxtwitter: unexpected response shape"};
+  }
+
+  const facets = t.raw_text?.facets ?? [];
+  const urls = facets
+    .filter((f) => f.type === "url" && !!f.original && !!f.replacement)
+    .map((f) => ({shortUrl: f.original!, expandedUrl: f.replacement!}));
+  const mediaUrls = facets.filter((f) => f.type === "media" && !!f.original).map((f) => f.original!);
+  const restored = restore(visibleText(raw, t.raw_text?.display_text_range), urls, mediaUrls);
+
+  /* 조회수 · 좋아요처럼 매번 바뀌는 칸은 빼고 해시한다 — 제3자가 다시 쳐도 같은 값이 나오게 */
+  const snapshot = JSON.stringify({
+    id: t.id,
+    authorId: t.author.id ?? "",
+    handle: t.author.screen_name,
+    text: raw,
+    createdAt: t.created_timestamp ?? null,
+    replyTo: t.replying_to_status ?? null,
+    quoted: t.quote?.id ?? null,
+  });
+
+  const observation: Observation = {
+    platform: "x",
+    postId: t.id,
+    authorId: t.author.id ?? "",
+    authorHandle: t.author.screen_name,
+    text: raw,
+    restored,
+    canonical: canonicalize(restored),
+    createdAt: typeof t.created_timestamp === "number" ? t.created_timestamp : null,
+    replyTo: t.replying_to_status ?? null,
+    quoted: t.quote?.id ?? null,
+    media: Array.isArray(t.media?.all) ? t.media.all.length : 0,
+    metrics: {like: t.likes, reply: t.replies, share: t.retweets, view: t.views ?? undefined},
+    snapshotHash: keccak256(toHex(snapshot)),
+    fetchedAt,
+    sourceKind: SourceKind.THIRDPARTY,
+  };
+  return {status: "ok", observation};
+}
+
+async function fetchFxOnce(postId: string): Promise<ObserveResult> {
+  const fetchedAt = Math.floor(Date.now() / 1000);
+  let res: Response;
+  try {
+    res = await fetch(`${FX_ENDPOINT}${encodeURIComponent(postId)}`, {
+      headers: {"User-Agent": "NaruAttestor/0.1", Accept: "application/json"},
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (err) {
+    return {status: "unavailable", reason: `fxtwitter network error: ${(err as Error).message}`};
+  }
+  if (res.status === 404) return {status: "unavailable", reason: "fxtwitter: not found (404)"};
+  if (!res.ok) return {status: "unavailable", reason: `fxtwitter: HTTP ${res.status}`};
+  return parseFxTweet(new Uint8Array(await res.arrayBuffer()), postId, fetchedAt);
+}
+
+/**
+ * 관측 실패는 재시도한다. 삭제는 확정 판정이라 재시도하지 않는다.
+ * syndication 이 **403 으로 막혔을 때만** 예비 경로로 넘어간다 — 삭제(404) · 빈 응답 같은
+ * 다른 결과는 원래대로 둔다.
+ */
 export async function observeXPost(postId: string, retries = 3): Promise<ObserveResult> {
-  return retryObserve(() => fetchOnce(postId), retries);
+  const primary = await fetchOnce(postId);
+  if (primary.status === "unavailable" && primary.reason === "HTTP 403") {
+    return retryObserve(() => fetchFxOnce(postId), retries);
+  }
+  if (primary.status !== "unavailable") return primary;
+  return retryObserve(() => fetchOnce(postId), Math.max(1, retries - 1));
 }
 
 /** `https://x.com/{handle}` 또는 `@handle` */
