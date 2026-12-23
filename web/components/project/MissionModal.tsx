@@ -1152,7 +1152,7 @@ function TxBody({id, termId, mission, viewer}: {id: number; termId: number; miss
 
 /** 위임 컨트랙트마다 한 줄 — 누구나 탐색기에서 코드를 볼 수 있게 링크로 */
 function delegateRows(mission: Mission, label: string): [string, React.ReactNode][] {
-  const list = Array.isArray(mission.params.delegates) ? mission.params.delegates : [];
+  const list = Array.isArray(mission.params.delegates) ? mission.params.delegates.filter((a): a is string => typeof a === "string") : [];
   return list.map((a, i) => [
     label,
     <a key={`${a}${i}`} href={chainAddressUrl(mission.params.chain, a)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-acc-deep">
