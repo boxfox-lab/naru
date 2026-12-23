@@ -410,6 +410,19 @@ function crossTermProblem(terms: Pick<Term, "mission" | "perPerson">[], i: numbe
   if (typeof m.params.source === "number" && terms[m.params.source]?.mission && hasWindow(terms[m.params.source].mission!)) {
     return "source cannot be a scheduled mission";
   }
+  /*
+   * 값 단위 tx 미션(`ev:` 열쇠)과 tx 해시 미션(`tx:` 열쇠)이 같은 컨트랙트 · 이벤트를 보면 한 tx 가 두 미션에서 모두 지급된다 (열쇠가 달라 서로 안 막는다).
+   * 의도한 조합이 아니면 막는다. 이벤트가 다른 미션 · 값 칸 번호가 다른 `ev:` 미션끼리는 같은 tx 를 다른 일로 셀 수 있어 막지 않는다 (MISSIONS.md 인정된 한계)
+   */
+  if (m.template === "onchain_tx" && m.params.distinctTopic !== undefined) {
+    const chainOf = (x: Mission) => (x.params.chain === undefined ? 91342 : x.params.chain);
+    const evOf = (x: Mission) => (typeof x.params.event === "string" ? x.params.event.replace(/\s+/g, "") : "");
+    const clash = terms.some((t, j) => {
+      const o = t.mission;
+      return j !== i && o?.template === "onchain_tx" && o.params.distinctTopic === undefined && chainOf(o) === chainOf(m) && String(o.params.to) === String(m.params.to) && (evOf(o) === "" || evOf(o) === evOf(m));
+    });
+    if (clash) return "a distinctTopic tx mission and a plain tx mission cannot watch the same contract and event: one tx would pay both";
+  }
   if (m.template === "daily_streak") {
     const src = m.params.source;
     if (typeof src !== "number" || src === i || terms[src]?.mission?.template !== "daily_checkin") return "source must be a daily_checkin mission";
@@ -558,16 +571,29 @@ export function missionProblem(mission: Mission): string | null {
         if (!m || actorTopic === undefined || Number(m[1]) === actorTopic) return "onchain_tx actorNotCall is \"fn(uint256):<topic 1-3, not the actor>:<return word>\" and needs actorTopic";
       }
       const dt = mission.params.distinctTopic;
+      const da = mission.params.distinctActor;
+      /* `topicIs` 가 그 번호를 주소로 고정했는가 — 값 칸 · 참여자 칸이 고정된 칸이면 뜻이 없다 */
+      const pinnedBy = (n: unknown) => Array.isArray(topicIs) && topicIs.some((s) => String(s).split(":")[0] === String(n));
+      if (da !== undefined && dt === undefined) return "onchain_tx distinctActor needs distinctTopic";
       if (dt !== undefined) {
         /* 일의 단위를 tx 대신 이벤트 인자 하나로 센다 — 근거 열쇠가 그 값에서 나오므로 이벤트와 그 칸이 있어야 한다 (`eventEvidence`) */
         if (dt !== 1 && dt !== 2 && dt !== 3) return "onchain_tx distinctTopic is 1, 2 or 3";
         if (ev === undefined) return "onchain_tx distinctTopic needs event";
-        /* 그 칸은 참여자(`actorTopic`)이거나 주소로 고정(`topicIs`)된 칸이면 안 된다 — 값이 늘 하나라 한 번밖에 못 받거나, 단위가 사람이 된다 */
+        /* 값 칸은 참여자(`actorTopic`)이거나 주소로 고정(`topicIs`)된 칸이면 안 된다 — 값이 늘 하나라 한 번밖에 못 받거나, 단위가 사람이 된다 */
         if (dt === actorTopic) return "onchain_tx distinctTopic cannot be the actorTopic";
-        const pinned = Array.isArray(topicIs) && topicIs.some((s) => String(s).split(":")[0] === String(dt));
-        if (pinned) return "onchain_tx distinctTopic cannot be a topicIs topic";
+        if (pinnedBy(dt)) return "onchain_tx distinctTopic cannot be a topicIs topic";
         /* 참여자를 view 함수로 찾는 미션은 이벤트 하나에 지갑이 여럿일 수 있어 로그와 참여자를 묶을 수 없다 */
         if (ac !== undefined) return "onchain_tx distinctTopic cannot take actorCall";
+        /*
+         * 센 로그가 청구자 것이어야 한다 — 참여자가 들어 있는 칸을 반드시 받는다. 보낸 사람 규칙만으로는 누구나 부를 수 있는 함수(대리 베팅 ·
+         * 정산)가 남긴 남의 로그를 내 지갑으로 받을 수 있다. 칸은 `actorTopic`(받는 쪽 미션) 이거나 `distinctActor`(일반 컨트랙트) 하나다.
+         */
+        if (actorTopic !== undefined && da !== undefined) return "onchain_tx distinctActor cannot be used with actorTopic (actorTopic already names the participant)";
+        if (actorTopic === undefined) {
+          if (da !== 1 && da !== 2 && da !== 3) return "onchain_tx distinctTopic needs distinctActor (1, 2 or 3): the indexed argument that holds the participant";
+          if (da === dt) return "onchain_tx distinctActor must differ from distinctTopic";
+          if (pinnedBy(da)) return "onchain_tx distinctActor cannot be a topicIs topic";
+        }
       }
     }
     if (mission.template === "hold") {

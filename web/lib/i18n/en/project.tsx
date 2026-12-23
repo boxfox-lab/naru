@@ -408,7 +408,7 @@ export const project: Dict["project"] = {
       post_link: "Reply and quote targets must be X post URLs.",
       tx_event: "The event must look like Name(type,type).",
       tx_spend: "The sent-token condition needs both a token address and an amount above 0.",
-      tx_distinct_topic: "Counting by value needs an event and an indexed argument number (1–3). It can't be combined with finding the participant by a contract call.",
+      tx_distinct_topic: "Counting by value needs an event, the argument that holds the value, and the argument that holds the participant (each 1–3, different numbers). It can't be combined with finding the participant by a contract call.",
       hold_token: "Check the token address and amount for the hold mission.",
       quiz_questions: "Fill in the quiz questions.",
       quiz_unlocked: "Lock the quiz answers.",

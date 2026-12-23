@@ -94,6 +94,8 @@ export type MissionDraftBody =
       actorCall?: string;
       /** 일의 단위를 tx 대신 이벤트의 indexed 인자 하나로 센다 (선택 · 1~3 · `event` 가 있어야 한다 — `eventEvidence`) */
       distinctTopic?: number;
+      /** `distinctTopic` 와 함께 — 세는 로그에서 참여자가 들어 있는 indexed 칸 (1~3, 값 칸과 다른 번호). 그 칸이 청구자인 로그만 센다 (`distinctUnit`) */
+      distinctActor?: number;
       /** 카드 이름 (`TITLE_MAX`) — tx 미션이 둘 이상일 때 가른다. 판정에는 안 쓴다 */
       title?: string;
       /** 무엇을 하라는 안내 (`TOPIC_MAX`) — 모달에 보인다. 판정에는 안 쓴다 */
@@ -218,6 +220,7 @@ function baseMission(d: MissionDraft, copy: RuleCopy): Mission {
       }
       if (d.actorCall?.trim()) params.actorCall = d.actorCall.trim();
       if (d.distinctTopic !== undefined) params.distinctTopic = d.distinctTopic;
+      if (d.distinctActor !== undefined) params.distinctActor = d.distinctActor;
       return {template: "onchain_tx", params, rules: []};
     }
     case "hold":
@@ -378,8 +381,11 @@ export function draftProblem(d: MissionDraft): string | null {
   if (d.template === "daily_streak" && (!Number.isSafeInteger(d.perPerson) || d.perPerson < 1 || d.perPerson > 90)) return "per_person";
   if (d.template === "onchain_tx" && d.event?.trim() && !/^[A-Za-z_][A-Za-z0-9_]*\([A-Za-z0-9_,\[\]() ]*\)$/.test(d.event.trim())) return "tx_event";
   if (d.template === "onchain_tx" && d.spendToken?.trim() && (!/^0x[0-9a-fA-F]{40}$/.test(d.spendToken.trim()) || !/^[1-9]\d*$/.test(d.spendRaw ?? ""))) return "tx_spend";
-  /* 값 단위로 세는 tx 미션 — 번호는 1~3, 이벤트가 있어야 하고, view 함수로 참여자를 찾는 미션과는 같이 못 쓴다 (`missionProblem`) */
-  if (d.template === "onchain_tx" && d.distinctTopic !== undefined && (![1, 2, 3].includes(d.distinctTopic) || !d.event?.trim() || d.actorCall?.trim())) return "tx_distinct_topic";
+  /* 값 단위로 세는 tx 미션 — 값 칸 · 참여자 칸은 1~3 이고 서로 다르며, 이벤트가 있어야 하고, view 함수로 참여자를 찾는 미션과는 같이 못 쓴다 (`missionProblem`) */
+  if (d.template === "onchain_tx" && (d.distinctTopic !== undefined || d.distinctActor !== undefined)) {
+    const slot = (n: unknown) => n === 1 || n === 2 || n === 3;
+    if (!slot(d.distinctTopic) || !slot(d.distinctActor) || d.distinctTopic === d.distinctActor || !d.event?.trim() || d.actorCall?.trim()) return "tx_distinct_topic";
+  }
   if (d.template === "hold" && (!/^0x[0-9a-fA-F]{40}$/.test(d.token.trim()) || !/^[1-9]\d*$/.test(d.minRaw))) return "hold_token";
   /* 작성자 기준 인용 · 답글은 기간이 있어야 한다 — 없으면 그 계정의 옛 글로 계속 낸다 (`missionProblem`) */
   if (d.template === "tweet" && d.engage) {

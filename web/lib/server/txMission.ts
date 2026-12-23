@@ -29,10 +29,16 @@ import type {Mission} from "@/lib/core/types";
  * - (선택) `distinctTopic`: **일의 단위를 tx 가 아니라 그 이벤트의 indexed 인자 하나**(topic 번호 1~3)로 센다. 한 지갑이 같은 라운드에
  *   여러 번 거는 게임처럼, tx 가 여럿이어도 같은 값이면 한 번이다. 근거 열쇠가 tx 해시가 아니라 `ev:…:<topic 값>:<지갑>` 이 된다
  *   (`eventEvidence`). 이벤트 로그가 있어야 열쇠를 만들 수 있어서 **판정이 통과한 뒤에** 열쇠가 나온다 (`TxVerdict.evidence`)
+ * - (`distinctTopic` 과 함께) `distinctActor`: 세는 로그에서 **참여자가 들어 있는 indexed 칸**(1~3). 그 칸이 참여자 지갑인 로그만 센다 —
+ *   누구나 부를 수 있는 함수(대리 베팅 · 정산)가 같은 이벤트를 남기는 컨트랙트에서 남이 한 일을 내 지갑으로 받지 못하게 한다.
+ *   `actorTopic` 미션이면 그 칸이 같은 일을 하므로 `distinctActor` 는 쓰지 않는다. 판정 규칙은 **둘 다 맞아야 인정**이다:
+ *   tx 를 보낸 사람이 참여자(`tx_not_sender`) + 세는 로그의 참여자 칸이 참여자. 보낸 사람 규칙을 풀지 않는 이유는 남의 tx 해시를 주워 오는
+ *   일을 한 겹 더 막기 위해서다 (이 규칙이 풀리는 건 `actorTopic` 미션뿐이고, 그건 `topicIs` 로 이벤트를 남긴 쪽을 고정할 때다)
  *
  * 체인은 미션의 `chain` 이다 (없으면 GIWA). 돈은 GIWA 에스크로에서 나가고, 다른 체인은 읽기만 한다.
  *
- * 같은 tx 로 두 번 못 받는 건 체인이 막는다 (근거 열쇠 `tx:<해시>` · v2 `workKey`).
+ * 같은 일로 두 번 못 받는 건 체인이 막는다 (v2 `workKey` — 근거 열쇠). 열쇠는 기본 `tx:<해시>`(`txEvidence`),
+ * `distinctTopic` 미션은 이벤트 값으로 `ev:…`(`eventEvidence` — tx 해시가 안 들어간다).
  * 요청은 영수증 · 블록 둘이다 — GIWA 쿼터가 요청 수에 걸린다 (`CLAUDE.md` §알려진 함정).
  */
 
@@ -119,17 +125,18 @@ export function txEvidence(mission: Mission, hash: string, recipient: string): s
 const eventTopic0 = (event: string) => keccak256(toHex(event.replace(/\s+/g, "")));
 
 /**
- * `distinctTopic` 미션이 일 하나로 세는 이벤트 값. 참여자의 것으로 치는 로그는 판정이 통과시킨 이벤트(`matchedEvents` — 대상 컨트랙트 ·
- * 이벤트 서명 · `topicIs`) 중, `actorTopic` 이 있으면 그 칸이 참여자인 것이다. 없으면 tx 를 보낸 사람이 참여자라는 판정이 묶어 준다.
+ * `distinctTopic` 미션이 일 하나로 세는 이벤트 값. 센 로그는 판정이 통과시킨 이벤트(`matchedEvents` — 대상 컨트랙트 · 이벤트 서명 ·
+ * `topicIs`) 중 **참여자 칸(`actorTopic`, 없으면 `distinctActor`)이 참여자 지갑인 것**뿐이다. 칸이 없으면(검사를 못 지난 미션) 아무것도 세지 않는다.
  * 그런 로그가 가리키는 값이 **정확히 하나**여야 한다 — 같은 값이 여러 로그(한 tx 에 같은 라운드로 두 번 건 것)면 하나로 치고,
  * 값이 둘 이상이면 `tx_multi_topic` 이다(첫 로그를 고르면 값을 골라 내는 tx 를 만들 수 있다). 그 칸이 없거나 32바이트가 아닌 로그는 이벤트가 아닌 것으로 본다.
  */
 export function distinctUnit(facts: TxFacts, mission: Mission, recipient: string): {ok: true; value: string} | {ok: false; code: "tx_no_event" | "tx_multi_topic"} {
   const index = mission.params.distinctTopic as number;
-  const actorTopic = mission.params.actorTopic as number | undefined;
+  const who = (mission.params.actorTopic ?? mission.params.distinctActor) as number | undefined;
   const values = new Set<string>();
+  if (who === undefined) return {ok: false, code: "tx_no_event"};
   for (const l of matchedEvents(facts, mission)) {
-    if (actorTopic !== undefined && l.topics[actorTopic]?.toLowerCase() !== padTopic(recipient)) continue;
+    if (l.topics[who]?.toLowerCase() !== padTopic(recipient)) continue;
     const v = String(l.topics[index] ?? "").toLowerCase();
     if (/^0x[0-9a-f]{64}$/.test(v)) values.add(v);
   }

@@ -9,7 +9,7 @@
  */
 import {keccak256, toHex} from "viem";
 import {draftMission, draftProblem} from "../lib/core/catalog.js";
-import {missionProblem} from "../lib/core/mission.js";
+import {missionProblem, missionTermsProblem} from "../lib/core/mission.js";
 import {distinctUnit, eventEvidence, judgeTx, txEvidence, type TxFacts} from "../lib/server/txMission.js";
 
 let fail = 0;
@@ -35,7 +35,7 @@ const bet = (round: number, player: string, address = GAME) => ({
 });
 const tx = (logs: any[], over: Partial<TxFacts> = {}): TxFacts => ({status: "success", from: ALICE, to: GAME, logs, time: 2_000, ...over});
 const mission = (params: Record<string, unknown> = {}) =>
-  ({template: "onchain_tx", params: {to: GAME, since: 1_000, event: BET, distinctTopic: 1, ...params}, rules: []}) as any;
+  ({template: "onchain_tx", params: {to: GAME, since: 1_000, event: BET, distinctTopic: 1, distinctActor: 2, ...params}, rules: []}) as any;
 
 console.log("1) 근거 열쇠 모양");
 ok("이벤트 서명이 실제 컨트랙트의 topic0 과 같다", keccak256(toHex(BET)) === BET_TOPIC0);
@@ -76,7 +76,9 @@ ok("tx 해시 열쇠 미션과는 열쇠가 달라 같은 tx 로 둘 다 받을 
 console.log("3) 한 tx 에 여러 로그");
 ok("같은 라운드로 두 번 건 tx 는 한 건", (judgeTx(tx([bet(7, ALICE), bet(7, ALICE)]), m, ALICE, 3_000) as any).evidence === j1.evidence);
 ok("두 라운드가 한 tx 에 있으면 tx_multi_topic", code(judgeTx(tx([bet(7, ALICE), bet(8, ALICE)]), m, ALICE, 3_000)) === "tx_multi_topic");
-ok("남의 베팅이 섞여도 (actorTopic 없음) 값이 둘이면 tx_multi_topic", code(judgeTx(tx([bet(7, ALICE), bet(8, BOB)]), m, ALICE, 3_000)) === "tx_multi_topic");
+ok("남의 베팅(참여자 칸이 다른 지갑)은 세지 않는다 — 내 라운드 하나만 남는다", (judgeTx(tx([bet(7, ALICE), bet(8, BOB)]), m, ALICE, 3_000) as any).evidence === j1.evidence);
+ok("내가 부른 tx 에 남의 베팅만 있으면(대리 호출) tx_no_event — 남의 라운드를 내 지갑으로 못 받는다", code(judgeTx(tx([bet(8, BOB)]), m, ALICE, 3_000)) === "tx_no_event");
+ok("남의 베팅 + 내 베팅 두 라운드면 내 것이 둘이라 tx_multi_topic", code(judgeTx(tx([bet(8, BOB), bet(7, ALICE), bet(9, ALICE)]), m, ALICE, 3_000)) === "tx_multi_topic");
 ok("다른 컨트랙트가 남긴 같은 이벤트 로그는 세지 않는다", (judgeTx(tx([bet(7, ALICE), bet(99, ALICE, OTHER_CONTRACT)]), m, ALICE, 3_000) as any).evidence === j1.evidence);
 ok("다른 이벤트 로그는 세지 않는다", (judgeTx(tx([{address: GAME, topics: ["0x" + "ab".repeat(32), num(55)], data: "0x"}, bet(7, ALICE)]), m, ALICE, 3_000) as any).evidence === j1.evidence);
 ok("대상 컨트랙트가 아닌 곳이 같은 이벤트만 남기면 tx_wrong_target", code(judgeTx(tx([bet(7, ALICE, OTHER_CONTRACT)], {to: OTHER_CONTRACT}), m, ALICE, 3_000)) === "tx_wrong_target");
@@ -86,16 +88,18 @@ console.log("4) 받는 쪽 미션(actorTopic)과 같이 쓸 때");
 const SETTLED = "Settled(uint256,address,address)";
 const VERIFIER = "0x" + "c3".repeat(20);
 const settle = (id: number, dev: string, ver = VERIFIER) => ({address: GAME, topics: [keccak256(toHex(SETTLED)), num(id), pad(dev), pad(ver)], data: "0x"});
-const ms = mission({event: SETTLED, actorTopic: 2, topicIs: [`3:${VERIFIER}`], distinctTopic: 1});
+const ms = mission({event: SETTLED, actorTopic: 2, topicIs: [`3:${VERIFIER}`], distinctTopic: 1, distinctActor: undefined});
 ok("actorTopic(2) + distinctTopic(1) 은 검사를 통과", missionProblem(ms) === null);
 const jActor = judgeTx(tx([settle(5, BOB), settle(6, ALICE)], {from: VERIFIER}), ms, ALICE, 3_000) as any;
 ok("참여자가 받은 로그의 값만 열쇠가 된다 (남의 것은 무시)", jActor.ok && jActor.evidence === `ev:${GAME}:${keccak256(toHex(SETTLED))}:1:${num(6)}:${ALICE}`, jActor.evidence);
 ok("참여자가 받은 로그가 둘이고 값이 다르면 tx_multi_topic", code(judgeTx(tx([settle(5, ALICE), settle(6, ALICE)], {from: VERIFIER}), ms, ALICE, 3_000)) === "tx_multi_topic");
 
 console.log("5) 값 · 번호가 어긋날 때");
-ok("indexed 가 둘뿐인 이벤트에 번호 3 → tx_no_event", code(judgeTx(tx([bet(7, ALICE)]), mission({distinctTopic: 3}), ALICE, 3_000)) === "tx_no_event");
-ok("번호 2(플레이어 주소 칸)도 단위로 쓸 수 있고 값이 달라진다", (judgeTx(tx([bet(7, ALICE)]), mission({distinctTopic: 2}), ALICE, 3_000) as any).evidence === `ev:${GAME}:${BET_TOPIC0}:2:${pad(ALICE)}:${ALICE}`);
-ok("번호가 다르면 같은 값이어도 열쇠가 다르다", eventEvidence(mission({distinctTopic: 1}), num(5), ALICE) !== eventEvidence(mission({distinctTopic: 2}), num(5), ALICE));
+ok("indexed 가 둘뿐인 이벤트에 값 칸 3 → tx_no_event", code(judgeTx(tx([bet(7, ALICE)]), mission({distinctTopic: 3}), ALICE, 3_000)) === "tx_no_event");
+ok("칸이 없는 미션(검사를 못 지난 모양)은 아무것도 세지 않는다", code(judgeTx(tx([bet(7, ALICE)]), mission({distinctActor: undefined}), ALICE, 3_000)) === "tx_no_event");
+ok("참여자 칸을 엉뚱한 번호로 적으면(값 칸 2 · 참여자 칸 1) 그 칸이 지갑이 아니라 tx_no_event", code(judgeTx(tx([bet(7, ALICE)]), mission({distinctTopic: 2, distinctActor: 1}), ALICE, 3_000)) === "tx_no_event");
+ok("값 칸 번호가 다르면 같은 값이어도 열쇠가 다르다", eventEvidence(mission({distinctTopic: 1}), num(5), ALICE) !== eventEvidence(mission({distinctTopic: 2}), num(5), ALICE));
+ok("참여자 칸 번호는 열쇠에 안 들어간다", eventEvidence(mission({distinctActor: 2}), num(5), ALICE) === eventEvidence(mission({distinctActor: 3}), num(5), ALICE));
 ok("32바이트가 아닌 topic 은 이벤트로 치지 않는다", code(judgeTx(tx([{...bet(7, ALICE), topics: [BET_TOPIC0, "0x07", pad(ALICE)]}]), m, ALICE, 3_000)) === "tx_no_event");
 ok("이벤트 로그가 없으면 tx_no_event", code(judgeTx(tx([]), m, ALICE, 3_000)) === "tx_no_event");
 ok("남이 보낸 tx 는 값을 보기 전에 tx_not_sender", code(judgeTx(tx([bet(7, ALICE)]), m, BOB, 3_000)) === "tx_not_sender");
@@ -113,24 +117,39 @@ console.log("7) 예치 전 검사 (missionProblem · draftProblem)");
 ok("정상 미션은 통과", missionProblem(m) === null);
 for (const bad of [0, 4, -1, 1.5, "1", null, NaN, [1], {}]) ok(`번호 ${Number.isNaN(bad) ? "NaN" : JSON.stringify(bad)} 는 거부`, missionProblem(mission({distinctTopic: bad})) !== null);
 ok("이벤트가 없으면 거부", missionProblem(mission({event: undefined})) !== null);
-ok("actorTopic 과 같은 번호는 거부", missionProblem(mission({event: SETTLED, actorTopic: 1, topicIs: [`3:${VERIFIER}`], distinctTopic: 1})) !== null);
-ok("topicIs 가 잡은 번호는 거부", missionProblem(mission({event: SETTLED, actorTopic: 2, topicIs: [`3:${VERIFIER}`], distinctTopic: 3})) !== null);
+ok("actorTopic 과 같은 번호는 거부", missionProblem(mission({event: SETTLED, actorTopic: 1, topicIs: [`3:${VERIFIER}`], distinctTopic: 1, distinctActor: undefined})) !== null);
+ok("topicIs 가 잡은 번호는 거부", missionProblem(mission({event: SETTLED, actorTopic: 2, topicIs: [`3:${VERIFIER}`], distinctTopic: 3, distinctActor: undefined})) !== null);
 ok("actorCall 과는 같이 못 쓴다", missionProblem(mission({actorCall: "curve(address):1:0"})) !== null);
-ok("actorNotCall 은 actorTopic 짝으로 같이 쓸 수 있다", missionProblem(mission({event: SETTLED, actorTopic: 2, topicIs: [`3:${VERIFIER}`], actorNotCall: "getBounty(uint256):1:0", distinctTopic: 1})) === null);
+ok("actorNotCall 은 actorTopic 짝으로 같이 쓸 수 있다", missionProblem(mission({event: SETTLED, actorTopic: 2, topicIs: [`3:${VERIFIER}`], actorNotCall: "getBounty(uint256):1:0", distinctTopic: 1, distinctActor: undefined})) === null);
+ok("참여자 칸이 없으면 거부 (actorTopic 도 distinctActor 도 없다)", missionProblem(mission({distinctActor: undefined})) !== null);
+for (const bad of [0, 4, "2", null, 1.5]) ok(`distinctActor ${JSON.stringify(bad)} 는 거부`, missionProblem(mission({distinctActor: bad})) !== null);
+ok("참여자 칸이 값 칸과 같으면 거부", missionProblem(mission({distinctActor: 1})) !== null);
+ok("distinctActor 만 있고 distinctTopic 이 없으면 거부", missionProblem(mission({distinctTopic: undefined})) !== null);
+ok("actorTopic 과 distinctActor 를 같이 쓰면 거부", missionProblem(mission({event: SETTLED, actorTopic: 2, topicIs: [`3:${VERIFIER}`], distinctTopic: 1, distinctActor: 3})) !== null);
+ok("참여자 칸이 topicIs 로 주소가 고정된 칸이면 거부", missionProblem(mission({event: SETTLED, topicIs: [`2:${VERIFIER}`], distinctTopic: 1, distinctActor: 2})) !== null);
+ok("topicIs 는 다른 칸이면 distinctActor 와 같이 쓸 수 있다", missionProblem(mission({event: SETTLED, topicIs: [`3:${VERIFIER}`], distinctTopic: 1, distinctActor: 2})) === null);
 ok("보낸 양 조건과 같이 쓸 수 있다", missionProblem(mission({spendToken: "0x" + "ee".repeat(20), spendRaw: "1"})) === null);
-const draft = (o: Record<string, unknown> = {}) => ({template: "onchain_tx", reward: 10, slots: 5, perPerson: 3, to: GAME, since: 1_000, chain: 91342, event: BET, distinctTopic: 1, ...o}) as any;
-ok("초안: 정상은 통과하고 params 에 실린다", draftProblem(draft()) === null && draftMission(draft(), {} as any).params.distinctTopic === 1);
+const draft = (o: Record<string, unknown> = {}) => ({template: "onchain_tx", reward: 10, slots: 5, perPerson: 3, to: GAME, since: 1_000, chain: 91342, event: BET, distinctTopic: 1, distinctActor: 2, ...o}) as any;
+ok("초안: 정상은 통과하고 params 에 실린다", draftProblem(draft()) === null && draftMission(draft(), {} as any).params.distinctTopic === 1 && draftMission(draft(), {} as any).params.distinctActor === 2);
+ok("초안: 참여자 칸이 없거나 값 칸과 같으면 tx_distinct_topic", draftProblem(draft({distinctActor: undefined})) === "tx_distinct_topic" && draftProblem(draft({distinctActor: 1})) === "tx_distinct_topic");
+ok("초안: distinctActor 만 있으면 tx_distinct_topic", draftProblem(draft({distinctTopic: undefined})) === "tx_distinct_topic");
 ok("초안: 번호가 범위 밖이면 tx_distinct_topic", draftProblem(draft({distinctTopic: 0})) === "tx_distinct_topic" && draftProblem(draft({distinctTopic: 4})) === "tx_distinct_topic");
 ok("초안: 이벤트가 없으면 tx_distinct_topic", draftProblem(draft({event: undefined})) === "tx_distinct_topic" && draftProblem(draft({event: "  "})) === "tx_distinct_topic");
 ok("초안: actorCall 과 같이 쓰면 tx_distinct_topic", draftProblem(draft({actorCall: "curve(address):1:0"})) === "tx_distinct_topic");
-let threw = false;
-try {
-  for (const g of ["x", NaN, {}, [], null, 2.5]) draftProblem(draft({distinctTopic: g}));
-} catch {
-  threw = true;
-}
-ok("초안: 엉뚱한 값이 와도 던지지 않는다", !threw);
-ok("distinctTopic 이 없는 초안은 params 에 칸이 생기지 않는다", !("distinctTopic" in draftMission(draft({distinctTopic: undefined}), {} as any).params));
+ok("초안: 엉뚱한 값(문자열 · NaN · 객체 · 배열 · null · 소수)은 던지지 않고 tx_distinct_topic", ["x", NaN, {}, [], null, 2.5].every((g) => draftProblem(draft({distinctTopic: g})) === "tx_distinct_topic" && draftProblem(draft({distinctActor: g})) === "tx_distinct_topic"));
+ok("distinctTopic 이 없는 초안은 params 에 칸이 생기지 않는다", !("distinctTopic" in draftMission(draft({distinctTopic: undefined, distinctActor: undefined}), {} as any).params) && !("distinctActor" in draftMission(draft({distinctTopic: undefined, distinctActor: undefined}), {} as any).params));
+
+console.log("7b) 한 캠페인 안의 조합 (`missionTermsProblem`)");
+const termOf = (params: Record<string, unknown>) => ({mission: {template: "onchain_tx", params: {to: GAME, since: 1_000, ...params}, rules: []} as any, requirePreApproval: false, perPerson: 3});
+const evTerm = termOf({event: BET, distinctTopic: 1, distinctActor: 2});
+ok("값 단위 미션 하나만 있는 캠페인은 통과", missionTermsProblem([evTerm]) === null);
+ok("같은 컨트랙트를 이벤트 없이 보는 tx 미션과 같이 두면 거부 (한 tx 가 둘 다 지급)", missionTermsProblem([termOf({}), evTerm]) !== null && missionTermsProblem([evTerm, termOf({})]) !== null);
+ok("같은 이벤트를 보는 tx 미션과 같이 두면 거부", missionTermsProblem([termOf({event: "BetPlaced(uint256, address, uint256, uint256)"}), evTerm]) !== null);
+ok("다른 이벤트를 보는 tx 미션은 통과", missionTermsProblem([termOf({event: "Claimed(uint256,address)"}), evTerm]) === null);
+ok("다른 컨트랙트 · 다른 체인의 tx 미션은 통과", missionTermsProblem([termOf({to: OTHER_CONTRACT}), evTerm]) === null && missionTermsProblem([termOf({chain: 8453}), evTerm]) === null);
+ok("GIWA 를 적은 tx 미션과 체인 칸 없는 값 단위 미션은 같은 체인으로 본다", missionTermsProblem([termOf({chain: 91342}), evTerm]) !== null);
+ok("값 칸이 다른 값 단위 미션끼리는 막지 않는다 (인정된 한계)", missionTermsProblem([evTerm, termOf({event: BET, distinctTopic: 2, distinctActor: 1})]) === null);
+ok("값 단위 미션이 없으면 tx 미션끼리는 예전처럼 통과", missionTermsProblem([termOf({}), termOf({event: BET})]) === null);
 
 console.log("8) 옛 미션의 근거 열쇠는 그대로다");
 /** 바꾸기 전 `pages/api/mission/tx.ts` 에 있던 계산을 그대로 옮긴 것 */

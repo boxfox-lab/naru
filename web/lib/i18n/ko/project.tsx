@@ -419,7 +419,7 @@ export const project = {
       post_link: "답글 · 인용 대상은 X 글 주소여야 해요.",
       tx_event: "이벤트는 Name(type,type) 모양이어야 해요.",
       tx_spend: "보낸 토큰 조건은 토큰 주소와 0보다 큰 양이 같이 있어야 해요.",
-      tx_distinct_topic: "값 단위로 세려면 이벤트와 indexed 인자 번호(1~3)가 필요해요. 대상 함수로 참여자를 찾는 미션과는 같이 쓸 수 없어요.",
+      tx_distinct_topic: "값 단위로 세려면 이벤트와, 값이 들어 있는 칸 · 참여자가 들어 있는 칸(각각 1~3, 서로 다른 번호)이 필요해요. 대상 함수로 참여자를 찾는 미션과는 같이 쓸 수 없어요.",
       hold_token: "보유 미션의 토큰 주소와 양을 확인해 주세요.",
       quiz_questions: "퀴즈 문항을 채워 주세요.",
       quiz_unlocked: "퀴즈 답을 잠가 주세요.",
