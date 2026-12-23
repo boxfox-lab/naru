@@ -44,6 +44,12 @@ export const home = {
     strip: "함께하는 팀",
     gasok: "GIWA GASOK 3차 선정",
     byKey: {
+      flizy: {
+        title: "Flizy × NARU",
+        desc: "채팅에서 이름 · 전화번호로 바로 송금하는 GIWA 결제 서비스. 퀴즈 · 글 · 첫 결제 미션마다 NPT 를 받아요.",
+        chips: ["퀴즈", "소개 글", "활동 글", "가입 · 첫 결제"],
+        cta: "",
+      },
       numen: {
         title: "Numen Cash × NARU",
         desc: "GIWA 코인 런치패드. 발행 · 매수 · 졸업 · 마인드 코인까지 전부 온체인 검증.",

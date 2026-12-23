@@ -25,6 +25,7 @@ export const campaignsPage: typeof Ko = {
   },
   naru: {name: "NARU", desc: "Check-ins · quizzes · X posts · invites"},
   byKey: {
+    flizy: {name: "Flizy", desc: "Social payments on GIWA. Pay anyone by username or phone number, right inside your chat. Earn NPT for each mission: quizzes, posts and your first payment.", chips: ["Quiz", "Intro post", "Activity post", "Sign up · First payment"], cta: ""},
     numen: {name: "Numen Cash", desc: "Coin launchpad on GIWA. Launch, buy, graduate, give your coin a mind — all verified on-chain.", chips: ["Launch a coin", "First buy", "Graduate", "Mind coin"], cta: ""},
     vorda: {name: "Vorda", desc: "GIWA's bonding-curve launchpad. Trade, launch, graduate — all verified on-chain.", chips: ["First trade", "Launch a token", "Graduate", "Quiz"], cta: ""},
     hodlerstation: {name: "HodlerStation", desc: "Join · post · quiz → NPT", chips: [], cta: ""},

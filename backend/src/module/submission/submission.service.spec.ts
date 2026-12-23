@@ -197,6 +197,49 @@ describe("SubmissionService.list", () => {
   });
 });
 
+describe("SubmissionService.list offset", () => {
+  const row = (id: string, ms: number, address = "0xab") => ({id, campaignId: 5, termId: 1, address, url: `https://a/${id}`, note: "", createdAt: new Date(ms), status: "pending", reason: "", resubmit: true});
+
+  it("should skip that many newest rows and leave the default call unchanged without offset", async () => {
+    const {svc, submissions} = setup();
+    submissions.find.mockResolvedValueOnce([row("1", 1000)]).mockResolvedValueOnce([row("1", 1000)]);
+    await svc.list({campaign: "5", term: "1", offset: "200"});
+    expect(submissions.find).toHaveBeenNthCalledWith(1, {where: {campaignId: 5, termId: 1}, order: {createdAt: "DESC", id: "DESC"}, take: 200, skip: 200});
+    submissions.find.mockClear();
+    submissions.find.mockResolvedValueOnce([row("1", 1000)]);
+    await svc.list({campaign: "5", term: "1", offset: "0"});
+    expect(submissions.find).toHaveBeenCalledTimes(1);
+    expect(submissions.find).toHaveBeenCalledWith({where: {campaignId: 5, termId: 1}, order: {createdAt: "DESC", id: "DESC"}, take: 200});
+  });
+
+  it("should reject a malformed or oversized offset as bad_input", async () => {
+    const {svc} = setup();
+    for (const offset of ["-1", "1.5", "abc", "", "100001", "1000000", " 5"]) {
+      expect(await codeOf(svc.list({campaign: "5", offset}))).toEqual({status: 400, code: "bad_input"});
+    }
+    expect(await codeOf(svc.list({campaign: "5", offset: ["1"]}))).toEqual({status: 400, code: "bad_input"});
+  });
+
+  it("should judge paid from all of the wallet's submissions, not only the rows on this page", async () => {
+    /* 지갑 0xab 이 1건 받았다. 오래된 제출(1)이 다음 쪽에 있어도, 이 쪽의 새 제출(2)이 paid 로 잘못 보이면 안 된다 */
+    const {svc, submissions} = setup({accrued: [{term_id: 1, influencer: "0xab", n: "1"}]});
+    submissions.find.mockResolvedValueOnce([row("2", 2000)]).mockResolvedValueOnce([row("2", 2000), row("1", 1000)]);
+    const res = await svc.list({campaign: "5", term: "1", offset: "1"});
+    expect(submissions.find).toHaveBeenNthCalledWith(2, {where: {campaignId: 5, termId: 1, address: expect.anything()}});
+    expect(res.items.map((i) => [i.id, i.status])).toEqual([["2", "pending"]]);
+  });
+
+  it("should do the same when the page is full, and return only the page's rows in order", async () => {
+    const {svc, submissions} = setup({accrued: [{term_id: 1, influencer: "0xab", n: "1"}]});
+    const page = Array.from({length: 200}, (_, i) => row(String(1000 - i), 5_000_000 - i * 1000, i === 199 ? "0xab" : `0x${(i + 1).toString(16).padStart(2, "0")}`));
+    submissions.find.mockResolvedValueOnce(page).mockResolvedValueOnce([...page, row("1", 1000)]);
+    const res = await svc.list({campaign: "5", term: "1"});
+    expect(res.items).toHaveLength(200);
+    expect(res.items.map((i) => i.id)).toEqual(page.map((r) => r.id));
+    expect(res.items[199].status).toBe("pending");
+  });
+});
+
 describe("SubmissionService.decide", () => {
   async function decision(over: Partial<{id: string; status: "rejected" | "pending"; reason: string; resubmit: boolean; issuedAt: number}> = {}, signer = alice) {
     const b = {id: "4", status: "rejected" as const, reason: "할 일과 다른 화면", resubmit: true, issuedAt: NOW, ...over};

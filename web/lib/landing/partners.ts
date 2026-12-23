@@ -14,7 +14,7 @@ import {MISSIONS_HREF} from "./campaigns";
  *
  * 로고는 각 팀 X 프로필 이미지다(`public/partners/`). Mergit 은 사용 허락을 받았다(12-02).
  */
-export type PartnerKey = "numen" | "vorda" | "hodlerstation" | "mergit" | "ammora";
+export type PartnerKey = "flizy" | "numen" | "vorda" | "hodlerstation" | "mergit" | "ammora";
 
 export interface PartnerSpec {
   key: PartnerKey;
@@ -26,8 +26,9 @@ export interface PartnerSpec {
   item?: true;
 }
 
-/** 순서가 카드 순서다. 첫 카드가 큰 카드 */
+/** 순서가 카드 순서다 — 같은 상태(진행 중 · 공개 예정) 안에서의 순서. 첫 카드가 큰 카드가 되지만, 진행 중인 캠페인이 먼저 서도록 `partnerCampaigns` 가 다시 늘어놓는다 */
 export const PARTNERS: readonly PartnerSpec[] = [
+  {key: "flizy", name: "Flizy", logo: "/partners/flizy.png", campaign: 1_000_030},
   {key: "numen", name: "Numen Cash", logo: "/partners/numen.png", campaign: 1_000_029},
   {key: "vorda", name: "Vorda", logo: "/partners/vorda.png", campaign: 1_000_028},
   {key: "hodlerstation", name: "HodlerStation", logo: "/partners/hodlerstation.png", campaign: 1_000_026},
@@ -62,7 +63,15 @@ export interface PartnerCampaign {
 }
 
 /**
- * 진행 중이거나 공개 전인 파트너 캠페인. `list` 는 예치가 끝난 미션 캠페인이다(`liveMissionCampaigns`).
+ * 진행 중인 캠페인을 앞에 세운다 — 공개 전(링크 없음) 카드가 큰 자리를 차지해 열린 캠페인이 작은 카드로 밀리지 않게.
+ * 각 묶음 안의 순서(`PARTNERS`)는 그대로다.
+ */
+export function runningFirst<T extends {phase: "open" | "scheduled"}>(list: T[]): T[] {
+  return [...list.filter((p) => p.phase === "open"), ...list.filter((p) => p.phase !== "open")];
+}
+
+/**
+ * 진행 중이거나 공개 전인 파트너 캠페인. 진행 중인 것이 앞이다(`runningFirst`). `list` 는 예치가 끝난 미션 캠페인이다(`liveMissionCampaigns`).
  * 내린 항목 · 끝난 항목은 세지 않는다. 셀 항목이 없으면 그 파트너는 빠진다
  */
 export function partnerCampaigns(list: Campaign[], nowSec = Math.floor(Date.now() / 1000)): PartnerCampaign[] {
@@ -107,5 +116,5 @@ export function partnerCampaigns(list: Campaign[], nowSec = Math.floor(Date.now(
       token: c.token,
     });
   }
-  return out;
+  return runningFirst(out);
 }

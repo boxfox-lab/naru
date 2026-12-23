@@ -100,7 +100,12 @@ export interface SubmissionFilter {
   campaignId: number;
   termId?: number;
   address?: string;
+  /** 건너뛸 건수 — 목록은 최근 순으로 한 번에 LIST_LIMIT 건이라, 더 오래된 제출은 이 값으로 이어 읽는다. 없으면 0 */
+  offset?: number;
 }
+
+/** `offset` 상한 — 터무니없는 값으로 DB 를 오래 붙잡지 못하게 */
+export const OFFSET_MAX = 100_000;
 
 /** GET 질의. 질의 문자열은 전부 문자열로 온다 */
 export function parseFilter(q: Record<string, unknown>): Parsed<SubmissionFilter> {
@@ -120,6 +125,12 @@ export function parseFilter(q: Record<string, unknown>): Parsed<SubmissionFilter
   if (q.address !== undefined) {
     if (typeof q.address !== "string" || !ADDRESS_RE.test(q.address)) return {ok: false, code: "bad_input"};
     filter.address = q.address.toLowerCase();
+  }
+  if (q.offset !== undefined) {
+    if (typeof q.offset !== "string" || !/^\d{1,6}$/.test(q.offset)) return {ok: false, code: "bad_input"};
+    const offset = Number(q.offset);
+    if (offset > OFFSET_MAX) return {ok: false, code: "bad_input"};
+    filter.offset = offset;
   }
   return {ok: true, value: filter};
 }
