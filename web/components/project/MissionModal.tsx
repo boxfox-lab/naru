@@ -1094,6 +1094,8 @@ function TxBody({id, termId, mission, viewer}: {id: number; termId: number; miss
     ],
   ];
   if (mission.params.spendLabel) rows.push([M.minSpend, String(mission.params.spendLabel)]);
+  /* 값으로 세는 미션 — 같은 값을 여러 tx 로 내도 한 번이다. 어떤 값인지는 미션 안내문(`topic`)이 말한다 */
+  if (mission.params.distinctTopic !== undefined) rows.push([M.countedPer, M.countedPerValue]);
   if (typeof mission.params.since === "number") rows.push([M.since, M.sinceValue(new Date(mission.params.since * 1000).toLocaleDateString())]);
   /* 남이 보내 주는 tx(바운티 지급 등)에선 참여자가 이벤트에 적힌 쪽이다 — 불일치 패널 이름도 바꾼다 */
   const byActor = mission.params.actorTopic !== undefined;
