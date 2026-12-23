@@ -96,6 +96,10 @@ export type MissionDraftBody =
       distinctTopic?: number;
       /** `distinctTopic` 와 함께 — 세는 로그에서 참여자가 들어 있는 indexed 칸 (1~3, 값 칸과 다른 번호). 그 칸이 청구자인 로그만 센다 (`distinctUnit`) */
       distinctActor?: number;
+      /** 이벤트를 남긴 주소가 참여자다 (선택 · `delegates` 와 같이, `to` 는 비운다 — `lib/server/txMission.ts`). 7702 위임 계정용 */
+      actorEmitter?: boolean;
+      /** 참여자 계정 코드가 `0xef0100` + 이 중 하나여야 한다 (소문자 주소) — `actorEmitter` 와 같이 */
+      delegates?: string[];
       /** 카드 이름 (`TITLE_MAX`) — tx 미션이 둘 이상일 때 가른다. 판정에는 안 쓴다 */
       title?: string;
       /** 무엇을 하라는 안내 (`TOPIC_MAX`) — 모달에 보인다. 판정에는 안 쓴다 */
@@ -103,6 +107,8 @@ export type MissionDraftBody =
     }
   /** `minRaw` 는 최소 단위 정수 문자열 — 화면이 소수 자릿수를 읽어 바꿔 넣는다 */
   | {template: "hold"; reward: number; slots: number; chain: number; token: string; minRaw: string; label?: string}
+  /** 참여자 지갑의 계정 코드가 `0xef0100` + `delegates` 중 하나(EIP-7702 위임)면 준다 — 1인 1회 */
+  | {template: "delegated_account"; reward: number; slots: number; chain: number; delegates: string[]; label?: string; title?: string; topic?: string}
   /** `answerHash` 는 서버가 잠근 값 (`/api/mission/quiz-lock`). 답 자체는 저장하지 않는다 */
   | {template: "quiz"; reward: number; slots: number; questions: string[]; answerHash?: string; title?: string}
   /** 대상은 화면이 미리 풀어 둔다 (`/api/mission/fc-target`) — 사람이 적은 이름 · 주소는 `label` 로만 남는다 */
@@ -153,6 +159,7 @@ const KIND: Record<MissionDraft["template"], TermKind> = {
   onchain_tx: "post",
   manual: "post",
   hold: "post",
+  delegated_account: "post",
   quiz: "post",
   farcaster: "post",
   discord_join: "post",
@@ -165,8 +172,8 @@ export function draftMission(d: MissionDraft, copy: RuleCopy): Mission {
   const extra: Mission["params"] = {};
   if (d.opensAt) extra.opensAt = d.opensAt;
   if (d.closesAt) extra.closesAt = d.closesAt;
-  if ((d.template === "tweet" || d.template === "onchain_tx") && d.topic?.trim()) extra.topic = d.topic.trim();
-  if ((d.template === "onchain_tx" || d.template === "tweet" || d.template === "quiz") && d.title?.trim()) extra.title = d.title.trim();
+  if ((d.template === "tweet" || d.template === "onchain_tx" || d.template === "delegated_account") && d.topic?.trim()) extra.topic = d.topic.trim();
+  if ((d.template === "onchain_tx" || d.template === "tweet" || d.template === "quiz" || d.template === "delegated_account") && d.title?.trim()) extra.title = d.title.trim();
   if (d.template === "tweet") {
     const texts = (d.texts ?? []).map((x) => x.trim()).filter(Boolean);
     if (texts.length > 0) extra.texts = texts;
@@ -211,7 +218,8 @@ function baseMission(d: MissionDraft, copy: RuleCopy): Mission {
     case "telegram_join":
       return {template: "telegram_join", params: d.url ? {chat: d.chat, url: d.url} : {chat: d.chat}, rules: []};
     case "onchain_tx": {
-      const params: Mission["params"] = {to: d.to.trim().toLowerCase(), since: d.since, chain: d.chain};
+      /* 이벤트를 남긴 주소가 참여자인 미션은 `to` 가 없다 — 사람마다 다른 주소다 */
+      const params: Mission["params"] = d.actorEmitter ? {since: d.since, chain: d.chain} : {to: d.to.trim().toLowerCase(), since: d.since, chain: d.chain};
       if (d.event?.trim()) params.event = d.event.replace(/\s+/g, "");
       if (d.spendToken?.trim() && d.spendRaw) {
         params.spendToken = d.spendToken.trim().toLowerCase();
@@ -221,6 +229,8 @@ function baseMission(d: MissionDraft, copy: RuleCopy): Mission {
       if (d.actorCall?.trim()) params.actorCall = d.actorCall.trim();
       if (d.distinctTopic !== undefined) params.distinctTopic = d.distinctTopic;
       if (d.distinctActor !== undefined) params.distinctActor = d.distinctActor;
+      if (d.actorEmitter) params.actorEmitter = true;
+      if (d.delegates) params.delegates = d.delegates.map((a) => a.trim().toLowerCase());
       return {template: "onchain_tx", params, rules: []};
     }
     case "hold":
@@ -229,6 +239,8 @@ function baseMission(d: MissionDraft, copy: RuleCopy): Mission {
         params: {chain: d.chain, token: d.token.trim().toLowerCase(), minRaw: d.minRaw, ...(d.label ? {label: d.label.slice(0, 60)} : {})},
         rules: [],
       };
+    case "delegated_account":
+      return {template: "delegated_account", params: {chain: d.chain, delegates: d.delegates.map((a) => a.trim().toLowerCase()), ...(d.label ? {label: d.label.slice(0, 60)} : {})}, rules: []};
     case "discord_join":
       return {template: "discord_join", params: d.url ? {guild: d.guild.trim(), url: d.url.trim()} : {guild: d.guild.trim()}, rules: []};
     case "farcaster":
@@ -275,7 +287,7 @@ export function draftToTerm(d: MissionDraft, index: number, copy: RuleCopy): Ter
     trust:
       d.template === "telegram_join" || d.template === "discord_join" || d.template === "manual" || d.template === "quiz" || d.template === "daily_checkin" || d.template === "daily_streak"
         ? "low"
-        : d.template === "join" || d.template === "onchain_tx" || d.template === "hold"
+        : d.template === "join" || d.template === "onchain_tx" || d.template === "hold" || d.template === "delegated_account"
           ? "top"
           : "high",
     live: true,
@@ -372,7 +384,9 @@ export function draftProblem(d: MissionDraft): string | null {
    */
   if (!Number.isSafeInteger(d.reward) || d.reward < 1 || !Number.isSafeInteger(d.slots) || d.slots < 1) return "reward_slots";
   if ((d.template === "onchain_tx" || d.template === "manual") && (!Number.isSafeInteger(d.perPerson) || d.perPerson < 1 || d.perPerson > 100)) return "per_person";
-  if (d.template === "onchain_tx" && !/^0x[0-9a-fA-F]{40}$/.test(d.to.trim())) return "tx_target";
+  if (d.template === "onchain_tx" && !d.actorEmitter && !/^0x[0-9a-fA-F]{40}$/.test(d.to.trim())) return "tx_target";
+  /* 위임 계정 판정(`actorEmitter` · `delegates` · `delegated_account`)은 미션 검사가 말해 준다 — 주소 목록 · 이벤트 · 충돌하는 칸 */
+  if ((d.template === "delegated_account" || (d.template === "onchain_tx" && (d.actorEmitter || d.delegates !== undefined))) && missionProblem(draftMission(d, NO_COPY))?.includes("delegate")) return "delegates";
   if (d.template === "manual" && !d.task.trim()) return "manual_task";
   if (d.template === "referral" && d.perPerson !== undefined && (!Number.isSafeInteger(d.perPerson) || d.perPerson < 0 || d.perPerson > 10_000)) return "referral_cap";
   if (d.template === "daily_checkin" && (!Number.isSafeInteger(d.days) || d.days < 1 || d.days > 90)) return "daily_days";
@@ -400,8 +414,8 @@ export function draftProblem(d: MissionDraft): string | null {
   if (d.template === "discord_join" && !/^https:\/\/(discord\.gg|discord\.com\/invite)\/[A-Za-z0-9-]+$/.test(d.url?.trim() ?? "")) return "discord_url";
   if (d.template === "tweet" && ((d.reply?.trim() && !xPostId(d.reply)) || (d.quote?.trim() && !xPostId(d.quote)))) return "post_link";
   if (d.opensAt !== undefined && d.closesAt !== undefined && d.opensAt >= d.closesAt) return "window";
-  if ((d.template === "tweet" || d.template === "onchain_tx") && (d.topic?.length ?? 0) > TOPIC_MAX) return "topic";
-  if ((d.template === "onchain_tx" || d.template === "tweet" || d.template === "quiz") && (d.title?.length ?? 0) > TITLE_MAX) return "tx_title";
+  if ((d.template === "tweet" || d.template === "onchain_tx" || d.template === "delegated_account") && (d.topic?.length ?? 0) > TOPIC_MAX) return "topic";
+  if ((d.template === "onchain_tx" || d.template === "tweet" || d.template === "quiz" || d.template === "delegated_account") && (d.title?.length ?? 0) > TITLE_MAX) return "tx_title";
   if (d.template === "tweet" && d.texts?.some((x) => x.trim()) && missionProblem(draftMission(d, NO_COPY))?.includes("text")) return "texts";
   if (d.template === "telegram_join" && !d.chat) return "tg_chat";
   /* 관리자가 아니면 들어오는 순간 적립이 조용히 실패한다 — 만들 때 막는다 (C7). 모르면(안 불러옴) 막는다 */

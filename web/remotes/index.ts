@@ -404,6 +404,11 @@ export function claimHoldMission(args: {campaignId: number; termId: number}) {
   return post<{status: string; code?: string; balance?: string}>("/api/mission/hold", args);
 }
 
+/** 위임 계정 미션 청구 — 세션 지갑의 계정 코드(EIP-7702 위임)를 서버가 그 자리에서 읽는다 */
+export function claimDelegatedMission(args: {campaignId: number; termId: number}) {
+  return post<{status: string; code?: string}>("/api/mission/delegated", args);
+}
+
 /** 매일 체크인 (MISSION-GAPS.md B1). `day` 는 한국 시간 날짜 `YYYYMMDD` */
 export function claimDailyMission(args: {campaignId: number; termId: number}) {
   return post<{status: string; code?: string; day?: string; streak?: {status: string; termId: number; days?: number}[]}>("/api/mission/daily", args);

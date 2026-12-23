@@ -391,6 +391,88 @@ ok("다른 컨트랙트의 같은 이벤트로는 묻지 않는다", actorCalls(
 ok("토큰 칸이 없는 이벤트면 못 읽은 것으로", actorCalls({...gradFacts, logs: [{...gradLog(), topics: [k256(hx(GRAD))]}]}, grad) === null);
 ok("actorCall 없는 옛 미션은 보낸 주소로 본다", code(judgeTx(gradFacts, {...grad, params: {to: LAUNCHPAD, since: 1_000, event: GRAD}}, USER, 3_000)) === "tx_not_sender");
 
+/* 이벤트를 남긴 주소가 참여자 — EIP-7702 위임 계정(Leviosa). tx 는 릴레이어가 보내고 이벤트는 사용자 주소에서 나온다 (2026-12-22) */
+const {isDelegatedTo} = await import("../lib/server/txMission.js");
+const BATCH = "BatchExecuted(bytes32,uint256,uint256,uint8,bool)";
+const SESSION = "SessionExecuted(address,bytes32,uint256,uint256)";
+const DELEGATE = "0x3b091a05ce72ef813f1d2c4ecba98b4c77ded611";
+const DELEGATE_OLD = "0x8741e182a22271e0ed1c7c401cd6e2437e629353";
+const DELEGATE_OLD2 = "0x3db5c49dcc8573cb465fd5f8624c3cb814e3f766";
+const RELAYER = "0x" + "ee".repeat(20);
+const batchLog = (emitter = USER) => ({address: emitter, topics: [k256(hx(BATCH)), "0x" + "5a".repeat(32)], data: "0x"});
+const lev = {template: "onchain_tx", params: {since: 1_000, chain: 91342, event: BATCH, actorEmitter: true, delegates: [DELEGATE, DELEGATE_OLD, DELEGATE_OLD2], title: "Leviosa 첫 거래", topic: "Leviosa 로 거래한 tx 해시를 넣으세요"}, rules: []} as any;
+const levFacts = {status: "success" as const, from: RELAYER, to: USER, logs: [batchLog()], time: 2_000};
+ok("emitter 미션은 검사를 통과 (to 없음)", missionProblem(lev) === null);
+ok("릴레이어가 보낸 tx 도 내 주소가 이벤트를 남겼으면 통과", judgeTx(levFacts, lev, USER, 3_000).ok);
+ok("SessionExecuted 로도 같다", judgeTx({...levFacts, logs: [{...batchLog(), topics: [k256(hx(SESSION))]}]}, {...lev, params: {...lev.params, event: SESSION}}, USER, 3_000).ok);
+const levOther = judgeTx({...levFacts, logs: [batchLog("0x" + "dd".repeat(20))]}, lev, USER, 3_000) as any;
+ok("남의 주소가 남긴 이벤트는 탈락 · 남긴 주소를 돌려준다", levOther.code === "tx_not_actor" && levOther.sender === "0x" + "dd".repeat(20));
+ok("한 tx 에 여러 계정의 이벤트 — 내 것이 뒤에 있어도 통과", judgeTx({...levFacts, logs: [batchLog("0x" + "dd".repeat(20)), batchLog()]}, lev, USER, 3_000).ok);
+ok("이벤트 서명이 다르면 tx_no_event", code(judgeTx({...levFacts, logs: [{...batchLog(), topics: [k256(hx(SESSION))]}]}, lev, USER, 3_000)) === "tx_no_event");
+ok("이벤트가 아예 없으면 tx_no_event", code(judgeTx({...levFacts, logs: []}, lev, USER, 3_000)) === "tx_no_event");
+ok("실패한 tx 는 탈락", code(judgeTx({...levFacts, status: "reverted"}, lev, USER, 3_000)) === "tx_failed");
+ok("미션 열리기 전 · 마감 뒤 tx 는 탈락", code(judgeTx({...levFacts, time: 500}, lev, USER, 3_000)) === "tx_too_early" && code(judgeTx({...levFacts, time: 4_000}, lev, USER, 3_000)) === "tx_too_late");
+ok("대소문자가 섞인 주소 · topic 도 같은 주소로 본다", judgeTx({...levFacts, logs: [{...batchLog(), address: USER.toUpperCase().replace("0X", "0x"), topics: batchLog().topics.map((x) => x.toUpperCase().replace("0X", "0x"))}]}, lev, USER, 3_000).ok);
+ok("emitter 없는 옛 미션은 여전히 보낸 주소로 본다", code(judgeTx(levFacts, {...lev, params: {to: USER, since: 1_000, event: BATCH}}, USER, 3_000)) === "tx_not_sender");
+/* 계정 코드 — 정확히 0xef0100 + 허용한 위임 주소 */
+const designator = (d: string) => "0xef0100" + d.slice(2);
+const DELEGATES = [DELEGATE, DELEGATE_OLD, DELEGATE_OLD2];
+ok("현재 위임 컨트랙트면 통과", isDelegatedTo(designator(DELEGATE), DELEGATES));
+ok("옛 위임 컨트랙트도 통과", isDelegatedTo(designator(DELEGATE_OLD), DELEGATES) && isDelegatedTo(designator(DELEGATE_OLD2), DELEGATES));
+ok("대소문자는 가리지 않는다", isDelegatedTo(designator(DELEGATE).toUpperCase().replace("0X", "0x"), DELEGATES) && isDelegatedTo(designator(DELEGATE), DELEGATES.map((d) => d.toUpperCase().replace("0X", "0x"))));
+ok("목록에 없는 위임이면 탈락", !isDelegatedTo(designator("0x" + "12".repeat(20)), DELEGATES));
+ok("코드가 없는 지갑(일반 EOA)은 탈락", !isDelegatedTo("0x", DELEGATES) && !isDelegatedTo(undefined, DELEGATES));
+ok("일반 컨트랙트 코드는 탈락", !isDelegatedTo("0x6080604052348015600f57600080fd5b50", DELEGATES));
+ok("위임 표시 뒤에 코드가 더 붙으면 탈락", !isDelegatedTo(designator(DELEGATE) + "00", DELEGATES));
+ok("위임 표시가 짧으면 탈락", !isDelegatedTo(designator(DELEGATE).slice(0, -2), DELEGATES));
+ok("버전 바이트가 다르면 탈락 (0xef0101)", !isDelegatedTo("0xef0101" + DELEGATE.slice(2), DELEGATES));
+ok("위임 주소가 들어 있어도 앞에 다른 바이트가 있으면 탈락", !isDelegatedTo("0x00" + designator(DELEGATE).slice(2), DELEGATES));
+ok("빈 목록이면 아무것도 통과 못 한다", !isDelegatedTo(designator(DELEGATE), []));
+/* 설정 검사 */
+ok("delegates 가 없으면 거부", missionProblem({...lev, params: {...lev.params, delegates: undefined}}) !== null);
+ok("delegates 가 빈 목록이면 거부", missionProblem({...lev, params: {...lev.params, delegates: []}}) !== null);
+ok("delegates 주소 모양이 틀리면 거부", missionProblem({...lev, params: {...lev.params, delegates: ["0x1234"]}}) !== null && missionProblem({...lev, params: {...lev.params, delegates: [DELEGATE + "00"]}}) !== null);
+ok("delegates 대문자 주소는 거부 (같은 주소가 다른 해시가 된다)", missionProblem({...lev, params: {...lev.params, delegates: [DELEGATE.toUpperCase().replace("0X", "0x")]}}) !== null);
+ok("delegates 같은 주소 두 번은 거부", missionProblem({...lev, params: {...lev.params, delegates: [DELEGATE, DELEGATE]}}) !== null);
+ok("delegates 아홉 개는 거부", missionProblem({...lev, params: {...lev.params, delegates: Array.from({length: 9}, (_, i) => "0x" + (i + 1).toString(16).padStart(40, "0"))}}) !== null);
+ok("delegates 가 목록이 아니면 거부", missionProblem({...lev, params: {...lev.params, delegates: DELEGATE}}) !== null);
+ok("delegates 만 있고 actorEmitter 가 없으면 거부", missionProblem({...lev, params: {...lev.params, actorEmitter: undefined}}) !== null && missionProblem({...lev, params: {...lev.params, to: ROUTER, actorEmitter: undefined}}) !== null);
+ok("actorEmitter 가 true 가 아니면 거부", missionProblem({...lev, params: {...lev.params, actorEmitter: false}}) !== null && missionProblem({...lev, params: {...lev.params, actorEmitter: "true"}}) !== null);
+ok("actorEmitter 는 이벤트가 있어야 한다", missionProblem({...lev, params: {...lev.params, event: undefined}}) !== null);
+ok("actorEmitter 는 to 와 같이 못 쓴다", missionProblem({...lev, params: {...lev.params, to: ROUTER}}) !== null);
+ok("actorEmitter 는 actorTopic · topicIs 와 같이 못 쓴다", missionProblem({...lev, params: {...lev.params, actorTopic: 1, topicIs: [`3:${VERIFIER}`]}}) !== null && missionProblem({...lev, params: {...lev.params, topicIs: [`3:${VERIFIER}`]}}) !== null);
+ok("actorEmitter 는 actorCall · actorNotCall · 보낸 양과 같이 못 쓴다", missionProblem({...lev, params: {...lev.params, actorCall: "curve(address):1:0"}}) !== null && missionProblem({...lev, params: {...lev.params, actorNotCall: "getBounty(uint256):1:0"}}) !== null && missionProblem({...lev, params: {...lev.params, spendToken: USDT, spendRaw: "1"}}) !== null);
+ok("to 도 없고 actorEmitter 도 없으면 여전히 거부", missionProblem({template: "onchain_tx", params: {since: 1_000, chain: 91342, event: BATCH}, rules: []} as any) !== null);
+ok("지원 안 하는 체인은 거부", missionProblem({...lev, params: {...lev.params, chain: 999}}) !== null);
+/* 예치 경로 — 초안 → 미션, 1인 3회 (활동 지갑: 서로 다른 tx 3건) */
+const levDrafts = [
+  {template: "onchain_tx", reward: 10, slots: 1_000, perPerson: 1, to: "", since: 1_000, chain: 91342, event: BATCH, actorEmitter: true, delegates: DELEGATES.map((d) => d.toUpperCase().replace("0X", "0x"))},
+  {template: "onchain_tx", reward: 5, slots: 3_000, perPerson: 3, to: "", since: 1_000, chain: 91342, event: BATCH, actorEmitter: true, delegates: DELEGATES},
+];
+const sLev = seasonCampaign({...base, drafts: levDrafts});
+ok("emitter 초안 예치 통과 · to 가 없고 주소는 소문자", seasonProblem(sLev, levDrafts as any) === null && sLev.terms[0].mission!.params.to === undefined && JSON.stringify(sLev.terms[0].mission!.params.delegates) === JSON.stringify(DELEGATES));
+ok("1인 상한은 항목에 그대로 실린다 (서로 다른 tx 마다 한 번씩 · 체인이 센다)", sLev.terms[0].perPerson === 1 && sLev.terms[1].perPerson === 3);
+const levChain = toChainTerms(sLev, [1n, 1n], 1, 18);
+ok("체인의 1인 상한(maxUnitsPerInfluencer)이 1 · 3 으로 고정된다 — 활동 지갑은 이 상한 안에서 서로 다른 tx 마다 한 번씩", levChain[0].maxUnitsPerInfluencer === 1n && levChain[1].maxUnitsPerInfluencer === 3n);
+ok("delegates 없는 emitter 초안은 예치 전에 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...levDrafts[0], delegates: undefined}]}), [{...levDrafts[0], delegates: undefined}] as any) === "delegates");
+ok("주소 모양이 틀린 delegates 초안은 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...levDrafts[0], delegates: ["0x12"]}]}), [{...levDrafts[0], delegates: ["0x12"]}] as any) === "delegates");
+ok("이벤트 없는 emitter 초안은 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...levDrafts[0], event: undefined}]}), [{...levDrafts[0], event: undefined}] as any) === "delegates");
+ok("delegates 만 있고 emitter 가 아닌 초안도 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...txDrafts[0], delegates: DELEGATES}]}), [{...txDrafts[0], delegates: DELEGATES}] as any) === "delegates");
+ok("emitter 아닌 옛 초안은 to 가 여전히 필요하다", seasonProblem(seasonCampaign({...base, drafts: [{...txDrafts[0], to: ""}]}), [{...txDrafts[0], to: ""}] as any) === "tx_target");
+/* 지갑을 만들었다 — 청구할 때 계정 코드를 본다 */
+const walletDrafts = [{template: "delegated_account", reward: 20, slots: 1_000, chain: 91342, delegates: DELEGATES.map((d) => d.toUpperCase().replace("0X", "0x")), title: "Create a Leviosa wallet", topic: "Switch your wallet to Leviosa, then check here."}];
+const sWallet = seasonCampaign({...base, drafts: walletDrafts});
+const walletMission = sWallet.terms[0].mission!;
+ok("지갑 생성 미션 예치 통과 · 1인 1회 · 주소 소문자 · 이름과 안내가 실린다", seasonProblem(sWallet, walletDrafts as any) === null && sWallet.terms[0].perPerson === 1 && JSON.stringify(walletMission.params.delegates) === JSON.stringify(DELEGATES) && walletMission.params.title === "Create a Leviosa wallet");
+ok("지갑 생성 미션 검사 통과", missionProblem(walletMission) === null);
+ok("지갑 생성 미션은 delegates 가 있어야 한다", missionProblem({...walletMission, params: {...walletMission.params, delegates: undefined}}) !== null && missionProblem({...walletMission, params: {...walletMission.params, delegates: []}}) !== null);
+ok("지갑 생성 미션은 지원하는 체인이어야 한다", missionProblem({...walletMission, params: {...walletMission.params, chain: 999}}) !== null && missionProblem({...walletMission, params: {...walletMission.params, chain: undefined}}) !== null);
+ok("지갑 생성 미션 delegates 대문자 · 중복은 거부", missionProblem({...walletMission, params: {...walletMission.params, delegates: [DELEGATE.toUpperCase().replace("0X", "0x")]}}) !== null && missionProblem({...walletMission, params: {...walletMission.params, delegates: [DELEGATE, DELEGATE]}}) !== null);
+ok("지갑 생성 미션은 1인 1회여야 한다", missionTermsProblem([{...sWallet.terms[0], perPerson: 2}] as any) !== null);
+ok("지갑 생성 미션 delegates 없는 초안은 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...walletDrafts[0], delegates: []}]}), [{...walletDrafts[0], delegates: []}] as any) === "delegates");
+ok("지갑 생성 미션은 게시물 규칙을 받지 않는다", missionProblem({...walletMission, rules: [{id: "x", kind: "must", text: "x", check: "mentions_any", params: {handles: ["@a"], min: 1}}]}) !== null);
+ok("지갑 생성 · emitter 미션은 서로 다른 해시", missionHash(walletMission) !== missionHash(sLev.terms[0].mission!));
+
 const holdDrafts = [{template: "hold", reward: 100, slots: 10, chain: 91342, token: USDT.toUpperCase().replace("0X", "0x"), minRaw: "1000000", label: "1 USDT"}];
 const sHold = seasonCampaign({...base, drafts: holdDrafts});
 ok("보유 미션 예치 통과 · 1인 1회 · 주소 소문자", seasonProblem(sHold, holdDrafts as any) === null && sHold.terms[0].perPerson === 1 && sHold.terms[0].mission!.params.token === USDT);

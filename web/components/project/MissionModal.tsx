@@ -16,6 +16,7 @@ import {safeHttpUrl} from "@/lib/utils/url";
 import {
   claimFarcasterMission,
   claimDailyMission,
+  claimDelegatedMission,
   claimHoldMission,
   claimQuizMission,
   claimTelegram,
@@ -414,6 +415,8 @@ function Body({mission: ref, viewer, state, next}: {mission: MissionRef; viewer:
       return <TxBody id={id} termId={termId} mission={mission} viewer={viewer} />;
     case "hold":
       return <HoldBody mission={ref} viewer={viewer} />;
+    case "delegated_account":
+      return <DelegatedBody mission={ref} viewer={viewer} />;
     case "quiz":
       return <QuizBody id={id} termId={termId} mission={mission} viewer={viewer} />;
     case "farcaster":
@@ -1081,28 +1084,30 @@ function TxBody({id, termId, mission, viewer}: {id: number; termId: number; miss
   const me = viewer.status?.session?.address ?? null;
   const {busy, run} = useBusy();
   const {note, done} = useResult(id, termId, viewer);
+  /* 이벤트를 남긴 주소가 참여자인 미션(7702 위임 계정)은 대상 컨트랙트가 없다 — 대신 필요한 계정 컨트랙트를 보여 준다 */
+  const byEmitter = mission.params.actorEmitter === true;
   const to = String(mission.params.to ?? "");
   const contract = chainAddressUrl(mission.params.chain, to);
-  const rows: [string, React.ReactNode][] = [
-    [M.chain, evmChain(mission.params.chain)?.name ?? "—"],
-    [
+  const rows: [string, React.ReactNode][] = [[M.chain, evmChain(mission.params.chain)?.name ?? "—"]];
+  if (byEmitter) rows.push(...delegateRows(mission, M.delegate));
+  else
+    rows.push([
       M.contract,
       <a key="c" href={contract} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-acc-deep">
         {to.slice(0, 6)}…{to.slice(-4)}
         <Glyph name="external" className="size-3.5" />
       </a>,
-    ],
-  ];
+    ]);
   if (mission.params.spendLabel) rows.push([M.minSpend, String(mission.params.spendLabel)]);
   /* 값으로 세는 미션 — 같은 값을 여러 tx 로 내도 한 번이다. 어떤 값인지는 미션 안내문(`topic`)이 말한다 */
   if (mission.params.distinctTopic !== undefined) rows.push([M.countedPer, M.countedPerValue]);
   if (typeof mission.params.since === "number") rows.push([M.since, M.sinceValue(new Date(mission.params.since * 1000).toLocaleDateString())]);
   /* 남이 보내 주는 tx(바운티 지급 등)에선 참여자가 이벤트에 적힌 쪽이다 — 불일치 패널 이름도 바꾼다 */
-  const byActor = mission.params.actorTopic !== undefined;
+  const byActor = mission.params.actorTopic !== undefined || byEmitter;
   return (
     <>
       <TxNoteSection mission={mission} />
-      <Section title={M.txOnly}>
+      <Section title={byEmitter ? M.eventOnly : M.txOnly}>
         <InfoRows rows={rows} />
       </Section>
       <Section title={M.txHashTitle}>
@@ -1121,9 +1126,11 @@ function TxBody({id, termId, mission, viewer}: {id: number; termId: number; miss
         ) : null}
       </Section>
       <Foot>
-        <OutLink href={contract} className={SOFT}>
-          {A.txOpen}
-        </OutLink>
+        {byEmitter ? null : (
+          <OutLink href={contract} className={SOFT}>
+            {A.txOpen}
+          </OutLink>
+        )}
         <button
           className={PRIMARY}
           disabled={busy || !hash.trim()}
@@ -1137,6 +1144,43 @@ function TxBody({id, termId, mission, viewer}: {id: number; termId: number; miss
           }
         >
           {busy ? A.checking : note?.ok === false ? M.retry : M.check}
+        </button>
+      </Foot>
+    </>
+  );
+}
+
+/** 위임 컨트랙트마다 한 줄 — 누구나 탐색기에서 코드를 볼 수 있게 링크로 */
+function delegateRows(mission: Mission, label: string): [string, React.ReactNode][] {
+  const list = Array.isArray(mission.params.delegates) ? mission.params.delegates : [];
+  return list.map((a, i) => [
+    label,
+    <a key={`${a}${i}`} href={chainAddressUrl(mission.params.chain, a)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-mono text-acc-deep">
+      {a.slice(0, 6)}…{a.slice(-4)}
+      <Glyph name="external" className="size-3.5" />
+    </a>,
+  ]);
+}
+
+/** 위임 계정 미션 — 지갑의 계정 코드(EIP-7702)를 서버가 그 자리에서 읽는다 */
+function DelegatedBody({mission: ref, viewer}: {mission: MissionRef; viewer: Viewer}) {
+  const t = useT();
+  const A = t.project.act;
+  const M = t.project.modal;
+  const id = ref.campaign.onchainId!;
+  const mission = ref.term.mission!;
+  const {busy, run} = useBusy();
+  const {note, done} = useResult(id, ref.termId, viewer);
+  return (
+    <>
+      <TxNoteSection mission={mission} />
+      <Section title={M.delegatedOnly}>
+        <InfoRows rows={[[M.chain, evmChain(mission.params.chain)?.name ?? "—"], ...delegateRows(mission, M.delegate), [M.seenAt, M.seenAtCode]]} />
+        <Note note={note} />
+      </Section>
+      <Foot>
+        <button className={PRIMARY} disabled={busy} onClick={() => run(async () => void done(await claimDelegatedMission({campaignId: id, termId: ref.termId})))}>
+          {busy ? A.checking : A.delegatedCheck}
         </button>
       </Foot>
     </>

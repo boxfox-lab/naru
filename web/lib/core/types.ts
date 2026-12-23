@@ -193,6 +193,8 @@ export type MissionTemplateId =
   | "manual"
   /** 토큰 · NFT 보유 — 청구하는 순간 참여자 지갑의 `balanceOf` 가 기준 이상이면 준다 */
   | "hold"
+  /** 위임 계정 — 청구하는 순간 참여자 지갑의 계정 코드가 `0xef0100` + 허용한 위임 컨트랙트(EIP-7702)면 준다. 예: Leviosa 지갑을 만들었다 */
+  | "delegated_account"
   /** 퀴즈 — 답을 서버 비밀로 해시해 미션에 고정한다. 답이 체인에 평문으로 실리지 않는다 */
   | "quiz"
   /** Farcaster 팔로우 · 리캐스트 · 답글 — 허브의 서명된 공개 메시지로 판정한다 */
@@ -232,8 +234,12 @@ export interface Mission {
    *   근거 열쇠는 `ev:…` — `eventEvidence`. `event` 가 있어야 하고 `actorTopic` · `topicIs` 칸과 겹치면 안 되며 `actorCall` 과 같이 못 쓴다),
    *   `distinctActor`(`distinctTopic` 이 있고 `actorTopic` 이 없으면 필수 · 1~3 — 세는 로그에서 참여자가 들어 있는 indexed 칸. 그 칸이 청구자 지갑인 로그만 센다.
    *   `actorTopic` 이 있으면 그 칸이 같은 일을 하므로 쓰지 않는다)
+   *   `actorEmitter`(선택 · `true` — 그 이벤트를 **남긴 컨트랙트 주소**가 참여자여야 한다. 보낸 주소 · `to` 는 안 본다. EIP-7702 계정은 이벤트가 사용자 주소에서 나오고
+   *   tx 는 릴레이어가 보낸다. `event` · `delegates` 가 꼭 있어야 하고 `to` 는 없다), `delegates`(`actorEmitter` 와 같이 · 소문자 주소 목록 — 참여자 계정 코드가
+   *   정확히 `0xef0100` + 이 중 하나여야 한다. 없으면 아무 컨트랙트나 가짜 이벤트를 낼 수 있다)
    * - `hold`: `chain`, `token`(소문자 주소), `minRaw`(최소 단위 정수 문자열 · NFT 는 개수), `label`(화면용 "100 NPT" · 판정에 안 씀)
    *   tx 의 `spendLabel` 도 같은 뜻이다
+   * - `delegated_account`: `chain`, `delegates`(소문자 주소 목록 — 참여자 계정 코드가 `0xef0100` + 이 중 하나여야 한다), `label`(화면용 · 판정에 안 씀)
    * - `quiz`: `questions`(문항 문장들), `answerHash`(서버 비밀로 만든 답 해시 — `lib/server/quiz.ts`)
    * - `farcaster`: `action`(follow · recast · reply), `fid`(팔로우할 계정 · 캐스트 작성자), `cast`(리캐스트 · 답글 대상 전체 해시),
    *   `label`(화면용 "@naru" · 캐스트 주소 — 판정에 안 씀)
