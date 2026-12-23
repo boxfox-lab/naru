@@ -456,10 +456,12 @@ const levChain = toChainTerms(sLev, [1n, 1n], 1, 18);
 ok("체인의 1인 상한(maxUnitsPerInfluencer)이 1 · 3 으로 고정된다 — 활동 지갑은 이 상한 안에서 서로 다른 tx 마다 한 번씩", levChain[0].maxUnitsPerInfluencer === 1n && levChain[1].maxUnitsPerInfluencer === 3n);
 ok("delegates 없는 emitter 초안은 예치 전에 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...levDrafts[0], delegates: undefined}]}), [{...levDrafts[0], delegates: undefined}] as any) === "delegates");
 ok("주소 모양이 틀린 delegates 초안은 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...levDrafts[0], delegates: ["0x12"]}]}), [{...levDrafts[0], delegates: ["0x12"]}] as any) === "delegates");
-ok("이벤트 없는 emitter 초안은 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...levDrafts[0], event: undefined}]}), [{...levDrafts[0], event: undefined}] as any) === "delegates");
+ok("이벤트 없는 emitter 초안은 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...levDrafts[0], event: undefined}]}), [{...levDrafts[0], event: undefined}] as any) === "tx_event");
+ok("emitter 초안이 보낸 양 조건과 같이 오면 미션 검사가 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...levDrafts[0], spendToken: USDT, spendRaw: "1"}]}), [{...levDrafts[0], spendToken: USDT, spendRaw: "1"}] as any) !== null);
 ok("delegates 만 있고 emitter 가 아닌 초안도 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...txDrafts[0], delegates: DELEGATES}]}), [{...txDrafts[0], delegates: DELEGATES}] as any) === "delegates");
 ok("emitter 아닌 옛 초안은 to 가 여전히 필요하다", seasonProblem(seasonCampaign({...base, drafts: [{...txDrafts[0], to: ""}]}), [{...txDrafts[0], to: ""}] as any) === "tx_target");
 /* 지갑을 만들었다 — 청구할 때 계정 코드를 본다 */
+const {draftProblem} = await import("../lib/core/catalog.js");
 const walletDrafts = [{template: "delegated_account", reward: 20, slots: 1_000, chain: 91342, delegates: DELEGATES.map((d) => d.toUpperCase().replace("0X", "0x")), title: "Create a Leviosa wallet", topic: "Switch your wallet to Leviosa, then check here."}];
 const sWallet = seasonCampaign({...base, drafts: walletDrafts});
 const walletMission = sWallet.terms[0].mission!;
@@ -472,6 +474,27 @@ ok("지갑 생성 미션은 1인 1회여야 한다", missionTermsProblem([{...sW
 ok("지갑 생성 미션 delegates 없는 초안은 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...walletDrafts[0], delegates: []}]}), [{...walletDrafts[0], delegates: []}] as any) === "delegates");
 ok("지갑 생성 미션은 게시물 규칙을 받지 않는다", missionProblem({...walletMission, rules: [{id: "x", kind: "must", text: "x", check: "mentions_any", params: {handles: ["@a"], min: 1}}]}) !== null);
 ok("지갑 생성 · emitter 미션은 서로 다른 해시", missionHash(walletMission) !== missionHash(sLev.terms[0].mission!));
+/* 근거 열쇠 — 이미 적립된 열쇠와 한 글자라도 다르면 이중 지급이 열린다. 기존 모양을 그대로 쓴 값과 맞춰 본다 */
+const {txEvidence} = await import("../lib/server/txMission.js");
+const {delegatedEvidence} = await import("../lib/server/delegatedMission.js");
+const H = "0x" + "AB".repeat(32);
+const h = H.toLowerCase();
+const W = "0x" + "Cd".repeat(20);
+ok("열쇠: 일반 tx 미션은 tx:<해시> (소문자)", txEvidence(txMission, H, W) === `tx:${h}`);
+ok("열쇠: 체인 칸이 없는 옛 미션도 tx:<해시>", txEvidence({params: {to: ROUTER, since: 1}} as any, H, W) === `tx:${h}`);
+ok("열쇠: GIWA(91342) 는 체인 번호를 안 붙인다", txEvidence({params: {to: ROUTER, since: 1, chain: 91342}} as any, H, W) === `tx:${h}`);
+ok("열쇠: 다른 체인은 tx:<체인>:<해시>", txEvidence({params: {to: ROUTER, since: 1, chain: 8453}} as any, H, W) === `tx:8453:${h}`);
+ok("열쇠: actorTopic 은 뒤에 :<지갑> (소문자)", txEvidence(bounty, H, W) === `tx:${h}:${W.toLowerCase()}`);
+ok("열쇠: actorTopic · 다른 체인은 tx:<체인>:<해시>:<지갑>", txEvidence({params: {...bounty.params, chain: 8453}} as any, H, W) === `tx:8453:${h}:${W.toLowerCase()}`);
+ok("열쇠: actorEmitter 는 뒤에 :<지갑> (소문자)", txEvidence(lev, H, W) === `tx:${h}:${W.toLowerCase()}`);
+ok("열쇠: actorCall(Numen 졸업) 은 지갑을 안 붙인다 — 기존 그대로", txEvidence(grad, H, W) === `tx:${h}`);
+ok("열쇠: 위임 계정 미션은 delegated:<지갑>", delegatedEvidence(W) === `delegated:${W.toLowerCase()}`);
+ok("delegates 가 배열이 아니어도 던지지 않고 delegates 로 막는다", ["x", 5, {}, null].every((v) => draftProblem({...levDrafts[0], delegates: v} as any) === "delegates" && draftProblem({...walletDrafts[0], delegates: v} as any) === "delegates"));
+ok("delegates 안에 문자열이 아닌 칸이 있어도 던지지 않는다", draftProblem({...levDrafts[0], delegates: [5, null]} as any) === "delegates" && draftProblem({...walletDrafts[0], delegates: [5]} as any) === "delegates");
+ok("delegates 칸이 아예 없는 지갑 생성 초안도 던지지 않는다 (예치 경로까지)", draftProblem({...walletDrafts[0], delegates: undefined} as any) === "delegates" && seasonProblem(seasonCampaign({...base, drafts: [{...walletDrafts[0], delegates: undefined}]}), [{...walletDrafts[0], delegates: undefined}] as any) === "delegates");
+ok("지갑 생성 초안의 체인 오류는 delegates 로 안내하지 않고 예치 전 검사가 막는다", draftProblem({...walletDrafts[0], chain: 999} as any) !== "delegates" && seasonProblem(seasonCampaign({...base, drafts: [{...walletDrafts[0], chain: 999}]}), [{...walletDrafts[0], chain: 999}] as any) !== null);
+ok("미션 검사의 이름 길이 오류도 delegates 로 안내하지 않는다", missionProblem({...walletMission, params: {...walletMission.params, label: "x".repeat(61)}}) !== null && draftProblem({...walletDrafts[0], title: "x".repeat(41)} as any) === "tx_title");
+ok("올바른 emitter · 지갑 생성 초안은 draftProblem 통과", draftProblem(levDrafts[0] as any) === null && draftProblem(walletDrafts[0] as any) === null);
 
 const holdDrafts = [{template: "hold", reward: 100, slots: 10, chain: 91342, token: USDT.toUpperCase().replace("0X", "0x"), minRaw: "1000000", label: "1 USDT"}];
 const sHold = seasonCampaign({...base, drafts: holdDrafts});
@@ -557,7 +580,6 @@ console.log("\n[매일 체크인 · 초대 상한 (MISSION-GAPS.md B1 · D1)]");
     drafts: [{template: "daily_checkin", reward: 100, slots: 900, days: 30, dailyCap: 0}, {template: "join", reward: 100, slots: 100}]});
   ok("체크인이 든 새 캠페인이 예치 검사를 통과한다", seasonProblem(s, [{template: "daily_checkin", reward: 100, slots: 900, days: 30, dailyCap: 0}, {template: "join", reward: 100, slots: 100}]) === null, String(seasonProblem(s, [{template: "daily_checkin", reward: 100, slots: 900, days: 30, dailyCap: 0}])));
   {
-    const {draftProblem} = await import("../lib/core/catalog.js");
     const tgd = {template: "telegram_join" as const, reward: 200, slots: 100, chat: "-100123"};
     ok("텔레그램: 봇이 관리자가 아니면 막는다 (C7)", draftProblem({...tgd, botAdmin: false}) === "tg_not_admin");
     ok("텔레그램: 관리자인지 모르면(안 불러옴) 막는다", draftProblem(tgd) === "tg_not_admin");

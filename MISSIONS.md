@@ -175,7 +175,8 @@ Numen(testnet.numen.cash, X `@numencash`)은 GIWA 코인 런치패드이고 코�
 이벤트(`BatchExecuted` · `SessionExecuted`)는 **사용자 주소에서** 나오고 tx 는 릴레이어가 보내서, 보낸 주소나 `to` 로는 사용자를 못 찾는다. 판정이 두 가지 생겼다.
 
 - `onchain_tx` + `actorEmitter: true` + `delegates: [주소…]` — 그 이벤트를 남긴 주소가 참여자여야 하고(`to` · 보낸 주소는 안 본다, `to` 는 비운다), 참여자 계정 코드가 정확히 `0xef0100` + `delegates` 중 하나여야 한다.
-  `delegates` 가 없으면 예치 전에 막힌다 — 없으면 아무 컨트랙트나 가짜 이벤트를 낼 수 있다. 코드는 **tx 가 들어간 블록과 지금 둘 다** 본다(가짜 이벤트를 낸 뒤 위임을 바꿔 청구하는 길). 코드를 못 읽으면 `tx_unreadable`, 다르면 `tx_not_delegated`.
+  `delegates` 가 없으면 예치 전에 막힌다 — 없으면 아무 컨트랙트나 가짜 이벤트를 낼 수 있다. 코드는 **tx 가 들어간 블록의 값만** 본다 — 가짜 이벤트를 낸 뒤 위임을 Leviosa 로 바꿔 청구하는 길은 이것이 막는다. 청구 시점(latest) 코드는 안 본다: Leviosa 가 위임 컨트랙트를 이미 세 번 바꿨고, 정상 사용자가 거래 뒤 새 버전으로 옮기거나 위임을 풀어도 청구가 막히면 안 된다. 코드를 못 읽으면 `tx_unreadable`, 다르면 `tx_not_delegated`.
+  ⚠️ 남는 위험: 같은 블록 안에서 위임을 바꿨다 되돌리는 것은 못 막는다(보상이 작아 받아들인다). ⚠️ 과거 블록 상태를 주는 RPC 가 필요하다 — 지금은 GIWA 에서만 확인했다.
   근거 열쇠는 `tx:<해시>:<지갑>` — 한 tx 에 여러 지갑의 이벤트가 있어도 각자 한 번씩 받는다. 같은 tx 는 지갑마다 캠페인에서 한 번이다(항목이 달라도).
 - `delegated_account`(새 템플릿 · `chain` · `delegates`) — 청구하는 순간 참여자 지갑의 계정 코드가 위임 코드면 준다. 1인 1회 · 근거 열쇠 `delegated:<지갑>` · 판정 `lib/server/delegatedMission.ts` · 청구 `POST /api/mission/delegated`. 한 순간만 본다 — 받은 뒤 위임을 풀어도 그대로다.
 - 여러 번 하는 미션(활동 사용자)은 새 카운터 없이 1인 상한(`perPerson`)으로 센다 — 서로 다른 tx 해시마다 한 번씩 적립되고 체인이 상한을 지킨다.

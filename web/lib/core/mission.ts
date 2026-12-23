@@ -164,7 +164,7 @@ const EVENT_SIG = /^[A-Za-z_][A-Za-z0-9_]*\([A-Za-z0-9_,\[\]() ]*\)$/;
 /** 위임 컨트랙트 목록(`delegates`) 길이 상한 — 지금 Leviosa 는 현재 하나 · 옛 둘이다 */
 export const DELEGATES_MAX = 8;
 /** 소문자 주소 1~`DELEGATES_MAX` 개, 겹침 없음 */
-const delegatesOk = (v: unknown): v is string[] =>
+export const delegatesOk = (v: unknown): v is string[] =>
   Array.isArray(v) && v.length >= 1 && v.length <= DELEGATES_MAX && v.every((a) => typeof a === "string" && LOWER_ADDRESS.test(a)) && new Set(v).size === v.length;
 
 /** 할 일 문장의 길이 상한 — 체인 메타에 실린다 */

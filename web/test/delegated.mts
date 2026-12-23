@@ -119,19 +119,19 @@ ok("다른 위임 컨트랙트면 tx_not_delegated", code(await run(addTx(8))) =
 codes.set(USER, {block: designator(DELEGATE) + "00", latest: designator(DELEGATE) + "00"});
 ok("위임 표시 뒤에 바이트가 더 붙으면 tx_not_delegated", code(await run(addTx(9))) === "tx_not_delegated");
 
-/* 가짜 이벤트를 낸 뒤 위임을 바꿔서 청구하는 길 — tx 가 들어간 블록의 코드도 본다 */
+/* 코드는 tx 가 들어간 블록의 값만 본다 — 지금(latest) 코드는 안 본다 */
 codes.set(USER, {block: designator(EVIL), latest: designator(DELEGATE)});
-ok("tx 때는 다른 위임이었다가 지금만 Leviosa 면 tx_not_delegated", code(await run(addTx(10))) === "tx_not_delegated");
+ok("블록 시점에 위임이 아니면 지금 위임이어도 tx_not_delegated (가짜 이벤트를 낸 뒤 위임을 바꿔 청구)", code(await run(addTx(10))) === "tx_not_delegated");
 codes.set(USER, {block: designator(DELEGATE), latest: designator(EVIL)});
-ok("tx 때는 Leviosa 였지만 지금 위임이 바뀌었으면 tx_not_delegated", code(await run(addTx(11))) === "tx_not_delegated");
+ok("블록 시점에 위임이면 지금 위임이 바뀌었어도 통과 (Leviosa 가 컨트랙트를 바꾼 경우)", code(await run(addTx(11))) === "ok");
 codes.set(USER, {block: designator(DELEGATE), latest: "0x"});
-ok("tx 뒤에 위임을 풀었으면 tx_not_delegated", code(await run(addTx(12))) === "tx_not_delegated");
+ok("블록 시점에 위임이면 거래 뒤 위임을 풀었어도 통과", code(await run(addTx(12))) === "ok");
 
 /* 못 읽으면 통과시키지도 탈락시키지도 않는다 */
 codes.set(USER, {block: ERR, latest: designator(DELEGATE)});
 ok("옛 블록의 상태를 못 읽으면 tx_unreadable", code(await run(addTx(13))) === "tx_unreadable");
 codes.set(USER, {block: designator(DELEGATE), latest: ERR});
-ok("지금 코드를 못 읽으면 tx_unreadable", code(await run(addTx(14))) === "tx_unreadable");
+ok("지금 코드는 읽지 않는다 — 읽기 오류여도 블록 시점이 맞으면 통과", code(await run(addTx(14))) === "ok");
 
 /* 코드는 참여자 주소의 것이다 — 다른 주소가 위임돼 있다고 통과하지 않는다 */
 codes.set(USER, {block: "0x", latest: "0x"});

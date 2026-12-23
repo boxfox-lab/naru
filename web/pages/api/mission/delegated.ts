@@ -1,5 +1,5 @@
 import type {NextApiRequest, NextApiResponse} from "next";
-import {checkDelegated} from "@/lib/server/delegatedMission";
+import {checkDelegated, delegatedEvidence} from "@/lib/server/delegatedMission";
 import {claimHandler, openClaim, payClaim} from "@/lib/server/missionClaim";
 
 /**
@@ -11,5 +11,5 @@ export default claimHandler("delegated_account", async (req: NextApiRequest, res
   if (!ctx) return;
   const verdict = await checkDelegated(ctx.mission, ctx.recipient);
   if (!verdict.ok) return res.status(200).json({status: verdict.code === "account_unreadable" ? "unavailable" : "rejected", code: verdict.code});
-  return payClaim(res, ctx, `delegated:${ctx.recipient.toLowerCase()}`, "delegated");
+  return payClaim(res, ctx, delegatedEvidence(ctx.recipient), "delegated");
 });

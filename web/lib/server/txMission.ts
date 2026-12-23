@@ -37,8 +37,10 @@ import type {Mission} from "@/lib/core/types";
  * - (선택) `actorEmitter` + `delegates`: 참여자를 **그 이벤트를 남긴 컨트랙트 주소**로 찾는다 — `to` · 보낸 주소는 안 본다. EIP-7702 계정(Leviosa)은
  *   위임 코드가 사용자 주소에서 돌아 이벤트가 사용자 주소에서 나오고, tx 는 릴레이어가 보낸다. 그냥 두면 아무 컨트랙트나 가짜 이벤트를 낼 수 있어서,
  *   참여자 계정 코드가 **정확히 `0xef0100` + `delegates` 중 하나**여야 통과한다(EIP-3541 이 `0xef` 로 시작하는 코드의 배포를 막아, 이 코드는 그 주소의 키로
- *   서명한 위임으로만 생긴다). 코드는 tx 가 들어간 블록의 값과 지금 값을 둘 다 본다 — 가짜 이벤트를 낸 뒤 위임을 바꿔 청구하는 길을 막는다.
- *   못 읽으면 `tx_unreadable`
+ *   서명한 위임으로만 생긴다). 코드는 **tx 가 들어간 블록의 값만** 본다 — 가짜 이벤트를 낸 뒤 위임을 Leviosa 로 바꿔 청구하는 길을 막는다. 청구 시점(latest)
+ *   코드는 안 본다: Leviosa 가 위임 컨트랙트를 바꾸거나 사용자가 거래 뒤 위임을 풀어도 정상 거래의 청구가 막히면 안 되고, 거래 전 가짜 위임은 블록 시점 검사가 이미 막는다.
+ *   ⚠️ 남는 위험: 같은 블록 안에서 위임을 바꿨다 되돌리는 것은 블록 끝 상태만 보는 이 검사로 못 막는다(보상이 작아 받아들인다). 못 읽으면 `tx_unreadable`.
+ *   과거 블록 상태를 주는 RPC 가 필요하다 — 지금은 GIWA 에서만 확인했다
  *
  * 체인은 미션의 `chain` 이다 (없으면 GIWA). 돈은 GIWA 에스크로에서 나가고, 다른 체인은 읽기만 한다.
  *
@@ -329,19 +331,18 @@ export async function checkTxMission(input: {hash: Hex; mission: Mission; recipi
   if (facts === "unreadable") return {ok: false, code: "tx_unreadable"};
   const verdict = judgeTx(facts, input.mission, input.recipient, input.deadline);
   if (!verdict.ok) return verdict;
-  /* 이벤트를 남긴 주소가 참여자인 미션 — 그 주소의 계정 코드가 허용한 위임이어야 한다. tx 가 들어간 블록과 지금, 둘 다 */
+  /* 이벤트를 남긴 주소가 참여자인 미션 — 그 주소의 계정 코드가 tx 가 들어간 블록에서 허용한 위임이어야 한다. 지금(latest) 코드는 안 본다 (위 설명) */
   if (input.mission.params.actorEmitter === true) {
     const pub = chainClient(input.mission.params.chain);
     if (!pub || facts.blockNumber === undefined) return {ok: false, code: "tx_unreadable"};
     const delegates = input.mission.params.delegates as string[];
     let atTx: string | undefined;
-    let now: string | undefined;
     try {
-      [atTx, now] = await Promise.all([pub.getCode({address: input.recipient, blockNumber: facts.blockNumber}), pub.getCode({address: input.recipient})]);
+      atTx = await pub.getCode({address: input.recipient, blockNumber: facts.blockNumber});
     } catch {
       return {ok: false, code: "tx_unreadable"};
     }
-    return isDelegatedTo(atTx, delegates) && isDelegatedTo(now, delegates) ? verdict : {ok: false, code: "tx_not_delegated"};
+    return isDelegatedTo(atTx, delegates) ? verdict : {ok: false, code: "tx_not_delegated"};
   }
   /* 이벤트에 사람이 없는 미션 — view 함수가 돌려준 주소가 참여자여야 한다. 하나라도 맞으면 통과 */
   const who = parseActorCall(input.mission.params.actorCall);

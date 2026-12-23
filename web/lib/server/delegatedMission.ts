@@ -2,6 +2,9 @@ import type {Address} from "viem";
 import type {Mission} from "@/lib/core/types";
 import {chainClient, isDelegatedTo} from "./txMission";
 
+/** 위임 계정 미션의 근거 열쇠 — 한 지갑이 한 번만 받는다. ⚠️ 모양을 바꾸지 말 것 (tx 미션의 열쇠는 `txMission.ts` 의 `txEvidence`) */
+export const delegatedEvidence = (wallet: string) => `delegated:${wallet.toLowerCase()}`;
+
 /**
  * 위임 계정 미션의 판정 — 청구하는 순간 참여자 지갑의 계정 코드가 `0xef0100` + 허용한 위임 컨트랙트(EIP-7702)인가.
  *

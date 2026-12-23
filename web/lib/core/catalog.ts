@@ -1,4 +1,4 @@
-import {missionAccessProblem, missionProblem, missionTermsProblem, STREAK_DAYS, TITLE_MAX, TOPIC_MAX} from "./mission";
+import {delegatesOk, missionAccessProblem, missionProblem, missionTermsProblem, STREAK_DAYS, TITLE_MAX, TOPIC_MAX} from "./mission";
 import {PAY_TOKENS} from "./tokens";
 
 const RESERVED_SYMBOLS = new Set(PAY_TOKENS.map((t) => t.symbol.toUpperCase()));
@@ -181,6 +181,9 @@ export function draftMission(d: MissionDraft, copy: RuleCopy): Mission {
   return Object.keys(extra).length > 0 ? {...base, params: {...base.params, ...extra}} : base;
 }
 
+/** 초안의 위임 컨트랙트 목록 → 소문자 주소들. 배열이 아니면 null · 문자열이 아닌 칸은 빈 문자열(검사에서 걸린다) */
+const draftDelegates = (v: unknown): string[] | null => (Array.isArray(v) ? v.map((a) => (typeof a === "string" ? a.trim().toLowerCase() : "")) : null);
+
 function baseMission(d: MissionDraft, copy: RuleCopy): Mission {
   switch (d.template) {
     case "tweet": {
@@ -230,7 +233,7 @@ function baseMission(d: MissionDraft, copy: RuleCopy): Mission {
       if (d.distinctTopic !== undefined) params.distinctTopic = d.distinctTopic;
       if (d.distinctActor !== undefined) params.distinctActor = d.distinctActor;
       if (d.actorEmitter) params.actorEmitter = true;
-      if (d.delegates) params.delegates = d.delegates.map((a) => a.trim().toLowerCase());
+      if (d.delegates !== undefined) params.delegates = draftDelegates(d.delegates) ?? [];
       return {template: "onchain_tx", params, rules: []};
     }
     case "hold":
@@ -240,7 +243,7 @@ function baseMission(d: MissionDraft, copy: RuleCopy): Mission {
         rules: [],
       };
     case "delegated_account":
-      return {template: "delegated_account", params: {chain: d.chain, delegates: d.delegates.map((a) => a.trim().toLowerCase()), ...(d.label ? {label: d.label.slice(0, 60)} : {})}, rules: []};
+      return {template: "delegated_account", params: {chain: d.chain, delegates: draftDelegates(d.delegates) ?? [], ...(d.label ? {label: d.label.slice(0, 60)} : {})}, rules: []};
     case "discord_join":
       return {template: "discord_join", params: d.url ? {guild: d.guild.trim(), url: d.url.trim()} : {guild: d.guild.trim()}, rules: []};
     case "farcaster":
@@ -385,8 +388,12 @@ export function draftProblem(d: MissionDraft): string | null {
   if (!Number.isSafeInteger(d.reward) || d.reward < 1 || !Number.isSafeInteger(d.slots) || d.slots < 1) return "reward_slots";
   if ((d.template === "onchain_tx" || d.template === "manual") && (!Number.isSafeInteger(d.perPerson) || d.perPerson < 1 || d.perPerson > 100)) return "per_person";
   if (d.template === "onchain_tx" && !d.actorEmitter && !/^0x[0-9a-fA-F]{40}$/.test(d.to.trim())) return "tx_target";
-  /* 위임 계정 판정(`actorEmitter` · `delegates` · `delegated_account`)은 미션 검사가 말해 준다 — 주소 목록 · 이벤트 · 충돌하는 칸 */
-  if ((d.template === "delegated_account" || (d.template === "onchain_tx" && (d.actorEmitter || d.delegates !== undefined))) && missionProblem(draftMission(d, NO_COPY))?.includes("delegate")) return "delegates";
+  /* 위임 계정: 주소 목록이 없거나 모양이 틀리면 "delegates". 그 밖의 오류(체인 · 이름 길이 · 충돌하는 칸)는 아래 미션 검사가 말해 준다 */
+  if (d.template === "delegated_account" && !delegatesOk(draftDelegates(d.delegates))) return "delegates";
+  if (d.template === "onchain_tx" && (d.actorEmitter || d.delegates !== undefined)) {
+    if (!d.actorEmitter || !delegatesOk(draftDelegates(d.delegates))) return "delegates";
+    if (!d.event?.trim()) return "tx_event";
+  }
   if (d.template === "manual" && !d.task.trim()) return "manual_task";
   if (d.template === "referral" && d.perPerson !== undefined && (!Number.isSafeInteger(d.perPerson) || d.perPerson < 0 || d.perPerson > 10_000)) return "referral_cap";
   if (d.template === "daily_checkin" && (!Number.isSafeInteger(d.days) || d.days < 1 || d.days > 90)) return "daily_days";
