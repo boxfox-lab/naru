@@ -67,6 +67,7 @@ export const errors: typeof Ko = {
   grant_bad_ref: "The reference is up to 200 characters.",
   work_used: "This was already credited. The same tx or reference pays only once.",
   work_used_season: "You already earned this for the same group or server in an earlier campaign. Joining the same place pays once.",
+  tx_multi_topic: "This tx holds records for more than one value. Only txs that cover a single value count.",
   tx_no_event: "Couldn't find the event this mission requires in that tx.",
   tx_too_small: "You sent less than the mission requires.",
   hold_too_small: "Your balance is below the requirement right now.",

@@ -26,6 +26,9 @@ import type {Mission} from "@/lib/core/types";
  * - (선택) `actorCall`: 참여자를 보낸 주소 · 이벤트 인자 대신 **대상 컨트랙트의 view 함수**로 찾는다 (`"curve(address):1:0"` — 그 이벤트의
  *   topic 1 값으로 부르고, 돌아온 0번째 칸 주소가 참여자여야 한다). 이벤트에 사람이 안 적히는 일에 쓴다 — Numen 졸업
  *   (`Graduated(token, pool, …)`)은 누가 보냈든 그 토큰을 만든 사람(`curve(token).creator`)이 받는다(2026-12-13). 못 읽으면 `tx_unreadable`
+ * - (선택) `distinctTopic`: **일의 단위를 tx 가 아니라 그 이벤트의 indexed 인자 하나**(topic 번호 1~3)로 센다. 한 지갑이 같은 라운드에
+ *   여러 번 거는 게임처럼, tx 가 여럿이어도 같은 값이면 한 번이다. 근거 열쇠가 tx 해시가 아니라 `ev:…:<topic 값>:<지갑>` 이 된다
+ *   (`eventEvidence`). 이벤트 로그가 있어야 열쇠를 만들 수 있어서 **판정이 통과한 뒤에** 열쇠가 나온다 (`TxVerdict.evidence`)
  *
  * 체인은 미션의 `chain` 이다 (없으면 GIWA). 돈은 GIWA 에스크로에서 나가고, 다른 체인은 읽기만 한다.
  *
@@ -34,13 +37,16 @@ import type {Mission} from "@/lib/core/types";
  */
 
 export type TxVerdict =
-  | {ok: true}
+  /* `evidence` 는 `distinctTopic` 미션만 채운다 — 이 값이 있으면 이 열쇠로 지급하고, 없으면 tx 해시 열쇠(`txEvidence`)다 */
+  | {ok: true; evidence?: string}
   /* 보낸 주소가 세션 지갑과 다를 땐 실제 보낸 주소도 같이 돌려준다 — 화면이 "이 tx 를 보낸 지갑 vs 로그인한 지갑" 을 나란히 보여 준다 */
   | {ok: false; code: "tx_not_sender"; sender: string}
   /* 받는 쪽 미션(`actorTopic`)에서 이 tx 가 다른 지갑에 준 것일 때 · `actorCall` 이 다른 지갑을 돌려줬을 때 — 그 지갑을 같이 돌려준다 */
   | {ok: false; code: "tx_not_actor"; sender: string}
   /* 받은 사람이 돈을 건 사람과 같다 (`actorNotCall`) */
   | {ok: false; code: "tx_self_paid"}
+  /* `distinctTopic` 미션인데 한 tx 에 서로 다른 값의 이벤트가 둘 이상이다 — 어느 것으로 셀지 정하지 않고 떨어뜨린다 */
+  | {ok: false; code: "tx_multi_topic"}
   | {
       ok: false;
       code: "tx_not_found" | "tx_failed" | "tx_wrong_target" | "tx_no_event" | "tx_too_small" | "tx_too_early" | "tx_too_late" | "tx_unreadable";
@@ -88,14 +94,72 @@ export function judgeTx(facts: TxFacts, mission: Mission, recipient: string, dea
   }
   if (facts.time < (mission.params.since as number)) return {ok: false, code: "tx_too_early"};
   if (facts.time > deadline) return {ok: false, code: "tx_too_late"};
+  if (mission.params.distinctTopic !== undefined) {
+    const unit = distinctUnit(facts, mission, recipient);
+    if (!unit.ok) return unit;
+    return {ok: true, evidence: eventEvidence(mission, unit.value, recipient)};
+  }
   return {ok: true};
+}
+
+/**
+ * 근거 열쇠 — 같은 일로 두 번 받는 것을 체인이 막는 열쇠 (`workKey`). **이 모양을 바꾸면 이미 받은 사람이 다시 받는다.**
+ * `distinctTopic` 이 없는 미션은 tx 해시로 정한다:
+ * - GIWA(체인 칸이 없는 옛 미션 포함): `tx:<해시>`, 다른 체인: `tx:<체인>:<해시>` — 체인마다 해시 공간이 따로다
+ * - `actorTopic` 미션은 한 tx 에 여러 명이 받을 수 있어 뒤에 `:<받은 지갑>`
+ * `distinctTopic` 미션은 이 함수의 열쇠를 쓰지 않는다 — 판정이 돌려주는 `evidence`(`eventEvidence`)를 쓴다.
+ */
+export function txEvidence(mission: Mission, hash: string, recipient: string): string {
+  const chainId = mission.params.chain;
+  const txKey = chainId === undefined || chainId === 91342 ? `tx:${hash.toLowerCase()}` : `tx:${chainId}:${hash.toLowerCase()}`;
+  return mission.params.actorTopic === undefined ? txKey : `${txKey}:${recipient.toLowerCase()}`;
+}
+
+/** 대상 컨트랙트 이벤트의 topic0 — `matchedEvents` 와 같은 계산 (공백은 뺀다) */
+const eventTopic0 = (event: string) => keccak256(toHex(event.replace(/\s+/g, "")));
+
+/**
+ * `distinctTopic` 미션이 일 하나로 세는 이벤트 값. 참여자의 것으로 치는 로그는 판정이 통과시킨 이벤트(`matchedEvents` — 대상 컨트랙트 ·
+ * 이벤트 서명 · `topicIs`) 중, `actorTopic` 이 있으면 그 칸이 참여자인 것이다. 없으면 tx 를 보낸 사람이 참여자라는 판정이 묶어 준다.
+ * 그런 로그가 가리키는 값이 **정확히 하나**여야 한다 — 같은 값이 여러 로그(한 tx 에 같은 라운드로 두 번 건 것)면 하나로 치고,
+ * 값이 둘 이상이면 `tx_multi_topic` 이다(첫 로그를 고르면 값을 골라 내는 tx 를 만들 수 있다). 그 칸이 없거나 32바이트가 아닌 로그는 이벤트가 아닌 것으로 본다.
+ */
+export function distinctUnit(facts: TxFacts, mission: Mission, recipient: string): {ok: true; value: string} | {ok: false; code: "tx_no_event" | "tx_multi_topic"} {
+  const index = mission.params.distinctTopic as number;
+  const actorTopic = mission.params.actorTopic as number | undefined;
+  const values = new Set<string>();
+  for (const l of matchedEvents(facts, mission)) {
+    if (actorTopic !== undefined && l.topics[actorTopic]?.toLowerCase() !== padTopic(recipient)) continue;
+    const v = String(l.topics[index] ?? "").toLowerCase();
+    if (/^0x[0-9a-f]{64}$/.test(v)) values.add(v);
+  }
+  if (values.size === 0) return {ok: false, code: "tx_no_event"};
+  if (values.size > 1) return {ok: false, code: "tx_multi_topic"};
+  return {ok: true, value: [...values][0]};
+}
+
+/**
+ * `distinctTopic` 미션의 근거 열쇠 — `ev:[<체인>:]<컨트랙트>:<topic0>:<topic 번호>:<값>:<지갑>` (모두 소문자, 값은 32바이트 `0x…`).
+ * - **tx 해시가 안 들어간다**: 같은 지갑이 같은 값을 다른 tx 로 다시 내도 같은 열쇠라 체인이 막는다. 값이 다르면 열쇠가 달라 1인 상한(`perPerson`)까지 받는다
+ * - **미션이 안 들어간다**: 같은 컨트랙트 · 이벤트 · 번호를 보는 미션끼리는 한 캠페인 안에서 열쇠를 나눠 쓴다 — 한 값을 두 미션에서 못 받는다.
+ *   (에스크로가 열쇠를 캠페인마다 따로 기억하므로 다른 캠페인은 서로 막지 않는다. 시즌이 이어지면 `since` 로 지난 값을 자른다)
+ * - **`tx:` 와 안 겹친다**: 접두사가 `ev:` 다. `tx:` 미션과는 열쇠가 달라 같은 tx 로 둘 다 받을 수 있다
+ * - **지갑이 들어간다**: 다른 지갑이 같은 값으로 받는 것은 막지 않는다 (각자 그 값에 참여한 것이다)
+ * - 체인은 GIWA(체인 칸 없는 미션 포함)면 빼고, 다른 체인이면 `<체인>:` 을 붙인다 (`txEvidence` 와 같은 규칙) — 같은 주소가 다른 체인에 있어도 안 겹친다
+ * 열쇠는 `keccak256(toHex(열쇠))` 한 값으로 체인에 오르므로 길이는 문제가 아니다.
+ */
+export function eventEvidence(mission: Mission, value: string, recipient: string): string {
+  const chainId = mission.params.chain;
+  const chain = chainId === undefined || chainId === 91342 ? "" : `${chainId}:`;
+  const topic0 = eventTopic0(String(mission.params.event));
+  return `ev:${chain}${String(mission.params.to).toLowerCase()}:${topic0}:${mission.params.distinctTopic}:${value.toLowerCase()}:${recipient.toLowerCase()}`;
 }
 
 /** 대상 컨트랙트가 남긴 그 이벤트 중 `topicIs` 를 채우는 것. 주소를 `|` 로 이은 칸은 그중 하나면 된다 */
 export function matchedEvents(facts: TxFacts, mission: Mission): TxLog[] {
   if (typeof mission.params.event !== "string") return [];
   const target = String(mission.params.to).toLowerCase();
-  const topic = keccak256(toHex(mission.params.event.replace(/\s+/g, "")));
+  const topic = eventTopic0(mission.params.event);
   const required = ((mission.params.topicIs ?? []) as string[]).map((s) => {
     const [i, addrs] = s.split(":");
     return [Number(i), addrs.split("|").map(padTopic)] as const;

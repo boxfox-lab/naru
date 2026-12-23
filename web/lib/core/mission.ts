@@ -557,6 +557,18 @@ export function missionProblem(mission: Mission): string | null {
         const m = typeof anc === "string" ? /^[A-Za-z_][A-Za-z0-9_]*\(uint256\):([123]):\d{1,2}$/.exec(anc) : null;
         if (!m || actorTopic === undefined || Number(m[1]) === actorTopic) return "onchain_tx actorNotCall is \"fn(uint256):<topic 1-3, not the actor>:<return word>\" and needs actorTopic";
       }
+      const dt = mission.params.distinctTopic;
+      if (dt !== undefined) {
+        /* 일의 단위를 tx 대신 이벤트 인자 하나로 센다 — 근거 열쇠가 그 값에서 나오므로 이벤트와 그 칸이 있어야 한다 (`eventEvidence`) */
+        if (dt !== 1 && dt !== 2 && dt !== 3) return "onchain_tx distinctTopic is 1, 2 or 3";
+        if (ev === undefined) return "onchain_tx distinctTopic needs event";
+        /* 그 칸은 참여자(`actorTopic`)이거나 주소로 고정(`topicIs`)된 칸이면 안 된다 — 값이 늘 하나라 한 번밖에 못 받거나, 단위가 사람이 된다 */
+        if (dt === actorTopic) return "onchain_tx distinctTopic cannot be the actorTopic";
+        const pinned = Array.isArray(topicIs) && topicIs.some((s) => String(s).split(":")[0] === String(dt));
+        if (pinned) return "onchain_tx distinctTopic cannot be a topicIs topic";
+        /* 참여자를 view 함수로 찾는 미션은 이벤트 하나에 지갑이 여럿일 수 있어 로그와 참여자를 묶을 수 없다 */
+        if (ac !== undefined) return "onchain_tx distinctTopic cannot take actorCall";
+      }
     }
     if (mission.template === "hold") {
       if (!evmChain(mission.params.chain) || mission.params.chain === undefined) return "hold needs a supported chain";

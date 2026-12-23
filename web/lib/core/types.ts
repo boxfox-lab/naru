@@ -228,6 +228,8 @@ export interface Mission {
    *   `topicIs`(선택 · `["3:<소문자 주소>"]` — 그 이벤트의 indexed 인자가 이 주소여야 한다. `|` 로 이으면 그중 하나),
    *   `actorNotCall`(선택 · `"getBounty(uint256):1:0"` — 그 view 함수를 topic 1 값으로 불러 0번째 칸 주소가 참여자면 탈락. 자기가 건 것을 자기가 받는 지급을 뺀다)
    *   `actorCall`(선택 · `"curve(address):1:0"` — 그 view 함수를 topic 1 값으로 불러 0번째 칸 주소가 참여자여야 한다. 이벤트에 사람이 없는 일 · 보낸 주소는 안 본다)
+   *   `distinctTopic`(선택 · 1~3 — 일의 단위를 tx 가 아니라 그 이벤트의 indexed 인자 하나로 센다. 같은 지갑이 같은 값을 다른 tx 로 다시 내도 한 번이다.
+   *   근거 열쇠는 `ev:…` — `eventEvidence`. `event` 가 있어야 하고 `actorTopic` · `topicIs` 칸과 겹치면 안 되며 `actorCall` 과 같이 못 쓴다)
    * - `hold`: `chain`, `token`(소문자 주소), `minRaw`(최소 단위 정수 문자열 · NFT 는 개수), `label`(화면용 "100 NPT" · 판정에 안 씀)
    *   tx 의 `spendLabel` 도 같은 뜻이다
    * - `quiz`: `questions`(문항 문장들), `answerHash`(서버 비밀로 만든 답 해시 — `lib/server/quiz.ts`)
