@@ -60,6 +60,7 @@ export const MISSION_TEMPLATES: readonly MissionTemplateId[] = [
   "onchain_tx",
   "manual",
   "hold",
+  "delegated_account",
   "quiz",
   "farcaster",
   "discord_join",
@@ -160,6 +161,16 @@ export const QUIZ_LIMITS = {questions: 5, length: 200};
 const LOWER_ADDRESS = /^0x[0-9a-f]{40}$/;
 const POSITIVE_INT = /^[1-9]\d{0,77}$/;
 const EVENT_SIG = /^[A-Za-z_][A-Za-z0-9_]*\([A-Za-z0-9_,\[\]() ]*\)$/;
+/** 위임 컨트랙트 목록(`delegates`) 길이 상한 — 지금 Leviosa 는 현재 하나 · 옛 둘이다 */
+export const DELEGATES_MAX = 8;
+const ZERO_ADDRESS = `0x${"0".repeat(40)}`;
+/** 소문자 주소 1~`DELEGATES_MAX` 개, 겹침 없음. 0 주소는 위임 대상이 될 수 없어 거른다 */
+export const delegatesOk = (v: unknown): v is string[] =>
+  Array.isArray(v) &&
+  v.length >= 1 &&
+  v.length <= DELEGATES_MAX &&
+  v.every((a) => typeof a === "string" && LOWER_ADDRESS.test(a) && a !== ZERO_ADDRESS) &&
+  new Set(v).size === v.length;
 
 /** 할 일 문장의 길이 상한 — 체인 메타에 실린다 */
 export const MANUAL_TASK_MAX = 280;
@@ -248,7 +259,7 @@ export function latePostAllowed(m: Pick<Mission, "template" | "params">, created
  * 트윗은 이번 주 주제, tx 미션은 "어디서 무엇을 하라" 는 안내다 (파트너 공동 미션 · Vorda 2026-12)
  */
 export const TOPIC_MAX = 200;
-export const TOPIC_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "onchain_tx"];
+export const TOPIC_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "onchain_tx", "delegated_account"];
 
 /**
  * 미션의 이름(`title`). 한 캠페인에 tx 미션이 둘 이상이면 카드가 모두 「온체인에서 써 보기」로 같아 고를 수 없다 —
@@ -256,7 +267,7 @@ export const TOPIC_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "onchain_
  * X 글 · 퀴즈도 한 캠페인에 둘이면 같은 이름이 된다 — Vorda 2회차(2026-11-30)의 소개 글 · 내 토큰 자랑 글
  */
 export const TITLE_MAX = 40;
-export const TITLE_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "onchain_tx", "quiz"];
+export const TITLE_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "onchain_tx", "quiz", "delegated_account"];
 
 /** 미션이 스스로 단 이름. 없으면 null — 화면은 템플릿 이름(`t.project.template`)을 쓴다 */
 /** `locale` 을 주면 체인에 한 언어로만 적힌 제목을 그 언어로 바꾼다 (`chainText`) */
@@ -400,7 +411,9 @@ export function missionTermsProblem(
  */
 function crossTermProblem(terms: Pick<Term, "mission" | "perPerson">[], i: number): string | null {
   const m = terms[i].mission!;
-  if (["join", "telegram_join", "discord_join", "hold", "quiz", "farcaster"].includes(m.template) && terms[i].perPerson !== 1) return `${m.template} is once per person`;
+  if (["join", "telegram_join", "discord_join", "hold", "delegated_account", "quiz", "farcaster"].includes(m.template) && terms[i].perPerson !== 1) return `${m.template} is once per person`;
+  /* 위임 계정 미션의 근거 열쇠는 `delegated:<지갑>` 하나다 — 항목이 둘이면 앞의 것을 받은 지갑이 뒤의 것을 `work_used` 로 못 받는다. 보상만 걸리고 못 받는 항목을 예치 전에 막는다 */
+  if (m.template === "delegated_account" && terms.some((t, j) => j < i && t.mission?.template === "delegated_account")) return "a campaign takes at most one delegated_account mission";
   /* 상한 0(무제한)이면 하루 한 번이 마감까지 이어져 예산을 혼자 다 가져갈 수 있다 — 일수로 묶는다 */
   if (m.template === "daily_checkin" && (terms[i].perPerson < DAILY_DAYS.min || terms[i].perPerson > DAILY_DAYS.max)) return `daily_checkin perPerson must be ${DAILY_DAYS.min}..${DAILY_DAYS.max} (days)`;
   /*
@@ -503,12 +516,12 @@ export function missionProblem(mission: Mission): string | null {
     }
   }
   if (mission.params.topic !== undefined) {
-    if (!TOPIC_TEMPLATES.includes(mission.template)) return "topic is for tweet and onchain_tx missions";
+    if (!TOPIC_TEMPLATES.includes(mission.template)) return "topic is for tweet, onchain_tx and delegated_account missions";
     const topic = mission.params.topic;
     if (typeof topic !== "string" || !topic.trim() || topic.length > TOPIC_MAX) return `topic is 1..${TOPIC_MAX} chars`;
   }
   if (mission.params.title !== undefined) {
-    if (!TITLE_TEMPLATES.includes(mission.template)) return "title is for tweet, onchain_tx and quiz missions";
+    if (!TITLE_TEMPLATES.includes(mission.template)) return "title is for tweet, onchain_tx, delegated_account and quiz missions";
     const title = mission.params.title;
     if (typeof title !== "string" || !title.trim() || title.length > TITLE_MAX) return `title is 1..${TITLE_MAX} chars`;
   }
@@ -526,8 +539,9 @@ export function missionProblem(mission: Mission): string | null {
       if (url !== undefined && (typeof url !== "string" || !/^https:\/\/t\.me\/[A-Za-z0-9_+/-]+$/.test(url))) return "telegram_join url must be a t.me link";
     }
     if (mission.template === "onchain_tx") {
-      /* 대소문자가 섞이면 같은 주소가 다른 해시가 된다 — 소문자만 받는다 */
-      if (!LOWER_ADDRESS.test(String(mission.params.to))) return "onchain_tx needs to (lowercase address)";
+      /* 대소문자가 섞이면 같은 주소가 다른 해시가 된다 — 소문자만 받는다. 이벤트를 남긴 주소가 참여자인 미션(`actorEmitter`)은 대상이 사람마다 달라 `to` 가 없다 */
+      const byEmitter = mission.params.actorEmitter !== undefined;
+      if (byEmitter ? mission.params.to !== undefined : !LOWER_ADDRESS.test(String(mission.params.to))) return byEmitter ? "onchain_tx actorEmitter takes no to" : "onchain_tx needs to (lowercase address)";
       if (!Number.isSafeInteger(mission.params.since) || (mission.params.since as number) <= 0) return "onchain_tx needs since (unix seconds)";
       if (!evmChain(mission.params.chain)) return "onchain_tx chain is not supported";
       const ev = mission.params.event;
@@ -556,6 +570,29 @@ export function missionProblem(mission: Mission): string | null {
         };
         if (pairs.length === 0 || dup || pairs.some(([i, a, rest]) => rest !== undefined || !/^[123]$/.test(i) || badAddrs(a) || Number(i) === actorTopic))
           return "onchain_tx topicIs is a list of \"<topic 1-3, not the actor>:<lowercase address>\"";
+      }
+      /*
+       * 이벤트를 남긴 주소가 참여자 — 보낸 주소는 릴레이어라 안 본다. 계정 코드 확인(`delegates`) 없이는 아무 컨트랙트나 가짜 이벤트를 낼 수 있어 같이 있어야 한다.
+       * - 값 단위(`distinctTopic` · `distinctActor`)와는 같이 못 쓴다: 그 열쇠(`ev:…`)는 대상 컨트랙트(`to`)를 열쇠에 넣는데 이 미션엔 `to` 가 없고,
+       *   판정이 `tx:<해시>:<지갑>` 열쇠를 안 쓰게 된다
+       * - GIWA 에서만 쓴다: tx 블록 시점의 계정 코드(`getCode` + 블록 번호)가 과거 상태를 주는 노드여야 하고, 그걸 GIWA 에서만 확인했다
+       */
+      const {actorEmitter, delegates} = mission.params;
+      if (actorEmitter !== undefined || delegates !== undefined) {
+        if (
+          actorEmitter !== true ||
+          ev === undefined ||
+          !delegatesOk(delegates) ||
+          (mission.params.chain !== undefined && mission.params.chain !== 91342) ||
+          actorTopic !== undefined ||
+          topicIs !== undefined ||
+          spendToken !== undefined ||
+          mission.params.actorCall !== undefined ||
+          mission.params.actorNotCall !== undefined ||
+          mission.params.distinctTopic !== undefined ||
+          mission.params.distinctActor !== undefined
+        )
+          return `onchain_tx actorEmitter is true with event and delegates (1..${DELEGATES_MAX} distinct lowercase non-zero addresses) on GIWA (chain 91342), and no to/actorTopic/topicIs/actorCall/actorNotCall/spendToken/distinctTopic/distinctActor`;
       }
       const ac = mission.params.actorCall;
       if (ac !== undefined) {
@@ -601,6 +638,11 @@ export function missionProblem(mission: Mission): string | null {
       if (!LOWER_ADDRESS.test(String(mission.params.token))) return "hold needs token (lowercase address)";
       if (!POSITIVE_INT.test(String(mission.params.minRaw))) return "hold needs minRaw (positive integer string)";
       if (mission.params.label !== undefined && (typeof mission.params.label !== "string" || mission.params.label.length > 60)) return "hold label is up to 60 chars";
+    }
+    if (mission.template === "delegated_account") {
+      if (!evmChain(mission.params.chain) || mission.params.chain === undefined) return "delegated_account needs a supported chain";
+      if (!delegatesOk(mission.params.delegates)) return `delegated_account needs delegates (1..${DELEGATES_MAX} distinct lowercase addresses)`;
+      if (mission.params.label !== undefined && (typeof mission.params.label !== "string" || mission.params.label.length > 60)) return "delegated_account label is up to 60 chars";
     }
     if (mission.template === "discord_join") {
       if (typeof mission.params.guild !== "string" || !/^\d{15,25}$/.test(mission.params.guild)) return "discord_join needs guild (server id)";

@@ -37,6 +37,9 @@ export function emptyDraft(template: MissionTemplateId, source = 0): MissionDraf
       return {template, reward: 500, slots: 100, perPerson: 1, to: "", since: Math.floor(Date.now() / 1000), chain: DEFAULT_MISSION_CHAIN};
     case "hold":
       return {template, reward: 300, slots: 100, chain: DEFAULT_MISSION_CHAIN, token: "", minRaw: ""};
+    case "delegated_account":
+      /* 새 캠페인 화면의 선택지에는 없다 — 위임 컨트랙트 주소를 받는 칸이 없어 예치 도구(`tools/`)로만 만든다 */
+      return {template, reward: 300, slots: 100, chain: DEFAULT_MISSION_CHAIN, delegates: []};
     case "quiz":
       return {template, reward: 100, slots: 100, questions: [""]};
     case "farcaster":

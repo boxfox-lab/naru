@@ -171,6 +171,22 @@ Numen(testnet.numen.cash, X `@numencash`)은 GIWA 코인 런치패드이고 코�
   - 이 칸은 열쇠 모양이 곧 지급 기준이라 **예치 뒤에 바꾸지 못하고, 열쇠 모양을 바꾸면 이미 받은 사람이 다시 받는다**
 - 코드: `lib/server/txMission.ts` `distinctUnit` · `eventEvidence` · `txEvidence`, 청구 순서 `lib/server/txClaim.ts`, 검사 `lib/core/mission.ts`, 시험 `test/txDistinct.mts` · `test/txClaim.mts`
 
+**위임 계정(EIP-7702) 판정 — Leviosa (2026-12-22, 아직 예치 전)** — Leviosa 지갑은 사용자 주소가 자기 키를 지킨 채 Leviosa 컨트랙트로 위임된 계정이다(계정 코드 = `0xef0100` + 위임 컨트랙트 주소).
+이벤트(`BatchExecuted` · `SessionExecuted`)는 **사용자 주소에서** 나오고 tx 는 릴레이어가 보내서, 보낸 주소나 `to` 로는 사용자를 못 찾는다. 판정이 두 가지 생겼다.
+
+- `onchain_tx` + `actorEmitter: true` + `delegates: [주소…]` — 그 이벤트를 남긴 주소가 참여자여야 하고(`to` · 보낸 주소는 안 본다, `to` 는 비운다), 참여자 계정 코드가 정확히 `0xef0100` + `delegates` 중 하나여야 한다.
+  `delegates` 가 없으면 예치 전에 막힌다 — 없으면 아무 컨트랙트나 가짜 이벤트를 낼 수 있다. 코드는 **tx 가 들어간 블록의 값만** 본다 — 가짜 이벤트를 낸 뒤 위임을 Leviosa 로 바꿔 청구하는 길은 이것이 막는다. 청구 시점(latest) 코드는 안 본다: Leviosa 가 위임 컨트랙트를 이미 세 번 바꿨고, 정상 사용자가 거래 뒤 새 버전으로 옮기거나 위임을 풀어도 청구가 막히면 안 된다. 코드를 못 읽으면 `tx_unreadable`, 다르면 `tx_not_delegated`.
+  ⚠️ 남는 위험: 같은 블록 안에서 위임을 바꿨다 되돌리는 것은 못 막는다(보상이 작아 받아들인다).
+  **GIWA 에서만 쓴다** — 블록 번호를 건 `getCode` 는 과거 상태를 주는 노드여야 하고 지금은 GIWA 에서만 확인했다. 체인 칸이 없거나 91342 가 아니면 `missionProblem` 이 거부한다(다른 체인에서 확인하면 이 제한을 푼다).
+  **값 단위(`distinctTopic` · `distinctActor`)와는 같이 못 쓴다** — 그 열쇠는 `ev:…` 로 대상 컨트랙트(`to`)를 열쇠에 넣는데 이 미션엔 `to` 가 없고, 열쇠가 `tx:<해시>:<지갑>` 이 아니게 된다. `missionProblem` · `draftProblem`(`tx_distinct_topic`) 둘 다 막는다.
+  근거 열쇠는 `tx:<해시>:<지갑>` — 한 tx 에 여러 지갑의 이벤트가 있어도 각자 한 번씩 받는다. 같은 tx 는 지갑마다 캠페인에서 한 번이다(항목이 달라도).
+- `delegated_account`(새 템플릿 · `chain` · `delegates`) — 청구하는 순간 참여자 지갑의 계정 코드가 위임 코드면 준다. 1인 1회 · 근거 열쇠 `delegated:<지갑>` · 판정 `lib/server/delegatedMission.ts` · 청구 `POST /api/mission/delegated`. 한 순간만 본다 — 받은 뒤 위임을 풀어도 그대로다.
+  **시간 조건이 없다(의도)** — 캠페인이 열리기 전에 이미 위임해 둔 지갑도 받는다. "이 스마트 계정을 가지고 있다" 를 보는 미션이라서, 캠페인 기간에 한 일을 보려면 이 템플릿이 아니라 `actorEmitter` 미션(`since` 뒤에 남긴 이벤트)을 쓴다.
+  **한 캠페인에 하나만** — 근거 열쇠가 지갑만으로 정해져서 둘이면 뒤 항목은 받을 수 없다. `missionTermsProblem` 이 예치 전에 막는다. 열쇠 모양(`delegated:<지갑>`)은 그대로다.
+- 여러 번 하는 미션(활동 사용자)은 새 카운터 없이 1인 상한(`perPerson`)으로 센다 — 서로 다른 tx 해시마다 한 번씩 적립되고 체인이 상한을 지킨다.
+- ⚠️ Leviosa 의 AI 주문 tx 는 `SessionExecuted` 와 `BatchExecuted` 를 같이 남긴다(2026-12-22 실측). 두 미션에 쓰고 싶어도 같은 tx 는 한 번이라 안내문에 「다른 tx 로」라고 적는다.
+- 새 캠페인 화면(`MissionEditor`)에는 이 둘을 올리지 않았다 — 위임 컨트랙트 주소를 받는 칸이 없어 `tools/` 의 예치 도구로만 만든다.
+
 ### 파트너
 
 파트너는 각자 미션 대시보드(`narupay.com/<slug>`)를 갖는다 (`PROJECT-PAGES.md`). NARU 페이지에는

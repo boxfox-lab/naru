@@ -34,6 +34,13 @@ import type {Mission} from "@/lib/core/types";
  *   `actorTopic` 미션이면 그 칸이 같은 일을 하므로 `distinctActor` 는 쓰지 않는다. 판정 규칙은 **둘 다 맞아야 인정**이다:
  *   tx 를 보낸 사람이 참여자(`tx_not_sender`) + 세는 로그의 참여자 칸이 참여자. 보낸 사람 규칙을 풀지 않는 이유는 남의 tx 해시를 주워 오는
  *   일을 한 겹 더 막기 위해서다 (이 규칙이 풀리는 건 `actorTopic` 미션뿐이고, 그건 `topicIs` 로 이벤트를 남긴 쪽을 고정할 때다)
+ * - (선택) `actorEmitter` + `delegates`: 참여자를 **그 이벤트를 남긴 컨트랙트 주소**로 찾는다 — `to` · 보낸 주소는 안 본다. EIP-7702 계정(Leviosa)은
+ *   위임 코드가 사용자 주소에서 돌아 이벤트가 사용자 주소에서 나오고, tx 는 릴레이어가 보낸다. 그냥 두면 아무 컨트랙트나 가짜 이벤트를 낼 수 있어서,
+ *   참여자 계정 코드가 **정확히 `0xef0100` + `delegates` 중 하나**여야 통과한다(EIP-3541 이 `0xef` 로 시작하는 코드의 배포를 막아, 이 코드는 그 주소의 키로
+ *   서명한 위임으로만 생긴다). 코드는 **tx 가 들어간 블록의 값만** 본다 — 가짜 이벤트를 낸 뒤 위임을 Leviosa 로 바꿔 청구하는 길을 막는다. 청구 시점(latest)
+ *   코드는 안 본다: Leviosa 가 위임 컨트랙트를 바꾸거나 사용자가 거래 뒤 위임을 풀어도 정상 거래의 청구가 막히면 안 되고, 거래 전 가짜 위임은 블록 시점 검사가 이미 막는다.
+ *   ⚠️ 남는 위험: 같은 블록 안에서 위임을 바꿨다 되돌리는 것은 블록 끝 상태만 보는 이 검사로 못 막는다(보상이 작아 받아들인다). 못 읽으면 `tx_unreadable`.
+ *   과거 블록 상태를 주는 RPC 가 필요하다 — GIWA 에서만 확인해서 검사(`missionProblem`)가 GIWA 가 아닌 체인을 막는다. 값 단위(`distinctTopic`)와도 같이 못 쓴다 (열쇠가 `tx:<해시>:<지갑>` 이어야 한다)
  *
  * 체인은 미션의 `chain` 이다 (없으면 GIWA). 돈은 GIWA 에스크로에서 나가고, 다른 체인은 읽기만 한다.
  *
@@ -53,6 +60,8 @@ export type TxVerdict =
   | {ok: false; code: "tx_self_paid"}
   /* `distinctTopic` 미션인데 한 tx 에 서로 다른 값의 이벤트가 둘 이상이다 — 어느 것으로 셀지 정하지 않고 떨어뜨린다 */
   | {ok: false; code: "tx_multi_topic"}
+  /* 참여자 계정 코드가 허용한 위임(`delegates`)이 아니다 (`actorEmitter`) */
+  | {ok: false; code: "tx_not_delegated"}
   | {
       ok: false;
       code: "tx_not_found" | "tx_failed" | "tx_wrong_target" | "tx_no_event" | "tx_too_small" | "tx_too_early" | "tx_too_late" | "tx_unreadable";
@@ -71,6 +80,8 @@ export interface TxFacts {
   logs: TxLog[];
   /** 블록 시각 (초) */
   time: number;
+  /** 들어간 블록 — `actorEmitter` 가 그 블록의 계정 코드를 읽는다. 체인을 안 읽는 판정(`judgeTx`)은 안 쓴다 */
+  blockNumber?: bigint;
 }
 
 const HASH = /^0x[0-9a-fA-F]{64}$/;
@@ -80,13 +91,21 @@ export const isTxHash = (v: unknown): v is Hex => typeof v === "string" && HASH.
 export function judgeTx(facts: TxFacts, mission: Mission, recipient: string, deadline: number): TxVerdict {
   if (facts.status !== "success") return {ok: false, code: "tx_failed"};
   const actorTopic = mission.params.actorTopic as number | undefined;
-  /* 참여자를 이벤트 인자(`actorTopic`)나 view 함수(`actorCall` — `checkTxMission` 이 체인을 물어 가린다)로 찾는 미션은 보낸 주소를 안 본다 */
-  if (actorTopic === undefined && mission.params.actorCall === undefined && facts.from.toLowerCase() !== recipient.toLowerCase())
+  const byEmitter = mission.params.actorEmitter === true;
+  /* 참여자를 이벤트 인자(`actorTopic`) · view 함수(`actorCall` — `checkTxMission` 이 체인을 물어 가린다) · 이벤트를 남긴 주소(`actorEmitter`)로 찾는 미션은 보낸 주소를 안 본다 */
+  if (actorTopic === undefined && mission.params.actorCall === undefined && !byEmitter && facts.from.toLowerCase() !== recipient.toLowerCase())
     return {ok: false, code: "tx_not_sender", sender: facts.from};
-  const target = String(mission.params.to).toLowerCase();
-  const fromTarget = facts.logs.filter((l) => l.address.toLowerCase() === target);
-  if (facts.to?.toLowerCase() !== target && fromTarget.length === 0) return {ok: false, code: "tx_wrong_target"};
-  if (typeof mission.params.event === "string") {
+  if (byEmitter) {
+    /* 대상 컨트랙트는 없다 — 그 이벤트가 있고, 남긴 주소가 참여자여야 한다. 계정 코드는 `checkTxMission` 이 체인에서 읽어 가린다 */
+    const sig = eventLogs(facts, mission);
+    if (sig.length === 0) return {ok: false, code: "tx_no_event"};
+    if (!sig.some((l) => l.address.toLowerCase() === recipient.toLowerCase())) return {ok: false, code: "tx_not_actor", sender: sig[0].address};
+  } else {
+    const target = String(mission.params.to).toLowerCase();
+    const fromTarget = facts.logs.filter((l) => l.address.toLowerCase() === target);
+    if (facts.to?.toLowerCase() !== target && fromTarget.length === 0) return {ok: false, code: "tx_wrong_target"};
+  }
+  if (!byEmitter && typeof mission.params.event === "string") {
     const events = matchedEvents(facts, mission);
     if (events.length === 0) return {ok: false, code: "tx_no_event"};
     if (actorTopic !== undefined && !events.some((l) => l.topics[actorTopic]?.toLowerCase() === padTopic(recipient))) {
@@ -112,13 +131,14 @@ export function judgeTx(facts: TxFacts, mission: Mission, recipient: string, dea
  * 근거 열쇠 — 같은 일로 두 번 받는 것을 체인이 막는 열쇠 (`workKey`). **이 모양을 바꾸면 이미 받은 사람이 다시 받는다.**
  * `distinctTopic` 이 없는 미션은 tx 해시로 정한다:
  * - GIWA(체인 칸이 없는 옛 미션 포함): `tx:<해시>`, 다른 체인: `tx:<체인>:<해시>` — 체인마다 해시 공간이 따로다
- * - `actorTopic` 미션은 한 tx 에 여러 명이 받을 수 있어 뒤에 `:<받은 지갑>`
+ * - `actorTopic` · `actorEmitter` 미션은 한 tx 에 여러 명이 받을 수 있어 뒤에 `:<받은 지갑>`
  * `distinctTopic` 미션은 이 함수의 열쇠를 쓰지 않는다 — 판정이 돌려주는 `evidence`(`eventEvidence`)를 쓴다.
  */
 export function txEvidence(mission: Mission, hash: string, recipient: string): string {
   const chainId = mission.params.chain;
   const txKey = chainId === undefined || chainId === 91342 ? `tx:${hash.toLowerCase()}` : `tx:${chainId}:${hash.toLowerCase()}`;
-  return mission.params.actorTopic === undefined ? txKey : `${txKey}:${recipient.toLowerCase()}`;
+  const perWallet = mission.params.actorTopic !== undefined || mission.params.actorEmitter === true;
+  return perWallet ? `${txKey}:${recipient.toLowerCase()}` : txKey;
 }
 
 /** 대상 컨트랙트 이벤트의 topic0 — `matchedEvents` 와 같은 계산 (공백은 뺀다) */
@@ -160,6 +180,22 @@ export function eventEvidence(mission: Mission, value: string, recipient: string
   const chain = chainId === undefined || chainId === 91342 ? "" : `${chainId}:`;
   const topic0 = eventTopic0(String(mission.params.event));
   return `ev:${chain}${String(mission.params.to).toLowerCase()}:${topic0}:${mission.params.distinctTopic}:${value.toLowerCase()}:${recipient.toLowerCase()}`;
+}
+
+/** 이벤트 서명이 맞는 로그 — 누가 남겼는지는 안 본다 (`actorEmitter`) */
+function eventLogs(facts: TxFacts, mission: Mission): TxLog[] {
+  if (typeof mission.params.event !== "string") return [];
+  const topic = keccak256(toHex(mission.params.event.replace(/\s+/g, "")));
+  return facts.logs.filter((l) => l.topics[0]?.toLowerCase() === topic);
+}
+
+/**
+ * 계정 코드가 EIP-7702 위임 표시(`0xef0100` + 20바이트 주소) 그대로이고 그 주소가 `delegates` 에 있는가.
+ * 길이가 다르거나 뒤에 더 붙은 코드 · 일반 컨트랙트 코드 · 빈 코드는 모두 아니다. 대소문자는 가리지 않는다
+ */
+export function isDelegatedTo(code: string | undefined, delegates: readonly string[]): boolean {
+  const c = (code ?? "").toLowerCase();
+  return /^0xef0100[0-9a-f]{40}$/.test(c) && delegates.some((d) => c === `0xef0100${d.toLowerCase().replace(/^0x/, "")}`);
 }
 
 /** 대상 컨트랙트가 남긴 그 이벤트 중 `topicIs` 를 채우는 것. 주소를 `|` 로 이은 칸은 그중 하나면 된다 */
@@ -270,6 +306,7 @@ export async function readTxFacts(hash: Hex, chainId?: unknown): Promise<TxFacts
     const block = await pub.getBlock({blockNumber: receipt.blockNumber});
     return {
       status: receipt.status,
+      blockNumber: receipt.blockNumber,
       from: receipt.from,
       to: receipt.to,
       logs: receipt.logs.map((l) => ({address: l.address, topics: l.topics, data: l.data})),
@@ -294,6 +331,19 @@ export async function checkTxMission(input: {hash: Hex; mission: Mission; recipi
   if (facts === "unreadable") return {ok: false, code: "tx_unreadable"};
   const verdict = judgeTx(facts, input.mission, input.recipient, input.deadline);
   if (!verdict.ok) return verdict;
+  /* 이벤트를 남긴 주소가 참여자인 미션 — 그 주소의 계정 코드가 tx 가 들어간 블록에서 허용한 위임이어야 한다. 지금(latest) 코드는 안 본다 (위 설명) */
+  if (input.mission.params.actorEmitter === true) {
+    const pub = chainClient(input.mission.params.chain);
+    if (!pub || facts.blockNumber === undefined) return {ok: false, code: "tx_unreadable"};
+    const delegates = input.mission.params.delegates as string[];
+    let atTx: string | undefined;
+    try {
+      atTx = await pub.getCode({address: input.recipient, blockNumber: facts.blockNumber});
+    } catch {
+      return {ok: false, code: "tx_unreadable"};
+    }
+    return isDelegatedTo(atTx, delegates) ? verdict : {ok: false, code: "tx_not_delegated"};
+  }
   /* 이벤트에 사람이 없는 미션 — view 함수가 돌려준 주소가 참여자여야 한다. 하나라도 맞으면 통과 */
   const who = parseActorCall(input.mission.params.actorCall);
   if (who) {
