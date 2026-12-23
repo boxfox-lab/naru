@@ -393,6 +393,8 @@ export function draftProblem(d: MissionDraft): string | null {
   if (d.template === "onchain_tx" && (d.actorEmitter || d.delegates !== undefined)) {
     if (!d.actorEmitter || !delegatesOk(draftDelegates(d.delegates))) return "delegates";
     if (!d.event?.trim()) return "tx_event";
+    /* 값 단위로 세는 설정과는 같이 못 쓴다 (`missionProblem`) — 던지지 않고 같은 문제 코드로 돌려준다 */
+    if (d.distinctTopic !== undefined || d.distinctActor !== undefined) return "tx_distinct_topic";
   }
   if (d.template === "manual" && !d.task.trim()) return "manual_task";
   if (d.template === "referral" && d.perPerson !== undefined && (!Number.isSafeInteger(d.perPerson) || d.perPerson < 0 || d.perPerson > 10_000)) return "referral_cap";

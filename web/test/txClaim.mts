@@ -124,6 +124,61 @@ console.log("4) 값 단위 미션 — 판정이 준 evidence 가 그대로 지�
   })());
 }
 
+console.log("5) 위임 계정(actorEmitter) 미션 — 열쇠는 tx:<해시>:<지갑>, 중복 검사가 판정보다 먼저, 거절엔 sender 가 없다");
+{
+  const LEV = "0x" + "e1".repeat(20);
+  const BOB = "0x" + "b2".repeat(20);
+  const emitterCtx = (recipient: string): any => ({
+    chain: {id: 1000029, deadline: 3_000},
+    termId: 0,
+    mission: {template: "onchain_tx", params: {since: 1_000, chain: 91342, event: "BatchExecuted(bytes32,uint256,uint256,uint8,bool)", actorEmitter: true, delegates: [LEV]}, rules: []},
+    recipient,
+    claimed: 0,
+    body: {},
+  });
+  /** 판정을 `verdict` 로 고정한 하네스 — 계정 코드는 체인을 읽는 쪽이라 여기선 판정 결과만 갈아 끼운다 */
+  const withVerdict = (verdict: TxVerdict) => {
+    const h = harness({});
+    h.deps.checkTxMission = async () => (h.calls.push("check"), verdict);
+    return h;
+  };
+  const ctxA = emitterCtx(ALICE);
+  ok("byValue 가 아니다 — 값 단위 필드(distinctTopic)가 없다", ctxA.mission.params.distinctTopic === undefined);
+
+  const okRun = withVerdict({ok: true});
+  const paid = await run(ctxA, H1, okRun.deps);
+  const used = okRun.calls.findIndex((c) => c.startsWith("workUsed:"));
+  const checked = okRun.calls.indexOf("check");
+  ok("workUsed 가 판정(체인 읽기)보다 먼저 불린다", used >= 0 && checked > used, okRun.calls.join(" "));
+  ok("workUsed 열쇠 = tx:<해시>:<지갑 소문자>", okRun.calls[used] === `workUsed:tx:${H1}:${ALICE.toLowerCase()}`, okRun.calls[used]);
+  ok("지급 열쇠도 tx:<해시>:<지갑 소문자> · 지급된다", paid.status === "paid" && okRun.paid[0] === `tx:${H1}:${ALICE.toLowerCase()}`, String(okRun.paid[0]));
+  ok("대문자 지갑도 소문자 열쇠로 나간다", await (async () => {
+    const h = withVerdict({ok: true});
+    await run(emitterCtx(ALICE.toUpperCase().replace("0X", "0x")), H1, h.deps);
+    return h.paid[0] === `tx:${H1}:${ALICE.toLowerCase()}`;
+  })());
+  const again = await run(ctxA, H1, okRun.deps);
+  ok("같은 지갑이 같은 tx 를 다시 내면 체인을 읽기 전에 work_used", again.status === "used" && again.code === "work_used" && okRun.calls.filter((c) => c === "check").length === 1, okRun.calls.join(" "));
+
+  const bobRun = await run(emitterCtx(BOB), H1, okRun.deps);
+  ok("같은 tx 를 다른 지갑이 내면 열쇠가 달라 따로 지급된다", bobRun.status === "paid" && okRun.paid[1] === `tx:${H1}:${BOB.toLowerCase()}` && okRun.paid[0] !== okRun.paid[1], okRun.paid.join(" "));
+
+  const nd = withVerdict({ok: false, code: "tx_not_delegated"});
+  const ndOut = await run(ctxA, H1, nd.deps);
+  ok("tx_not_delegated 는 rejected", ndOut.status === "rejected" && ndOut.code === "tx_not_delegated", JSON.stringify(ndOut));
+  ok("tx_not_delegated 응답에 sender 칸이 없다", !("sender" in ndOut), JSON.stringify(ndOut));
+  ok("tx_not_delegated 면 payClaim 이 불리지 않는다", !nd.calls.some((c) => c.startsWith("pay:")), nd.calls.join(" "));
+
+  const ur = withVerdict({ok: false, code: "tx_unreadable"});
+  const urOut = await run(ctxA, H2, ur.deps);
+  ok("tx_unreadable 은 unavailable (rejected 아님)", urOut.status === "unavailable" && urOut.code === "tx_unreadable", JSON.stringify(urOut));
+  ok("tx_unreadable 이면 payClaim 이 불리지 않는다", !ur.calls.some((c) => c.startsWith("pay:")), ur.calls.join(" "));
+
+  const na = withVerdict({ok: false, code: "tx_not_actor", sender: "0x" + "dd".repeat(20)});
+  const naOut = await run(ctxA, H2, na.deps);
+  ok("tx_not_actor 는 남긴 주소(sender)를 같이 돌려준다 — emitter 도 기존 규칙 그대로", naOut.status === "rejected" && naOut.code === "tx_not_actor" && naOut.sender === "0x" + "dd".repeat(20), JSON.stringify(naOut));
+}
+
 if (fail) {
   console.error(`\n✗ ${fail}건 실패`);
   process.exit(1);

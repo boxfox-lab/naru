@@ -444,6 +444,21 @@ ok("actorEmitter 는 actorTopic · topicIs 와 같이 못 쓴다", missionProble
 ok("actorEmitter 는 actorCall · actorNotCall · 보낸 양과 같이 못 쓴다", missionProblem({...lev, params: {...lev.params, actorCall: "curve(address):1:0"}}) !== null && missionProblem({...lev, params: {...lev.params, actorNotCall: "getBounty(uint256):1:0"}}) !== null && missionProblem({...lev, params: {...lev.params, spendToken: USDT, spendRaw: "1"}}) !== null);
 ok("to 도 없고 actorEmitter 도 없으면 여전히 거부", missionProblem({template: "onchain_tx", params: {since: 1_000, chain: 91342, event: BATCH}, rules: []} as any) !== null);
 ok("지원 안 하는 체인은 거부", missionProblem({...lev, params: {...lev.params, chain: 999}}) !== null);
+/* H1 — 값 단위(distinctTopic · distinctActor)와는 같이 못 쓴다: 열쇠가 `ev:…` 로 바뀌어 `tx:<해시>:<지갑>` 이 아니게 된다 */
+ok("actorEmitter 는 distinctTopic 과 같이 못 쓴다", missionProblem({...lev, params: {...lev.params, distinctTopic: 1}}) !== null);
+ok("actorEmitter 는 distinctActor 와 같이 못 쓴다", missionProblem({...lev, params: {...lev.params, distinctActor: 2}}) !== null);
+ok("actorEmitter 는 distinctTopic + distinctActor 한 쌍과도 같이 못 쓴다", missionProblem({...lev, params: {...lev.params, distinctTopic: 1, distinctActor: 2}}) !== null);
+ok("값 단위 미션은 actorEmitter 없이는 그대로 통과한다 (옛 설정 불변)", missionProblem({template: "onchain_tx", params: {to: ROUTER, since: 1_000, chain: 91342, event: "BetPlaced(uint256,address,uint256,uint256)", distinctTopic: 1, distinctActor: 2}, rules: []} as any) === null);
+/* M4 — 블록 시점 `getCode` 는 GIWA 에서만 확인했다 */
+ok("actorEmitter 는 GIWA(91342) 에서 통과", missionProblem({...lev, params: {...lev.params, chain: 91342}}) === null);
+ok("actorEmitter 는 chain 칸이 없어도(GIWA) 통과", missionProblem({...lev, params: {...lev.params, chain: undefined}}) === null);
+const {EVM_CHAINS} = await import("../lib/chain/evmChains.js");
+const OTHER_CHAINS = EVM_CHAINS.map((c) => c.id).filter((id) => id !== 91342);
+ok("actorEmitter 는 다른 체인이면 거부 (지원하는 다른 체인 전부)", OTHER_CHAINS.length > 0 && OTHER_CHAINS.every((c) => missionProblem({...lev, params: {...lev.params, chain: c}}) !== null));
+ok("다른 체인의 일반 tx 미션은 그대로 통과한다 (옛 설정 불변)", missionProblem({template: "onchain_tx", params: {to: ROUTER, since: 1_000, chain: 8453}, rules: []} as any) === null);
+/* L3 — 0 주소는 위임 대상이 될 수 없다 */
+const ZERO_ADDR = "0x" + "0".repeat(40);
+ok("delegates 에 0 주소가 있으면 거부 (emitter)", missionProblem({...lev, params: {...lev.params, delegates: [ZERO_ADDR]}}) !== null && missionProblem({...lev, params: {...lev.params, delegates: [DELEGATE, ZERO_ADDR]}}) !== null);
 /* 예치 경로 — 초안 → 미션, 1인 3회 (활동 지갑: 서로 다른 tx 3건) */
 const levDrafts = [
   {template: "onchain_tx", reward: 10, slots: 1_000, perPerson: 1, to: "", since: 1_000, chain: 91342, event: BATCH, actorEmitter: true, delegates: DELEGATES.map((d) => d.toUpperCase().replace("0X", "0x"))},
@@ -471,9 +486,26 @@ ok("지갑 생성 미션은 delegates 가 있어야 한다", missionProblem({...
 ok("지갑 생성 미션은 지원하는 체인이어야 한다", missionProblem({...walletMission, params: {...walletMission.params, chain: 999}}) !== null && missionProblem({...walletMission, params: {...walletMission.params, chain: undefined}}) !== null);
 ok("지갑 생성 미션 delegates 대문자 · 중복은 거부", missionProblem({...walletMission, params: {...walletMission.params, delegates: [DELEGATE.toUpperCase().replace("0X", "0x")]}}) !== null && missionProblem({...walletMission, params: {...walletMission.params, delegates: [DELEGATE, DELEGATE]}}) !== null);
 ok("지갑 생성 미션은 1인 1회여야 한다", missionTermsProblem([{...sWallet.terms[0], perPerson: 2}] as any) !== null);
+ok("지갑 생성 미션 delegates 에 0 주소가 있으면 거부", missionProblem({...walletMission, params: {...walletMission.params, delegates: [ZERO_ADDR]}}) !== null && missionProblem({...walletMission, params: {...walletMission.params, delegates: [DELEGATE, ZERO_ADDR]}}) !== null);
+/* M2 — 근거 열쇠가 `delegated:<지갑>` 하나라 한 캠페인에 둘이면 뒤 항목은 받을 수 없다 */
+{
+  const second = {...sWallet.terms[0], mission: {...walletMission, params: {...walletMission.params, title: "Second wallet mission"}}};
+  const two = missionTermsProblem([sWallet.terms[0], second] as any);
+  ok("지갑 생성 미션 하나는 예치 전 검사를 통과한다", missionTermsProblem([sWallet.terms[0]] as any) === null);
+  ok("지갑 생성 미션이 둘이면 예치 전에 거부한다", typeof two === "string" && two.includes("at most one delegated_account"), String(two));
+  ok("둘째가 다른 위임 목록이어도 거부한다 (열쇠는 지갑만으로 정해진다)", String(missionTermsProblem([sWallet.terms[0], {...second, mission: {...second.mission, params: {...second.mission.params, delegates: [DELEGATE]}}}] as any)).includes("at most one delegated_account"));
+  ok("지갑 생성 미션 하나 + emitter 미션 둘은 그대로 통과한다", missionTermsProblem([...sLev.terms, sWallet.terms[0]] as any) === null, String(missionTermsProblem([...sLev.terms, sWallet.terms[0]] as any)));
+  ok("초안 두 개짜리 캠페인도 예치 검사에서 막힌다", seasonProblem(seasonCampaign({...base, drafts: [walletDrafts[0], {...walletDrafts[0], title: "Second"}]}), [walletDrafts[0], {...walletDrafts[0], title: "Second"}] as any) !== null);
+}
 ok("지갑 생성 미션 delegates 없는 초안은 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...walletDrafts[0], delegates: []}]}), [{...walletDrafts[0], delegates: []}] as any) === "delegates");
 ok("지갑 생성 미션은 게시물 규칙을 받지 않는다", missionProblem({...walletMission, rules: [{id: "x", kind: "must", text: "x", check: "mentions_any", params: {handles: ["@a"], min: 1}}]}) !== null);
 ok("지갑 생성 · emitter 미션은 서로 다른 해시", missionHash(walletMission) !== missionHash(sLev.terms[0].mission!));
+/* H1 — 초안 검사도 던지지 않고 문제 코드를 돌려준다 */
+ok("emitter 초안 + distinctTopic 은 문제 코드로 막는다 (던지지 않는다)", draftProblem({...levDrafts[0], distinctTopic: 1, distinctActor: 2} as any) === "tx_distinct_topic" && draftProblem({...levDrafts[0], distinctTopic: 1} as any) === "tx_distinct_topic" && draftProblem({...levDrafts[0], distinctActor: 2} as any) === "tx_distinct_topic");
+ok("emitter 초안 + distinct 는 예치 검사에서도 막힌다", seasonProblem(seasonCampaign({...base, drafts: [{...levDrafts[0], distinctTopic: 1, distinctActor: 2}]}), [{...levDrafts[0], distinctTopic: 1, distinctActor: 2}] as any) !== null);
+ok("값 단위 초안은 emitter 가 아니면 그대로 통과한다", draftProblem({template: "onchain_tx", reward: 10, slots: 10, perPerson: 3, to: ROUTER, since: 1_000, chain: 91342, event: "BetPlaced(uint256,address,uint256,uint256)", distinctTopic: 1, distinctActor: 2} as any) === null);
+ok("emitter 초안의 다른 체인은 예치 전에 막는다", seasonProblem(seasonCampaign({...base, drafts: [{...levDrafts[0], chain: 8453}]}), [{...levDrafts[0], chain: 8453}] as any) !== null);
+ok("delegates 에 0 주소가 든 초안은 delegates 로 막는다 (emitter · 지갑 생성)", draftProblem({...levDrafts[0], delegates: [ZERO_ADDR]} as any) === "delegates" && draftProblem({...walletDrafts[0], delegates: [ZERO_ADDR]} as any) === "delegates");
 /* 근거 열쇠 — 이미 적립된 열쇠와 한 글자라도 다르면 이중 지급이 열린다. 기존 모양을 그대로 쓴 값과 맞춰 본다 */
 const {txEvidence} = await import("../lib/server/txMission.js");
 const {delegatedEvidence} = await import("../lib/server/delegatedMission.js");

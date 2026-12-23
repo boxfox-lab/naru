@@ -163,9 +163,14 @@ const POSITIVE_INT = /^[1-9]\d{0,77}$/;
 const EVENT_SIG = /^[A-Za-z_][A-Za-z0-9_]*\([A-Za-z0-9_,\[\]() ]*\)$/;
 /** 위임 컨트랙트 목록(`delegates`) 길이 상한 — 지금 Leviosa 는 현재 하나 · 옛 둘이다 */
 export const DELEGATES_MAX = 8;
-/** 소문자 주소 1~`DELEGATES_MAX` 개, 겹침 없음 */
+const ZERO_ADDRESS = `0x${"0".repeat(40)}`;
+/** 소문자 주소 1~`DELEGATES_MAX` 개, 겹침 없음. 0 주소는 위임 대상이 될 수 없어 거른다 */
 export const delegatesOk = (v: unknown): v is string[] =>
-  Array.isArray(v) && v.length >= 1 && v.length <= DELEGATES_MAX && v.every((a) => typeof a === "string" && LOWER_ADDRESS.test(a)) && new Set(v).size === v.length;
+  Array.isArray(v) &&
+  v.length >= 1 &&
+  v.length <= DELEGATES_MAX &&
+  v.every((a) => typeof a === "string" && LOWER_ADDRESS.test(a) && a !== ZERO_ADDRESS) &&
+  new Set(v).size === v.length;
 
 /** 할 일 문장의 길이 상한 — 체인 메타에 실린다 */
 export const MANUAL_TASK_MAX = 280;
@@ -407,6 +412,8 @@ export function missionTermsProblem(
 function crossTermProblem(terms: Pick<Term, "mission" | "perPerson">[], i: number): string | null {
   const m = terms[i].mission!;
   if (["join", "telegram_join", "discord_join", "hold", "delegated_account", "quiz", "farcaster"].includes(m.template) && terms[i].perPerson !== 1) return `${m.template} is once per person`;
+  /* 위임 계정 미션의 근거 열쇠는 `delegated:<지갑>` 하나다 — 항목이 둘이면 앞의 것을 받은 지갑이 뒤의 것을 `work_used` 로 못 받는다. 보상만 걸리고 못 받는 항목을 예치 전에 막는다 */
+  if (m.template === "delegated_account" && terms.some((t, j) => j < i && t.mission?.template === "delegated_account")) return "a campaign takes at most one delegated_account mission";
   /* 상한 0(무제한)이면 하루 한 번이 마감까지 이어져 예산을 혼자 다 가져갈 수 있다 — 일수로 묶는다 */
   if (m.template === "daily_checkin" && (terms[i].perPerson < DAILY_DAYS.min || terms[i].perPerson > DAILY_DAYS.max)) return `daily_checkin perPerson must be ${DAILY_DAYS.min}..${DAILY_DAYS.max} (days)`;
   /*
@@ -564,20 +571,28 @@ export function missionProblem(mission: Mission): string | null {
         if (pairs.length === 0 || dup || pairs.some(([i, a, rest]) => rest !== undefined || !/^[123]$/.test(i) || badAddrs(a) || Number(i) === actorTopic))
           return "onchain_tx topicIs is a list of \"<topic 1-3, not the actor>:<lowercase address>\"";
       }
-      /* 이벤트를 남긴 주소가 참여자 — 보낸 주소는 릴레이어라 안 본다. 계정 코드 확인(`delegates`) 없이는 아무 컨트랙트나 가짜 이벤트를 낼 수 있어 같이 있어야 한다 */
+      /*
+       * 이벤트를 남긴 주소가 참여자 — 보낸 주소는 릴레이어라 안 본다. 계정 코드 확인(`delegates`) 없이는 아무 컨트랙트나 가짜 이벤트를 낼 수 있어 같이 있어야 한다.
+       * - 값 단위(`distinctTopic` · `distinctActor`)와는 같이 못 쓴다: 그 열쇠(`ev:…`)는 대상 컨트랙트(`to`)를 열쇠에 넣는데 이 미션엔 `to` 가 없고,
+       *   판정이 `tx:<해시>:<지갑>` 열쇠를 안 쓰게 된다
+       * - GIWA 에서만 쓴다: tx 블록 시점의 계정 코드(`getCode` + 블록 번호)가 과거 상태를 주는 노드여야 하고, 그걸 GIWA 에서만 확인했다
+       */
       const {actorEmitter, delegates} = mission.params;
       if (actorEmitter !== undefined || delegates !== undefined) {
         if (
           actorEmitter !== true ||
           ev === undefined ||
           !delegatesOk(delegates) ||
+          (mission.params.chain !== undefined && mission.params.chain !== 91342) ||
           actorTopic !== undefined ||
           topicIs !== undefined ||
           spendToken !== undefined ||
           mission.params.actorCall !== undefined ||
-          mission.params.actorNotCall !== undefined
+          mission.params.actorNotCall !== undefined ||
+          mission.params.distinctTopic !== undefined ||
+          mission.params.distinctActor !== undefined
         )
-          return `onchain_tx actorEmitter is true with event and delegates (1..${DELEGATES_MAX} distinct lowercase addresses), and no to/actorTopic/topicIs/actorCall/actorNotCall/spendToken`;
+          return `onchain_tx actorEmitter is true with event and delegates (1..${DELEGATES_MAX} distinct lowercase non-zero addresses) on GIWA (chain 91342), and no to/actorTopic/topicIs/actorCall/actorNotCall/spendToken/distinctTopic/distinctActor`;
       }
       const ac = mission.params.actorCall;
       if (ac !== undefined) {

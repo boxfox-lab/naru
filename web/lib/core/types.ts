@@ -235,7 +235,7 @@ export interface Mission {
    *   `distinctActor`(`distinctTopic` 이 있고 `actorTopic` 이 없으면 필수 · 1~3 — 세는 로그에서 참여자가 들어 있는 indexed 칸. 그 칸이 청구자 지갑인 로그만 센다.
    *   `actorTopic` 이 있으면 그 칸이 같은 일을 하므로 쓰지 않는다)
    *   `actorEmitter`(선택 · `true` — 그 이벤트를 **남긴 컨트랙트 주소**가 참여자여야 한다. 보낸 주소 · `to` 는 안 본다. EIP-7702 계정은 이벤트가 사용자 주소에서 나오고
-   *   tx 는 릴레이어가 보낸다. `event` · `delegates` 가 꼭 있어야 하고 `to` 는 없다), `delegates`(`actorEmitter` 와 같이 · 소문자 주소 목록 — 참여자 계정 코드가
+   *   tx 는 릴레이어가 보낸다. `event` · `delegates` 가 꼭 있어야 하고 `to` 는 없다. GIWA 에서만 쓰고 `distinctTopic` · `distinctActor` 와 같이 못 쓴다), `delegates`(`actorEmitter` 와 같이 · 소문자 주소 목록 — 참여자 계정 코드가
    *   정확히 `0xef0100` + 이 중 하나여야 한다. 없으면 아무 컨트랙트나 가짜 이벤트를 낼 수 있다)
    * - `hold`: `chain`, `token`(소문자 주소), `minRaw`(최소 단위 정수 문자열 · NFT 는 개수), `label`(화면용 "100 NPT" · 판정에 안 씀)
    *   tx 의 `spendLabel` 도 같은 뜻이다
