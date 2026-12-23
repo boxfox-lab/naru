@@ -1,6 +1,6 @@
 import {HttpException, HttpStatus, Injectable} from "@nestjs/common";
 import {InjectRepository} from "@nestjs/typeorm";
-import {Repository} from "typeorm";
+import {In, Repository} from "typeorm";
 import {verifyMessage} from "viem";
 import {Accrual, CampaignState, MissionSubmission, Payout} from "@entity";
 import {SlidingWindowLimiter} from "./rate-limiter";
@@ -108,14 +108,23 @@ export class SubmissionService {
   async list(query: Record<string, unknown>): Promise<{items: SubmissionItem[]}> {
     const parsed = parseFilter(query);
     if (!parsed.ok) fail(parsed.code);
-    const {campaignId, termId, address} = parsed.value;
+    const {campaignId, termId, address, offset = 0} = parsed.value;
+    const scope = {campaignId, ...(termId !== undefined && {termId})};
     const rows = await this.submissions.find({
-      where: {campaignId, ...(termId !== undefined && {termId}), ...(address !== undefined && {address})},
+      where: {...scope, ...(address !== undefined && {address})},
       order: {createdAt: "DESC", id: "DESC"},
       take: LIST_LIMIT,
+      ...(offset > 0 && {skip: offset}),
     });
-    const paid = await this.paidCounts(campaignId, rows);
-    return {items: withPaid(rows, paid)};
+    /*
+     * 지급 여부는 같은 지갑의 제출을 오래된 것부터 세어 가른다(`withPaid`). 한 쪽만 보면 그 지갑의 더 오래된 제출이
+     * 다른 쪽에 있어 새 제출이 지급으로 잘못 보인다 — 한 쪽이 다 차거나 이어 읽는 중이면 그 지갑들의 제출을 전부 모아 가른다
+     */
+    const partial = offset > 0 || rows.length >= LIST_LIMIT;
+    const basis = partial && rows.length > 0 ? await this.submissions.find({where: {...scope, address: In([...new Set(rows.map((r) => r.address))])}}) : rows;
+    const paid = await this.paidCounts(campaignId, basis);
+    const byId = new Map(withPaid(basis, paid).map((i) => [i.id, i]));
+    return {items: rows.map((r) => byId.get(r.id)!)};
   }
 
   /**

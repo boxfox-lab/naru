@@ -32,6 +32,16 @@ export interface PartnerPageSpec {
 
 export const PARTNER_PAGES: readonly PartnerPageSpec[] = [
   {
+    slug: "flizy",
+    name: "Flizy",
+    about: {ko: "채팅에서 바로 송금하는 GIWA 소셜 결제", en: "Social payments on GIWA, right inside your chat"},
+    xHandle: "Flizyapp",
+    logo: "/partners/flizy.png",
+    site: "https://flizy.app",
+    /* 12-28 18:00 ~ 2027-01-11 23:59:59 KST (tools/partner/configs.mts) — 항목 4(가입 · 첫 결제)는 Flizy 리포트로 사람이 승인한다 */
+    campaigns: [{id: 1_000_030}],
+  },
+  {
     slug: "numen",
     name: "Numen Cash",
     about: {ko: "GIWA 코인 런치패드 — 코인에 마인드(AI)를 붙여 발행", en: "Coin launchpad on GIWA, where coins can have a mind"},

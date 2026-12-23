@@ -36,6 +36,12 @@ export const home: typeof Ko = {
     strip: "Building with",
     gasok: "Selected for GIWA GASOK Phase 3",
     byKey: {
+      flizy: {
+        title: "Flizy × NARU",
+        desc: "Social payments on GIWA. Pay anyone by username or phone number, right inside your chat. Earn NPT for each mission: quizzes, posts and your first payment.",
+        chips: ["Quiz", "Intro post", "Activity post", "Sign up · First payment"],
+        cta: "",
+      },
       numen: {
         title: "Numen Cash × NARU",
         desc: "Coin launchpad on GIWA. Launch, buy, graduate, give your coin a mind — all verified on-chain.",
