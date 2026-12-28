@@ -187,14 +187,14 @@ export const giwabets: PartnerConfig = {
         reward: 30,
         perPerson: 1,
         title: "First bet on GiwaBets",
-        topic: "Place a bet in any round on giwabets.fun, then paste that bet's tx hash. Bets placed before the campaign started don't count.",
+        topic: "Place a bet in any round on giwabets.fun, then paste that bet's tx hash. Bets placed before the campaign started don't count. A round you already used for a round bet doesn't count again.",
       },
       {
         ...bet,
         reward: 5,
         slots: SLOTS * 9,
         perPerson: 9,
-        title: "Bet in a new round",
+        title: "Bet in another round",
         topic: "Each bet in a different round pays once, up to 9 rounds. Paste one bet tx per round. The round you used for your first bet doesn't count again.",
       },
     ];

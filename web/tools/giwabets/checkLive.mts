@@ -2,8 +2,8 @@
  * GiwaBets 미션 판정을 실제 GIWA 데이터로 돌려 본다 — 예치할 설정 그대로(`giwabets.drafts`)에 체인만 읽는다(아무것도 보내지 않는다).
  *
  * - 보유: GBETS 를 든 지갑은 통과, 빈 지갑은 `hold_too_small`
- * - 베팅: `GiwaBetsGames.latestBets` 로 최근 베팅 둘(서로 다른 라운드)을 골라 그 tx 를 낸다. 기간(`since`)만 0 으로 풀고 —
- *   맞는 지갑은 통과, 남은 `tx_not_sender`, 실제 시작 시각(`OPENS_KST`)이면 `tx_too_early`.
+ * - 베팅: `GiwaBetsGames.latestBets` 로 같은 지갑이 서로 다른 라운드에 건 베팅 둘을 골라 그 tx 를 낸다. 기간(`since`)만 1 로 풀고 —
+ *   맞는 지갑은 통과, 남은 `tx_not_sender`, `since` 를 먼 미래로 두면 `tx_too_early`(캠페인이 열린 뒤에 돌려도 같은 결과).
  *   첫 베팅 · 라운드 미션이 같은 라운드에 같은 열쇠를 내는지(한 라운드는 한 번만), 다른 라운드면 열쇠가 다른지도 본다.
  *
  *   OPENS_KST=2027-01-04T18:00 CLOSES_KST=2027-01-17 npx tsx tools/giwabets/checkLive.mts
@@ -54,7 +54,22 @@ const check = (label: string, pass: boolean, extra: unknown) => {
 };
 
 /* 1) 보유 */
-const recent = await pub.readContract({address: GAMES, abi: ABI, functionName: "latestBets", args: [0n, 20n]});
+/* 같은 지갑 · 다른 라운드 한 쌍이 나올 때까지 최근 베팅을 50건씩 넘겨 본다(최대 500건). 지갑이 다르면 열쇠가 지갑 때문에 갈려 대조가 안 된다 */
+type Bet = {player: Address; round: bigint; target: bigint};
+const recent: Bet[] = [];
+let pair: [Bet, Bet] | null = null;
+for (let skip = 0n; skip < 500n && !pair; skip += 50n) {
+  const page = await pub.readContract({address: GAMES, abi: ABI, functionName: "latestBets", args: [skip, 50n]});
+  recent.push(...page);
+  for (const x of recent) {
+    const y = recent.find((z) => z.player === x.player && z.round !== x.round);
+    if (y) {
+      pair = [x, y];
+      break;
+    }
+  }
+  if (page.length < 50) break;
+}
 if (recent.length === 0) throw new Error("베팅이 아직 없다");
 const holder = recent[0].player;
 const holdMission = draftMission(holdDraft, rule);
@@ -64,8 +79,11 @@ const h2 = await checkHold(holdMission, STRANGER);
 check("보유 · 빈 지갑", !h2.ok && h2.code === "hold_too_small", h2);
 
 /* 2) 베팅 — 서로 다른 라운드 둘 */
-const a = recent[0];
-const b = recent.find((x) => x.round !== a.round && x.player === a.player) ?? recent.find((x) => x.round !== a.round)!;
+if (!pair) {
+  console.log(`표본 없음 — 최근 베팅 ${recent.length}건에 같은 지갑이 서로 다른 라운드에 건 것이 없다`);
+  process.exit(1);
+}
+const [a, b] = pair;
 const [txA, txB] = [await betTx(a), await betTx(b)];
 console.log(`   베팅 A 라운드 ${a.round} · ${a.player} · ${txA}\n   베팅 B 라운드 ${b.round} · ${b.player} · ${txB}`);
 const first = loose(firstDraft);
@@ -78,8 +96,10 @@ const rB = await checkTxMission({hash: txB, mission: round, recipient: b.player,
 check("라운드 · 다른 라운드 베팅 B → 다른 열쇠", rB.ok && fA.ok && rB.evidence !== fA.evidence, rB.ok ? rB.evidence ?? "" : rB);
 const s = await checkTxMission({hash: txA, mission: first, recipient: STRANGER, deadline: FAR});
 check("첫 베팅 · 남의 지갑", !s.ok && s.code === "tx_not_sender", s);
-const early = await checkTxMission({hash: txA, mission: draftMission(firstDraft, rule), recipient: a.player, deadline: FAR});
-check(`첫 베팅 · 실제 시작 시각(${process.env.OPENS_KST ?? "2027-01-04T18:00"} KST) 전 베팅`, !early.ok && early.code === "tx_too_early", early);
+const early = await checkTxMission({hash: txA, mission: draftMission({...firstDraft, since: FAR - 1, opensAt: undefined, closesAt: undefined}, rule), recipient: a.player, deadline: FAR});
+check("첫 베팅 · since 보다 앞선 베팅", !early.ok && early.code === "tx_too_early", early);
+const real = draftMission(firstDraft, rule);
+check(`설정의 since = 공개 시각(${process.env.OPENS_KST ?? "2027-01-04T18:00"} KST)`, real.params.since === OPENS, String(real.params.since));
 
 console.log(fail ? `실패 ${fail}건` : "전부 통과");
 process.exit(fail ? 1 : 0);
