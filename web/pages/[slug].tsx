@@ -102,12 +102,16 @@ export default function ProjectPage(props: Props) {
   }
   const {project, open, past, leaderboards, rankUnreadable, partners} = props.data;
   const P = t.project;
+  /* 링크 카드 설명 — 파트너 페이지가 정했으면 사이트 공통 문장 대신(`_app.tsx` 와 같은 key 라 이게 이긴다) */
+  const share = partnerPage(project.slug)?.shareDescription;
 
   return (
     <>
       <Head>
         <title>{P.metaTitle(project.name)}</title>
         <meta name="description" content={P.metaDescription(project.name)} />
+        {share ? <meta key="og:description" property="og:description" content={share} /> : null}
+        {share ? <meta key="twitter:description" name="twitter:description" content={share} /> : null}
       </Head>
       {/* 헤더는 ProjectBody 안에서 그린다 — 로그인 버튼이 이 페이지의 세션(`viewer`)과 같이 움직여야 한다 */}
       <ProjectBody project={project} open={open} past={past} leaderboards={leaderboards} rankUnreadable={rankUnreadable} partners={partners ?? []} />

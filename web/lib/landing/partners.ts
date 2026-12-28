@@ -24,12 +24,17 @@ export interface PartnerSpec {
   campaign?: number;
   /** 한 항목짜리 카드(1회 보상 · 남은 건수)로 그린다 — NARU 데일리 안의 Mergit 바운티 */
   item?: true;
+  /**
+   * 카드의 참여 인원. 비우면 체인 메타의 `seats` 다 — 메타는 가장 큰 항목의 건수라, 한 사람이 여러 번 받는 항목이 있으면
+   * 사람 수보다 커진다(GiwaBets 라운드 베팅 9,000건 = 1,000명 × 9). 메타는 못 고쳐서 여기서 덮는다
+   */
+  seats?: number;
 }
 
 /** 순서가 카드 순서다 — 같은 상태(진행 중 · 공개 예정) 안에서의 순서. 첫 카드가 큰 카드가 되지만, 진행 중인 캠페인이 먼저 서도록 `partnerCampaigns` 가 다시 늘어놓는다 */
 export const PARTNERS: readonly PartnerSpec[] = [
   /* 로고는 X 프로필 이미지로, 공동 캠페인 공지 영상에도 쓴 것이다 */
-  {key: "giwabets", name: "GiwaBets", logo: "/partners/giwabets.png", campaign: 1_000_031},
+  {key: "giwabets", name: "GiwaBets", logo: "/partners/giwabets.png", campaign: 1_000_031, seats: 1_000},
   {key: "flizy", name: "Flizy", logo: "/partners/flizy.png", campaign: 1_000_030},
   {key: "numen", name: "Numen Cash", logo: "/partners/numen.png", campaign: 1_000_029},
   {key: "vorda", name: "Vorda", logo: "/partners/vorda.png", campaign: 1_000_028},
@@ -109,7 +114,7 @@ export function partnerCampaigns(list: Campaign[], nowSec = Math.floor(Date.now(
       missions: terms.length,
       rewards: terms.reduce((n, t) => n + t.budget, 0),
       left: terms.reduce((n, t) => n + Math.max(0, t.budget - t.spent), 0),
-      seats: c.seats,
+      seats: spec.seats ?? c.seats,
       joined: c.joined,
       unitPrice: first.unitPrice,
       /* 남은 건수 — 예산 − 쓴 것 */

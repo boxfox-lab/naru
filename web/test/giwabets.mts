@@ -110,6 +110,24 @@ ok("되돌려진 tx 는 tx_failed", code(judgeTx(tx(300, ALICE, {status: "revert
 const plain = campaign.terms.map((t, i) => (i === 1 ? {...t, mission: {...t.mission!, params: {...t.mission!.params, distinctTopic: undefined, distinctActor: undefined}}} : t));
 ok("첫 베팅을 tx 해시 미션으로 두면 검사가 막는다 — 같은 tx 가 두 미션에서 나가는 모양", /cannot watch the same contract and event/.test(missionTermsProblem(plain) ?? ""));
 
+console.log("6) 파트너 페이지 안내 · 링크 카드 · 메인 카드 인원");
+{
+  const {missionGuide, partnerPage, PARTNER_PAGES} = await import("../lib/core/partnerPages.js");
+  const {partnerCampaigns} = await import("../lib/landing/partners.js");
+  const mint = missionGuide(1_000_031, 0);
+  ok("항목 0(GBETS 보유) 은 민팅 페이지로 간다", mint?.action?.href === "https://giwabets.fun/mint");
+  ok("민팅 준비물(0.01 GIWA Sepolia ETH)과 faucet 링크", /0\.01 GIWA Sepolia ETH/.test(mint?.prereq?.text.en ?? "") && /0\.01/.test(mint?.prereq?.text.ko ?? "") && mint?.prereq?.link.href === "https://faucet.lambda256.io/giwa-sepolia");
+  ok("항목 1 · 2(베팅) 는 giwabets.fun 으로 간다", missionGuide(1_000_031, 1)?.action?.href === "https://giwabets.fun" && missionGuide(1_000_031, 2)?.action?.href === "https://giwabets.fun");
+  ok("없는 항목 · 다른 캠페인에는 안내가 없다", missionGuide(1_000_031, 3) === undefined && missionGuide(1_000_030, 0) === undefined);
+  ok("링크 카드 설명은 NARU 가 보상을 낸다고 말한다", /NARU funds the NPT rewards/.test(partnerPage("giwabets")?.shareDescription ?? ""));
+  ok("다른 파트너 페이지는 링크 카드 설명을 덮지 않는다", PARTNER_PAGES.filter((p) => p.slug !== "giwabets").every((p) => p.shareDescription === undefined));
+  /* 메인 카드 인원 — 체인 메타는 가장 큰 항목의 건수(9,000)다. 여기서 쓰는 건 seats 와 항목 모양뿐이라 최소 모양으로 만든다 */
+  const fake = (onchainId: number, seats: number) => ({...campaign, onchainId, seats, terms: campaign.terms.map((t) => ({...t, spent: 0}))});
+  const cards = partnerCampaigns([fake(1_000_031, 9_000), fake(1_000_030, 1_000)] as any, OPENS + 60);
+  ok("GiwaBets 카드 인원은 1,000명", cards.find((c) => c.spec.key === "giwabets")?.seats === 1_000);
+  ok("다른 파트너 카드 인원은 체인 메타 그대로", cards.find((c) => c.spec.key === "flizy")?.seats === 1_000 && partnerCampaigns([fake(1_000_030, 1_234)] as any, OPENS + 60)[0]?.seats === 1_234);
+}
+
 if (fail) {
   console.error(`\n✗ ${fail}건 실패`);
   process.exit(1);

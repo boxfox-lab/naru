@@ -13,6 +13,25 @@
  * 운영 도구로 발급하고 여기 항목을 지운다(그 전까지는 이 정의가 이긴다).
  * 이 파일은 브라우저와 서버가 같이 쓴다.
  */
+/** 화면 언어별 문장 */
+export interface LocalText {
+  ko: string;
+  en: string;
+}
+
+/**
+ * 미션 모달에 붙이는 파트너 안내 — 체인 메타(제목 · 안내문)는 이미 참여자가 있어 못 고치므로, 준비물 · 하러 가는 곳은 여기서 덧붙인다.
+ * 판정과는 상관없다(보여 주기만 한다).
+ */
+export interface PartnerMissionGuide {
+  /** 무엇을 하면 되는지 한 줄 */
+  lead?: LocalText;
+  /** 미리 갖춰야 하는 것 — 받는 곳 링크와 함께 */
+  prereq?: {text: LocalText; link: {href: string; label: LocalText}};
+  /** 미션을 하러 가는 페이지 — 모달 아래 버튼 */
+  action?: {href: string; label: LocalText};
+}
+
 export interface PartnerPageSpec {
   slug: string;
   name: string;
@@ -26,9 +45,32 @@ export interface PartnerPageSpec {
    * 이 페이지에 세울 체인 캠페인. `terms` 가 있으면 그 항목만(없으면 캠페인 전체).
    * ⚠️ 서로 기대는 항목(출석 ↔ 연속 출석, 글 ↔ 초대 · 게시 유지 — `params.source`)을 두 페이지로 가르지 말 것.
    * 가려진 항목은 미션이 비어(`maskTerms`) 연속 출석 모달 · 초대 묶음이 깨진다
+   * `guides` 는 항목 번호별 안내다(`PartnerMissionGuide`)
    */
-  campaigns: readonly {id: number; terms?: readonly number[]}[];
+  campaigns: readonly {id: number; terms?: readonly number[]; guides?: Readonly<Record<number, PartnerMissionGuide>>}[];
+  /**
+   * 링크 카드(og · twitter)의 설명 — 비우면 사이트 공통 문장("광고주가 예치…")이 나간다.
+   * 보상을 누가 냈는지가 파트너마다 달라 공통 문장을 바꾸지 않고 여기서 덮는다. 카드는 영어로만 나간다(`_app.tsx`)
+   */
+  shareDescription?: string;
 }
+
+/** GiwaBets #1000031 — 항목 0 GBETS 보유 · 1 첫 베팅 · 2 새 라운드 베팅 (tools/partner/configs.mts `giwabets`) */
+const GIWABETS_BET: PartnerMissionGuide = {
+  action: {href: "https://giwabets.fun", label: {ko: "GiwaBets 에서 베팅하기", en: "Bet on GiwaBets"}},
+};
+const GIWABETS_GUIDES: Readonly<Record<number, PartnerMissionGuide>> = {
+  0: {
+    lead: {ko: "giwabets.fun 에서 GBETS 를 무료로 민팅한 뒤 여기서 잔고를 확인하세요.", en: "Mint GBETS for free on giwabets.fun, then check your balance here."},
+    prereq: {
+      text: {ko: "민팅하려면 지갑에 GIWA Sepolia ETH 가 0.01 있어야 해요.", en: "You need 0.01 GIWA Sepolia ETH in your wallet to mint."},
+      link: {href: "https://faucet.lambda256.io/giwa-sepolia", label: {ko: "여기서 무료로 받기", en: "Get it free here"}},
+    },
+    action: {href: "https://giwabets.fun/mint", label: {ko: "GiwaBets 에서 무료 민팅", en: "Free mint on GiwaBets"}},
+  },
+  1: GIWABETS_BET,
+  2: GIWABETS_BET,
+};
 
 export const PARTNER_PAGES: readonly PartnerPageSpec[] = [
   {
@@ -39,7 +81,9 @@ export const PARTNER_PAGES: readonly PartnerPageSpec[] = [
     logo: "/partners/giwabets.png",
     site: "https://giwabets.fun",
     /* 2027-01-04 18:00 ~ 01-17 23:59:59 KST (tools/partner/configs.mts) — 2026-12-28 예치 */
-    campaigns: [{id: 1_000_031}],
+    campaigns: [{id: 1_000_031, guides: GIWABETS_GUIDES}],
+    /* 보상 NPT 는 NARU 지갑이 예치했다 — GiwaBets 가 낸 돈은 없다 */
+    shareDescription: "GiwaBets × NARU joint missions on GIWA. NARU funds the NPT rewards up front, and every mission is checked on-chain.",
   },
   {
     slug: "flizy",
@@ -100,6 +144,17 @@ export function partnerPageOf(campaignId: number, termId: number): PartnerPageSp
 export function pageShowsTerm(spec: PartnerPageSpec, campaignId: number, termId: number): boolean {
   return spec.campaigns.some((c) => c.id === campaignId && (!c.terms || c.terms.includes(termId)));
 }
+
+/** 이 캠페인 항목에 붙은 파트너 안내. 없으면 undefined */
+export function missionGuide(campaignId: number, termId: number): PartnerMissionGuide | undefined {
+  for (const p of PARTNER_PAGES) {
+    const c = p.campaigns.find((x) => x.id === campaignId && (!x.terms || x.terms.includes(termId)));
+    if (c?.guides?.[termId]) return c.guides[termId];
+  }
+  return undefined;
+}
+
+export const localText = (t: LocalText, locale: string) => (locale === "ko" ? t.ko : t.en);
 
 /**
  * 체인에 한 언어로만 적힌 글의 다른 언어판. 메타는 고칠 수 없어서(이미 참여자가 있다) 화면에서 바꾼다.

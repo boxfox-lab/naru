@@ -51,7 +51,8 @@ function Meta() {
       <meta name="description" content={t.common.meta.description} />
       <meta name="viewport" content="width=device-width, initial-scale=1" />
       <meta property="og:title" content={og.title} />
-      <meta property="og:description" content={og.description} />
+      {/* 파트너 페이지가 같은 key 로 덮는다(`shareDescription`). `property` 는 next/head 가 key 없이는 중복을 안 거른다 */}
+      <meta key="og:description" property="og:description" content={og.description} />
       <meta property="og:type" content="website" />
       <meta property="og:site_name" content="NARU" />
       <meta property="og:url" content={url} />
@@ -69,7 +70,7 @@ function Meta() {
       <meta name="twitter:card" content="summary_large_image" />
       <meta name="twitter:site" content="@narupay_com" />
       <meta name="twitter:title" content={og.title} />
-      <meta name="twitter:description" content={og.description} />
+      <meta key="twitter:description" name="twitter:description" content={og.description} />
       <meta name="twitter:image" content={OG_IMAGE} />
       <meta name="twitter:image:alt" content={og.title} />
       <link rel="canonical" href={url} />
