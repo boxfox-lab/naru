@@ -174,7 +174,7 @@ Flizy(flizy.app, X `@Flizyapp`)는 GIWA Sepolia 채팅 지갑 · 소셜 결제�
 - 예치 도구: 기본이 읽기 전용(`EXEC=1` 을 적어야 보내고, 키가 있어야 진행) · `OPENS_KST` · `CLOSES_KST` 는 필수(기본값 없음) · Flizy 는 `RESUME=1000030` 과 `QUIZ_HASHES` 가 있어야만 이어 한다 — 메타를 게시하기 전에 체인의 항목별 briefHash 와 계산한 미션 해시를 전부 대조하고 하나라도 다르면 게시하지 않는다. 이어 하기는 이미 끝난 단계를 건너뛴다(체인 해시와 맞는 메타가 이미 있으면 다시 게시하지 않고, 마감이 이미 `CLOSES_KST` 이상이면 늘리지 않는다). 새로 예치하기 전에 최근 캠페인 6개에서 같은 지갑 · 같은 규칙이 이미 있는지도 읽어 본다
 - Flizy 퀴즈 답은 이 저장소에 없다(예치 때 `QUIZ_FLIZY_1` · `QUIZ_FLIZY_2` 환경 변수로 잠갔다)
 
-**GiwaBets × NARU** — **예치 전** (페이지 `narupay.com/giwabets`). 2027-01-04 18:00 ~ 01-17 23:59:59 KST.
+**GiwaBets × NARU** — v2 **#1000031** (2026-12-28 예치 · 메타 · 마감 01-17 23:59:59 KST 확인, 페이지 `narupay.com/giwabets`). 2027-01-04 18:00 ~ 01-17 23:59:59 KST.
 도구 `tools/newPartnerMission.mts`(`PARTNER=giwabets`) · 설정 `tools/partner/configs.mts` · 실체인 판정 확인 `tools/giwabets/checkLive.mts` · 시험 `test/giwabets.mts`.
 GiwaBets(giwabets.fun, X `@Giwabets`)는 GIWA Sepolia 블록에서 나오는 다음 숫자를 맞히는 무료 게임이다. 게임 코인 GBETS(`0xe86F…B50D`, ERC-20 · 18자리)를 지갑당 한 번 민팅해 걸고, 베팅은 `GiwaBetsGames`(`0xc156…be35`)의 `bet(round, game, pick)` 이다.
 

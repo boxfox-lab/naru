@@ -38,8 +38,8 @@ export const PARTNER_PAGES: readonly PartnerPageSpec[] = [
     xHandle: "Giwabets",
     logo: "/partners/giwabets.png",
     site: "https://giwabets.fun",
-    /* 2027-01-04 18:00 ~ 01-17 23:59:59 KST (tools/partner/configs.mts) — 예치 전이다. 예치하면 {id: <번호>} 를 넣는다(그 전엔 미션 없는 빈 페이지) */
-    campaigns: [],
+    /* 2027-01-04 18:00 ~ 01-17 23:59:59 KST (tools/partner/configs.mts) — 2026-12-28 예치 */
+    campaigns: [{id: 1_000_031}],
   },
   {
     slug: "flizy",

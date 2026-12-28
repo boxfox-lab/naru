@@ -38,7 +38,7 @@ const campaign = seasonCampaign({
 
 console.log("1) 설정 모양");
 ok("PARTNER=giwabets 로 고를 수 있다", PARTNER_CONFIGS.giwabets === giwabets);
-ok("아직 예치하지 않았다(캠페인 번호 없음 — 예치 도구가 새로 예치한다)", giwabets.campaignId === undefined);
+ok("예치했다(#1000031 — 예치 도구는 RESUME 만 받고 다시 예치하지 않는다)", giwabets.campaignId === 1_000_031);
 ok("퀴즈가 없다(예치 · RESUME 에 QUIZ_HASHES 가 필요 없다)", giwabets.quizzes.length === 0);
 ok("시각: 2027-01-04 18:00 KST ~ 01-17 23:59:59 KST", OPENS === Date.UTC(2027, 0, 4, 9) / 1000 && CLOSES === Date.UTC(2027, 0, 17, 14, 59, 59) / 1000);
 ok("미션 검사(`missionTermsProblem`)를 통과한다", missionTermsProblem(campaign.terms) === null, String(missionTermsProblem(campaign.terms)));
