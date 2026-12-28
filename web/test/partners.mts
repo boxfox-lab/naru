@@ -25,7 +25,7 @@ runningFirst(src);
 ok("받은 배열을 바꾸지 않는다", src[0].name === "F");
 
 console.log("2) 설정");
-ok("Flizy 가 PARTNERS 맨 앞(공개 전엔 뒤로 밀리고, 열리면 큰 카드)", PARTNERS[0].key === "flizy");
+ok("GiwaBets 가 PARTNERS 맨 앞(공개 전엔 뒤로 밀리고, 열리면 큰 카드)", PARTNERS[0].key === "giwabets");
 
 if (fail) {
   console.error(`\n✗ ${fail}건 실패`);

@@ -1,5 +1,5 @@
 /**
- * 파트너 공동 미션 설정 — 지금은 Flizy 하나다(#1000030). 새 파트너는 아래 `PARTNER_CONFIGS` 에 설정을 더한 뒤 쓴다.
+ * 파트너 공동 미션 설정 — Flizy(#1000030) · GiwaBets(#1000031). 새 파트너는 아래 `PARTNER_CONFIGS` 에 설정을 더한 뒤 쓴다.
  * 선례: `tools/vorda/campaign.mts` · `tools/numen/campaign.mts`. 예치는 `tools/newPartnerMission.mts`.
  *
  * 규모는 참여자 1,000명 · 100,000 NPT · 1인 100 NPT — 미션마다 1,000건, 1인이 다 하면 100 NPT.
@@ -135,4 +135,72 @@ export const flizy: PartnerConfig = {
   },
 };
 
-export const PARTNER_CONFIGS: Record<string, PartnerConfig> = {flizy};
+/* ───────────────────────────── GiwaBets ───────────────────────────── */
+
+/**
+ * GiwaBets(giwabets.fun, X `@Giwabets`) — GIWA Sepolia 블록 예측 게임. GBETS 를 걸고 라운드마다 다음 블록을 맞힌다.
+ * - GBETS 는 지갑 사이에 옮길 수 없다(토큰의 `transfer` · `transferFrom` · `approve` 가 되돌린다. 민팅은 지갑당 한 번) — 들고 있으면 직접 민팅한 사람이다. 캠페인 전에 민팅한 사람도 받는다
+ * - 베팅은 `GiwaBetsGames.bet(round, game, pick)` 이고 `BetPlaced(round indexed, player indexed, game, pick)` 를 남긴다. player 는 `msg.sender` 다
+ */
+export const GIWABETS = {
+  site: "https://giwabets.fun",
+  token: "0xe86fbdfd85a06e504a876a76b3772b140742b50d",
+  games: "0xc15608b664724e4443037765f511dc3e0f60be35",
+  betEvent: "BetPlaced(uint256,address,uint256,uint256)",
+};
+
+/**
+ * 1인 100 NPT = 보유 25 + 첫 베팅 30 + 새 라운드 베팅 5 × 9.
+ *
+ * 첫 베팅과 라운드 베팅은 **둘 다 값 단위(`distinctTopic` = 라운드 · `distinctActor` = player)** 로 센다. 같은 컨트랙트 · 이벤트 · 값 칸을 보는
+ * 값 단위 미션끼리는 근거 열쇠(`ev:…:<라운드>:<지갑>` — `eventEvidence`)를 캠페인 안에서 나눠 쓰므로, 한 라운드는 둘 중 한 미션에서 한 번만 받는다.
+ * 그래서 첫 베팅을 tx 해시 미션으로 두지 않는다 — 그러면 같은 tx 가 두 미션에서 모두 지급돼 `crossTermProblem` 이 막는다.
+ * 서로 다른 10라운드에 걸면 100 NPT 다(첫 베팅에 쓴 라운드는 라운드 미션에서 다시 못 쓴다).
+ */
+export const giwabets: PartnerConfig = {
+  slug: "giwabets",
+  name: "GiwaBets",
+  xHandle: "Giwabets",
+  site: GIWABETS.site,
+  /** 2026-12-28 예치 · 메타 공개 · 마감 2027-01-17 23:59:59 KST 확인 — 프로젝트 지갑 · 항목 3개 · 100,000 NPT */
+  campaignId: 1_000_031,
+  brand: {
+    title: "GiwaBets × NARU",
+    about: "Ads that pay out of escrow only for verified results",
+    why: "GiwaBets and NARU run this joint mission together. Rewards are deposited up front and every mission is checked on GIWA.",
+  },
+  quizzes: [],
+  drafts(w) {
+    const bet = {
+      template: "onchain_tx" as const,
+      slots: SLOTS,
+      to: GIWABETS.games,
+      since: w.opensAt,
+      chain: GIWA,
+      event: GIWABETS.betEvent,
+      distinctTopic: 1,
+      distinctActor: 2,
+      ...w,
+    };
+    return [
+      {template: "hold", reward: 25, slots: SLOTS, chain: GIWA, token: GIWABETS.token, minRaw: (10n ** 18n).toString(), label: "1 GBETS", ...w},
+      {
+        ...bet,
+        reward: 30,
+        perPerson: 1,
+        title: "First bet on GiwaBets",
+        topic: "Place a bet in any round on giwabets.fun, then paste that bet's tx hash. Bets placed before the campaign started don't count. A round you already used for a round bet doesn't count again.",
+      },
+      {
+        ...bet,
+        reward: 5,
+        slots: SLOTS * 9,
+        perPerson: 9,
+        title: "Bet in another round",
+        topic: "Each bet in a different round pays once, up to 9 rounds. Paste one bet tx per round. The round you used for your first bet doesn't count again.",
+      },
+    ];
+  },
+};
+
+export const PARTNER_CONFIGS: Record<string, PartnerConfig> = {flizy, giwabets};

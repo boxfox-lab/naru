@@ -1,5 +1,5 @@
 /**
- * 파트너 공동 미션을 예치한다(설정은 `tools/partner/configs.mts` — 지금은 Flizy 만 있다. 다른 파트너는 설정을 추가한 뒤).
+ * 파트너 공동 미션을 예치한다(설정은 `tools/partner/configs.mts` — Flizy · GiwaBets. 다른 파트너는 설정을 추가한 뒤).
  * `tools/newVordaMission.mts` · `newNumenMission.mts` 와 같은 길이다.
  *
  *   cd web && export NEXT_PUBLIC_ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 NEXT_PUBLIC_ATTESTOR_ADDRESS=0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA
@@ -14,8 +14,8 @@
  * 예치 → 메타 공개 → 마감을 CLOSES_KST 로 늘림. 예치 뒤에는 미션 · 단가 · 참여 조건을 못 바꾼다.
  * - 기본은 읽기 전용(DRY)이다. `EXEC=1` 일 때만 보낸다(`DRY=1` 이 같이 있으면 읽기 전용이 이긴다). 실행은 프로젝트 지갑 키가 있어야만 진행한다
  * - `OPENS_KST` · `CLOSES_KST` 는 기본값이 없다 — 둘 다 적어야 한다
- * - 설정에 `campaignId` 가 있는 파트너(Flizy #1000030)는 이미 예치했다. 그 번호의 `RESUME` 만 받는다
- * - `RESUME` 은 `QUIZ_HASHES` 가 필수다(없으면 퀴즈 잠그기를 부르지 않고 멈춘다). 메타를 게시하기 전에 체인의 항목별 briefHash 와
+ * - 설정에 `campaignId` 가 있는 파트너(Flizy #1000030 · GiwaBets #1000031)는 이미 예치했다. 그 번호의 `RESUME` 만 받는다
+ * - 퀴즈가 있는 파트너의 `RESUME` 은 `QUIZ_HASHES` 가 필수다(없으면 퀴즈 잠그기를 부르지 않고 멈춘다). 퀴즈가 없는 파트너(GiwaBets)는 적지 않는다. 메타를 게시하기 전에 체인의 항목별 briefHash 와
  *   계산한 미션 해시를 전부 대조하고, 하나라도 다르면 게시하지 않는다. 이미 한 단계는 건너뛴다 —
  *   메타가 체인과 맞게 이미 공개돼 있으면 다시 게시하지 않고(못 읽거나 체인과 다른 메타만 있으면 멈춘다), 마감이 이미 CLOSES_KST 이상이면 늘리지 않는다
  * - 새로 예치하기 전에 같은 지갑 · 같은 규칙의 캠페인이 최근 체인에 이미 있는지 읽어 보고, 있으면 거부한다
@@ -53,7 +53,7 @@ const DAYS_LEFT = Math.max(7, Math.floor((CLOSES_AT - NOW) / 86_400)); // 예치
 
 const RESUME_ID = process.env.RESUME ? Number(process.env.RESUME) : null;
 if (RESUME_ID !== null && (!Number.isSafeInteger(RESUME_ID) || RESUME_ID < 1_000_000)) throw new Error("RESUME=<v2 캠페인 번호>");
-if (RESUME_ID !== null && !process.env.QUIZ_HASHES) throw new Error("RESUME 은 QUIZ_HASHES=<해시1,해시2> 가 필수다 — 없으면 퀴즈를 새로 잠가 다른 해시가 나온다(퀴즈 잠그기를 부르지 않고 멈춘다)");
+if (RESUME_ID !== null && cfg.quizzes.length > 0 && !process.env.QUIZ_HASHES) throw new Error("RESUME 은 QUIZ_HASHES=<해시1,해시2> 가 필수다 — 없으면 퀴즈를 새로 잠가 다른 해시가 나온다(퀴즈 잠그기를 부르지 않고 멈춘다)");
 if (cfg.campaignId && !DRY) {
   if (RESUME_ID === null) throw new Error(`${cfg.name} 는 이미 예치했다(#${cfg.campaignId}) — 다시 예치하면 돈이 두 번 묶인다. 이어서 할 일이면 RESUME=${cfg.campaignId}`);
   if (RESUME_ID !== cfg.campaignId) throw new Error(`${cfg.name} 의 캠페인은 #${cfg.campaignId} 다 — RESUME=${RESUME_ID} 는 받지 않는다`);

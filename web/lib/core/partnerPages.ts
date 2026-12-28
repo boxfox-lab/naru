@@ -32,6 +32,16 @@ export interface PartnerPageSpec {
 
 export const PARTNER_PAGES: readonly PartnerPageSpec[] = [
   {
+    slug: "giwabets",
+    name: "GiwaBets",
+    about: {ko: "GIWA 블록에서 나오는 다음 숫자를 맞히는 무료 게임", en: "Guess the next number from GIWA blocks, for free"},
+    xHandle: "Giwabets",
+    logo: "/partners/giwabets.png",
+    site: "https://giwabets.fun",
+    /* 2027-01-04 18:00 ~ 01-17 23:59:59 KST (tools/partner/configs.mts) — 2026-12-28 예치 */
+    campaigns: [{id: 1_000_031}],
+  },
+  {
     slug: "flizy",
     name: "Flizy",
     about: {ko: "채팅에서 바로 송금하는 GIWA 소셜 결제", en: "Social payments on GIWA, right inside your chat"},
