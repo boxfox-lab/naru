@@ -36,6 +36,12 @@ export const home: typeof Ko = {
     strip: "Building with",
     gasok: "Selected for GIWA GASOK Phase 3",
     byKey: {
+      giwabets: {
+        title: "GiwaBets × NARU",
+        desc: "Guess the next number from GIWA blocks, for free. Earn NPT for minting GBETS, your first bet and each new round you bet in.",
+        chips: ["Mint GBETS", "First bet", "Round bets"],
+        cta: "",
+      },
       flizy: {
         title: "Flizy × NARU",
         desc: "Social payments on GIWA. Pay anyone by username or phone number, right inside your chat. Earn NPT for each mission: quizzes, posts and your first payment.",

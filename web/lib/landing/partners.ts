@@ -14,7 +14,7 @@ import {MISSIONS_HREF} from "./campaigns";
  *
  * 로고는 각 팀 X 프로필 이미지다(`public/partners/`). Mergit 은 사용 허락을 받았다(12-02).
  */
-export type PartnerKey = "flizy" | "numen" | "vorda" | "hodlerstation" | "mergit" | "ammora";
+export type PartnerKey = "giwabets" | "flizy" | "numen" | "vorda" | "hodlerstation" | "mergit" | "ammora";
 
 export interface PartnerSpec {
   key: PartnerKey;
@@ -28,6 +28,8 @@ export interface PartnerSpec {
 
 /** 순서가 카드 순서다 — 같은 상태(진행 중 · 공개 예정) 안에서의 순서. 첫 카드가 큰 카드가 되지만, 진행 중인 캠페인이 먼저 서도록 `partnerCampaigns` 가 다시 늘어놓는다 */
 export const PARTNERS: readonly PartnerSpec[] = [
+  /* 예치 전 — 예치하면 campaign: <번호> 를 넣는다(그 전엔 로고 줄에만 선다) */
+  {key: "giwabets", name: "GiwaBets", logo: "/partners/giwabets.png"},
   {key: "flizy", name: "Flizy", logo: "/partners/flizy.png", campaign: 1_000_030},
   {key: "numen", name: "Numen Cash", logo: "/partners/numen.png", campaign: 1_000_029},
   {key: "vorda", name: "Vorda", logo: "/partners/vorda.png", campaign: 1_000_028},

@@ -44,6 +44,12 @@ export const home = {
     strip: "함께하는 팀",
     gasok: "GIWA GASOK 3차 선정",
     byKey: {
+      giwabets: {
+        title: "GiwaBets × NARU",
+        desc: "GIWA 블록에서 나오는 다음 숫자를 맞히는 무료 게임. GBETS 민팅 · 첫 베팅 · 새 라운드 베팅마다 NPT 를 받아요.",
+        chips: ["GBETS 민팅", "첫 베팅", "라운드 베팅"],
+        cta: "",
+      },
       flizy: {
         title: "Flizy × NARU",
         desc: "채팅에서 이름 · 전화번호로 바로 송금하는 GIWA 결제 서비스. 퀴즈 · 글 · 첫 결제 미션마다 NPT 를 받아요.",
