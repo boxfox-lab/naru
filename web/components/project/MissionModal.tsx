@@ -4,7 +4,7 @@ import {cx} from "@/components/ui";
 import {isV2} from "@/lib/chain";
 import {chainAddressUrl, evmChain} from "@/lib/chain/evmChains";
 import {ensureWalletProvider} from "@/lib/chain/walletConnect";
-import {chainText} from "@/lib/core/partnerPages";
+import {chainText, localText, missionGuide, type PartnerMissionGuide} from "@/lib/core/partnerPages";
 import {dailyKey, draftTextIndex, draftTexts, enforcedRules, engageTarget, missionTitle, missionWindow, replyTarget, tweetDraft} from "@/lib/core/mission";
 import {campaignEnd} from "@/lib/core/seasonStats";
 import {submissionMessage, type SubmissionRow} from "@/lib/core/submission";
@@ -598,22 +598,67 @@ function TopicSection({mission}: {mission: Mission}) {
   );
 }
 
-/** tx 미션의 안내(`topic`) · 확인 마감 — 체인 메타에 실린 문장이라 번역하지 않는다 */
-function TxNoteSection({mission}: {mission: Mission}) {
+/** tx 미션의 안내(`topic`) · 확인 마감 — 체인 메타에 실린 문장이라 번역하지 않는다. 파트너 안내(`guide`)가 있으면 그 아래에 */
+function TxNoteSection({mission, guide}: {mission: Mission; guide?: PartnerMissionGuide}) {
   const M = useT().project.modal;
   const locale = useLocale();
   const note = typeof mission.params.topic === "string" ? mission.params.topic : null;
   const closes = missionWindow(mission).closesAt;
-  if (!note && closes === null) return null;
+  if (!note && closes === null && !guide) return null;
   return (
     <Section title={M.txNoteTitle}>
       {note ? <p className="text-[15px] leading-relaxed text-fg">{note}</p> : null}
+      {guide ? <GuideLines guide={guide} spaced={note !== null} /> : null}
       {closes !== null ? (
         <p suppressHydrationWarning className="mt-1.5 text-[13px] text-muted">
           {M.txClosesLead(kstClosesLabel(closes, locale))}
         </p>
       ) : null}
     </Section>
+  );
+}
+
+/**
+ * 파트너 안내(`missionGuide` — `lib/core/partnerPages.ts`) — 체인 메타에 없는 준비물 · 하러 가는 곳. 판정과는 상관없다.
+ * 하러 가는 링크는 로그인 · 참여 전에도 보이게 여기 한 번(아래 줄은 그 뒤에만 보인다 — `Foot` 의 `gate`), 아래 줄에 한 번 선다.
+ * 텔레그램 미션의 그룹 링크와 같은 모양이다
+ */
+function GuideLines({guide, spaced = false}: {guide: PartnerMissionGuide; spaced?: boolean}) {
+  const locale = useLocale();
+  const prereq = guide.prereq ? safeHttpUrl(guide.prereq.link.href) : null;
+  const action = guide.action ? safeHttpUrl(guide.action.href) : null;
+  return (
+    <div className={spaced ? "mt-2" : ""}>
+      {guide.lead ? <p className="text-[15px] leading-relaxed text-fg">{localText(guide.lead, locale)}</p> : null}
+      {guide.prereq ? (
+        <p className={`text-[14px] leading-relaxed text-fg ${guide.lead ? "mt-1.5" : ""}`}>
+          {localText(guide.prereq.text, locale)}{" "}
+          {prereq ? (
+            <a href={prereq} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-bold text-acc-deep">
+              {localText(guide.prereq.link.label, locale)}
+              <Glyph name="external" className="size-3.5" />
+            </a>
+          ) : null}
+        </p>
+      ) : null}
+      {guide.action && action ? (
+        <OutLink href={action} className="mt-2 inline-flex h-8 items-center gap-1 rounded-full bg-surface-2 px-3 text-[12px] font-bold text-muted hover:text-fg">
+          {localText(guide.action.label, locale)}
+        </OutLink>
+      ) : null}
+    </div>
+  );
+}
+
+/** 파트너가 정한 "하러 가기" 버튼(아래 줄). 없으면 null */
+function GuideAction({guide}: {guide: PartnerMissionGuide | undefined}) {
+  const locale = useLocale();
+  const href = guide?.action ? safeHttpUrl(guide.action.href) : null;
+  if (!guide?.action || !href) return null;
+  return (
+    <OutLink href={href} className={SOFT}>
+      {localText(guide.action.label, locale)}
+    </OutLink>
   );
 }
 
@@ -1104,9 +1149,11 @@ function TxBody({id, termId, mission, viewer}: {id: number; termId: number; miss
   if (typeof mission.params.since === "number") rows.push([M.since, M.sinceValue(new Date(mission.params.since * 1000).toLocaleDateString())]);
   /* 남이 보내 주는 tx(바운티 지급 등)에선 참여자가 이벤트에 적힌 쪽이다 — 불일치 패널 이름도 바꾼다 */
   const byActor = mission.params.actorTopic !== undefined || byEmitter;
+  /* 파트너가 하러 가는 곳을 정했으면 그 버튼이 탐색기 버튼 자리에 선다 — 컨트랙트 링크는 위 표에 그대로 있다 */
+  const guide = missionGuide(id, termId);
   return (
     <>
-      <TxNoteSection mission={mission} />
+      <TxNoteSection mission={mission} guide={guide} />
       <Section title={byEmitter ? M.eventOnly : M.txOnly}>
         <InfoRows rows={rows} />
       </Section>
@@ -1126,7 +1173,9 @@ function TxBody({id, termId, mission, viewer}: {id: number; termId: number; miss
         ) : null}
       </Section>
       <Foot>
-        {byEmitter ? null : (
+        {guide?.action ? (
+          <GuideAction guide={guide} />
+        ) : byEmitter ? null : (
           <OutLink href={contract} className={SOFT}>
             {A.txOpen}
           </OutLink>
@@ -1196,8 +1245,14 @@ function HoldBody({mission: ref, viewer}: {mission: MissionRef; viewer: Viewer})
   const {busy, run} = useBusy();
   const {note, done} = useResult(id, ref.termId, viewer);
   const token = String(p.token ?? "");
+  const guide = missionGuide(id, ref.termId);
   return (
     <>
+      {guide ? (
+        <Section title={M.txNoteTitle}>
+          <GuideLines guide={guide} />
+        </Section>
+      ) : null}
       <Section title={M.holdOnly}>
         <InfoRows
           rows={[
@@ -1216,6 +1271,7 @@ function HoldBody({mission: ref, viewer}: {mission: MissionRef; viewer: Viewer})
         <Note note={note} />
       </Section>
       <Foot>
+        <GuideAction guide={guide} />
         <button className={PRIMARY} disabled={busy} onClick={() => run(async () => void done(await claimHoldMission({campaignId: id, termId: ref.termId})))}>
           {busy ? A.checking : A.holdCheck}
         </button>
