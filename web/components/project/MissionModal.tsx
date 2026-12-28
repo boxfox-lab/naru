@@ -608,7 +608,7 @@ function TxNoteSection({mission, guide}: {mission: Mission; guide?: PartnerMissi
   return (
     <Section title={M.txNoteTitle}>
       {note ? <p className="text-[15px] leading-relaxed text-fg">{note}</p> : null}
-      {guide ? <GuideLines guide={guide} spaced={note !== null} /> : null}
+      {guide ? <GuideLines guide={guide} spaced={note !== null} footAction /> : null}
       {closes !== null ? (
         <p suppressHydrationWarning className="mt-1.5 text-[13px] text-muted">
           {M.txClosesLead(kstClosesLabel(closes, locale))}
@@ -620,11 +620,12 @@ function TxNoteSection({mission, guide}: {mission: Mission; guide?: PartnerMissi
 
 /**
  * 파트너 안내(`missionGuide` — `lib/core/partnerPages.ts`) — 체인 메타에 없는 준비물 · 하러 가는 곳. 판정과는 상관없다.
- * 하러 가는 링크는 로그인 · 참여 전에도 보이게 여기 한 번(아래 줄은 그 뒤에만 보인다 — `Foot` 의 `gate`), 아래 줄에 한 번 선다.
- * 텔레그램 미션의 그룹 링크와 같은 모양이다
+ * 하러 가는 링크는 여기(텔레그램 그룹 링크와 같은 모양)나 아래 줄에 선다. `footAction` 이면 아래 줄이 맡고, 아래 줄이
+ * 로그인 · 참여 버튼에 가려졌을 때(`gate`)만 여기 보인다 — 같은 링크가 두 번 서지 않게
  */
-function GuideLines({guide, spaced = false}: {guide: PartnerMissionGuide; spaced?: boolean}) {
+function GuideLines({guide, spaced = false, footAction = false}: {guide: PartnerMissionGuide; spaced?: boolean; footAction?: boolean}) {
   const locale = useLocale();
+  const locked = useLocked();
   const prereq = guide.prereq ? safeHttpUrl(guide.prereq.link.href) : null;
   const action = guide.action ? safeHttpUrl(guide.action.href) : null;
   return (
@@ -641,7 +642,7 @@ function GuideLines({guide, spaced = false}: {guide: PartnerMissionGuide; spaced
           ) : null}
         </p>
       ) : null}
-      {guide.action && action ? (
+      {guide.action && action && (!footAction || locked) ? (
         <OutLink href={action} className="mt-2 inline-flex h-8 items-center gap-1 rounded-full bg-surface-2 px-3 text-[12px] font-bold text-muted hover:text-fg">
           {localText(guide.action.label, locale)}
         </OutLink>
@@ -650,7 +651,7 @@ function GuideLines({guide, spaced = false}: {guide: PartnerMissionGuide; spaced
   );
 }
 
-/** 파트너가 정한 "하러 가기" 버튼(아래 줄). 없으면 null */
+/** 파트너가 정한 "하러 가기" 버튼(tx 미션 아래 줄 — 탐색기 버튼 자리). 없으면 null */
 function GuideAction({guide}: {guide: PartnerMissionGuide | undefined}) {
   const locale = useLocale();
   const href = guide?.action ? safeHttpUrl(guide.action.href) : null;
@@ -1248,6 +1249,7 @@ function HoldBody({mission: ref, viewer}: {mission: MissionRef; viewer: Viewer})
   const guide = missionGuide(id, ref.termId);
   return (
     <>
+      {/* 하러 가는 링크는 안내 안에만 둔다 — 아래 줄에 확인 버튼과 나란히 세우면 좁은 화면에서 글자가 꺾인다 */}
       {guide ? (
         <Section title={M.txNoteTitle}>
           <GuideLines guide={guide} />
@@ -1271,7 +1273,6 @@ function HoldBody({mission: ref, viewer}: {mission: MissionRef; viewer: Viewer})
         <Note note={note} />
       </Section>
       <Foot>
-        <GuideAction guide={guide} />
         <button className={PRIMARY} disabled={busy} onClick={() => run(async () => void done(await claimHoldMission({campaignId: id, termId: ref.termId})))}>
           {busy ? A.checking : A.holdCheck}
         </button>
