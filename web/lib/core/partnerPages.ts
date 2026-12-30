@@ -81,8 +81,8 @@ const MULLE_APP = "https://mulle.io/en/sandbox/products/mulle-giwa-sandbox";
 const MULLE_GUIDES: Readonly<Record<number, PartnerMissionGuide>> = {
   0: {
     lead: {
-      ko: "NARU 에 연결한 지갑을 Mulle 에도 연결하세요. 소셜 로그인은 다른 지갑이 만들어져 인정되지 않아요. GIWA Dojang 인증을 마치고 테스트 USDC 를 받아 Senior 에 예치하면 돼요.",
-      en: "Connect the same wallet you use on NARU. Social login creates a different wallet and won't count. Verify with GIWA Dojang, claim test USDC, then deposit into Senior.",
+      ko: "NARU 에 연결한 지갑을 Mulle 에도 연결하세요. 소셜 로그인은 다른 지갑이 만들어져 인정되지 않아요. GIWA Dojang 인증을 마치고 테스트 USDC 를 받아 Senior 에 예치하면 돼요. 미션이 열리기 전이나 다른 서비스를 거친 예치는 인정되지 않아요.",
+      en: "Connect the same wallet you use on NARU. Social login creates a different wallet and won't count. Verify with GIWA Dojang, claim test USDC, then deposit into Senior. Deposits made before the mission opened or through another service don't count.",
     },
     prereq: {
       text: {ko: "인증 수수료 0.001 ETH 와 네트워크 수수료로 쓸 GIWA Sepolia ETH 가 필요해요.", en: "You need GIWA Sepolia ETH for gas and the 0.001 ETH verification fee."},

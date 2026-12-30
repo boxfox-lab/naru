@@ -145,6 +145,13 @@ const LINK_TAIL = /^(?:0x[0-9a-f]{40}|(?!0x)[a-z0-9_-]{8,})(?:[/?#][^\s]*|[.,!?;
 /** 경로 없이 도메인만 적은 앞부분 (`mulle.io/` · `mulle.io`) */
 const HOST_ONLY = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+\/?$/;
 
+/**
+ * 도메인만 보는 규칙에서 그 도메인처럼 보이기만 하는 주소를 가른다 (리뷰 12/30) — `https://mulle.io@evil.com` · `mulle.io_evil.com` ·
+ * `évmulle.io` 처럼 앞뒤에 글자가 이어지면 다른 곳으로 가는 링크다. 한글 조사(`mulle.io에서`)는 이어져도 된다
+ */
+const HOST_GLUED_BEFORE = /[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}0-9_@/=.-]/u;
+const HOST_GLUED_AFTER = /^(?:[@%\\_\u3002\uFF0E\uFF61]|:\S)/;
+
 export function linksTo(body: string, prefixes: string[]): boolean {
   const want = prefixes.map((p) => p.trim().toLowerCase()).filter(Boolean);
   if (want.length === 0) return false;
@@ -154,7 +161,8 @@ export function linksTo(body: string, prefixes: string[]): boolean {
     const before = body[m.index! - 1] ?? "";
     if (!m[0].includes("://") && /[a-z0-9.@-]/i.test(before)) continue;
     const host = url.split(/[/?#]/)[0];
-    if (want.some((p) => (HOST_ONLY.test(p) ? host === p.replace(/\/$/, "") : url.startsWith(p) && LINK_TAIL.test(url.slice(p.length))))) return true;
+    const clean = !HOST_GLUED_BEFORE.test(before) && !HOST_GLUED_AFTER.test(body.slice(m.index! + m[0].length));
+    if (want.some((p) => (HOST_ONLY.test(p) ? clean && host === p.replace(/\/$/, "") : url.startsWith(p) && LINK_TAIL.test(url.slice(p.length))))) return true;
   }
   return false;
 }

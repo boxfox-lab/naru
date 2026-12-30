@@ -950,6 +950,9 @@ console.log("\n[연속 출석 보너스 daily_streak]");
     ok("링크 대조: 다른 도메인 꼬리는 안 된다", !linksTo("notvorda.io/token/0xabc", ["vorda.io/token/"]) && !linksTo("https://evil.com/vorda.io/token/0xabc", ["vorda.io/token/"]));
     ok("링크 대조: 앞부분이 도메인뿐이면 그 사이트의 아무 주소나 된다", ["https://mulle.io", "https://mulle.io/", "see mulle.io.", "https://www.mulle.io/docs", "https://mulle.io?ref=1", "https://mulle.io/en/sandbox/products/mulle-giwa-sandbox"].every((b) => linksTo(b, ["mulle.io/"])) && linksTo("https://flizy.app/i/naru", ["flizy.app/"]));
     ok("링크 대조: 도메인뿐이어도 다른 사이트는 안 된다", ["notmulle.io", "https://notmulle.io/", "https://mulle.io.evil.com/", "https://evil.com/mulle.io/", "https://evil.com/?u=mulle.io", "https://app.mulle.io/", "hi@mulle.io", "gm mulle"].every((b) => !linksTo(b, ["mulle.io/"])));
+    const FAKE = ["https://mulle.io@evil.com", "https://mulle.io:pw@evil.com/", "mulle.io@gmail.com", "https://mulle.io_evil.com", "https://mulle.io%2eevil.com", "https://x_mulle.io/", "https://émulle.io/", "https://evil.com:80/mulle.io"];
+    ok("링크 대조: 그 도메인처럼 보이기만 하는 주소는 안 된다 (리뷰)", FAKE.every((b) => !linksTo(b, ["mulle.io/"])), FAKE.filter((b) => linksTo(b, ["mulle.io/"])).join(" "));
+    ok("링크 대조: 조사 · 문장부호가 붙어도 된다", ["mulle.io에서 해 봤다", "링크:mulle.io", "mulle.io: nice", "(https://mulle.io/)", "https://mulle.io, gm"].every((b) => linksTo(b, ["mulle.io/"])));
     const bad = (links: unknown) => m.missionProblem({template: "tweet", params: {}, rules: [{id: "t8", kind: "must", text: "x", check: "link_or_media", params: {links}}]} as any);
     ok("링크 규칙 검사: 비었거나 스킴 · www 가 붙으면 막는다", bad([]) !== null && bad(["https://vorda.io/token/"]) !== null && bad(["www.vorda.io/token/"]) !== null && bad(["vorda.io/token/"]) === null, String(bad(["vorda.io/token/"])));
   }
