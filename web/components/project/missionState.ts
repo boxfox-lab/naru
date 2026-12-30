@@ -78,6 +78,43 @@ export function nextOpening(open: Campaign[], now = Date.now()): {opensAt: numbe
   return next;
 }
 
+/**
+ * 화면이 미션을 거를 때 쓸 시각(밀리초). 보통은 지금이다.
+ * 페이지를 만든 뒤에 열린 미션이 있으면 그 미션은 내용이 빠진 채 실려 있다(`hideScheduled`). 이때는 만든 시각으로 봐서
+ * 새 페이지를 받을 때까지 공개 전으로 둔다 — 제목 없는 미션이나 문항 없는 퀴즈가 보이지 않는다
+ */
+export function pageClock(open: Campaign[], builtAt: number, now = Date.now()): number {
+  const stale = open.some((c) =>
+    c.terms.some((t) => {
+      const at = t.mission ? missionWindow(t.mission).opensAt : null;
+      return at !== null && at > builtAt && at * 1000 <= now;
+    }),
+  );
+  return stale ? builtAt * 1000 : now;
+}
+
+/** 정적 페이지를 다시 만들기까지의 초. 보통 30초, 그 안에 열릴 미션이 있으면 여는 시각 직후에 만료시킨다 */
+export function pageRevalidate(open: Campaign[], now = Date.now()): number {
+  const waits = open.flatMap((c) =>
+    c.terms.flatMap((t) => {
+      const at = t.mission ? missionWindow(t.mission).opensAt : null;
+      return at !== null && at * 1000 > now ? [Math.ceil(at - now / 1000)] : [];
+    }),
+  );
+  return Math.max(1, Math.min(30, ...waits));
+}
+
+/**
+ * 여는 시각을 알리는 페이지를 다시 불러오기까지 기다릴 시간(밀리초). 안 불러올 때는 null.
+ * 정적 페이지라 연 직후 한 번은 이전 화면이 올 수 있어 몇 번 되풀이한다. `tries` 는 이미 다시 부른 횟수
+ */
+export function reopenDelay(opensAt: number, tries: number, now = Date.now()): number | null {
+  const left = opensAt * 1000 - now;
+  /* 타이머는 24.8일을 넘기면 바로 터진다 */
+  if (left > 2_000_000_000 || tries >= 6) return null;
+  return left > 0 ? left + 1_000 : tries === 0 ? 1_000 : 8_000;
+}
+
 /** 공개 · 마감 날짜 (한국 시간) — `1월 6일(수) 10시` · `Wed, Jan 6, 10:00`. 시각은 `withTime` 일 때만 */
 export function kstDateLabel(sec: number, locale: string, withTime = false): string {
   const d = new Date(sec * 1000 + 9 * 3_600_000);

@@ -262,13 +262,16 @@ const copy = JSON.stringify([page, lead, chain, chain.map((s) => chainText(s, "k
 ok("옛 계정 · 현금 · 상금 · earn · 네트워크 전환을 쓰지 않는다", !/bitbake_kr|현금|상금|네트워크|switch network|\bearn|\bcash\b|prize/i.test(copy));
 
 /* ─── 시작 전 페이지의 여는 날짜 ─── */
-const {kstDateLabel, nextOpening} = await import("../components/project/missionState.js");
+const {kstDateLabel, nextOpening, pageClock, pageRevalidate, reopenDelay} = await import("../components/project/missionState.js");
 const shell = (id: number, windows: ({opensAt?: number; closesAt?: number} | null)[]) => ({onchainId: id, terms: windows.map((w) => (w ? {mission: {template: "quiz", params: w, rules: []}} : {}))}) as any;
 const ours = shell(1_000_099, [{opensAt: OPENS, closesAt: CLOSES}, {opensAt: OPENS, closesAt: CLOSES}]);
 const later = shell(1_000_098, [{opensAt: OPENS + 86_400, closesAt: CLOSES}]);
 ok("여는 날짜: 시작 전에는 가장 이른 시각과 마감", JSON.stringify(nextOpening([later, ours], (OPENS - 1) * 1000)) === JSON.stringify({opensAt: OPENS, closesAt: CLOSES}));
 ok("여는 날짜: 열린 순간부터, 닫힌 뒤, 기간 없는 미션, 빈 목록에는 없다", nextOpening([ours], OPENS * 1000) === null && nextOpening([ours], (CLOSES + 1) * 1000) === null && nextOpening([shell(1_000_097, [{}, null])], OPENS * 1000) === null && nextOpening([]) === null);
 ok("여는 날짜: 마감 없는 미션이 섞이면 마감을 말하지 않는다", nextOpening([shell(1_000_096, [{opensAt: OPENS, closesAt: CLOSES}, {opensAt: OPENS}])], 0)?.closesAt === null);
+ok("연 직후 이전 페이지: 새로 받을 때까지 공개 전으로 두고, 새 페이지면 연다", pageClock([ours], OPENS - 60, (OPENS + 5) * 1000) === (OPENS - 60) * 1000 && nextOpening([ours], pageClock([ours], OPENS - 60, (OPENS + 5) * 1000))?.opensAt === OPENS && pageClock([ours], OPENS + 1, (OPENS + 5) * 1000) === (OPENS + 5) * 1000 && pageClock([ours], OPENS - 60, (OPENS - 5) * 1000) === (OPENS - 5) * 1000);
+ok("다시 불러오기: 여는 시각에 한 번, 그 뒤 8초마다, 여섯 번까지", reopenDelay(OPENS, 0, (OPENS - 10) * 1000) === 11_000 && reopenDelay(OPENS, 0, (OPENS + 10) * 1000) === 1_000 && reopenDelay(OPENS, 1, (OPENS + 10) * 1000) === 8_000 && reopenDelay(OPENS, 6, (OPENS + 10) * 1000) === null && reopenDelay(OPENS, 0, (OPENS - 30 * 86_400) * 1000) === null);
+ok("정적 페이지는 여는 시각에 맞춰 만료된다", pageRevalidate([ours], (OPENS - 12) * 1000) === 12 && pageRevalidate([ours], (OPENS - 500) * 1000) === 30 && pageRevalidate([ours], (OPENS + 1) * 1000) === 30 && pageRevalidate([]) === 30);
 ok("날짜 표기: 한국 시간 · 한국어와 영어", kstDateLabel(OPENS, "ko", true) === "1월 6일(수) 10시" && kstDateLabel(OPENS, "en", true) === "Wed, Jan 6, 10:00" && kstDateLabel(CLOSES, "ko") === "1월 19일(화)" && kstDateLabel(CLOSES, "en") === "Tue, Jan 19" && kstDateLabel(OPENS + 1800, "ko", true) === "1월 6일(수) 10시 30분");
 
 if (fail) {
