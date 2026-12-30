@@ -1,5 +1,5 @@
 /**
- * 파트너 공동 미션 설정 — Flizy(#1000030) · GiwaBets(#1000031) · Mulle(#1000032) · Cashback Bake(예치 전). 새 파트너는 아래 `PARTNER_CONFIGS` 에 설정을 더한 뒤 쓴다.
+ * 파트너 공동 미션 설정 — Flizy(#1000030) · GiwaBets(#1000031) · Mulle(#1000032) · Cashback Bake(#1000033). 새 파트너는 아래 `PARTNER_CONFIGS` 에 설정을 더한 뒤 쓴다.
  * 선례: `tools/vorda/campaign.mts` · `tools/numen/campaign.mts`. 예치는 `tools/newPartnerMission.mts`.
  *
  * 규모는 참여자 1,000명 · 100,000 NPT · 1인 100 NPT — 미션마다 1,000건, 1인이 다 하면 100 NPT.
