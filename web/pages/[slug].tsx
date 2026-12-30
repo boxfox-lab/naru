@@ -8,7 +8,7 @@ import {Footer} from "@/components/landing/Page";
 import {cx} from "@/components/ui";
 import {Glyph, MissionIcon} from "@/components/project/MissionIcon";
 import {MissionModal, splitAmount, type Viewer} from "@/components/project/MissionModal";
-import {daysUntil, earnedUnits, isSettled, kstClosesLabel, missionKey, missionRefs, missionState, visibleMissionCampaigns, orderForVisitor, seasonLabel, type MissionRef, type MissionState} from "@/components/project/missionState";
+import {daysUntil, earnedUnits, isSettled, kstClosesLabel, kstDateLabel, missionKey, missionRefs, missionState, nextOpening, pageClock, pageRevalidate, reopenDelay, visibleMissionCampaigns, orderForVisitor, seasonLabel, type MissionRef, type MissionState} from "@/components/project/missionState";
 import {AccountCard, LoginButton, LoginCard, RankCard, type ClaimDone} from "@/components/project/ProjectSide";
 import {EarningsSheet} from "@/components/project/EarningsSheet";
 import {EditableHead, EditBar, useProjectEditor} from "@/components/project/ProjectEditor";
@@ -41,7 +41,8 @@ const HUB_SLUG = "naru";
  * 프로젝트 이름 · 소개 · 규칙 문장은 소유자가 체인에 적은 값이라 번역하지 않는다.
  */
 
-type Props = {status: "ok"; data: ProjectPageData} | {status: "unreadable"};
+/** `builtAt` — 이 페이지를 만들기 시작한 시각(초). 그 뒤에 열린 미션은 내용이 빠져 있다 (`pageClock`) */
+type Props = {status: "ok"; data: ProjectPageData; builtAt: number} | {status: "unreadable"};
 
 export const getStaticPaths: GetStaticPaths = async () => ({paths: [], fallback: "blocking"});
 
@@ -59,6 +60,7 @@ export const getStaticProps: GetStaticProps<Props> = async ({params}) => {
   /* 형식이 틀리면 체인을 묻지 않는다. 예약어(`naru` 포함)는 읽는다 — 운영 도구가 발급한다 */
   if (slugProblem(slug, {allowReserved: true})) return {notFound: true, revalidate: 300};
 
+  const builtAt = Math.floor(Date.now() / 1000);
   const {loadProjectPage} = await import("@/lib/server/projectPage");
   let r: Awaited<ReturnType<typeof loadProjectPage>>;
   try {
@@ -81,7 +83,7 @@ export const getStaticProps: GetStaticProps<Props> = async ({params}) => {
   }
   rendered.add(slug);
   /* `undefined` 는 props 로 못 넘어간다 */
-  return {props: {status: "ok", data: JSON.parse(JSON.stringify(r.data)) as ProjectPageData}, revalidate: 30};
+  return {props: {status: "ok", data: JSON.parse(JSON.stringify(r.data)) as ProjectPageData, builtAt}, revalidate: pageRevalidate(r.data.open, builtAt)};
 };
 
 /** 아직 줄 수 있는 예산 — 내린 항목(`RETIRED_TERMS`)에 묶인 돈은 빼고 센다 */
@@ -114,7 +116,7 @@ export default function ProjectPage(props: Props) {
         {share ? <meta key="twitter:description" name="twitter:description" content={share} /> : null}
       </Head>
       {/* 헤더는 ProjectBody 안에서 그린다 — 로그인 버튼이 이 페이지의 세션(`viewer`)과 같이 움직여야 한다 */}
-      <ProjectBody project={project} open={open} past={past} leaderboards={leaderboards} rankUnreadable={rankUnreadable} partners={partners ?? []} />
+      <ProjectBody project={project} open={open} past={past} leaderboards={leaderboards} rankUnreadable={rankUnreadable} partners={partners ?? []} builtAt={props.builtAt} />
       <Footer width="narrow" links={[{href: "/", label: "NARU"}]} />
     </>
   );
@@ -197,6 +199,7 @@ function ProjectBody({
   leaderboards,
   rankUnreadable,
   partners,
+  builtAt,
 }: {
   project: Project;
   open: Campaign[];
@@ -204,6 +207,7 @@ function ProjectBody({
   leaderboards: Leaderboard[];
   rankUnreadable: boolean;
   partners: PartnerMissions[];
+  builtAt: number;
 }) {
   const P = useT().project;
   const locale = useLocale();
@@ -271,11 +275,37 @@ function ProjectBody({
   }, [idsKey, tick, slug]);
 
   /* 함수를 그대로 넘기면 flatMap 의 순번이 `now` 자리로 들어가, 시작 시각이 있는 미션이 전부 「공개 전」으로 숨는다 */
-  const refs = open.flatMap((c) => missionRefs(c));
+  const clock = pageClock(open, builtAt);
+  const refs = open.flatMap((c) => missionRefs(c, clock));
   /* 미션이 없는 옛 캠페인(매체별 글 캠페인)은 미션처럼 크게 세우지 않고 아래 한 판에 줄로 */
   /* 미션이 전부 공개 전인 캠페인은 세우지 않는다 — 카드 없는 빈 섹션이 된다 (`visibleMissionCampaigns`) */
-  const missionCampaigns = visibleMissionCampaigns(open);
+  const missionCampaigns = visibleMissionCampaigns(open, clock);
   const legacy = open.filter((c) => !c.terms.some((x) => x.mission));
+  /* 시작 전 파트너 페이지는 여는 날짜를 알린다 — 소개 글을 보고 미리 온 사람이 다시 올 수 있게 */
+  const opening = missionCampaigns.length === 0 && partnerPage(slug) ? nextOpening(open, clock) : null;
+  const opensAt = opening?.opensAt ?? null;
+  /* 여는 시각이 되면 다시 불러온다. 횟수는 탭에 적어 두어, 서버가 새 화면을 못 만들 때 끝없이 되풀이하지 않는다 */
+  useEffect(() => {
+    if (opensAt === null) return;
+    const key = `naru:reopen:${slug}:${opensAt}`;
+    let tries = 0;
+    try {
+      tries = Number(sessionStorage.getItem(key)) || 0;
+    } catch {
+      return;
+    }
+    const wait = reopenDelay(opensAt, tries);
+    if (wait === null) return;
+    const id = setTimeout(() => {
+      try {
+        sessionStorage.setItem(key, String(tries + 1));
+      } catch {
+        return;
+      }
+      window.location.reload();
+    }, wait);
+    return () => clearTimeout(id);
+  }, [opensAt, slug]);
   const openKey = typeof router.query.m === "string" ? router.query.m : null;
   const current = refs.find((r) => missionKey(r) === openKey) ?? null;
 
@@ -369,7 +399,14 @@ function ProjectBody({
               {earningsLink}
             </div>
 
-            {missionCampaigns.length === 0 && legacy.length === 0 ? <p className="mt-8 text-[14px] text-muted">{P.openEmpty}</p> : null}
+            {opening ? (
+              <section className="a-card mt-8 px-5 py-6 sm:px-6">
+                <h2 className="tnum text-[20px] leading-snug font-bold text-fg sm:text-[22px]">{P.opensOn(kstDateLabel(opening.opensAt, locale, true))}</h2>
+                <p className="tnum mt-2 text-[14px] text-muted">{opening.closesAt === null ? P.opensKst : P.opensUntil(kstDateLabel(opening.closesAt, locale))}</p>
+              </section>
+            ) : missionCampaigns.length === 0 && legacy.length === 0 ? (
+              <p className="mt-8 text-[14px] text-muted">{P.openEmpty}</p>
+            ) : null}
             {missionCampaigns.map((c) => (
               <MissionSection
                 key={c.id}

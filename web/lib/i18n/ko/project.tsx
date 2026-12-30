@@ -11,6 +11,10 @@ export const project = {
   telegram: "텔레그램",
   openTitle: "지금 할 수 있는 미션",
   openEmpty: "지금 열린 미션이 없어요.",
+  /** 공개 전 파트너 페이지 — d 는 `1월 6일(수) 10시` 꼴 */
+  opensOn: (d: string) => `${d}에 미션이 열려요`,
+  opensUntil: (d: string) => `${d}까지 참여할 수 있어요 (한국 시간 기준)`,
+  opensKst: "한국 시간 기준",
   pastTitle: "지난 캠페인",
   deadline: (days: number) => (days <= 0 ? "오늘 마감" : `D-${days}`),
   budgetLeft: (amount: string) => `남은 예산 ${amount}`,
