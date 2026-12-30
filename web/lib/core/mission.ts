@@ -61,12 +61,17 @@ export const MISSION_TEMPLATES: readonly MissionTemplateId[] = [
   "manual",
   "hold",
   "delegated_account",
+  "partner_connect",
   "quiz",
   "farcaster",
   "discord_join",
   "daily_checkin",
   "daily_streak",
 ];
+
+/** 연결 여부를 물을 수 있는 파트너 — 서버의 조회 설정(`lib/server/partnerConnect.ts`)과 같은 이름표를 쓴다 */
+export const CONNECT_PARTNERS = ["cashbackbake"] as const;
+export type ConnectPartner = (typeof CONNECT_PARTNERS)[number];
 
 /** 매일 체크인 1인 상한(= 일수)의 범위 — 캠페인 기간(7~90일)과 같다 */
 export const DAILY_DAYS = {min: 1, max: 90};
@@ -259,7 +264,7 @@ export function latePostAllowed(m: Pick<Mission, "template" | "params">, created
  * 트윗은 이번 주 주제, tx 미션은 "어디서 무엇을 하라" 는 안내다 (파트너 공동 미션 · Vorda 2026-12)
  */
 export const TOPIC_MAX = 200;
-export const TOPIC_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "onchain_tx", "delegated_account"];
+export const TOPIC_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "onchain_tx", "delegated_account", "partner_connect"];
 
 /**
  * 미션의 이름(`title`). 한 캠페인에 tx 미션이 둘 이상이면 카드가 모두 「온체인에서 써 보기」로 같아 고를 수 없다 —
@@ -267,7 +272,7 @@ export const TOPIC_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "onchain_
  * X 글 · 퀴즈도 한 캠페인에 둘이면 같은 이름이 된다 — Vorda 2회차(2026-11-30)의 소개 글 · 내 토큰 자랑 글
  */
 export const TITLE_MAX = 40;
-export const TITLE_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "onchain_tx", "quiz", "delegated_account"];
+export const TITLE_TEMPLATES: readonly MissionTemplateId[] = ["tweet", "onchain_tx", "quiz", "delegated_account", "partner_connect"];
 
 /** 미션이 스스로 단 이름. 없으면 null — 화면은 템플릿 이름(`t.project.template`)을 쓴다 */
 /** `locale` 을 주면 체인에 한 언어로만 적힌 제목을 그 언어로 바꾼다 (`chainText`) */
@@ -411,9 +416,11 @@ export function missionTermsProblem(
  */
 function crossTermProblem(terms: Pick<Term, "mission" | "perPerson">[], i: number): string | null {
   const m = terms[i].mission!;
-  if (["join", "telegram_join", "discord_join", "hold", "delegated_account", "quiz", "farcaster"].includes(m.template) && terms[i].perPerson !== 1) return `${m.template} is once per person`;
+  if (["join", "telegram_join", "discord_join", "hold", "delegated_account", "partner_connect", "quiz", "farcaster"].includes(m.template) && terms[i].perPerson !== 1) return `${m.template} is once per person`;
   /* 위임 계정 미션의 근거 열쇠는 `delegated:<지갑>` 하나다 — 항목이 둘이면 앞의 것을 받은 지갑이 뒤의 것을 `work_used` 로 못 받는다. 보상만 걸리고 못 받는 항목을 예치 전에 막는다 */
   if (m.template === "delegated_account" && terms.some((t, j) => j < i && t.mission?.template === "delegated_account")) return "a campaign takes at most one delegated_account mission";
+  /* 파트너 연결도 같다 — 근거 열쇠가 파트너 · X 계정으로만 정해진다 (`connectEvidence`) */
+  if (m.template === "partner_connect" && terms.some((t, j) => j < i && t.mission?.template === "partner_connect" && t.mission.params.partner === m.params.partner)) return "a campaign takes at most one partner_connect mission per partner";
   /* 상한 0(무제한)이면 하루 한 번이 마감까지 이어져 예산을 혼자 다 가져갈 수 있다 — 일수로 묶는다 */
   if (m.template === "daily_checkin" && (terms[i].perPerson < DAILY_DAYS.min || terms[i].perPerson > DAILY_DAYS.max)) return `daily_checkin perPerson must be ${DAILY_DAYS.min}..${DAILY_DAYS.max} (days)`;
   /*
@@ -450,6 +457,8 @@ function crossTermProblem(terms: Pick<Term, "mission" | "perPerson">[], i: numbe
     if (!ok) return m.template === "referral" ? "source must be a tweet or keep_post mission" : "source must be a tweet mission";
     if (source.perPerson !== 1) return "source must be once per person";
     if (m.template === "keep_post" && terms[i].perPerson !== 1) return "keep_post is once per person";
+    /* 유지 보너스는 글 열쇠(`post:`)로 원래 지급을 찾는데 `xOnchain` 글은 X 계정 열쇠로 남는다 — 영영 못 받는 항목을 막는다 */
+    if (m.template === "keep_post" && terms[src].mission!.params.xOnchain === true) return "keep_post cannot follow an xOnchain tweet mission";
   }
   return null;
 }
@@ -473,13 +482,13 @@ export function referralGroup(terms: {mission?: Mission}[], source: number): num
  */
 export function missionAccessProblem(access: string, terms: Pick<Term, "mission">[]): string | null {
   /* 매일 체크인도 — 지갑만 바꿔 매일 받아 가는 것을 X 연결이 막는다 */
-  const gated = terms.some((t) => ["join", "referral", "telegram_join", "discord_join", "daily_checkin", "daily_streak"].includes(t.mission?.template ?? ""));
-  return gated && access !== "reputation" ? "join, referral and telegram missions need reputation access" : null;
+  const gated = terms.some((t) => ["join", "referral", "telegram_join", "discord_join", "daily_checkin", "daily_streak", "partner_connect"].includes(t.mission?.template ?? ""));
+  return gated && access !== "reputation" ? "join, referral, telegram and partner_connect missions need reputation access" : null;
 }
 
 const HANDLE = /^@[A-Za-z0-9_]{1,15}$/;
 /** 기계가 통과·탈락을 가르는 규칙. 이게 하나도 없으면 아무 글이나 돈이 나간다 */
-const MACHINE_MUST = new Set(["mentions_any", "code_in_head", "ad_disclosure", "vegan_mention", "replies_to", "quotes", "engages_author", "link_or_media"]);
+const MACHINE_MUST = new Set(["mentions_any", "code_in_head", "ad_disclosure", "vegan_mention", "replies_to", "quotes", "engages_author", "link_or_media", "has_photo"]);
 export const ENGAGE_KINDS = ["quote", "reply"] as const;
 /** `link_or_media` 링크 앞부분 — 소문자 호스트 + `/` 로 시작하는 경로 */
 export const LINK_PREFIX = {max: 5, chars: 100, shape: /^(?!www\.)[a-z0-9-]+(?:\.[a-z0-9-]+)+\/[a-z0-9._~\-/]*$/} as const;
@@ -504,6 +513,7 @@ export function missionProblem(mission: Mission): string | null {
   }
   const win = windowProblem(mission.params);
   if (win) return win;
+  if (mission.params.xOnchain !== undefined && (mission.params.xOnchain !== true || mission.template !== "tweet")) return "xOnchain is true, for tweet missions";
   if (mission.params.texts !== undefined) {
     if (mission.template !== "tweet") return "texts are for tweet missions";
     const texts = mission.params.texts;
@@ -516,12 +526,12 @@ export function missionProblem(mission: Mission): string | null {
     }
   }
   if (mission.params.topic !== undefined) {
-    if (!TOPIC_TEMPLATES.includes(mission.template)) return "topic is for tweet, onchain_tx and delegated_account missions";
+    if (!TOPIC_TEMPLATES.includes(mission.template)) return "topic is for tweet, onchain_tx, delegated_account and partner_connect missions";
     const topic = mission.params.topic;
     if (typeof topic !== "string" || !topic.trim() || topic.length > TOPIC_MAX) return `topic is 1..${TOPIC_MAX} chars`;
   }
   if (mission.params.title !== undefined) {
-    if (!TITLE_TEMPLATES.includes(mission.template)) return "title is for tweet, onchain_tx, delegated_account and quiz missions";
+    if (!TITLE_TEMPLATES.includes(mission.template)) return "title is for tweet, onchain_tx, delegated_account, partner_connect and quiz missions";
     const title = mission.params.title;
     if (typeof title !== "string" || !title.trim() || title.length > TITLE_MAX) return `title is 1..${TITLE_MAX} chars`;
   }
@@ -644,6 +654,9 @@ export function missionProblem(mission: Mission): string | null {
       if (!delegatesOk(mission.params.delegates)) return `delegated_account needs delegates (1..${DELEGATES_MAX} distinct lowercase addresses)`;
       if (mission.params.label !== undefined && (typeof mission.params.label !== "string" || mission.params.label.length > 60)) return "delegated_account label is up to 60 chars";
     }
+    if (mission.template === "partner_connect") {
+      if (!(CONNECT_PARTNERS as readonly unknown[]).includes(mission.params.partner)) return `partner_connect needs partner (${CONNECT_PARTNERS.join(", ")})`;
+    }
     if (mission.template === "discord_join") {
       if (typeof mission.params.guild !== "string" || !/^\d{15,25}$/.test(mission.params.guild)) return "discord_join needs guild (server id)";
       const url = mission.params.url;
@@ -748,6 +761,12 @@ const UNASKED_IN_MISSIONS = new Set(["ad_disclosure", "no_return_promise"]);
  */
 const CODE_NOT_ASKED = new Set(["NARU-H1"]);
 
+/**
+ * 코드 자리에 넣는 보상 표시 문장인가 — `Ad: …`. 글이 이 문장으로 시작해야 하고(`checkRules`), 화면이 「코드」라고 부르지 않게 가른다.
+ * 본문 후보의 첫 줄이 이 문장으로 시작하므로 초안(`tweetDraft`)이 코드 줄을 한 번 더 붙이지 않는다
+ */
+export const isAdLine = (code: string): boolean => /^ad:\s/i.test(code);
+
 function codeNotAsked(mission: Partial<Pick<Mission, "params">>): boolean {
   const code = mission.params?.code;
   return typeof code === "string" && CODE_NOT_ASKED.has(code);
@@ -767,8 +786,12 @@ export function tweetDraft(mission: Mission, inviter: string | null, me: string 
   const lines: string[] = [];
   /* 본문 후보가 있으면 맨 앞에 — 코드는 "앞 세 줄 안" 이면 되므로 본문 바로 다음 줄에 둔다 */
   const texts = draftTexts(mission);
-  if (texts.length > 0) lines.push(texts[((textIndex % texts.length) + texts.length) % texts.length].trim());
-  if (typeof mission.params.code === "string" && mission.params.code && !codeNotAsked(mission)) lines.push(mission.params.code);
+  const text = texts.length > 0 ? texts[((textIndex % texts.length) + texts.length) % texts.length].trim() : "";
+  if (text) lines.push(text);
+  /* 보상 표시 문장은 본문 후보가 이미 담고 있으면 다시 붙이지 않는다 */
+  const code = typeof mission.params.code === "string" ? mission.params.code : "";
+  const inText = isAdLine(code) && text.toLowerCase().includes(code.toLowerCase());
+  if (code && !codeNotAsked(mission) && !inText) lines.push(code);
   const tags: string[] = [];
   for (const r of mission.rules) {
     if (r.check !== "mentions_any") continue;

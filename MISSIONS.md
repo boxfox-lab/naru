@@ -214,6 +214,34 @@ Mulle(mulle.io, X `@MulleProtocol`)는 실물자산 수익을 시니어 · 주�
 - Instant Swap 은 다른 컨트랙트라 인정하지 않는다. Mulle 문서에는 테스트넷 컨트랙트가 다시 배포될 수 있다고 적혀 있다 — 주소가 바뀌면 항목을 새로 만들어야 한다
 - 퀴즈 답은 이 저장소에 없다(예치 때 `QUIZ_MULLE_1` · `QUIZ_MULLE_2` 환경 변수로 잠근다)
 
+**Cashback Bake × NARU** — 2027-01-06 10:00 ~ 01-19 23:59:59 KST · 예치 전. 페이지 `narupay.com/cashbackbake`.
+도구 `tools/newPartnerMission.mts`(`PARTNER=cashbackbake`) · 설정 `tools/partner/configs.mts` · 시험 `test/cashbackbake.mts`.
+Cashback Bake(cashback.bake-now.com, X `@bitbake_cash`)는 AI 안에서 캐시백 링크를 찾아 주는 서비스다. NARU 와 같은 팀이 만들고, 화면에도 그렇게 적는다.
+
+| # | 미션 | 판정 | NPT | 건수 |
+|---|---|---|---|---|
+| 0 | AI 에 연결 | `partner_connect` · 파트너 서버가 이 지갑의 연결을 확인 | 100 | 300 |
+| 1 | 사용 인증샷 올리기 | `tweet` · 태그 둘 다 · 표시 문장 · 사진(`has_photo`) · `xOnchain` | 200 | 300 |
+| 2 | 소개 글 | `tweet` · 태그 둘 다 · 표시 문장 · 링크(`cashback.bake-now.com`)나 화면 · `xOnchain` | 20 | 300 |
+| 3 | 캐시백 받고 싶은 가게 | `tweet` · 태그 둘 다 · 표시 문장 · `xOnchain` | 20 | 300 |
+| 4 · 5 | 퀴즈 1 · 2 (4문항씩) | `quiz` | 10 · 10 | 300 · 300 |
+| 6 | 연결된 화면 캡처해 올리기 | `tweet` · 태그 둘 다 · 표시 문장 · 사진(`has_photo`) · `xOnchain` | 30 | 300 |
+| 7 | AI 에게 물어볼 질문 | `tweet` · 태그 둘 다 · 표시 문장 · `xOnchain` | 20 | 300 |
+| 8 | 쇼핑 절약 팁 | `tweet` · 태그 둘 다 · 표시 문장 · `xOnchain` | 20 | 300 |
+| 9 · 10 | 퀴즈 3 · 4 (4문항씩) | `quiz` | 10 · 10 | 300 · 300 |
+| 11 | 매일 체크인 | `daily_checkin` · 한국 시간 하루 한 번 · 14일 · 하루 300명까지(`dailyCap`) | 5 | 4,200 |
+
+- 예산 156,000 NPT · 1인 최대 520 · 광고주 = 프로젝트 지갑 · 참여 조건은 Flizy 와 같다(평판 · X · 팔로워 10+). 건수는 항목마다 센다
+- **연결 판정:** `POST /api/mission/connect` 가 세션 지갑으로 파트너 서버에 묻는다(`lib/server/partnerConnect.ts`). 분명한 답만 확정이고, 키 없음 · 오류 · 시간 초과는 `connect_unreadable`(지급 안 함 · 잠시 뒤)
+- NARU 에 연결한 지갑으로 로그인하고 AI 에서 한 번 써야 확인된다. 구글 · 이메일 · 휴대폰으로 가입하면 지갑이 없어 확인되지 않는다
+- **X 계정 하나에 한 번:** 연결과 글 여섯은 X 신원이 체인에 있고 그 주인이 지금 이 지갑일 때만 준다(`lib/server/xAccount.ts`). 근거 열쇠가 X 불변 id 라 체인이 같은 X 의 두 번째 지급을 거절한다
+- 불변 id 가 없는 옛 X 인증은 같은 지갑으로 다시 인증해야 한다(`identity_outdated`)
+- 글 여섯은 첫 표시 문장이 서로 달라 고치지 않은 글 하나로는 두 미션을 받을 수 없다. 퀴즈 답은 이 저장소에 없다(예치 때 `QUIZ_CASHBACKBAKE_1` ~ `_4` 환경 변수로 잠근다)
+- 친구 초대 · 연속 출석은 넣지 않았다 — 기간이 있는 미션은 그 기준이 될 수 없다(`crossTermProblem`)
+- 인증샷 글은 표시 문장으로 시작하고 사진이 있어야 한다. 영상 · GIF 는 인정하지 않는다. 고친 글은 고친 뒤의 주소로 낸다
+- 캐시백 링크를 만들거나 물건을 사는 데에는 보상이 없다
+- 순서: 서버 환경변수(`DEPLOY.md`) → 이 코드 배포 확인 → 예치 → `lib/core/partnerPages.ts` 의 `CASHBACKBAKE_CAMPAIGN` 한 줄에 번호. 번호를 넣기 전에는 페이지도 로고도 없다
+
 ### 값 단위 tx 미션 (`distinctTopic`)
 
 한 지갑이 같은 라운드에 여러 번 거는 게임 같은 컨트랙트에서 "서로 다른 N 라운드에 참여" 를 세는 옵션이다.

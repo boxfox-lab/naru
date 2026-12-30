@@ -94,6 +94,18 @@ DISCORD_ID_SECRET=$NARU_DISCORD_ID_SECRET   # 32자 이상 · openssl rand -hex 
 
 다른 체인을 읽는 미션(tx · 보유)은 키 없는 공개 RPC 를 쓴다 (`web/lib/chain/evmChains.ts`). 설정할 것이 없다.
 
+### 파트너 연결 미션 (Cashback Bake)
+
+연결 미션(`partner_connect`)은 아래 둘이 다 있어야 지급한다. 없으면 "지금 연결 기록을 확인하지 못했어요" 로 답하고 지급하지 않는다.
+서버에서만 읽는 값이다 — `NEXT_PUBLIC_` 을 붙이지 않는다.
+
+```bash
+CASHBACKBAKE_API_BASE=https://…      # 끝의 /agent/partner/… 앞까지. https 만 받는다
+CASHBACKBAKE_PARTNER_KEY=$NARU_CASHBACKBAKE_PARTNER_KEY
+```
+
+이 코드가 라이브에 나간 것을 확인한 뒤 예치한다. 캠페인이 열려 있는 동안에는 이 코드보다 앞선 판으로 되돌리지 않는다 — 앞선 판은 이 미션의 규칙을 모른다.
+
 ### 텔레그램 미션 (M4 · 2026-10-05 추가)
 
 텔레그램 그룹 가입 미션(`telegram_join`)은 아래가 다 있어야 돈다. 하나라도 없으면 화면은

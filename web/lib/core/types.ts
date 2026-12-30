@@ -120,6 +120,11 @@ export type RuleCheckKind =
    */
   | "link_or_media"
   /**
+   * 글에 **사진**이 한 장 이상 붙어 있는가. 링크 · 영상만으로는 안 된다 — 써 본 화면을 보여 달라는 미션용이다 (Cashback Bake 2027-01).
+   * 사진 수는 관측해야 안다 — 초안 화면에선 `later`, 관측했는데 못 세면 탈락이다. 사진에 무엇이 찍혔는지는 보지 못한다
+   */
+  | "has_photo"
+  /**
    * `params.post`(X 글 id)에 단 답글인가. 판정 근거는 관측한 글의 답글 대상 id 다 (`PostContext`).
    * 리트윗은 참여자가 낼 자기 글 URL 이 없어 판정할 수 없다 — 퍼뜨리기 미션은 답글 · 인용으로 한다
    */
@@ -195,6 +200,11 @@ export type MissionTemplateId =
   | "hold"
   /** 위임 계정 — 청구하는 순간 참여자 지갑의 계정 코드가 `0xef0100` + 허용한 위임 컨트랙트(EIP-7702)면 준다. 예: Leviosa 지갑을 만들었다 */
   | "delegated_account"
+  /**
+   * 파트너 서비스 연결 — 청구하는 순간 NARU 서버가 파트너 서버에 이 지갑이 연결한 적이 있는지 묻는다 (`lib/server/partnerConnect.ts`).
+   * 판정 근거가 파트너 말이라 공개 기록이 아니다. X 계정 하나에 한 번만 준다. 예: Cashback Bake 를 AI 에 연결했다
+   */
+  | "partner_connect"
   /** 퀴즈 — 답을 서버 비밀로 해시해 미션에 고정한다. 답이 체인에 평문으로 실리지 않는다 */
   | "quiz"
   /** Farcaster 팔로우 · 리캐스트 · 답글 — 허브의 서명된 공개 메시지로 판정한다 */
@@ -240,6 +250,8 @@ export interface Mission {
    * - `hold`: `chain`, `token`(소문자 주소), `minRaw`(최소 단위 정수 문자열 · NFT 는 개수), `label`(화면용 "100 NPT" · 판정에 안 씀)
    *   tx 의 `spendLabel` 도 같은 뜻이다
    * - `delegated_account`: `chain`, `delegates`(소문자 주소 목록 — 참여자 계정 코드가 `0xef0100` + 이 중 하나여야 한다), `label`(화면용 · 판정에 안 씀)
+   * - `tweet` 의 `xOnchain`(선택 · `true` — X 계정이 체인에 묶인 뒤에만, X 계정마다 한 번 준다)
+   * - `partner_connect`: `partner`(`CONNECT_PARTNERS` 의 이름표). 물어볼 주소 · 키는 여기 싣지 않는다 — 서버 환경변수다
    * - `quiz`: `questions`(문항 문장들), `answerHash`(서버 비밀로 만든 답 해시 — `lib/server/quiz.ts`)
    * - `farcaster`: `action`(follow · recast · reply), `fid`(팔로우할 계정 · 캐스트 작성자), `cast`(리캐스트 · 답글 대상 전체 해시),
    *   `label`(화면용 "@naru" · 캐스트 주소 — 판정에 안 씀)

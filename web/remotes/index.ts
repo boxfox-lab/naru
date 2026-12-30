@@ -149,6 +149,8 @@ export type PayoutResponse =
   | {status: "keep_too_early"; code?: string; availableAt?: number}
   /** 게시 유지 보너스: 고쳐진 옛 판이다 */
   | {status: "keep_edited"; code?: string}
+  /** 지갑 수 제한, 또는 고치기 전 글 주소 (`xOnchain` 미션) */
+  | {status: "rejected"; code?: string}
   /** 마감 · 취소, 또는 남은 예산이 한 건 값보다 적다 — 관측 전에 끝낸다 */
   | {status: "campaign_closed" | "budget_exhausted"; code?: string}
   /** 이 광고에서 받을 수 있는 건수를 이미 다 받았다 (1인당 상한) */
@@ -407,6 +409,11 @@ export function claimHoldMission(args: {campaignId: number; termId: number}) {
 /** 위임 계정 미션 청구 — 세션 지갑의 계정 코드(EIP-7702 위임)를 서버가 그 자리에서 읽는다 */
 export function claimDelegatedMission(args: {campaignId: number; termId: number}) {
   return post<{status: string; code?: string}>("/api/mission/delegated", args);
+}
+
+/** 파트너 연결 미션 청구 — 세션 지갑의 연결 여부를 서버가 파트너 서버에 묻는다 */
+export function claimConnectMission(args: {campaignId: number; termId: number}) {
+  return post<{status: string; code?: string}>("/api/mission/connect", args);
 }
 
 /** 매일 체크인 (MISSION-GAPS.md B1). `day` 는 한국 시간 날짜 `YYYYMMDD` */

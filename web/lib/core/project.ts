@@ -89,6 +89,7 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "favicon.ico", "robots.txt", "sitemap.xml",
   /* 체인 레코드 없이 화면만 나눈 파트너 페이지 — 남이 같은 slug 를 등록하면 그 파트너 미션이 어디에도 안 선다 */
   ...PARTNER_PAGES.map((p) => p.slug),
+  "cashbackbake",
 ]);
 
 /**

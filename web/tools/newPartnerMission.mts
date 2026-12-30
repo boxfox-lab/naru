@@ -1,5 +1,5 @@
 /**
- * 파트너 공동 미션을 예치한다(설정은 `tools/partner/configs.mts` — Flizy · GiwaBets · Mulle. 다른 파트너는 설정을 추가한 뒤).
+ * 파트너 공동 미션을 예치한다(설정은 `tools/partner/configs.mts` — Flizy · GiwaBets · Mulle · Cashback Bake. 다른 파트너는 설정을 추가한 뒤).
  * `tools/newVordaMission.mts` · `newNumenMission.mts` 와 같은 길이다.
  *
  *   cd web && export NEXT_PUBLIC_ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 NEXT_PUBLIC_ATTESTOR_ADDRESS=0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA
@@ -47,6 +47,7 @@ if (!process.env.OPENS_KST || !process.env.CLOSES_KST) throw new Error("OPENS_KS
 const OPENS_AT = kstAt(process.env.OPENS_KST);
 const CLOSES_AT = kstEnd(process.env.CLOSES_KST);
 const NOW = Math.floor(Date.now() / 1000);
+if (cfg.window && (OPENS_AT !== kstAt(cfg.window.opensKst) || CLOSES_AT !== kstEnd(cfg.window.closesKst))) throw new Error(`${cfg.name} 의 기간은 OPENS_KST=${cfg.window.opensKst} CLOSES_KST=${cfg.window.closesKst} 로 정해져 있다`);
 if (CLOSES_AT <= OPENS_AT) throw new Error("마감이 시작보다 빠르다");
 if (CLOSES_AT <= NOW) throw new Error("이미 마감이 지났다");
 const DAYS_LEFT = Math.max(7, Math.floor((CLOSES_AT - NOW) / 86_400)); // 예치 최소 7일 — 예치 뒤 extendDeadline 으로 정확히 맞춘다(늘리기만 된다)
@@ -116,6 +117,15 @@ async function lockQuizzes(): Promise<string[]> {
   let loggedIn = false;
   for (const [i, qs] of cfg.quizzes.entries()) {
     const answers = (process.env[`QUIZ_${cfg.slug.toUpperCase()}_${i + 1}`] ?? "").split(",").map((a) => a.trim()).filter(Boolean);
+    /* 보기가 있는 문항은 답이 그 보기 글자여야 한다 — 틀린 채로 잠그면 아무도 못 맞히고 예치한 몫이 묶인다. 고른 보기를 찍어 사람이 대조한다 */
+    if (answers.length === qs.length) {
+      for (const [j, q] of qs.entries()) {
+        const options = q.split(/\s(?=[A-D]\)\s)/).slice(1);
+        const picked = options.find((o) => o[0] === answers[j]);
+        if (options.length > 0 && !picked) throw new Error(`퀴즈 ${i + 1} 의 ${j + 1}번 답은 보기 글자(${options.map((o) => o[0]).join(" · ")})여야 한다`);
+        console.log(`퀴즈 ${i + 1}-${j + 1}  ${q.split(/\sA\)\s/)[0]} → ${picked ?? answers[j]}`);
+      }
+    }
     if (DRY || answers.length !== qs.length) {
       if (!DRY) throw new Error(`QUIZ_${cfg.slug.toUpperCase()}_${i + 1} 는 답 ${qs.length}개 (쉼표)`);
       out.push(zero);
