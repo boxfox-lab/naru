@@ -195,6 +195,23 @@ GiwaBets(giwabets.fun, X `@Giwabets`)는 GIWA Sepolia 블록에서 나오는 다
 - 예치 뒤 `lib/core/partnerPages.ts` 의 `campaigns: []` 와 `lib/landing/partners.ts` 의 GiwaBets 줄에 캠페인 번호를 넣는다(그 전에는 미션 없는 페이지 · 로고 줄만)
 - 예치(승인 뒤에만, 프로젝트 지갑 키): `EXEC=1 PARTNER=giwabets OPENS_KST=2027-01-04T18:00 CLOSES_KST=2027-01-17 npx tsx tools/newPartnerMission.mts`. 퀴즈가 없어 `QUIZ_*` · `QUIZ_HASHES` 는 적지 않는다. 메타 · 마감에서 멈추면 `RESUME=<번호>` 로 이어 한다
 
+**Mulle × NARU** — 2027-01-04 18:00 ~ 01-17 23:59:59 KST (예치 전). 페이지 `narupay.com/mulle`.
+도구 `tools/newPartnerMission.mts`(`PARTNER=mulle`) · 설정 `tools/partner/configs.mts` · 실체인 판정 확인 `tools/mulle/checkLive.mts` · 시험 `test/mulle.mts`.
+Mulle(mulle.io, X `@MulleProtocol`)는 실물자산 수익을 시니어 · 주니어로 나누는 볼트다. 테스트넷 상품 「Central Asia Government Bonds」의 시니어 볼트(`0x169c…6D07`)만 인정한다.
+
+| # | 미션 | 판정 | NPT | 건수 |
+|---|---|---|---|---|
+| 0 | 볼트 예치 | `onchain_tx` · `DepositRequest` | 35 | 1,000 |
+| 1 | 출금 요청 | `onchain_tx` · `RedeemRequest` | 25 | 1,000 |
+| 2 · 3 | 퀴즈 둘(5문항씩) | `quiz` | 10 · 10 | 1,000씩 |
+| 4 | 소개 글 | `tweet` · 태그 둘 · mulle.io 링크나 사진 | 20 | 1,000 |
+
+- 예산 100,000 NPT · 1인 최대 100 · 광고주 = 프로젝트 지갑 · 참여 조건은 Flizy 와 같다(평판 · X · 팔로워 10+)
+- 예치와 출금은 「요청 → 정산(매시간) → 수령」이다. 미션은 **요청 tx** 를 본다. 출금 요청은 예치가 정산되고 지분을 받은 뒤에 할 수 있다
+- 참여자는 먼저 Mulle 상품 화면에서 GIWA Dojang 인증(수수료 0.001 ETH)과 테스트 USDC 받기를 해야 한다 — 미션 창에 안내를 붙였다(`partnerPages.ts` `MULLE_GUIDES`)
+- Instant Swap 은 다른 컨트랙트라 인정하지 않는다. Mulle 문서에는 테스트넷 컨트랙트가 다시 배포될 수 있다고 적혀 있다 — 주소가 바뀌면 항목을 새로 만들어야 한다
+- 퀴즈 답은 이 저장소에 없다(예치 때 `QUIZ_MULLE_1` · `QUIZ_MULLE_2` 환경 변수로 잠근다)
+
 ### 값 단위 tx 미션 (`distinctTopic`)
 
 한 지갑이 같은 라운드에 여러 번 거는 게임 같은 컨트랙트에서 "서로 다른 N 라운드에 참여" 를 세는 옵션이다.

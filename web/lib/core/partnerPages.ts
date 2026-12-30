@@ -76,7 +76,41 @@ const GIWABETS_GUIDES: Readonly<Record<number, PartnerMissionGuide>> = {
   2: GIWABETS_BET,
 };
 
+/** Mulle — 항목 0 예치 요청 · 1 출금 요청 · 2·3 퀴즈 · 4 소개 글 (tools/partner/configs.mts `mulle`) */
+const MULLE_APP = "https://mulle.io/en/sandbox/products/mulle-giwa-sandbox";
+const MULLE_GUIDES: Readonly<Record<number, PartnerMissionGuide>> = {
+  0: {
+    lead: {
+      ko: "Mulle 에서 지갑을 연결하고 GIWA Dojang 인증을 마친 뒤, 같은 화면에서 테스트 USDC 를 받아 Senior 에 예치하세요.",
+      en: "Connect your wallet on Mulle, verify with GIWA Dojang, claim test USDC on the same page, then deposit into Senior.",
+    },
+    prereq: {
+      text: {ko: "인증 수수료 0.001 ETH 와 가스로 쓸 GIWA Sepolia ETH 가 필요해요.", en: "You need GIWA Sepolia ETH for gas and the 0.001 ETH verification fee."},
+      link: {href: "https://faucet.lambda256.io/giwa-sepolia", label: {ko: "여기서 무료로 받기", en: "Get it free here"}},
+    },
+    action: {href: MULLE_APP, label: {ko: "Mulle 에서 예치하기", en: "Deposit on Mulle"}},
+  },
+  1: {
+    lead: {
+      ko: "예치는 한 시간마다 정산돼요. 정산이 끝나면 Mulle 에서 지분을 받은 뒤 Redeem 에서 출금을 요청하세요.",
+      en: "Deposits settle every hour. Once yours settles, claim your shares on Mulle, then request a redeem in the Redeem tab.",
+    },
+    action: {href: MULLE_APP, label: {ko: "Mulle 에서 출금 요청하기", en: "Redeem on Mulle"}},
+  },
+};
+
 export const PARTNER_PAGES: readonly PartnerPageSpec[] = [
+  {
+    slug: "mulle",
+    name: "Mulle",
+    about: {ko: "실물자산 수익을 선순위와 후순위로 나누는 온체인 볼트", en: "Real-world asset income, split onchain into Senior and Junior"},
+    xHandle: "MulleProtocol",
+    logo: "/partners/mulle.png",
+    site: "https://mulle.io",
+    /* 2027-01-04 18:00 ~ 01-17 23:59:59 KST (tools/partner/configs.mts) */
+    campaigns: [],
+    shareDescription: "Mulle × NARU joint missions on GIWA testnet. NARU funds the NPT rewards up front, and every payout is recorded on-chain.",
+  },
   {
     slug: "giwabets",
     name: "GiwaBets",

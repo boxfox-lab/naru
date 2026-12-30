@@ -1,5 +1,5 @@
 /**
- * 파트너 공동 미션을 예치한다(설정은 `tools/partner/configs.mts` — Flizy · GiwaBets. 다른 파트너는 설정을 추가한 뒤).
+ * 파트너 공동 미션을 예치한다(설정은 `tools/partner/configs.mts` — Flizy · GiwaBets · Mulle. 다른 파트너는 설정을 추가한 뒤).
  * `tools/newVordaMission.mts` · `newNumenMission.mts` 와 같은 길이다.
  *
  *   cd web && export NEXT_PUBLIC_ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 NEXT_PUBLIC_ATTESTOR_ADDRESS=0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA

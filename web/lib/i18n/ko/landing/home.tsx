@@ -50,6 +50,12 @@ export const home = {
         chips: ["GBETS 민팅", "첫 베팅", "라운드 베팅"],
         cta: "",
       },
+      mulle: {
+        title: "Mulle × NARU",
+        desc: "실물자산 수익을 선순위와 후순위로 나누는 온체인 볼트. 예치 · 출금 요청 · 퀴즈 · 소개 글마다 NPT 를 받아요.",
+        chips: ["볼트 예치", "출금 요청", "퀴즈", "소개 글"],
+        cta: "",
+      },
       flizy: {
         title: "Flizy × NARU",
         desc: "채팅에서 이름 · 전화번호로 바로 송금하는 GIWA 결제 서비스. 퀴즈 · 글 · 첫 결제 미션마다 NPT 를 받아요.",

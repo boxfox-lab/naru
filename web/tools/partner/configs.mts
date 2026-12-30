@@ -1,5 +1,5 @@
 /**
- * 파트너 공동 미션 설정 — Flizy(#1000030) · GiwaBets(#1000031). 새 파트너는 아래 `PARTNER_CONFIGS` 에 설정을 더한 뒤 쓴다.
+ * 파트너 공동 미션 설정 — Flizy(#1000030) · GiwaBets(#1000031) · Mulle. 새 파트너는 아래 `PARTNER_CONFIGS` 에 설정을 더한 뒤 쓴다.
  * 선례: `tools/vorda/campaign.mts` · `tools/numen/campaign.mts`. 예치는 `tools/newPartnerMission.mts`.
  *
  * 규모는 참여자 1,000명 · 100,000 NPT · 1인 100 NPT — 미션마다 1,000건, 1인이 다 하면 100 NPT.
@@ -203,4 +203,78 @@ export const giwabets: PartnerConfig = {
   },
 };
 
-export const PARTNER_CONFIGS: Record<string, PartnerConfig> = {flizy, giwabets};
+/* ───────────────────────────── Mulle ───────────────────────────── */
+
+/**
+ * Mulle(mulle.io, X `@MulleProtocol`) — 실물자산 수익을 시니어 · 주니어로 나누는 볼트(ERC-7540). 「Central Asia Government Bonds」 테스트넷 상품의 시니어 볼트만 인정한다(Mulle 확인 2026-12-22).
+ * - 예치 · 출금은 둘 다 「요청 → 정산(매시간) → 수령」이다. 미션은 요청 tx 를 본다: 볼트가 `DepositRequest` · `RedeemRequest`(controller · owner · requestId indexed)를 남긴다
+ * - Instant Swap 은 다른 컨트랙트라 여기 안 잡힌다. 문구에도 적었다
+ * - 예치하려면 상품 화면에서 GIWA Dojang 인증(수수료 0.001 ETH)과 테스트 USDC 받기를 먼저 해야 한다 — 준비물 안내는 `lib/core/partnerPages.ts`
+ */
+export const MULLE = {
+  site: "https://mulle.io",
+  app: "https://mulle.io/en/sandbox/products/mulle-giwa-sandbox",
+  seniorVault: "0x169cb19d15eadc107c0885fe189ff77415946d07",
+  depositEvent: "DepositRequest(address,address,uint256,address,uint256)",
+  redeemEvent: "RedeemRequest(address,address,uint256,address,uint256)",
+};
+
+/** Mulle 이 보낸 10문항. 미션당 5문항 한도라 둘로 나누고 보기 순서를 섞었다. 정답 글자는 저장소에 두지 않는다(예치 때 환경 변수로) */
+export const MULLE_QUIZZES: string[][] = [
+  [
+    "What are the two tranches in a Mulle vault? A) Fixed and Floating B) Senior and Junior C) Core and Boost D) Class A and Class B",
+    "Which tranche absorbs losses first? A) Senior B) Both equally, pro rata C) Junior D) Neither, a Mulle insurance fund covers losses",
+    "What does the Senior tranche earn? A) The same yield as Junior B) A target APR; returns above that go to Junior C) A fixed return guaranteed by Mulle D) All yield above a target APR",
+    "Which asset do you deposit into a Mulle vault? A) KRW B) ETH C) USDT D) USDC",
+    "How are regular deposits and redemptions processed? A) Instantly at the live price B) By the Mulle team, manually C) You submit a request, then claim after settlement D) Locked until maturity",
+  ],
+  [
+    "What does Instant Swap do? A) Moves shares between tranches B) Swaps USDC and vault shares at the last settled price, for a small fee C) Bridges USDC to another chain D) Swaps at live price, no fee",
+    "Who holds user funds? A) A Mulle team multisig wallet B) A partner exchange C) Non-custodial smart contracts D) A Mulle-operated custodian",
+    "What do you receive when you deposit into the Senior vault? A) Mulle governance tokens B) Senior vault shares, valued at each settlement C) A fixed-rate bond NFT D) USDC receipts, always 1:1",
+    "In which currency do Mulle returns accrue? A) KRW B) ETH C) USD, regardless of the underlying asset's currency D) The underlying asset's native currency",
+    "Where does a Mulle vault's yield come from? A) Mulle token emissions B) A single government bond C) Trading fees from a Mulle exchange D) Multiple vetted yield sources, each plugged in as an adapter",
+  ],
+];
+
+/** 1인 100 NPT = 예치 35 + 출금 요청 25 + 퀴즈 10 × 2 + 소개 글 20 */
+export const mulle: PartnerConfig = {
+  slug: "mulle",
+  name: "Mulle",
+  xHandle: "MulleProtocol",
+  site: MULLE.site,
+  brand: {
+    title: "Mulle × NARU",
+    about: "Ads that pay out of escrow only for verified results",
+    why: "Mulle and NARU run this joint mission together. Rewards are deposited up front and every payout is recorded on GIWA.",
+  },
+  quizzes: MULLE_QUIZZES,
+  drafts(w, hashes) {
+    const tx = {template: "onchain_tx" as const, slots: SLOTS, perPerson: 1, to: MULLE.seniorVault, since: w.opensAt, chain: GIWA, ...w};
+    return [
+      {
+        ...tx,
+        reward: 35,
+        event: MULLE.depositEvent,
+        title: "Deposit into the Mulle vault",
+        topic: "Deposit test USDC into the Senior vault of Central Asia Government Bonds on Mulle, then paste the tx hash. Instant Swap and deposits made before the campaign started don't count.",
+      },
+      {
+        ...tx,
+        reward: 25,
+        event: MULLE.redeemEvent,
+        title: "Request a redeem on Mulle",
+        topic: "After your deposit settles, claim your Senior shares on Mulle and request a redeem with the same wallet. Paste the redeem request tx hash. Instant Swap doesn't count.",
+      },
+      quiz(w, {reward: 10, questions: MULLE_QUIZZES[0], hash: hashes[0], title: "Mulle quiz 1"}),
+      quiz(w, {reward: 10, questions: MULLE_QUIZZES[1], hash: hashes[1], title: "Mulle quiz 2"}),
+      tweet(w, {tags: ["@narupay_com", "@MulleProtocol"], proof: ["mulle.io/"], reward: 20, title: "Post about Mulle x NARU", texts: [
+        "Trying Mulle on GIWA testnet. Deposited test USDC and got Senior vault shares after settlement 👇",
+        "Senior or Junior? I went Senior on Mulle, paid first and lower risk. All on GIWA testnet 👇",
+        "Doing the Mulle x NARU missions on GIWA testnet. Deposit, redeem, claim NPT 👇",
+      ], topic: "Post about Mulle x NARU in your own words. Add a mulle.io link or a screenshot. Tag-only posts don't count."}),
+    ];
+  },
+};
+
+export const PARTNER_CONFIGS: Record<string, PartnerConfig> = {flizy, giwabets, mulle};
