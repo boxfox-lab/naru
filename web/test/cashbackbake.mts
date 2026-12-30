@@ -53,7 +53,7 @@ ok("참여 조건: 평판(X 연결) · X · 팔로워 10+", campaign.access === 
 ok("미션 12개의 순서", campaign.terms.map((t) => t.mission!.template).join() === "partner_connect,tweet,tweet,tweet,quiz,quiz,tweet,tweet,tweet,quiz,quiz,daily_checkin");
 ok("단가 · 건수 · 1인 상한", campaign.terms.map((t) => `${t.unitPrice}/${t.maxUnits}/${t.perPerson}`).join() === "100/300/1,200/300/1,20/300/1,20/300/1,10/300/1,10/300/1,30/300/1,20/300/1,20/300/1,10/300/1,10/300/1,5/4200/14");
 ok("예치 156,000 NPT · 1인 520", campaign.funded === 156_000 && campaign.terms.reduce((s, x) => s + x.unitPrice * x.perPerson, 0) === 520, String(campaign.funded));
-ok("체크인 상한 14 = 여는 날부터 닫는 날까지의 한국 날짜 수", daily.template === "daily_checkin" && (CLOSES + 1 - kstAt("2027-01-06")) / 86_400 === campaign.terms[11].perPerson);
+ok("체크인은 하루 300명까지라 마지막 날까지 남고, 1인 상한 14 = 여는 날부터 닫는 날까지의 한국 날짜 수", daily.template === "daily_checkin" && daily.params.dailyCap === 300 && (CLOSES + 1 - kstAt("2027-01-06")) / 86_400 === campaign.terms[11].perPerson);
 ok("2027-01-06 10:00:00 ~ 01-19 23:59:59 KST", OPENS === Date.parse("2027-01-06T10:00:00+09:00") / 1000 && CLOSES === Date.parse("2027-01-19T23:59:59+09:00") / 1000);
 ok("모든 항목이 같은 기간에 열리고 닫힌다", missions.every((m) => m.params.opensAt === OPENS && m.params.closesAt === CLOSES));
 ok(

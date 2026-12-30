@@ -37,7 +37,7 @@ export const PARTNERS: readonly PartnerSpec[] = [
   {key: "giwabets", name: "GiwaBets", logo: "/partners/giwabets.png", campaign: 1_000_031, seats: 1_000},
   {key: "mulle", name: "Mulle", logo: "/partners/mulle.png", campaign: 1_000_032},
   /* 예치 전에는 로고도 보이지 않는다 */
-  ...(CASHBACKBAKE_CAMPAIGN === undefined ? [] : [{key: "cashbackbake" as const, name: "Cashback Bake", logo: "/partners/cashbackbake.png", campaign: CASHBACKBAKE_CAMPAIGN} satisfies PartnerSpec]),
+  ...(CASHBACKBAKE_CAMPAIGN === undefined ? [] : [{key: "cashbackbake" as const, name: "Cashback Bake", logo: "/partners/cashbackbake.png", campaign: CASHBACKBAKE_CAMPAIGN, seats: 300} satisfies PartnerSpec]),
   {key: "flizy", name: "Flizy", logo: "/partners/flizy.png", campaign: 1_000_030},
   {key: "numen", name: "Numen Cash", logo: "/partners/numen.png", campaign: 1_000_029},
   {key: "vorda", name: "Vorda", logo: "/partners/vorda.png", campaign: 1_000_028},

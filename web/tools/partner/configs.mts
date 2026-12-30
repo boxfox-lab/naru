@@ -447,7 +447,7 @@ export const cashbackbake: PartnerConfig = {
       },
       quizTerm(2),
       quizTerm(3),
-      {template: "daily_checkin", reward: 5, slots: CASHBACKBAKE.slots * CASHBACKBAKE.days, days: CASHBACKBAKE.days, dailyCap: 0, ...w},
+      {template: "daily_checkin", reward: 5, slots: CASHBACKBAKE.slots * CASHBACKBAKE.days, days: CASHBACKBAKE.days, dailyCap: CASHBACKBAKE.slots, ...w},
     ];
   },
 };

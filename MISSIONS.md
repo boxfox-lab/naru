@@ -229,7 +229,7 @@ Cashback Bake(cashback.bake-now.com, X `@bitbake_cash`)는 AI 안에서 캐시�
 | 7 | AI 에게 물어볼 질문 | `tweet` · 태그 둘 다 · 표시 문장 · `xOnchain` | 20 | 300 |
 | 8 | 쇼핑 절약 팁 | `tweet` · 태그 둘 다 · 표시 문장 · `xOnchain` | 20 | 300 |
 | 9 · 10 | 퀴즈 3 · 4 (4문항씩) | `quiz` | 10 · 10 | 300 · 300 |
-| 11 | 매일 체크인 | `daily_checkin` · 한국 시간 하루 한 번 · 14일 | 5 | 4,200 |
+| 11 | 매일 체크인 | `daily_checkin` · 한국 시간 하루 한 번 · 14일 · 하루 300명까지(`dailyCap`) | 5 | 4,200 |
 
 - 예산 156,000 NPT · 1인 최대 520 · 광고주 = 프로젝트 지갑 · 참여 조건은 Flizy 와 같다(평판 · X · 팔로워 10+). 건수는 항목마다 센다
 - **연결 판정:** `POST /api/mission/connect` 가 세션 지갑으로 파트너 서버에 묻는다(`lib/server/partnerConnect.ts`). 분명한 답만 확정이고, 키 없음 · 오류 · 시간 초과는 `connect_unreadable`(지급 안 함 · 잠시 뒤)
