@@ -103,7 +103,7 @@ const MULLE_GUIDES: Readonly<Record<number, PartnerMissionGuide>> = {
  * Cashback Bake × NARU 캠페인 번호. 예치 전에는 비워 둔다 — 예치한 뒤 이 한 줄만 채우면 페이지 · 카드 · 예치 도구가 같이 바뀐다.
  * 비어 있는 동안은 파트너 페이지도 메인 로고도 없다(slug 는 예약해 둔다)
  */
-export const CASHBACKBAKE_CAMPAIGN: number | undefined = undefined;
+export const CASHBACKBAKE_CAMPAIGN: number | undefined = 1_000_033;
 
 /** Cashback Bake — 항목 0 AI 에 연결 · 1 인증샷 · 2 소개 글 · 3 가게 고르기 글 · 4 · 5 퀴즈 · 6 연결 화면 · 7 질문 글 · 8 절약 팁 글 · 9 · 10 퀴즈 · 11 매일 체크인 (tools/partner/configs.mts `cashbackbake`) */
 const CASHBACKBAKE_SITE = "https://cashback.bake-now.com/en";
