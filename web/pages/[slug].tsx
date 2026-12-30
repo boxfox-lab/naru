@@ -8,7 +8,7 @@ import {Footer} from "@/components/landing/Page";
 import {cx} from "@/components/ui";
 import {Glyph, MissionIcon} from "@/components/project/MissionIcon";
 import {MissionModal, splitAmount, type Viewer} from "@/components/project/MissionModal";
-import {daysUntil, earnedUnits, isSettled, kstClosesLabel, missionKey, missionRefs, missionState, visibleMissionCampaigns, orderForVisitor, seasonLabel, type MissionRef, type MissionState} from "@/components/project/missionState";
+import {daysUntil, earnedUnits, isSettled, kstClosesLabel, kstDateLabel, missionKey, missionRefs, missionState, nextOpening, visibleMissionCampaigns, orderForVisitor, seasonLabel, type MissionRef, type MissionState} from "@/components/project/missionState";
 import {AccountCard, LoginButton, LoginCard, RankCard, type ClaimDone} from "@/components/project/ProjectSide";
 import {EarningsSheet} from "@/components/project/EarningsSheet";
 import {EditableHead, EditBar, useProjectEditor} from "@/components/project/ProjectEditor";
@@ -276,6 +276,8 @@ function ProjectBody({
   /* 미션이 전부 공개 전인 캠페인은 세우지 않는다 — 카드 없는 빈 섹션이 된다 (`visibleMissionCampaigns`) */
   const missionCampaigns = visibleMissionCampaigns(open);
   const legacy = open.filter((c) => !c.terms.some((x) => x.mission));
+  /* 시작 전 파트너 페이지는 여는 날짜를 알린다 — 소개 글을 보고 미리 온 사람이 다시 올 수 있게 */
+  const opening = missionCampaigns.length === 0 && partnerPage(slug) ? nextOpening(open) : null;
   const openKey = typeof router.query.m === "string" ? router.query.m : null;
   const current = refs.find((r) => missionKey(r) === openKey) ?? null;
 
@@ -369,7 +371,14 @@ function ProjectBody({
               {earningsLink}
             </div>
 
-            {missionCampaigns.length === 0 && legacy.length === 0 ? <p className="mt-8 text-[14px] text-muted">{P.openEmpty}</p> : null}
+            {opening ? (
+              <section className="a-card mt-8 px-5 py-6 sm:px-6">
+                <h2 className="tnum text-[20px] leading-snug font-bold text-fg sm:text-[22px]">{P.opensOn(kstDateLabel(opening.opensAt, locale, true))}</h2>
+                <p className="tnum mt-2 text-[14px] text-muted">{opening.closesAt === null ? P.opensKst : P.opensUntil(kstDateLabel(opening.closesAt, locale))}</p>
+              </section>
+            ) : missionCampaigns.length === 0 && legacy.length === 0 ? (
+              <p className="mt-8 text-[14px] text-muted">{P.openEmpty}</p>
+            ) : null}
             {missionCampaigns.map((c) => (
               <MissionSection
                 key={c.id}

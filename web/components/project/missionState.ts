@@ -1,5 +1,5 @@
 import {isRetiredTerm} from "@/lib/chain";
-import {dailyKey, missionPhase, referralGroup, roomLeft} from "@/lib/core/mission";
+import {dailyKey, missionPhase, missionWindow, referralGroup, roomLeft} from "@/lib/core/mission";
 import type {Campaign, Term} from "@/lib/core/types";
 import type {MissionStatusResponse} from "@/remotes";
 
@@ -56,6 +56,36 @@ export function missionRefs(c: Campaign, now = Date.now()): MissionRef[] {
  */
 export function visibleMissionCampaigns(open: Campaign[], now = Date.now()): Campaign[] {
   return open.filter((c) => c.terms.some((t) => t.mission) && missionRefs(c, now).length > 0);
+}
+
+/**
+ * 아직 열린 미션이 없는 파트너 페이지에 보여 줄 다음 공개 시각과 그 캠페인의 마감(초).
+ * 날짜만 준다 — 공개 전 미션의 이름과 내용은 계속 숨긴다. 앞으로 열릴 것이 없으면 null
+ */
+export function nextOpening(open: Campaign[], now = Date.now()): {opensAt: number; closesAt: number | null} | null {
+  let next: {opensAt: number; closesAt: number | null} | null = null;
+  for (const c of open) {
+    const windows = c.terms.flatMap((t, termId) =>
+      t.mission && missionPhase(t.mission, now / 1000) === "scheduled" && !(c.onchainId !== undefined && isRetiredTerm(c.onchainId, termId, now / 1000)) ? [missionWindow(t.mission)] : [],
+    );
+    const opens = windows.flatMap((w) => (w.opensAt !== null ? [w.opensAt] : []));
+    if (opens.length === 0) continue;
+    const opensAt = Math.min(...opens);
+    if (next && next.opensAt <= opensAt) continue;
+    const closes = windows.map((w) => w.closesAt);
+    next = {opensAt, closesAt: closes.some((v) => v === null) ? null : Math.max(...(closes as number[]))};
+  }
+  return next;
+}
+
+/** 공개 · 마감 날짜 (한국 시간) — `1월 6일(수) 10시` · `Wed, Jan 6, 10:00`. 시각은 `withTime` 일 때만 */
+export function kstDateLabel(sec: number, locale: string, withTime = false): string {
+  const d = new Date(sec * 1000 + 9 * 3_600_000);
+  const [month, day, week, h, m] = [d.getUTCMonth(), d.getUTCDate(), d.getUTCDay(), d.getUTCHours(), d.getUTCMinutes()];
+  if (locale === "ko") return `${month + 1}월 ${day}일(${"일월화수목금토"[week]})${withTime ? ` ${h}시${m ? ` ${m}분` : ""}` : ""}`;
+  const names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return `${names[week]}, ${months[month]} ${day}${withTime ? `, ${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}` : ""}`;
 }
 
 export const missionKey = (r: {campaign: Campaign; termId: number}) => `${r.campaign.onchainId}-${r.termId}`;

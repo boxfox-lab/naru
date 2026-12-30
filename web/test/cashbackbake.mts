@@ -261,6 +261,16 @@ ok("연결 안내: NARU 에 연결한 지갑 · PC · 구글 · 이메일 · 휴
 const copy = JSON.stringify([page, lead, chain, chain.map((s) => chainText(s, "ko")), variants]).replaceAll("bitbake_cash", "");
 ok("옛 계정 · 현금 · 상금 · earn · 네트워크 전환을 쓰지 않는다", !/bitbake_kr|현금|상금|네트워크|switch network|\bearn|\bcash\b|prize/i.test(copy));
 
+/* ─── 시작 전 페이지의 여는 날짜 ─── */
+const {kstDateLabel, nextOpening} = await import("../components/project/missionState.js");
+const shell = (id: number, windows: ({opensAt?: number; closesAt?: number} | null)[]) => ({onchainId: id, terms: windows.map((w) => (w ? {mission: {template: "quiz", params: w, rules: []}} : {}))}) as any;
+const ours = shell(1_000_099, [{opensAt: OPENS, closesAt: CLOSES}, {opensAt: OPENS, closesAt: CLOSES}]);
+const later = shell(1_000_098, [{opensAt: OPENS + 86_400, closesAt: CLOSES}]);
+ok("여는 날짜: 시작 전에는 가장 이른 시각과 마감", JSON.stringify(nextOpening([later, ours], (OPENS - 1) * 1000)) === JSON.stringify({opensAt: OPENS, closesAt: CLOSES}));
+ok("여는 날짜: 열린 순간부터, 닫힌 뒤, 기간 없는 미션, 빈 목록에는 없다", nextOpening([ours], OPENS * 1000) === null && nextOpening([ours], (CLOSES + 1) * 1000) === null && nextOpening([shell(1_000_097, [{}, null])], OPENS * 1000) === null && nextOpening([]) === null);
+ok("여는 날짜: 마감 없는 미션이 섞이면 마감을 말하지 않는다", nextOpening([shell(1_000_096, [{opensAt: OPENS, closesAt: CLOSES}, {opensAt: OPENS}])], 0)?.closesAt === null);
+ok("날짜 표기: 한국 시간 · 한국어와 영어", kstDateLabel(OPENS, "ko", true) === "1월 6일(수) 10시" && kstDateLabel(OPENS, "en", true) === "Wed, Jan 6, 10:00" && kstDateLabel(CLOSES, "ko") === "1월 19일(화)" && kstDateLabel(CLOSES, "en") === "Tue, Jan 19" && kstDateLabel(OPENS + 1800, "ko", true) === "1월 6일(수) 10시 30분");
+
 if (fail) {
   console.log(`\n✗ ${fail}건 실패`);
   process.exit(1);
