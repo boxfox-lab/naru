@@ -1,5 +1,5 @@
 /**
- * 파트너 공동 미션 설정 — Flizy(#1000030) · GiwaBets(#1000031) · Mulle(#1000032) · CashbackBake(예치 전). 새 파트너는 아래 `PARTNER_CONFIGS` 에 설정을 더한 뒤 쓴다.
+ * 파트너 공동 미션 설정 — Flizy(#1000030) · GiwaBets(#1000031) · Mulle(#1000032) · Cashback Bake(예치 전). 새 파트너는 아래 `PARTNER_CONFIGS` 에 설정을 더한 뒤 쓴다.
  * 선례: `tools/vorda/campaign.mts` · `tools/numen/campaign.mts`. 예치는 `tools/newPartnerMission.mts`.
  *
  * 규모는 참여자 1,000명 · 100,000 NPT · 1인 100 NPT — 미션마다 1,000건, 1인이 다 하면 100 NPT.
@@ -285,8 +285,8 @@ export const mulle: PartnerConfig = {
 };
 
 /**
- * CashbackBake(cashback.bake-now.com, X `@bitbake_cash`) — AI(Claude · ChatGPT) 안에서 캐시백 링크를 찾아 주는 서비스. NARU 와 같은 팀이 만든다.
- * - 항목 0 은 CashbackBake 서버가 이 지갑의 연결을 확인하면 준다(`partner_connect`). 구글 · 이메일 · 휴대폰으로 가입하면 지갑 주소가 없어 확인되지 않는다.
+ * Cashback Bake(cashback.bake-now.com, X `@bitbake_cash`) — AI(Claude · ChatGPT) 안에서 캐시백 링크를 찾아 주는 서비스. NARU 와 같은 팀이 만든다.
+ * - 항목 0 은 Cashback Bake 서버가 이 지갑의 연결을 확인하면 준다(`partner_connect`). 구글 · 이메일 · 휴대폰으로 가입하면 지갑 주소가 없어 확인되지 않는다.
  *   AI 가 연결 뒤 한 번이라도 서비스를 불러야 연결로 센다(승인 직후에는 아직 아니다)
  * - 항목 1 은 사진이 꼭 있어야 하고(`has_photo`), 글이 보상 표시 문장으로 시작해야 한다
  * - 캐시백 링크를 만들거나 물건을 사는 데에는 보상이 없다
@@ -299,16 +299,16 @@ export const CASHBACKBAKE = {
   slots: 300,
   /** 판정하는 부분 — 문장 전체가 아니라 앞부분만 본다. 뒤를 고쳐 써도 표시는 남는다 */
   adLine: "Ad: I receive NARU Points (NPT)",
-  adSentence: "Ad: I receive NARU Points (NPT) for this post (CashbackBake x NARU mission)",
+  adSentence: "Ad: I receive NARU Points (NPT) for this post (Cashback Bake x NARU mission)",
   /** 소개 글 · 가게 고르기 글의 첫 문장. 셋이 서로 달라서 고치지 않은 글 하나로는 두 미션을 받을 수 없다 */
-  introLine: "Ad: I get NPT for sharing CashbackBake",
+  introLine: "Ad: I get NPT for sharing Cashback Bake",
   storeLine: "Ad: I get NPT for naming a store",
 };
 
 /** 퀴즈 두 묶음 — 답은 전부 cashback.bake-now.com/en 에 있다. 정답 글자는 저장소에 두지 않는다(예치 때 환경 변수로) */
 export const CASHBACKBAKE_QUIZZES: string[][] = [
   [
-    "캐시백베이크는 AI 안에서 무엇을 찾아 주나요? What does CashbackBake find inside your AI? A) 대출 상품 Loans B) 캐시백 링크 Cashback links C) 코인 매매 신호 Trading signals",
+    "캐시백베이크는 AI 안에서 무엇을 찾아 주나요? What does Cashback Bake find inside your AI? A) 대출 상품 Loans B) 캐시백 링크 Cashback links C) 코인 매매 신호 Trading signals",
     "캐시백베이크를 쓰려고 AI 에 추가하는 주소는? Which address do you add to your AI? A) mcp.bake-now.com B) pay.bake-now.com C) shop.bake-now.com",
     "캐시백 링크는 언제 달라고 하나요? When do you ask for a cashback link? A) 물건을 받은 뒤 After delivery B) 환불할 때 When you get a refund C) 사기 전에 Before you buy",
     "물건값은 누가 어디서 결제하나요? Who pays, and where? A) AI 가 대신 The AI pays for you B) 내가 가게 사이트에서 You, on the store's site C) NARU 가 대신 NARU pays for you",
@@ -317,7 +317,7 @@ export const CASHBACKBAKE_QUIZZES: string[][] = [
     "캐시백은 언제 들어오나요? When does the cashback land? A) 가게가 주문을 확정한 뒤 After the store confirms your order B) 링크를 누른 즉시 When you tap the link C) 매일 자정 Every midnight",
     "취소하거나 반품한 주문은? What about cancelled or returned orders? A) 두 배로 받음 You get double B) 그대로 받음 Nothing changes C) 캐시백 없음 No cashback",
     "캐시백을 받으려면 어떻게 결제하나요? How do you pay so it counts? A) 아무 링크나 Through any link B) AI 가 준 링크로 Through the link your AI gives you C) 코인으로만 Only with crypto",
-    "캐시백베이크는 누가 만드나요? Who makes CashbackBake? A) Bake 를 만든 팀 The team behind Bake B) Claude C) ChatGPT",
+    "캐시백베이크는 누가 만드나요? Who makes Cashback Bake? A) Bake 를 만든 팀 The team behind Bake B) Claude C) ChatGPT",
   ],
 ];
 
@@ -326,13 +326,13 @@ export const cashbackbake: PartnerConfig = {
   slug: "cashbackbake",
   window: {opensKst: "2027-01-06T10:00", closesKst: "2027-01-19"},
   campaignId: CASHBACKBAKE_CAMPAIGN,
-  name: "CashbackBake",
+  name: "Cashback Bake",
   xHandle: "bitbake_cash",
   site: CASHBACKBAKE.site,
   brand: {
-    title: "CashbackBake × NARU",
+    title: "Cashback Bake × NARU",
     about: "Ads that pay out of escrow only for verified results",
-    why: "CashbackBake and NARU are built by the same team. Rewards are deposited up front and every payout is recorded on GIWA.",
+    why: "Cashback Bake and NARU are built by the same team. Rewards are deposited up front and every payout is recorded on GIWA.",
   },
   quizzes: CASHBACKBAKE_QUIZZES,
   drafts(w, hashes) {
@@ -359,12 +359,12 @@ export const cashbackbake: PartnerConfig = {
         photo: true,
         xOnchain: true,
         texts: [
-          "Connected CashbackBake to my AI and asked for a cashback link. Here's what it showed me 👇",
-          "I asked my AI where I could get cashback, using CashbackBake. My screenshot 👇",
-          "Trying CashbackBake inside the AI I already use. My screenshot 👇",
+          "Connected Cashback Bake to my AI and asked for a cashback link. Here's what it showed me 👇",
+          "I asked my AI where I could get cashback, using Cashback Bake. My screenshot 👇",
+          "Trying Cashback Bake inside the AI I already use. My screenshot 👇",
         ].map((body) => `${CASHBACKBAKE.adSentence}\n${body}`),
         title: "Post your screenshot on X",
-        topic: "Attach a screenshot of your Claude or ChatGPT chat using CashbackBake, and tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. Hide personal details. No purchase needed.",
+        topic: "Attach a screenshot of your Claude or ChatGPT chat using Cashback Bake, and tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. Hide personal details. No purchase needed.",
         ...w,
       },
       {
@@ -372,12 +372,12 @@ export const cashbackbake: PartnerConfig = {
         code: CASHBACKBAKE.introLine,
         proof: ["cashback.bake-now.com/"],
         texts: [
-          "Before you buy, ask your AI for a cashback link. CashbackBake finds it.",
+          "Before you buy, ask your AI for a cashback link. Cashback Bake finds it.",
           "Add one URL to Claude or ChatGPT, and your AI can find cashback links.",
-          "Your AI can look for cashback before you check out. That's CashbackBake.",
+          "Your AI can look for cashback before you check out. That's Cashback Bake.",
         ].map((body) => `${CASHBACKBAKE.introLine}\n${body} cashback.bake-now.com/en`),
-        title: "Introduce CashbackBake on X",
-        topic: "Say what CashbackBake does in your own words. Add the cashback.bake-now.com link or a screenshot. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top.",
+        title: "Introduce Cashback Bake on X",
+        topic: "Say what Cashback Bake does in your own words. Add the cashback.bake-now.com link or a screenshot. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top.",
       },
       {
         ...post,
@@ -390,7 +390,7 @@ export const cashbackbake: PartnerConfig = {
         title: "Name your cashback store",
         topic: "Post one store where you'd want cashback. Swap the store in the draft for yours. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. No purchase needed.",
       },
-      ...CASHBACKBAKE_QUIZZES.map((questions, i) => ({...quiz(w, {reward: 10, questions, hash: hashes[i], title: `CashbackBake quiz ${i + 1}`}), slots: CASHBACKBAKE.slots})),
+      ...CASHBACKBAKE_QUIZZES.map((questions, i) => ({...quiz(w, {reward: 10, questions, hash: hashes[i], title: `Cashback Bake quiz ${i + 1}`}), slots: CASHBACKBAKE.slots})),
     ];
   },
 };

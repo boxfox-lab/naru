@@ -214,9 +214,9 @@ Mulle(mulle.io, X `@MulleProtocol`)는 실물자산 수익을 시니어 · 주�
 - Instant Swap 은 다른 컨트랙트라 인정하지 않는다. Mulle 문서에는 테스트넷 컨트랙트가 다시 배포될 수 있다고 적혀 있다 — 주소가 바뀌면 항목을 새로 만들어야 한다
 - 퀴즈 답은 이 저장소에 없다(예치 때 `QUIZ_MULLE_1` · `QUIZ_MULLE_2` 환경 변수로 잠근다)
 
-**CashbackBake × NARU** — 2027-01-06 10:00 ~ 01-19 23:59:59 KST · 예치 전. 페이지 `narupay.com/cashbackbake`.
+**Cashback Bake × NARU** — 2027-01-06 10:00 ~ 01-19 23:59:59 KST · 예치 전. 페이지 `narupay.com/cashbackbake`.
 도구 `tools/newPartnerMission.mts`(`PARTNER=cashbackbake`) · 설정 `tools/partner/configs.mts` · 시험 `test/cashbackbake.mts`.
-CashbackBake(cashback.bake-now.com, X `@bitbake_cash`)는 AI 안에서 캐시백 링크를 찾아 주는 서비스다. NARU 와 같은 팀이 만들고, 화면에도 그렇게 적는다.
+Cashback Bake(cashback.bake-now.com, X `@bitbake_cash`)는 AI 안에서 캐시백 링크를 찾아 주는 서비스다. NARU 와 같은 팀이 만들고, 화면에도 그렇게 적는다.
 
 | # | 미션 | 판정 | NPT | 건수 |
 |---|---|---|---|---|

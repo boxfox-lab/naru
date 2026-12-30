@@ -57,7 +57,7 @@ export const home = {
         cta: "",
       },
       cashbackbake: {
-        title: "CashbackBake × NARU",
+        title: "Cashback Bake × NARU",
         desc: "AI 안에서 캐시백 링크를 찾아 주는 서비스. NARU 와 같은 팀이 만들어요. AI 에 연결하고, X 에 글을 올리고, 퀴즈를 풀면 NPT 를 받아요.",
         chips: ["AI 에 연결", "사용 인증샷", "소개 글", "퀴즈"],
         cta: "",

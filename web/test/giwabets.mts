@@ -120,7 +120,7 @@ console.log("6) 파트너 페이지 안내 · 링크 카드 · 메인 카드 인
   ok("항목 1 · 2(베팅) 는 giwabets.fun 으로 간다", missionGuide(1_000_031, 1)?.action?.href === "https://giwabets.fun" && missionGuide(1_000_031, 2)?.action?.href === "https://giwabets.fun");
   ok("없는 항목 · 다른 캠페인에는 안내가 없다", missionGuide(1_000_031, 3) === undefined && missionGuide(1_000_030, 0) === undefined);
   ok("링크 카드 설명은 NARU 가 보상을 낸다고 말한다", /NARU funds the NPT rewards/.test(partnerPage("giwabets")?.shareDescription ?? ""));
-  ok("링크 카드 설명을 덮는 곳은 NARU 가 보상을 낸다고 적은 GiwaBets · Mulle(번호를 넣은 뒤에는 CashbackBake) 뿐이다", PARTNER_PAGES.filter((p) => p.shareDescription !== undefined).map((p) => p.slug).filter((s) => s !== "cashbackbake").sort().join() === "giwabets,mulle" && /NARU funds the NPT rewards/.test(partnerPage("mulle")?.shareDescription ?? ""));
+  ok("링크 카드 설명을 덮는 곳은 NARU 가 보상을 낸다고 적은 GiwaBets · Mulle(번호를 넣은 뒤에는 Cashback Bake) 뿐이다", PARTNER_PAGES.filter((p) => p.shareDescription !== undefined).map((p) => p.slug).filter((s) => s !== "cashbackbake").sort().join() === "giwabets,mulle" && /NARU funds the NPT rewards/.test(partnerPage("mulle")?.shareDescription ?? ""));
   /* 메인 카드 인원 — 체인 메타는 가장 큰 항목의 건수(9,000)다. 여기서 쓰는 건 seats 와 항목 모양뿐이라 최소 모양으로 만든다 */
   const fake = (onchainId: number, seats: number) => ({...campaign, onchainId, seats, terms: campaign.terms.map((t) => ({...t, spent: 0}))});
   const cards = partnerCampaigns([fake(1_000_031, 9_000), fake(1_000_030, 1_000)] as any, OPENS + 60);

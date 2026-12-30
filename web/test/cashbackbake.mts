@@ -1,5 +1,5 @@
 /**
- * CashbackBake 공동 미션(`tools/partner/configs.mts` `cashbackbake`) — 예치 뒤에는 못 고치는 값, 파트너 연결 판정(`partner_connect`),
+ * Cashback Bake 공동 미션(`tools/partner/configs.mts` `cashbackbake`) — 예치 뒤에는 못 고치는 값, 파트너 연결 판정(`partner_connect`),
  * 사진 필수(`has_photo`), 보상 표시 문장을 본다.
  *
  * **네트워크를 타지 않는다.** 파트너 서버는 `fetch` 를 가로채 흉내 낸다.
@@ -261,4 +261,4 @@ if (fail) {
   console.log(`\n✗ ${fail}건 실패`);
   process.exit(1);
 }
-console.log("\n✓ CashbackBake 설정 전부 통과");
+console.log("\n✓ Cashback Bake 설정 전부 통과");

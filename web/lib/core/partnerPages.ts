@@ -100,15 +100,15 @@ const MULLE_GUIDES: Readonly<Record<number, PartnerMissionGuide>> = {
 };
 
 /**
- * CashbackBake × NARU 캠페인 번호. 예치 전에는 비워 둔다 — 예치한 뒤 이 한 줄만 채우면 페이지 · 카드 · 예치 도구가 같이 바뀐다.
+ * Cashback Bake × NARU 캠페인 번호. 예치 전에는 비워 둔다 — 예치한 뒤 이 한 줄만 채우면 페이지 · 카드 · 예치 도구가 같이 바뀐다.
  * 비어 있는 동안은 파트너 페이지도 메인 로고도 없다(slug 는 예약해 둔다)
  */
 export const CASHBACKBAKE_CAMPAIGN: number | undefined = undefined;
 
-/** CashbackBake — 항목 0 AI 에 연결 · 1 인증샷 · 2 소개 글 · 3 가게 고르기 글 · 4 · 5 퀴즈 (tools/partner/configs.mts `cashbackbake`) */
+/** Cashback Bake — 항목 0 AI 에 연결 · 1 인증샷 · 2 소개 글 · 3 가게 고르기 글 · 4 · 5 퀴즈 (tools/partner/configs.mts `cashbackbake`) */
 const CASHBACKBAKE_SITE = "https://cashback.bake-now.com/en";
 const CASHBACKBAKE_QUIZ_GUIDE: PartnerMissionGuide = {
-  lead: {ko: "답은 모두 캐시백베이크 사이트에 있어요.", en: "Every answer is on the CashbackBake site."},
+  lead: {ko: "답은 모두 캐시백베이크 사이트에 있어요.", en: "Every answer is on the Cashback Bake site."},
   action: {href: CASHBACKBAKE_SITE, label: {ko: "사이트 열기", en: "Open the site"}},
 };
 export const CASHBACKBAKE_GUIDES: Readonly<Record<number, PartnerMissionGuide>> = {
@@ -125,14 +125,14 @@ export const CASHBACKBAKE_GUIDES: Readonly<Record<number, PartnerMissionGuide>> 
 
 export const CASHBACKBAKE_PAGE: PartnerPageSpec = {
   slug: "cashbackbake",
-  name: "CashbackBake",
+  name: "Cashback Bake",
   about: {ko: "AI 안에서 캐시백 링크를 찾아 주는 서비스. NARU 와 같은 팀이 만들어요", en: "Cashback links inside the AI you already use. Built by the team behind NARU"},
   xHandle: "bitbake_cash",
   logo: "/partners/cashbackbake.png",
   site: CASHBACKBAKE_SITE,
   /* 2027-01-06 10:00 ~ 01-19 23:59:59 KST (tools/partner/configs.mts) */
   campaigns: CASHBACKBAKE_CAMPAIGN === undefined ? [] : [{id: CASHBACKBAKE_CAMPAIGN, guides: CASHBACKBAKE_GUIDES}],
-  shareDescription: "CashbackBake × NARU joint missions, from the same team. NARU funds the NPT rewards up front, and every payout is recorded on-chain.",
+  shareDescription: "Cashback Bake × NARU joint missions, from the same team. NARU funds the NPT rewards up front, and every payout is recorded on-chain.",
 };
 
 export const PARTNER_PAGES: readonly PartnerPageSpec[] = [
@@ -250,7 +250,7 @@ export const localText = (t: LocalText, locale: string) => (locale === "ko" ? t.
  */
 const both = (en: string, ko: string) => ({[en]: {ko, en}});
 const CHAIN_TEXT: Record<string, {ko: string; en: string}> = {
-  /* CashbackBake (tools/partner/configs.mts) — 원문이 바뀌면 여기도 같이. `test/cashbackbake.mts` 가 대조한다 */
+  /* Cashback Bake (tools/partner/configs.mts) — 원문이 바뀌면 여기도 같이. `test/cashbackbake.mts` 가 대조한다 */
   ...both("Connect your AI", "캐시백베이크를 내 AI 에 연결하기"),
   ...both(
     "Add mcp.bake-now.com to Claude or ChatGPT, sign in with the same wallet you use on NARU, then use it once. Google, email or phone sign-in doesn't count. No purchase needed.",
@@ -258,12 +258,12 @@ const CHAIN_TEXT: Record<string, {ko: string; en: string}> = {
   ),
   ...both("Post your screenshot on X", "캐시백베이크 사용 인증샷 올리기"),
   ...both(
-    "Attach a screenshot of your Claude or ChatGPT chat using CashbackBake, and tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. Hide personal details. No purchase needed.",
+    "Attach a screenshot of your Claude or ChatGPT chat using Cashback Bake, and tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. Hide personal details. No purchase needed.",
     "Claude 나 ChatGPT 에서 캐시백베이크를 쓴 대화 화면을 캡처해 붙이고, @bitbake_cash 와 @narupay_com 을 태그하세요. 맨 위의 Ad 문장은 지우지 마세요. 개인정보는 가리고 올리세요. 물건을 살 필요는 없어요.",
   ),
-  ...both("Introduce CashbackBake on X", "캐시백베이크 소개 글 올리기"),
+  ...both("Introduce Cashback Bake on X", "캐시백베이크 소개 글 올리기"),
   ...both(
-    "Say what CashbackBake does in your own words. Add the cashback.bake-now.com link or a screenshot. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top.",
+    "Say what Cashback Bake does in your own words. Add the cashback.bake-now.com link or a screenshot. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top.",
     "캐시백베이크가 하는 일을 내 말로 쓰고, cashback.bake-now.com 링크나 화면 캡처를 넣으세요. @bitbake_cash 와 @narupay_com 을 태그하고, 맨 위의 Ad 문장은 지우지 마세요.",
   ),
   ...both("Name your cashback store", "캐시백 받고 싶은 가게 말하기"),
@@ -271,8 +271,8 @@ const CHAIN_TEXT: Record<string, {ko: string; en: string}> = {
     "Post one store where you'd want cashback. Swap the store in the draft for yours. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. No purchase needed.",
     "캐시백을 받고 싶은 가게를 하나 골라 글로 올리세요. 초안에 적힌 가게를 내가 고른 곳으로 바꾸면 돼요. @bitbake_cash 와 @narupay_com 을 태그하고, 맨 위의 Ad 문장은 지우지 마세요. 물건을 살 필요는 없어요.",
   ),
-  ...both("CashbackBake quiz 1", "캐시백베이크 퀴즈 1"),
-  ...both("CashbackBake quiz 2", "캐시백베이크 퀴즈 2"),
+  ...both("Cashback Bake quiz 1", "캐시백베이크 퀴즈 1"),
+  ...both("Cashback Bake quiz 2", "캐시백베이크 퀴즈 2"),
   "NARU 시즌 1": {ko: "NARU 시즌 1", en: "NARU Season 1"},
   "Mergit 바운티": {ko: "Mergit 바운티", en: "Mergit bounty"},
   "NaruPay × HodlerStation 공동 미션": {ko: "NaruPay × HodlerStation 공동 미션", en: "NaruPay × HodlerStation joint missions"},

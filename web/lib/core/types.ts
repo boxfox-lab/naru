@@ -120,7 +120,7 @@ export type RuleCheckKind =
    */
   | "link_or_media"
   /**
-   * 글에 **사진**이 한 장 이상 붙어 있는가. 링크 · 영상만으로는 안 된다 — 써 본 화면을 보여 달라는 미션용이다 (CashbackBake 2027-01).
+   * 글에 **사진**이 한 장 이상 붙어 있는가. 링크 · 영상만으로는 안 된다 — 써 본 화면을 보여 달라는 미션용이다 (Cashback Bake 2027-01).
    * 사진 수는 관측해야 안다 — 초안 화면에선 `later`, 관측했는데 못 세면 탈락이다. 사진에 무엇이 찍혔는지는 보지 못한다
    */
   | "has_photo"
@@ -202,7 +202,7 @@ export type MissionTemplateId =
   | "delegated_account"
   /**
    * 파트너 서비스 연결 — 청구하는 순간 NARU 서버가 파트너 서버에 이 지갑이 연결한 적이 있는지 묻는다 (`lib/server/partnerConnect.ts`).
-   * 판정 근거가 파트너 말이라 공개 기록이 아니다. X 계정 하나에 한 번만 준다. 예: CashbackBake 를 AI 에 연결했다
+   * 판정 근거가 파트너 말이라 공개 기록이 아니다. X 계정 하나에 한 번만 준다. 예: Cashback Bake 를 AI 에 연결했다
    */
   | "partner_connect"
   /** 퀴즈 — 답을 서버 비밀로 해시해 미션에 고정한다. 답이 체인에 평문으로 실리지 않는다 */

@@ -49,7 +49,7 @@ export const home: typeof Ko = {
         cta: "",
       },
       cashbackbake: {
-        title: "CashbackBake × NARU",
+        title: "Cashback Bake × NARU",
         desc: "Cashback links inside the AI you already use, built by the team behind NARU. Receive NPT for connecting it, posting on X and solving quizzes.",
         chips: ["Connect to your AI", "Screenshot", "Post", "Quiz"],
         cta: "",

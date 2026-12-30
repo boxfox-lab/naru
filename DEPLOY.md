@@ -94,7 +94,7 @@ DISCORD_ID_SECRET=$NARU_DISCORD_ID_SECRET   # 32자 이상 · openssl rand -hex 
 
 다른 체인을 읽는 미션(tx · 보유)은 키 없는 공개 RPC 를 쓴다 (`web/lib/chain/evmChains.ts`). 설정할 것이 없다.
 
-### 파트너 연결 미션 (CashbackBake)
+### 파트너 연결 미션 (Cashback Bake)
 
 연결 미션(`partner_connect`)은 아래 둘이 다 있어야 지급한다. 없으면 "지금 연결 기록을 확인하지 못했어요" 로 답하고 지급하지 않는다.
 서버에서만 읽는 값이다 — `NEXT_PUBLIC_` 을 붙이지 않는다.

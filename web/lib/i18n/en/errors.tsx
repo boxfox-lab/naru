@@ -74,7 +74,7 @@ export const errors: typeof Ko = {
   hold_unreadable: "Couldn't read your balance right now. Try again shortly.",
   not_delegated: "This wallet isn't switched to the smart account this mission requires.",
   tx_not_delegated: "The wallet that emitted this tx isn't the smart account this mission requires.",
-  connect_not_found: "No connection yet. If you signed in with this wallet, use CashbackBake once in your AI, then check again.",
+  connect_not_found: "No connection yet. If you signed in with this wallet, use Cashback Bake once in your AI, then check again.",
   identity_pending: "Your X verification is still being recorded. Try again shortly. If this keeps happening, verify your X account again from My record.",
   identity_outdated: "Your X verification is an older record. Verify your X account again from My record with this same wallet.",
   connect_unreadable: "Couldn't check your connection right now. Try again shortly.",
