@@ -16,7 +16,7 @@ import {safeHttpUrl} from "@/lib/utils/url";
 import {
   claimFarcasterMission,
   claimDailyMission,
-  claimDelegatedMission,
+  claimConnectMission, claimDelegatedMission,
   claimHoldMission,
   claimQuizMission,
   claimTelegram,
@@ -417,6 +417,8 @@ function Body({mission: ref, viewer, state, next}: {mission: MissionRef; viewer:
       return <HoldBody mission={ref} viewer={viewer} />;
     case "delegated_account":
       return <DelegatedBody mission={ref} viewer={viewer} />;
+    case "partner_connect":
+      return <ConnectBody mission={ref} viewer={viewer} />;
     case "quiz":
       return <QuizBody id={id} termId={termId} mission={mission} viewer={viewer} />;
     case "farcaster":
@@ -607,7 +609,7 @@ function TxNoteSection({mission, guide}: {mission: Mission; guide?: PartnerMissi
   if (!note && closes === null && !guide) return null;
   return (
     <Section title={M.txNoteTitle}>
-      {note ? <p className="text-[15px] leading-relaxed text-fg">{note}</p> : null}
+      {note ? <p className="text-[15px] leading-relaxed text-fg">{chainText(note, locale)}</p> : null}
       {guide ? <GuideLines guide={guide} spaced={note !== null} footAction /> : null}
       {closes !== null ? (
         <p suppressHydrationWarning className="mt-1.5 text-[13px] text-muted">
@@ -743,7 +745,7 @@ function TweetBody({id, termId, mission, viewer}: {id: number; termId: number; m
             {rules.map((r) => (
               <li key={r.id} className="flex items-center gap-2.5 text-[14px] text-fg">
                 <CheckMark pass={failed ? !failed.includes(r.text) : null} />
-                {M.ruleLabel(r.check ?? "", {handles: r.params?.handles ?? [], code: String(mission.params.code ?? ""), links: r.params?.links}) ?? r.text}
+                {M.ruleLabel(r.check ?? "", {handles: r.params?.handles ?? [], code: String(mission.params.code ?? ""), links: r.params?.links, min: r.params?.min}) ?? r.text}
               </li>
             ))}
           </ul>
@@ -1231,6 +1233,34 @@ function DelegatedBody({mission: ref, viewer}: {mission: MissionRef; viewer: Vie
       <Foot>
         <button className={PRIMARY} disabled={busy} onClick={() => run(async () => void done(await claimDelegatedMission({campaignId: id, termId: ref.termId})))}>
           {busy ? A.checking : A.delegatedCheck}
+        </button>
+      </Foot>
+    </>
+  );
+}
+
+/** 파트너 연결 미션 — 버튼을 눌렀을 때만 서버가 파트너에 묻는다. 화면을 열 때는 묻지 않는다 */
+function ConnectBody({mission: ref, viewer}: {mission: MissionRef; viewer: Viewer}) {
+  const t = useT();
+  const A = t.project.act;
+  const M = t.project.modal;
+  const id = ref.campaign.onchainId!;
+  const me = viewer.status?.session?.address ?? null;
+  const {busy, run} = useBusy();
+  const {note, done} = useResult(id, ref.termId, viewer);
+  const guide = missionGuide(id, ref.termId);
+  return (
+    <>
+      <TxNoteSection mission={ref.term.mission!} guide={guide} />
+      <Section title={M.connectOnly}>
+        {/* 다른 지갑으로 로그인하면 확인되지 않는다 — 어느 지갑이어야 하는지 그대로 보여 준다 */}
+        <InfoRows rows={[[M.txLoggedIn, <span key="w" className="font-mono">{me ? `${me.slice(0, 6)}…${me.slice(-4)}` : "—"}</span>], [M.seenAt, M.seenAtConnect]]} />
+        <Note note={note} />
+      </Section>
+      <Foot>
+        <GuideAction guide={guide} />
+        <button className={PRIMARY} disabled={busy} onClick={() => run(async () => void done(await claimConnectMission({campaignId: id, termId: ref.termId})))}>
+          {busy ? A.checking : A.connectCheck}
         </button>
       </Foot>
     </>

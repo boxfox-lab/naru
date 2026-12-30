@@ -25,6 +25,8 @@ import {readSession, requireSession, type Session} from "@/lib/server/session";
 import {withLock} from "@/lib/server/locks";
 import {postProof, recordPostProof} from "@/lib/server/postProof";
 import {sources} from "@/lib/server/campaignCache";
+import {admitWallet} from "@/lib/server/walletGate";
+import {xAccountOf, xAccountWorkKey} from "@/lib/server/xAccount";
 
 /**
  * 게시물이 확인되면 온체인으로 지급한다.
@@ -282,6 +284,20 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (mission && !POST_TEMPLATES.includes(mission.template)) {
     return res.status(200).json({status: "wrong_template", code: "wrong_template"});
   }
+  /*
+   * 체인에 묶인 X 계정만 받는 미션(`params.xOnchain`) — 신원 발급이 끝난 뒤에 준다. 이 값이 없는 미션은 지금까지처럼 간다
+   */
+  let accountKey: string | undefined;
+  if (mission?.params.xOnchain === true) {
+    /* 참여 입구와 같은 문을 지난다 (`walletGate.ts`) */
+    const gate = await admitWallet(req, recipient);
+    if (!gate.ok) return res.status(200).json({status: "rejected", code: gate.code});
+    /* 고치기 전 판의 주소다 — 표시 문장 · 사진을 지운 뒤 옛 주소로 받지 못하게. 지금 판의 주소를 내면 된다 */
+    if (seen.observation.superseded) return res.status(200).json({status: "rejected", code: "post_edited"});
+    const x = await xAccountOf(recipient as Address, {linked: session.xHandle, lookup});
+    if (!x.ok) return res.status(200).json({status: x.code === "no_account_link" ? x.code : "identity_unreadable", code: x.code});
+    accountKey = xAccountWorkKey(termId, x.account);
+  }
   if (mission) {
     /* 공개 기간 — 주간 미션은 그 주에만. 글도 그 주에 쓴 것이어야 한다 (지난주 글을 이번 주 미션에 내지 못하게) */
     const win = windowUnpayable(mission, Date.now() / 1000);
@@ -308,7 +324,12 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
     replyTo: seen.observation.replyTo,
     quoted: seen.observation.quoted,
     media: seen.observation.media,
+    photos: seen.observation.photos,
   };
+  /* 사진 수를 못 읽은 것은 사진이 없는 것이 아니다 — 미달로 돌려보내지 않는다 */
+  if (post.photos === undefined && missionMeta?.terms[judgeTerm]?.mission?.rules.some((r) => r.check === "has_photo")) {
+    return res.status(200).json({status: "unavailable", reason: "photo count unknown"});
+  }
   /* 작성자 기준 인용 · 답글 — 대상 글을 한 번 더 관측해 작성자 · 시각을 붙인다. 기간은 판정하는 미션의 것 */
   const judged = mission ? missionMeta?.terms[judgeTerm]?.mission : undefined;
   if (judged) {
@@ -526,8 +547,8 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
       },
       sourceHash: q.sourceHash,
       conditionHash: mission ? missionHash(mission) : undefined,
-      /* v2: 같은 글은 캠페인 안에서 한 번 — 트윗과 게시 유지는 접두사로 갈린다 */
-      workKey: postWorkKey(campaignId, mission?.template, seen.observation.postId),
+      /* v2: 같은 글은 캠페인 안에서 한 번 — 트윗과 게시 유지는 접두사로 갈린다. `xOnchain` 미션은 X 계정마다 한 번 */
+      workKey: accountKey ?? postWorkKey(campaignId, mission?.template, seen.observation.postId),
     });
     /*
      * 트윗 미션이 지급되면 그 글로 초대를 센다. 응답을 기다리게 하지 않는다 — 초대자 지급이

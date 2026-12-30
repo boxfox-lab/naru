@@ -16,6 +16,7 @@ import {withLock} from "@/lib/server/locks";
 import {termUnpayable} from "@/lib/server/missions";
 import {postProof, recordPostProof} from "@/lib/server/postProof";
 import {requireSession} from "@/lib/server/session";
+import {xAccountWorkKey} from "@/lib/server/xAccount";
 
 /**
  * 관측 장애 중에 마감된 트윗 미션의 늦은 지급 — `POST /api/mission/late-post` {campaignId, termId, url, dry?}.
@@ -99,7 +100,7 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
   if (identity.authorId !== post.authorId) return res.status(200).json({status: "author_mismatch", author: post.authorHandle});
 
   /* 규칙 판정은 `payout.ts` 와 같다 — 인용 · 답글 대상은 한 번 더 관측해 붙이고, `fail` 만 떨어뜨린다 */
-  const context: PostContext = {platform: post.platform, replyTo: post.replyTo, quoted: post.quoted, media: post.media};
+  const context: PostContext = {platform: post.platform, replyTo: post.replyTo, quoted: post.quoted, media: post.media, photos: post.photos};
   const eng = await resolveEngage(mission.rules, {quoted: post.quoted, replyTo: post.replyTo});
   if (eng.status === "unavailable") return res.status(200).json({status: "unavailable", code: "engage_unverifiable"});
   if (eng.status === "ok") {
@@ -141,7 +142,7 @@ async function handle(req: NextApiRequest, res: NextApiResponse) {
       noAutoJoin: true,
       conditionHash: missionHash(mission),
       /* 원래 입구와 같은 열쇠 — 같은 글은 어느 쪽으로든 한 번만 적립된다 */
-      workKey: postWorkKey(campaignId, mission.template, post.postId),
+      workKey: mission.params.xOnchain === true ? xAccountWorkKey(termId, identity.authorId) : postWorkKey(campaignId, mission.template, post.postId),
     });
     await recordPostProof(postProof({campaignId, termId, wallet: recipient, handle: post.authorHandle, postId: post.postId}));
     return res.status(200).json({status: "paid", ...summary, ...result});

@@ -81,6 +81,8 @@ export interface Observation {
   quoted?: string | null;
   /** 글에 붙은 사진 · 영상 수 (X 만 안다). 못 아는 매체는 undefined — `link_or_media` 규칙이 본다 */
   media?: number;
+  /** 그중 사진 수 (X 만 안다) — `has_photo` 규칙이 본다. 영상 · GIF 는 세지 않는다 */
+  photos?: number;
   metrics: {like?: number; reply?: number; share?: number; view?: number};
   /**
    * 관측 근거의 해시. 제3자가 같은 주소를 다시 쳐서 대조하는 기준점이다.

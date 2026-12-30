@@ -40,6 +40,9 @@ export function emptyDraft(template: MissionTemplateId, source = 0): MissionDraf
     case "delegated_account":
       /* 새 캠페인 화면의 선택지에는 없다 — 위임 컨트랙트 주소를 받는 칸이 없어 예치 도구(`tools/`)로만 만든다 */
       return {template, reward: 300, slots: 100, chain: DEFAULT_MISSION_CHAIN, delegates: []};
+    case "partner_connect":
+      /* 이것도 예치 도구로만 만든다 — 물어볼 파트너 서버가 정해져 있다 */
+      return {template, reward: 100, slots: 100, partner: "cashbackbake"};
     case "quiz":
       return {template, reward: 100, slots: 100, questions: [""]};
     case "farcaster":

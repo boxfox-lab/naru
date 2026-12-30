@@ -1,4 +1,4 @@
-import {delegatesOk, missionAccessProblem, missionProblem, missionTermsProblem, STREAK_DAYS, TITLE_MAX, TOPIC_MAX} from "./mission";
+import {delegatesOk, missionAccessProblem, missionProblem, missionTermsProblem, STREAK_DAYS, TITLE_MAX, TOPIC_MAX, isAdLine, type ConnectPartner} from "./mission";
 import {PAY_TOKENS} from "./tokens";
 
 const RESERVED_SYMBOLS = new Set(PAY_TOKENS.map((t) => t.symbol.toUpperCase()));
@@ -46,6 +46,10 @@ export type MissionDraftBody =
        * 태그만 단 글 말고 실제로 한 것을 보여 달라는 미션용 (Vorda 12/1)
        */
       proof?: string[];
+      /** 사진을 꼭 붙여야 한다(`has_photo`) — 링크 · 영상만으로는 안 된다 */
+      photo?: boolean;
+      /** X 계정이 체인에 묶인 뒤에만 준다(`params.xOnchain`) — 발급이 밀린 동안 쿠키로 통과시키지 않는다 */
+      xOnchain?: boolean;
       /** 이번 주 주제 — 모달에 보인다. 판정에 안 쓰고 번역하지 않는다 */
       topic?: string;
       /** 카드 이름 (`TITLE_MAX`) — X 글 미션이 둘 이상일 때 가른다. 판정에는 안 쓴다 */
@@ -109,6 +113,8 @@ export type MissionDraftBody =
   | {template: "hold"; reward: number; slots: number; chain: number; token: string; minRaw: string; label?: string}
   /** 참여자 지갑의 계정 코드가 `0xef0100` + `delegates` 중 하나(EIP-7702 위임)면 준다 — 1인 1회 */
   | {template: "delegated_account"; reward: number; slots: number; chain: number; delegates: string[]; label?: string; title?: string; topic?: string}
+  /** 파트너 서버가 이 지갑의 연결을 확인하면 준다 — 1인 1회. `partner` 는 `CONNECT_PARTNERS` 중 하나 */
+  | {template: "partner_connect"; reward: number; slots: number; partner: ConnectPartner; title?: string; topic?: string}
   /** `answerHash` 는 서버가 잠근 값 (`/api/mission/quiz-lock`). 답 자체는 저장하지 않는다 */
   | {template: "quiz"; reward: number; slots: number; questions: string[]; answerHash?: string; title?: string}
   /** 대상은 화면이 미리 풀어 둔다 (`/api/mission/fc-target`) — 사람이 적은 이름 · 주소는 `label` 로만 남는다 */
@@ -145,6 +151,10 @@ export interface RuleCopy {
   engage: (handle: string, kinds: Array<"quote" | "reply">) => string;
   /** `link_or_media` 규칙 문장. 없으면 영어 기본 문장 */
   proof?: (links: string[]) => string;
+  /** `has_photo` 규칙 문장. 없으면 영어 기본 문장 */
+  photo?: string;
+  /** 코드가 보상 표시 문장(`isAdLine`)일 때의 규칙 문장. 없으면 `code` */
+  adLine?: (line: string) => string;
 }
 
 /** 초안 길이만 잴 때 쓰는 빈 문장 — 규칙 문장은 초안에 안 들어간다 (`tweetDraft`) */
@@ -160,6 +170,7 @@ const KIND: Record<MissionDraft["template"], TermKind> = {
   manual: "post",
   hold: "post",
   delegated_account: "post",
+  partner_connect: "post",
   quiz: "post",
   farcaster: "post",
   discord_join: "post",
@@ -172,8 +183,8 @@ export function draftMission(d: MissionDraft, copy: RuleCopy): Mission {
   const extra: Mission["params"] = {};
   if (d.opensAt) extra.opensAt = d.opensAt;
   if (d.closesAt) extra.closesAt = d.closesAt;
-  if ((d.template === "tweet" || d.template === "onchain_tx" || d.template === "delegated_account") && d.topic?.trim()) extra.topic = d.topic.trim();
-  if ((d.template === "onchain_tx" || d.template === "tweet" || d.template === "quiz" || d.template === "delegated_account") && d.title?.trim()) extra.title = d.title.trim();
+  if ((d.template === "tweet" || d.template === "onchain_tx" || d.template === "delegated_account" || d.template === "partner_connect") && d.topic?.trim()) extra.topic = d.topic.trim();
+  if ((d.template === "onchain_tx" || d.template === "tweet" || d.template === "quiz" || d.template === "delegated_account" || d.template === "partner_connect") && d.title?.trim()) extra.title = d.title.trim();
   if (d.template === "tweet") {
     const texts = (d.texts ?? []).map((x) => x.trim()).filter(Boolean);
     if (texts.length > 0) extra.texts = texts;
@@ -193,7 +204,7 @@ function baseMission(d: MissionDraft, copy: RuleCopy): Mission {
         const min = Math.min(Math.max(1, d.minTags), handles.length);
         rules.push({id: "t1", kind: "must", text: copy.tags(handles, min), check: "mentions_any", params: {handles, min}});
       }
-      if (d.code.trim()) rules.push({id: "t2", kind: "must", text: copy.code(d.code.trim()), check: "code_in_head"});
+      if (d.code.trim()) rules.push({id: "t2", kind: "must", text: isAdLine(d.code.trim()) && copy.adLine ? copy.adLine(d.code.trim()) : copy.code(d.code.trim()), check: "code_in_head"});
       if (d.disclosure) rules.push({id: "t3", kind: "must", text: copy.disclosure, check: "ad_disclosure"});
       if (d.noPromise) rules.push({id: "t4", kind: "forbid", text: copy.noPromise, check: "no_return_promise"});
       const reply = xPostId(d.reply);
@@ -210,7 +221,8 @@ function baseMission(d: MissionDraft, copy: RuleCopy): Mission {
         const text = copy.proof?.(links) ?? `Include a link to ${links.map((l) => `${l}…`).join(" or ")}, or attach a screenshot`;
         rules.push({id: "t8", kind: "must", text, check: "link_or_media", params: {links}});
       }
-      return {template: "tweet", params: d.code.trim() ? {code: d.code.trim()} : {}, rules};
+      if (d.photo) rules.push({id: "t9", kind: "must", text: copy.photo ?? "Attach a photo", check: "has_photo"});
+      return {template: "tweet", params: {...(d.code.trim() ? {code: d.code.trim()} : {}), ...(d.xOnchain ? {xOnchain: true} : {})}, rules};
     }
     case "join":
       return {template: "join", params: {}, rules: []};
@@ -244,6 +256,8 @@ function baseMission(d: MissionDraft, copy: RuleCopy): Mission {
       };
     case "delegated_account":
       return {template: "delegated_account", params: {chain: d.chain, delegates: draftDelegates(d.delegates) ?? [], ...(d.label ? {label: d.label.slice(0, 60)} : {})}, rules: []};
+    case "partner_connect":
+      return {template: "partner_connect", params: {partner: d.partner}, rules: []};
     case "discord_join":
       return {template: "discord_join", params: d.url ? {guild: d.guild.trim(), url: d.url.trim()} : {guild: d.guild.trim()}, rules: []};
     case "farcaster":
@@ -288,7 +302,7 @@ export function draftToTerm(d: MissionDraft, index: number, copy: RuleCopy): Ter
     source: "",
     /* 우리 봇 · 프로젝트의 말이 근거인 것은 낮다. tx 는 누구나 체인에서 다시 확인한다 */
     trust:
-      d.template === "telegram_join" || d.template === "discord_join" || d.template === "manual" || d.template === "quiz" || d.template === "daily_checkin" || d.template === "daily_streak"
+      d.template === "telegram_join" || d.template === "discord_join" || d.template === "manual" || d.template === "quiz" || d.template === "partner_connect" || d.template === "daily_checkin" || d.template === "daily_streak"
         ? "low"
         : d.template === "join" || d.template === "onchain_tx" || d.template === "hold" || d.template === "delegated_account"
           ? "top"
@@ -423,8 +437,8 @@ export function draftProblem(d: MissionDraft): string | null {
   if (d.template === "discord_join" && !/^https:\/\/(discord\.gg|discord\.com\/invite)\/[A-Za-z0-9-]+$/.test(d.url?.trim() ?? "")) return "discord_url";
   if (d.template === "tweet" && ((d.reply?.trim() && !xPostId(d.reply)) || (d.quote?.trim() && !xPostId(d.quote)))) return "post_link";
   if (d.opensAt !== undefined && d.closesAt !== undefined && d.opensAt >= d.closesAt) return "window";
-  if ((d.template === "tweet" || d.template === "onchain_tx" || d.template === "delegated_account") && (d.topic?.length ?? 0) > TOPIC_MAX) return "topic";
-  if ((d.template === "onchain_tx" || d.template === "tweet" || d.template === "quiz" || d.template === "delegated_account") && (d.title?.length ?? 0) > TITLE_MAX) return "tx_title";
+  if ((d.template === "tweet" || d.template === "onchain_tx" || d.template === "delegated_account" || d.template === "partner_connect") && (d.topic?.length ?? 0) > TOPIC_MAX) return "topic";
+  if ((d.template === "onchain_tx" || d.template === "tweet" || d.template === "quiz" || d.template === "delegated_account" || d.template === "partner_connect") && (d.title?.length ?? 0) > TITLE_MAX) return "tx_title";
   if (d.template === "tweet" && d.texts?.some((x) => x.trim()) && missionProblem(draftMission(d, NO_COPY))?.includes("text")) return "texts";
   if (d.template === "telegram_join" && !d.chat) return "tg_chat";
   /* 관리자가 아니면 들어오는 순간 적립이 조용히 실패한다 — 만들 때 막는다 (C7). 모르면(안 불러옴) 막는다 */

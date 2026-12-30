@@ -99,7 +99,38 @@ const MULLE_GUIDES: Readonly<Record<number, PartnerMissionGuide>> = {
   },
 };
 
+/**
+ * CashbackBake × NARU 캠페인 번호. 예치 전에는 비워 둔다 — 예치한 뒤 이 한 줄만 채우면 페이지 · 카드 · 예치 도구가 같이 바뀐다.
+ * 비어 있는 동안은 파트너 페이지도 메인 로고도 없다(slug 는 예약해 둔다)
+ */
+export const CASHBACKBAKE_CAMPAIGN: number | undefined = undefined;
+
+/** CashbackBake — 항목 0 AI 에 연결 · 1 화면 올리기 (tools/partner/configs.mts `cashbackbake`) */
+const CASHBACKBAKE_SITE = "https://cashback.bake-now.com/en";
+export const CASHBACKBAKE_GUIDES: Readonly<Record<number, PartnerMissionGuide>> = {
+  0: {
+    lead: {
+      ko: "지갑 확장 프로그램이 있는 PC 브라우저에서 NARU 에 연결한 지갑으로 로그인해 주세요. WalletConnect 만 쓰는 휴대폰에서는 아직 할 수 없어요.",
+      en: "Use a desktop browser with a wallet extension, and sign in with the wallet you connected to NARU. Phones that only have WalletConnect aren't supported yet.",
+    },
+    action: {href: CASHBACKBAKE_SITE, label: {ko: "연결 방법 보기", en: "How to connect"}},
+  },
+};
+
+export const CASHBACKBAKE_PAGE: PartnerPageSpec = {
+  slug: "cashbackbake",
+  name: "CashbackBake",
+  about: {ko: "AI 안에서 캐시백 링크를 찾아 주는 서비스. NARU 와 같은 팀이 만들어요", en: "Cashback links inside the AI you already use. Built by the team behind NARU"},
+  xHandle: "bitbake_cash",
+  logo: "/partners/cashbackbake.png",
+  site: CASHBACKBAKE_SITE,
+  /* 2027-01-06 10:00 ~ 01-19 23:59:59 KST (tools/partner/configs.mts) */
+  campaigns: CASHBACKBAKE_CAMPAIGN === undefined ? [] : [{id: CASHBACKBAKE_CAMPAIGN, guides: CASHBACKBAKE_GUIDES}],
+  shareDescription: "CashbackBake × NARU joint missions, from the same team. NARU funds the NPT rewards up front, and every payout is recorded on-chain.",
+};
+
 export const PARTNER_PAGES: readonly PartnerPageSpec[] = [
+  ...(CASHBACKBAKE_CAMPAIGN === undefined ? [] : [CASHBACKBAKE_PAGE]),
   {
     slug: "mulle",
     name: "Mulle",
@@ -211,7 +242,19 @@ export const localText = (t: LocalText, locale: string) => (locale === "ko" ? t.
  * 체인에 한 언어로만 적힌 글의 다른 언어판. 메타는 고칠 수 없어서(이미 참여자가 있다) 화면에서 바꾼다.
  * 키는 체인 원문 그대로다 — 원문이 바뀌면 그냥 원문이 나온다.
  */
+const both = (en: string, ko: string) => ({[en]: {ko, en}});
 const CHAIN_TEXT: Record<string, {ko: string; en: string}> = {
+  /* CashbackBake (tools/partner/configs.mts) — 원문이 바뀌면 여기도 같이. `test/cashbackbake.mts` 가 대조한다 */
+  ...both("Connect CashbackBake to your AI", "캐시백베이크를 내 AI 에 연결하기"),
+  ...both(
+    "Add mcp.bake-now.com to Claude or ChatGPT, sign in with the same wallet you use on NARU, then use it once. Google, email or phone sign-in doesn't count. No purchase needed.",
+    "Claude 나 ChatGPT 에 mcp.bake-now.com 을 추가하고, NARU 에서 쓰는 지갑으로 로그인한 뒤 한 번 써 보세요. 구글, 이메일, 휴대폰 번호 로그인은 인정되지 않아요. 물건을 살 필요는 없어요.",
+  ),
+  ...both("Post your CashbackBake screen", "캐시백베이크 써 본 화면 올리기"),
+  ...both(
+    "Attach a screenshot of CashbackBake in your AI and tag both accounts. Keep the Ad line at the top. Hide personal details. No purchase needed.",
+    "AI 에서 캐시백베이크를 쓴 화면을 캡처해 붙이고 두 계정을 태그하세요. 맨 위의 Ad 문장은 지우지 마세요. 개인정보는 가리고 올리세요. 물건을 살 필요는 없어요.",
+  ),
   "Mergit 바운티": {ko: "Mergit 바운티", en: "Mergit bounty"},
   "NaruPay × HodlerStation 공동 미션": {ko: "NaruPay × HodlerStation 공동 미션", en: "NaruPay × HodlerStation joint missions"},
   "성과만큼 에스크로에서 나가는 광고": {ko: "성과만큼 에스크로에서 나가는 광고", en: "Ads paid out of escrow, only for results"},

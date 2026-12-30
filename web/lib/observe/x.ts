@@ -107,6 +107,9 @@ interface TweetResult {
   tombstone?: unknown;
 }
 
+/** 붙은 것 중 사진 수 — 두 경로(syndication `mediaDetails` · FxTwitter `media.all`) 모두 `type: "photo"` 로 적는다 */
+const countPhotos = (list: unknown): number => (Array.isArray(list) ? list.filter((m) => (m as {type?: unknown} | null)?.type === "photo").length : 0);
+
 /**
  * 본문 정규화 — 승인본과 게시본이 같은 해시를 내게 만든다.
  * X는 게시할 때 본문의 링크를 t.co로 바꾼다. 그대로 두면 초안에 적은 링크가
@@ -188,6 +191,8 @@ async function fetchOnce(postId: string): Promise<ObserveResult> {
     quoted: json.quoted_tweet?.id_str ?? json.quoted_status_id_str ?? null,
     /* 인용한 글의 사진은 안 센다 — 그 칸은 `quoted_tweet` 안에 따로 온다 */
     media: Math.max(json.mediaDetails?.length ?? 0, json.entities?.media?.length ?? 0),
+    /* 붙은 것은 있는데 종류를 안 알려 주면 모르는 것이다 — 0 으로 적지 않는다 */
+    photos: !json.mediaDetails && json.entities?.media?.length ? undefined : countPhotos(json.mediaDetails),
     metrics: {like: json.favorite_count, reply: json.conversation_count},
     /*
      * ⚠️ X 만 응답 바이트를 그대로 해시한다. 이미 지급된 기록들이 이 계산으로
@@ -286,6 +291,7 @@ export function parseFxTweet(buf: Uint8Array, postId: string, fetchedAt: number)
     replyTo: t.replying_to_status ?? null,
     quoted: t.quote?.id ?? null,
     media: Array.isArray(t.media?.all) ? t.media.all.length : 0,
+    photos: countPhotos(t.media?.all),
     metrics: {like: t.likes, reply: t.replies, share: t.retweets, view: t.views ?? undefined},
     snapshotHash: keccak256(toHex(snapshot)),
     fetchedAt,

@@ -287,6 +287,16 @@ contract CampaignEscrowV2Test is Test {
 
     /* ─────────────────────────── 같은 일은 한 번 ─────────────────────────── */
 
+    /// 열쇠는 지갑을 가리지 않는다 — X 계정마다 한 번 주는 미션이 이 성질에 기댄다 (web/lib/server/xAccount.ts)
+    function test_SameWorkAccruesOnceAcrossWallets() public {
+        _join(cid, alice);
+        _join(cid, bob);
+        _accrue(cid, 1, alice, 1, "connect:x:id:1");
+        vm.prank(attestor);
+        vm.expectRevert(CampaignEscrowV2.WorkAlreadyAccrued.selector);
+        eas.attest(perfSchema, bob, false, 0, _perf(cid, 1, 1, "connect:x:id:1"));
+    }
+
     function test_SameWorkAccruesOnceAcrossTerms() public {
         _join(cid, alice);
         _accrue(cid, 1, alice, 1, "ref:post9");

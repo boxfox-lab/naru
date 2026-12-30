@@ -48,6 +48,12 @@ export const home: typeof Ko = {
         chips: ["Vault deposit", "Redeem request", "Quiz", "Intro post"],
         cta: "",
       },
+      cashbackbake: {
+        title: "CashbackBake × NARU",
+        desc: "Cashback links inside the AI you already use, built by the team behind NARU. Receive NPT for connecting it and posting your screen.",
+        chips: ["Connect to your AI", "Post your screen"],
+        cta: "",
+      },
       flizy: {
         title: "Flizy × NARU",
         desc: "Social payments on GIWA. Pay anyone by username or phone number, right inside your chat. Earn NPT for each mission: quizzes, posts and your first payment.",

@@ -1,5 +1,5 @@
 /**
- * 파트너 공동 미션 설정 — Flizy(#1000030) · GiwaBets(#1000031) · Mulle(#1000032). 새 파트너는 아래 `PARTNER_CONFIGS` 에 설정을 더한 뒤 쓴다.
+ * 파트너 공동 미션 설정 — Flizy(#1000030) · GiwaBets(#1000031) · Mulle(#1000032) · CashbackBake(예치 전). 새 파트너는 아래 `PARTNER_CONFIGS` 에 설정을 더한 뒤 쓴다.
  * 선례: `tools/vorda/campaign.mts` · `tools/numen/campaign.mts`. 예치는 `tools/newPartnerMission.mts`.
  *
  * 규모는 참여자 1,000명 · 100,000 NPT · 1인 100 NPT — 미션마다 1,000건, 1인이 다 하면 100 NPT.
@@ -8,6 +8,7 @@
  * ⚠️ 퀴즈 답은 파일에 두지 않는다 — 예치 때 환경 변수로 넣어 서버 비밀로 잠근다.
  */
 import type {MissionDraft} from "../../lib/core/catalog";
+import {CASHBACKBAKE_CAMPAIGN} from "../../lib/core/partnerPages";
 import {kstMidnight} from "../vorda/campaign.mjs";
 
 export const GIWA = 91342;
@@ -38,6 +39,8 @@ export interface PartnerConfig {
   brand: {title: string; about: string; why: string};
   /** 퀴즈 문항 묶음 — 예치 때 묶음마다 답을 잠근다(`QUIZ_<SLUG>_<번호>`, 쉼표) */
   quizzes: string[][];
+  /** 정해진 기간 — 있으면 예치 도구는 다른 OPENS_KST · CLOSES_KST 를 받지 않는다 */
+  window?: {opensKst: string; closesKst: string};
   drafts: (w: Window, quizHashes: string[], env: Record<string, string | undefined>) => MissionDraft[];
   /** `MissionDraft` 에 없는 판정 칸을 항목 params 에 싣는다 — Mergit 도구와 같은 방식(Flizy 는 쓰지 않는다) */
   patch?: (index: number, params: Record<string, unknown>) => Record<string, unknown>;
@@ -281,4 +284,71 @@ export const mulle: PartnerConfig = {
   patch: (i, params) => (i > 1 ? params : {...params, actorTopic: 2, topicIs: ["3:" + "0x" + "0".repeat(40)]}),
 };
 
-export const PARTNER_CONFIGS: Record<string, PartnerConfig> = {flizy, giwabets, mulle};
+/**
+ * CashbackBake(cashback.bake-now.com, X `@bitbake_cash`) — AI(Claude · ChatGPT) 안에서 캐시백 링크를 찾아 주는 서비스. NARU 와 같은 팀이 만든다.
+ * - 항목 0 은 CashbackBake 서버가 이 지갑의 연결을 확인하면 준다(`partner_connect`). 구글 · 이메일 · 휴대폰으로 가입하면 지갑 주소가 없어 확인되지 않는다.
+ *   AI 가 연결 뒤 한 번이라도 서비스를 불러야 연결로 센다(승인 직후에는 아직 아니다)
+ * - 항목 1 은 사진이 꼭 있어야 하고(`has_photo`), 글이 보상 표시 문장으로 시작해야 한다
+ * - 캐시백 링크를 만들거나 물건을 사는 데에는 보상이 없다
+ * - 선착순 300명은 **항목마다** 센다 — 항목 0 과 1 의 300명이 서로 다를 수 있다
+ * - 두 항목 모두 X 계정이 **체인에 묶인 뒤에만** 준다(항목 1 은 `xOnchain`)
+ */
+export const CASHBACKBAKE = {
+  site: "https://cashback.bake-now.com/en",
+  mcp: "mcp.bake-now.com",
+  slots: 300,
+  /** 판정하는 부분 — 문장 전체가 아니라 앞부분만 본다. 뒤를 고쳐 써도 표시는 남는다 */
+  adLine: "Ad: I receive NARU Points (NPT)",
+  adSentence: "Ad: I receive NARU Points (NPT) for this post (CashbackBake x NARU mission)",
+};
+
+/** 1인 300 NPT = 연결 100 + 화면 올리기 200. 300명씩 · 합계 90,000 NPT */
+export const cashbackbake: PartnerConfig = {
+  slug: "cashbackbake",
+  window: {opensKst: "2027-01-06T10:00", closesKst: "2027-01-19"},
+  campaignId: CASHBACKBAKE_CAMPAIGN,
+  name: "CashbackBake",
+  xHandle: "bitbake_cash",
+  site: CASHBACKBAKE.site,
+  brand: {
+    title: "CashbackBake × NARU",
+    about: "Ads that pay out of escrow only for verified results",
+    why: "CashbackBake and NARU are built by the same team. Rewards are deposited up front and every payout is recorded on GIWA.",
+  },
+  quizzes: [],
+  drafts(w) {
+    return [
+      {
+        template: "partner_connect",
+        reward: 100,
+        slots: CASHBACKBAKE.slots,
+        partner: "cashbackbake",
+        title: "Connect CashbackBake to your AI",
+        topic: `Add ${CASHBACKBAKE.mcp} to Claude or ChatGPT, sign in with the same wallet you use on NARU, then use it once. Google, email or phone sign-in doesn't count. No purchase needed.`,
+        ...w,
+      },
+      {
+        template: "tweet",
+        reward: 200,
+        slots: CASHBACKBAKE.slots,
+        tags: ["@bitbake_cash", "@narupay_com"],
+        minTags: 2,
+        code: CASHBACKBAKE.adLine,
+        disclosure: false,
+        noPromise: false,
+        photo: true,
+        xOnchain: true,
+        texts: [
+          "Connected CashbackBake to my AI and asked for a cashback link. Here's what it showed me 👇",
+          "I asked my AI where I could get cashback, using CashbackBake. My screen 👇",
+          "Trying CashbackBake inside the AI I already use. My screen 👇",
+        ].map((body) => `${CASHBACKBAKE.adSentence}\n${body}`),
+        title: "Post your CashbackBake screen",
+        topic: "Attach a screenshot of CashbackBake in your AI and tag both accounts. Keep the Ad line at the top. Hide personal details. No purchase needed.",
+        ...w,
+      },
+    ];
+  },
+};
+
+export const PARTNER_CONFIGS: Record<string, PartnerConfig> = {flizy, giwabets, mulle, cashbackbake};

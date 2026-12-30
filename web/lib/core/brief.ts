@@ -93,6 +93,8 @@ export interface PostContext {
   quoted?: string | null;
   /** 글에 붙은 사진 · 영상 수. 못 아는 매체 · 관측 전이면 undefined — `link_or_media` 는 그때 사진으로 통과시키지 않는다 */
   media?: number;
+  /** 그중 사진 수. 못 아는 매체 · 관측 전이면 undefined — `has_photo` 는 관측했는데 모르면 탈락이다 */
+  photos?: number;
   /**
    * 인용 · 답글 **대상 글**의 작성자와 작성 시각 — `engages_author` 가 본다. 서버가 대상 글을 한 번 더 관측해서 채운다
    * (`lib/server/engage.ts`). 대상이 없으면 null, 관측을 안 했으면 undefined.
@@ -226,6 +228,8 @@ function checkRules(body: string, rules: BriefRule[], discountCode: string, post
         return {...base, state: /비건|vegan/i.test(body) ? "pass" : "fail"};
       case "code_in_head": {
         if (!code) return {...base, state: "later", note: {code: "noCode"}};
+        /* 보상 표시 문장은 글의 맨 앞이어야 한다 — 긴 첫 줄 뒤에 숨기거나 "Not an Ad: …" 처럼 뒤집지 못하게 */
+        if (/^ad:\s/.test(code)) return {...base, state: body.trimStart().toLowerCase().startsWith(code) ? "pass" : "fail"};
         if (head.includes(code)) return {...base, state: "pass"};
         return {
           ...base,
@@ -257,6 +261,10 @@ function checkRules(body: string, rules: BriefRule[], discountCode: string, post
       }
       case "link_or_media": {
         const state = judgeLinkOrMedia(rule, body, post);
+        return {...base, state, note: state === "later" ? {code: "afterPost"} : undefined};
+      }
+      case "has_photo": {
+        const state = !post ? "later" : (post.photos ?? 0) > 0 ? "pass" : "fail";
         return {...base, state, note: state === "later" ? {code: "afterPost"} : undefined};
       }
       case "engages_author": {

@@ -6,6 +6,7 @@
  *   (TERM 은 소개 글 9 · 자랑 글 10 — 12/1 에 링크 · 스크린샷 조건을 넣어 다시 붙였다. 내린 2 · 5 엔 적립이 없다)
  *
  * 각 줄은 체인의 적립(`workUsed(keccak256("post:<id>"))`)과 대조해 `onchain` 칸에 적는다 — 기록만 있고 체인에 없으면 넘기지 않는다.
+ * `xOnchain` 미션(CashbackBake)은 열쇠가 글이 아니라 X 계정이라 이 대조가 맞지 않는다 — 쓰지 않는다.
  */
 import {keccak256, toHex} from "viem";
 import {readWorkUsed} from "../lib/chain/onchain";

@@ -56,6 +56,12 @@ export const home = {
         chips: ["볼트 예치", "출금 요청", "퀴즈", "소개 글"],
         cta: "",
       },
+      cashbackbake: {
+        title: "CashbackBake × NARU",
+        desc: "AI 안에서 캐시백 링크를 찾아 주는 서비스. NARU 와 같은 팀이 만들어요. AI 에 연결하고, 써 본 화면을 올리면 NPT 를 받아요.",
+        chips: ["AI 에 연결", "써 본 화면 올리기"],
+        cta: "",
+      },
       flizy: {
         title: "Flizy × NARU",
         desc: "채팅에서 이름 · 전화번호로 바로 송금하는 GIWA 결제 서비스. 퀴즈 · 글 · 첫 결제 미션마다 NPT 를 받아요.",

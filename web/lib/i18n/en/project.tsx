@@ -1,3 +1,4 @@
+import {isAdLine} from "@/lib/core/mission";
 import type {Dict} from "..";
 
 export const project: Dict["project"] = {
@@ -23,6 +24,7 @@ export const project: Dict["project"] = {
     manual: "Project-reviewed mission",
     hold: "Hold a token or NFT",
     delegated_account: "Set up a smart account",
+    partner_connect: "Connect a partner service",
     quiz: "Quiz",
     farcaster: "Farcaster",
     discord_join: "Join the Discord server",
@@ -39,6 +41,7 @@ export const project: Dict["project"] = {
     manual: "Do what the project asks, then verify.",
     hold: "Hold the token at or above the set amount.",
     delegated_account: "Switch your wallet to the named smart account.",
+    partner_connect: "Connect the partner service with your wallet.",
     quiz: "Get every protocol quiz question right.",
     farcaster: "Cast with the required text.",
     discord_join: "Join the official Discord server.",
@@ -55,6 +58,7 @@ export const project: Dict["project"] = {
     manual: "The project reviews and pays directly (no public criteria)",
     hold: "Judged from your wallet balance when you check (anyone can re-check)",
     delegated_account: "Judged from your wallet's account code when you check (anyone can re-check)",
+    partner_connect: "The partner's server confirms the connection for this wallet (not a public record)",
     quiz: "The NARU server checks your answers (answers aren't public)",
     farcaster: "Judged from Farcaster's signed public records (anyone can re-check)",
     discord_join: "The NARU bot checks the server roster (not a public record)",
@@ -214,6 +218,7 @@ export const project: Dict["project"] = {
         onchain_tx: "On-chain tx record",
         hold: "Wallet balance",
         delegated_account: "Wallet account code",
+        partner_connect: "The partner's server checks the connection",
         tweet: "Public post",
         referral: "Friend's public post + chain",
         keep_post: "Post re-checked after a while",
@@ -384,6 +389,8 @@ export const project: Dict["project"] = {
       engage: (handle: string, kinds: Array<"quote" | "reply">) =>
         `${kinds.length === 2 ? "Quote or reply to" : kinds[0] === "quote" ? "Quote" : "Reply to"} a ${handle} post from this window`,
       proof: (links: string[]) => `Include a link to ${links.map((l) => `${l}…`).join(" or ")}, or attach a screenshot`,
+      photo: "Attach a photo",
+      adLine: (line: string) => `Start the post with "${line}"`,
     },
     problem: {
       title: "Name the campaign.",
@@ -527,7 +534,7 @@ export const project: Dict["project"] = {
     topicTitle: "This week's topic",
     closesLead: (when: string) => `Only posts written by ${when} (KST) count.`,
     txNoteTitle: "What to do",
-    txClosesLead: (when: string) => `Check it by ${when} (KST) to earn.`,
+    txClosesLead: (when: string) => `Check it by ${when} (KST) to receive the reward.`,
     exhaustedLead: "It reopens when the project tops up.",
     how: "How it works",
     joinBody: "Your join is recorded on-chain. NARU pays the gas.",
@@ -544,14 +551,15 @@ export const project: Dict["project"] = {
     rulesTitle: "Criteria",
     rulesResult: "Result",
     rulesCount: (n: number) => `${n}`,
-    ruleLabel: (check: string, p: {handles: string[]; code: string; links?: string[]}): string | null =>
+    ruleLabel: (check: string, p: {handles: string[]; code: string; links?: string[]; min?: number}): string | null =>
       ({
-        mentions_any: `Tag ${p.handles.join(" or ") || "the project"}`,
-        code_in_head: `Code ${p.code || "—"} in the first three lines`,
+        mentions_any: `Tag ${p.handles.join((p.min ?? 1) >= p.handles.length ? " and " : " or ") || "the project"}`,
+        code_in_head: isAdLine(p.code) ? `Start your post with "${p.code}"` : `Code ${p.code || "—"} in the first three lines`,
         ad_disclosure: "Add #ad",
         no_return_promise: "No promises of profit or value",
         mentions_giwa_project: "Tag at least one GIWA project",
         link_or_media: `Add a ${(p.links ?? []).map((l) => `${l}…`).join(" or ") || "project"} link or a screenshot`,
+        has_photo: "Attach a photo",
       })[check] ?? null,
     rulesPass: (pass: number, n: number) => `${pass} / ${n} passed`,
     allPassed: (n: number) => `All ${n} criteria met`,
@@ -590,6 +598,8 @@ export const project: Dict["project"] = {
     delegatedOnly: "Your wallet must use this smart account",
     delegate: "Account contract",
     seenAtCode: "Account code when you press the button",
+    connectOnly: "Sign in there with this wallet",
+    seenAtConnect: "When you press the button",
     eventOnly: "Only events emitted by your own wallet count",
     inviteLinkTitle: "Your invite link",
     friends: "Friends you brought",
@@ -682,6 +692,7 @@ export const project: Dict["project"] = {
     submittedDup: "You already submitted this link. Wait for the project's review.",
     holdCheck: "Check my balance",
     delegatedCheck: "Check with my wallet",
+    connectCheck: "Check it",
     fcCheck: "Check on Farcaster",
     dcOpen: "Open the server",
     dcVerify: "Verify with Discord",
