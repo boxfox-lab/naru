@@ -300,7 +300,7 @@ export const CASHBACKBAKE = {
   /** 판정하는 부분 — 문장 전체가 아니라 앞부분만 본다. 뒤를 고쳐 써도 표시는 남는다 */
   adLine: "Ad: I receive NARU Points (NPT)",
   adSentence: "Ad: I receive NARU Points (NPT) for this post (CashbackBake x NARU mission)",
-  /** 소개 글 · 가게 고르기 글의 첫 문장. 셋이 서로 달라서 글 하나로 두 미션을 받을 수 없다 */
+  /** 소개 글 · 가게 고르기 글의 첫 문장. 셋이 서로 달라서 고치지 않은 글 하나로는 두 미션을 받을 수 없다 */
   introLine: "Ad: I get NPT for sharing CashbackBake",
   storeLine: "Ad: I get NPT for naming a store",
 };
@@ -377,7 +377,7 @@ export const cashbackbake: PartnerConfig = {
           "Your AI can look for cashback before you check out. That's CashbackBake.",
         ].map((body) => `${CASHBACKBAKE.introLine}\n${body} cashback.bake-now.com/en`),
         title: "Introduce CashbackBake on X",
-        topic: "Say what CashbackBake does in your own words and add the cashback.bake-now.com link. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top.",
+        topic: "Say what CashbackBake does in your own words. Add the cashback.bake-now.com link or a screenshot. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top.",
       },
       {
         ...post,

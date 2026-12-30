@@ -117,6 +117,15 @@ async function lockQuizzes(): Promise<string[]> {
   let loggedIn = false;
   for (const [i, qs] of cfg.quizzes.entries()) {
     const answers = (process.env[`QUIZ_${cfg.slug.toUpperCase()}_${i + 1}`] ?? "").split(",").map((a) => a.trim()).filter(Boolean);
+    /* 보기가 있는 문항은 답이 그 보기 글자여야 한다 — 틀린 채로 잠그면 아무도 못 맞히고 예치한 몫이 묶인다. 고른 보기를 찍어 사람이 대조한다 */
+    if (answers.length === qs.length) {
+      for (const [j, q] of qs.entries()) {
+        const options = q.split(/\s(?=[A-D]\)\s)/).slice(1);
+        const picked = options.find((o) => o[0] === answers[j]);
+        if (options.length > 0 && !picked) throw new Error(`퀴즈 ${i + 1} 의 ${j + 1}번 답은 보기 글자(${options.map((o) => o[0]).join(" · ")})여야 한다`);
+        console.log(`퀴즈 ${i + 1}-${j + 1}  ${q.split(/\sA\)\s/)[0]} → ${picked ?? answers[j]}`);
+      }
+    }
     if (DRY || answers.length !== qs.length) {
       if (!DRY) throw new Error(`QUIZ_${cfg.slug.toUpperCase()}_${i + 1} 는 답 ${qs.length}개 (쉼표)`);
       out.push(zero);

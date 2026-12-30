@@ -263,8 +263,8 @@ const CHAIN_TEXT: Record<string, {ko: string; en: string}> = {
   ),
   ...both("Introduce CashbackBake on X", "캐시백베이크 소개 글 올리기"),
   ...both(
-    "Say what CashbackBake does in your own words and add the cashback.bake-now.com link. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top.",
-    "캐시백베이크가 하는 일을 내 말로 쓰고 cashback.bake-now.com 링크를 넣으세요. @bitbake_cash 와 @narupay_com 을 태그하고, 맨 위의 Ad 문장은 지우지 마세요.",
+    "Say what CashbackBake does in your own words. Add the cashback.bake-now.com link or a screenshot. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top.",
+    "캐시백베이크가 하는 일을 내 말로 쓰고, cashback.bake-now.com 링크나 화면 캡처를 넣으세요. @bitbake_cash 와 @narupay_com 을 태그하고, 맨 위의 Ad 문장은 지우지 마세요.",
   ),
   ...both("Name your cashback store", "캐시백 받고 싶은 가게 말하기"),
   ...both(
