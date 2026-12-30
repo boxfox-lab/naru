@@ -133,6 +133,7 @@ function linksPost(body: string, id: string): boolean {
 
 /**
  * 본문의 링크가 `prefixes` 중 하나로 시작하고 그 뒤에 무언가 더 있는가(`vorda.io/token/` 만 붙인 건 안 된다).
+ * 앞부분이 도메인뿐이면(`mulle.io/`) 그 도메인의 아무 주소나 된다 — 첫 화면 · 짧은 경로도. 안내가 「그 사이트 링크」이기 때문이다
  * 스킴 · `www.` 는 떼고 소문자로 본다. X 는 t.co 를 펼친 본문(`restored`)을 넘긴다
  */
 /**
@@ -141,15 +142,19 @@ function linksPost(body: string, id: string): boolean {
  */
 const LINK_TAIL = /^(?:0x[0-9a-f]{40}|(?!0x)[a-z0-9_-]{8,})(?:[/?#][^\s]*|[.,!?;:]+)?$/;
 
+/** 경로 없이 도메인만 적은 앞부분 (`mulle.io/` · `mulle.io`) */
+const HOST_ONLY = /^[a-z0-9-]+(?:\.[a-z0-9-]+)+\/?$/;
+
 export function linksTo(body: string, prefixes: string[]): boolean {
   const want = prefixes.map((p) => p.trim().toLowerCase()).filter(Boolean);
   if (want.length === 0) return false;
-  for (const m of body.matchAll(/(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+\/[^\s)<>"']*)/gi)) {
+  for (const m of body.matchAll(/(?:https?:\/\/)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/?#][^\s)<>"']*)?)/gi)) {
     const url = m[1].toLowerCase();
-    /* 앞이 글자면 다른 도메인의 꼬리다 (`notvorda.io/…`) */
+    /* 앞이 글자면 다른 도메인의 꼬리다 (`notvorda.io/…`). 골뱅이면 메일 주소다 */
     const before = body[m.index! - 1] ?? "";
-    if (!m[0].includes("://") && /[a-z0-9.-]/i.test(before)) continue;
-    if (want.some((p) => url.startsWith(p) && LINK_TAIL.test(url.slice(p.length)))) return true;
+    if (!m[0].includes("://") && /[a-z0-9.@-]/i.test(before)) continue;
+    const host = url.split(/[/?#]/)[0];
+    if (want.some((p) => (HOST_ONLY.test(p) ? host === p.replace(/\/$/, "") : url.startsWith(p) && LINK_TAIL.test(url.slice(p.length))))) return true;
   }
   return false;
 }

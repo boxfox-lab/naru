@@ -206,8 +206,10 @@ export const giwabets: PartnerConfig = {
 /* ───────────────────────────── Mulle ───────────────────────────── */
 
 /**
- * Mulle(mulle.io, X `@MulleProtocol`) — 실물자산 수익을 시니어 · 주니어로 나누는 볼트(ERC-7540). 「Central Asia Government Bonds」 테스트넷 상품의 시니어 볼트만 인정한다(Mulle 확인 2026-12-22).
+ * Mulle(mulle.io, X `@MulleProtocol`) — 실물자산 수익을 시니어 · 주니어로 나누는 볼트(ERC-7540). 「Central Asia Government Bonds」 테스트넷 상품의 시니어 볼트만 인정한다.
  * - 예치 · 출금은 둘 다 「요청 → 정산(매시간) → 수령」이다. 미션은 요청 tx 를 본다: 볼트가 `DepositRequest` · `RedeemRequest`(controller · owner · requestId indexed)를 남긴다
+ * - 참여자는 보낸 주소가 아니라 이벤트의 owner(topic 2 — USDC · 지분의 주인)로 찾는다(`patch`). 보낸 주소로 보면 `setOperator` 로 위임받은 지갑 여럿이
+ *   한 사람의 돈으로 예치 tx 만 보내 받을 수 있다. 다른 서비스의 래퍼 컨트랙트를 거친 요청은 owner 가 래퍼라 인정하지 않는다
  * - Instant Swap 은 다른 컨트랙트라 여기 안 잡힌다. 문구에도 적었다
  * - 예치하려면 상품 화면에서 GIWA Dojang 인증(수수료 0.001 ETH)과 테스트 USDC 받기를 먼저 해야 한다 — 준비물 안내는 `lib/core/partnerPages.ts`
  */
@@ -219,7 +221,7 @@ export const MULLE = {
   redeemEvent: "RedeemRequest(address,address,uint256,address,uint256)",
 };
 
-/** Mulle 이 보낸 10문항. 미션당 5문항 한도라 둘로 나누고 보기 순서를 섞었다. 정답 글자는 저장소에 두지 않는다(예치 때 환경 변수로) */
+/** 퀴즈 두 묶음(5 · 4문항 — 미션당 5문항 한도). 정답 글자는 저장소에 두지 않는다(예치 때 환경 변수로) */
 export const MULLE_QUIZZES: string[][] = [
   [
     "What are the two tranches in a Mulle vault? A) Fixed and Floating B) Senior and Junior C) Core and Boost D) Class A and Class B",
@@ -232,7 +234,6 @@ export const MULLE_QUIZZES: string[][] = [
     "What does Instant Swap do? A) Moves shares between tranches B) Swaps USDC and vault shares at the last settled price, for a small fee C) Bridges USDC to another chain D) Swaps at live price, no fee",
     "Who holds user funds? A) A Mulle team multisig wallet B) A partner exchange C) Non-custodial smart contracts D) A Mulle-operated custodian",
     "What do you receive when you deposit into the Senior vault? A) Mulle governance tokens B) Senior vault shares, valued at each settlement C) A fixed-rate bond NFT D) USDC receipts, always 1:1",
-    "In which currency do Mulle returns accrue? A) KRW B) ETH C) USD, regardless of the underlying asset's currency D) The underlying asset's native currency",
     "Where does a Mulle vault's yield come from? A) Mulle token emissions B) A single government bond C) Trading fees from a Mulle exchange D) Multiple vetted yield sources, each plugged in as an adapter",
   ],
 ];
@@ -257,7 +258,7 @@ export const mulle: PartnerConfig = {
         reward: 35,
         event: MULLE.depositEvent,
         title: "Deposit into the Mulle vault",
-        topic: "Deposit test USDC into the Senior vault of Central Asia Government Bonds on Mulle, then paste the tx hash. Instant Swap and deposits made before the campaign started don't count.",
+        topic: "Use the same wallet as on NARU, not a social login. Deposit test USDC into the Senior vault of Central Asia Government Bonds on Mulle, then paste the tx hash. Instant Swap doesn't count.",
       },
       {
         ...tx,
@@ -275,6 +276,8 @@ export const mulle: PartnerConfig = {
       ], topic: "Post about Mulle x NARU in your own words. Add a mulle.io link or a screenshot. Tag-only posts don't count."}),
     ];
   },
+  /* 예치 · 출금: 참여자 = 이벤트의 owner(topic 2). `actorTopic` 은 `topicIs` 가 있어야 해서 늘 0 인 requestId(topic 3)를 고정한다 */
+  patch: (i, params) => (i > 1 ? params : {...params, actorTopic: 2, topicIs: ["3:" + "0x" + "0".repeat(40)]}),
 };
 
 export const PARTNER_CONFIGS: Record<string, PartnerConfig> = {flizy, giwabets, mulle};

@@ -81,19 +81,19 @@ const MULLE_APP = "https://mulle.io/en/sandbox/products/mulle-giwa-sandbox";
 const MULLE_GUIDES: Readonly<Record<number, PartnerMissionGuide>> = {
   0: {
     lead: {
-      ko: "Mulle 에서 지갑을 연결하고 GIWA Dojang 인증을 마친 뒤, 같은 화면에서 테스트 USDC 를 받아 Senior 에 예치하세요.",
-      en: "Connect your wallet on Mulle, verify with GIWA Dojang, claim test USDC on the same page, then deposit into Senior.",
+      ko: "NARU 에 연결한 지갑을 Mulle 에도 연결하세요. 소셜 로그인은 다른 지갑이 만들어져 인정되지 않아요. GIWA Dojang 인증을 마치고 테스트 USDC 를 받아 Senior 에 예치하면 돼요.",
+      en: "Connect the same wallet you use on NARU. Social login creates a different wallet and won't count. Verify with GIWA Dojang, claim test USDC, then deposit into Senior.",
     },
     prereq: {
-      text: {ko: "인증 수수료 0.001 ETH 와 가스로 쓸 GIWA Sepolia ETH 가 필요해요.", en: "You need GIWA Sepolia ETH for gas and the 0.001 ETH verification fee."},
+      text: {ko: "인증 수수료 0.001 ETH 와 네트워크 수수료로 쓸 GIWA Sepolia ETH 가 필요해요.", en: "You need GIWA Sepolia ETH for gas and the 0.001 ETH verification fee."},
       link: {href: "https://faucet.lambda256.io/giwa-sepolia", label: {ko: "여기서 무료로 받기", en: "Get it free here"}},
     },
     action: {href: MULLE_APP, label: {ko: "Mulle 에서 예치하기", en: "Deposit on Mulle"}},
   },
   1: {
     lead: {
-      ko: "예치는 한 시간마다 정산돼요. 정산이 끝나면 Mulle 에서 지분을 받은 뒤 Redeem 에서 출금을 요청하세요.",
-      en: "Deposits settle every hour. Once yours settles, claim your shares on Mulle, then request a redeem in the Redeem tab.",
+      ko: "예치는 한 시간마다 정산돼요. 정산이 끝나면 같은 지갑으로 Mulle 에서 지분을 받은 뒤 Redeem 에서 출금을 요청하세요.",
+      en: "Deposits settle every hour. Once yours settles, claim your shares on Mulle with the same wallet, then request a redeem in the Redeem tab.",
     },
     action: {href: MULLE_APP, label: {ko: "Mulle 에서 출금 요청하기", en: "Redeem on Mulle"}},
   },

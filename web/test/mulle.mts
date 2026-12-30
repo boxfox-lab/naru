@@ -5,6 +5,7 @@
  *
  *   pnpm check
  */
+import {linksTo} from "../lib/core/brief.js";
 import {seasonCampaign, seasonProblem} from "../lib/core/catalog.js";
 import {missionAccessProblem, missionTermsProblem} from "../lib/core/mission.js";
 import {ko} from "../lib/i18n/ko/index.js";
@@ -36,13 +37,16 @@ const campaign = seasonCampaign({
   copy: ko.project.admin.rule,
 });
 
+/* 예치 도구(`newPartnerMission.mts`)와 같은 자리에서 판정 칸을 싣는다 */
+campaign.terms = campaign.terms.map((t, i) => ({...t, mission: {...t.mission!, params: mulle.patch!(i, t.mission!.params) as any}}));
+
 console.log("1) 설정 모양");
 ok("PARTNER=mulle 로 고를 수 있다", PARTNER_CONFIGS.mulle === mulle);
 ok("미션 검사를 통과한다", missionTermsProblem(campaign.terms) === null, String(missionTermsProblem(campaign.terms)));
 ok("참여 조건 검사를 통과한다", missionAccessProblem(campaign.access, campaign.terms) === null);
 ok("예치 전 검사를 통과한다", seasonProblem(campaign, drafts) === null, String(seasonProblem(campaign, drafts)));
 ok("참여 조건: 평판(X 연결) · 팔로워 10+", campaign.access === "reputation" && campaign.eligibility.minFollowers === 10);
-ok("퀴즈 두 묶음 · 5문항씩 · 200자 안", mulle.quizzes.length === 2 && mulle.quizzes.every((q: string[]) => q.length === 5 && q.every((s) => s.length <= 200)));
+ok("퀴즈 두 묶음 · 5 · 4문항 · 200자 안", mulle.quizzes.map((q: string[]) => q.length).join() === "5,4" && mulle.quizzes.every((q: string[]) => q.every((s) => s.length <= 200)));
 
 console.log("2) 보상 · 예산");
 ok("순서: 예치 · 출금 요청 · 퀴즈 둘 · 글", campaign.terms.map((t) => t.mission!.template).join() === "onchain_tx,onchain_tx,quiz,quiz,tweet");
@@ -71,7 +75,12 @@ ok("출금 tx 로 예치 미션을 못 받는다", judge(tx(REDEEM0), deposit) =
 ok("다른 볼트(주니어 등)는 tx_wrong_target", judge(tx(DEPOSIT0, {}, "0x4029f0820cf74ebfe2a343ebb28a592b335e2a22"), deposit) === "tx_wrong_target");
 ok("시작 전 예치는 tx_too_early", judge(tx(DEPOSIT0, {time: OPENS - 1}), deposit) === "tx_too_early");
 ok("마감 뒤 예치는 tx_too_late", judge(tx(DEPOSIT0, {time: CLOSES + 1}), deposit) === "tx_too_late");
-ok("남의 tx 는 tx_not_sender", judge(tx(DEPOSIT0, {from: BOB}), deposit) === "tx_not_sender");
+const by = (topic0: string, controller: string, owner: string, from: string) => tx(topic0, {from, logs: [{address: MULLE.seniorVault, topics: [topic0, pad(controller), pad(owner), "0x" + "0".repeat(64)], data: "0x" + "00".repeat(64)}]});
+ok("남의 예치 · 출금 tx 는 tx_not_actor", judge(by(DEPOSIT0, BOB, BOB, BOB), deposit) === "tx_not_actor" && judge(by(REDEEM0, BOB, BOB, BOB), redeem) === "tx_not_actor");
+ok("위임받은 지갑이 남의 돈 · 지분으로 보낸 요청은 못 받는다", judge(by(DEPOSIT0, BOB, BOB, ALICE), deposit) === "tx_not_actor" && judge(by(REDEEM0, BOB, BOB, ALICE), redeem) === "tx_not_actor");
+ok("래퍼 컨트랙트를 거친 예치(owner = 래퍼)는 못 받는다", judge(by(DEPOSIT0, ALICE, "0x338b2327c5bd11208fbde5ef24f23ee651a37430", ALICE), deposit) === "tx_not_actor");
+const post = campaign.terms[4].mission!.rules.find((r: any) => r.check === "link_or_media") as any;
+ok("소개 글: mulle.io 링크면 통과, 다른 사이트는 아니다", ["https://mulle.io", "https://mulle.io/docs", MULLE.app].every((u) => linksTo(`gm ${u}`, post.params.links)) && !linksTo("https://notmulle.io/docs", post.params.links));
 ok("되돌려진 tx 는 tx_failed", judge(tx(DEPOSIT0, {status: "reverted"}), deposit) === "tx_failed");
 
 if (fail) {
