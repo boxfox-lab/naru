@@ -83,6 +83,15 @@ const post = campaign.terms[4].mission!.rules.find((r: any) => r.check === "link
 ok("소개 글: mulle.io 링크면 통과, 다른 사이트는 아니다", ["https://mulle.io", "https://mulle.io/docs", MULLE.app].every((u) => linksTo(`gm ${u}`, post.params.links)) && !linksTo("https://notmulle.io/docs", post.params.links));
 ok("되돌려진 tx 는 tx_failed", judge(tx(DEPOSIT0, {status: "reverted"}), deposit) === "tx_failed");
 
+console.log("4) 파트너 페이지 안내");
+{
+  const {missionGuide, partnerPage} = await import("../lib/core/partnerPages.js");
+  const id = mulle.campaignId!;
+  ok("페이지 · 설정이 같은 캠페인을 가리킨다", partnerPage("mulle")?.campaigns.map((c) => c.id).join() === String(id));
+  ok("예치 · 출금 안내는 Mulle 상품 화면으로 간다", missionGuide(id, 0)?.action?.href === MULLE.app && missionGuide(id, 1)?.action?.href === MULLE.app);
+  ok("퀴즈 · 글에는 안내가 없다", [2, 3, 4].every((i) => missionGuide(id, i) === undefined));
+}
+
 if (fail) {
   console.error(`\n✗ ${fail}건 실패`);
   process.exit(1);

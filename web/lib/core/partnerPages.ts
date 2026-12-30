@@ -108,7 +108,7 @@ export const PARTNER_PAGES: readonly PartnerPageSpec[] = [
     logo: "/partners/mulle.png",
     site: "https://mulle.io",
     /* 2027-01-04 18:00 ~ 01-17 23:59:59 KST (tools/partner/configs.mts) */
-    campaigns: [],
+    campaigns: [{id: 1_000_032, guides: MULLE_GUIDES}],
     shareDescription: "Mulle × NARU joint missions on GIWA testnet. NARU funds the NPT rewards up front, and every payout is recorded on-chain.",
   },
   {

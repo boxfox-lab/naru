@@ -35,7 +35,7 @@ export interface PartnerSpec {
 export const PARTNERS: readonly PartnerSpec[] = [
   /* 로고는 X 프로필 이미지로, 공동 캠페인 공지 영상에도 쓴 것이다 */
   {key: "giwabets", name: "GiwaBets", logo: "/partners/giwabets.png", campaign: 1_000_031, seats: 1_000},
-  {key: "mulle", name: "Mulle", logo: "/partners/mulle.png"},
+  {key: "mulle", name: "Mulle", logo: "/partners/mulle.png", campaign: 1_000_032},
   {key: "flizy", name: "Flizy", logo: "/partners/flizy.png", campaign: 1_000_030},
   {key: "numen", name: "Numen Cash", logo: "/partners/numen.png", campaign: 1_000_029},
   {key: "vorda", name: "Vorda", logo: "/partners/vorda.png", campaign: 1_000_028},

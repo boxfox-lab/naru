@@ -195,7 +195,7 @@ GiwaBets(giwabets.fun, X `@Giwabets`)는 GIWA Sepolia 블록에서 나오는 다
 - 예치 뒤 `lib/core/partnerPages.ts` 의 `campaigns: []` 와 `lib/landing/partners.ts` 의 GiwaBets 줄에 캠페인 번호를 넣는다(그 전에는 미션 없는 페이지 · 로고 줄만)
 - 예치(승인 뒤에만, 프로젝트 지갑 키): `EXEC=1 PARTNER=giwabets OPENS_KST=2027-01-04T18:00 CLOSES_KST=2027-01-17 npx tsx tools/newPartnerMission.mts`. 퀴즈가 없어 `QUIZ_*` · `QUIZ_HASHES` 는 적지 않는다. 메타 · 마감에서 멈추면 `RESUME=<번호>` 로 이어 한다
 
-**Mulle × NARU** — 2027-01-04 18:00 ~ 01-17 23:59:59 KST (예치 전). 페이지 `narupay.com/mulle`.
+**Mulle × NARU** — 2027-01-04 18:00 ~ 01-17 23:59:59 KST · 캠페인 #1000032 (2026-12-30 예치, tx `0x2e4905a0517c756ea52719020da73dfdf3ca84b65084e8377b7e956dfda825e1`). 페이지 `narupay.com/mulle`.
 도구 `tools/newPartnerMission.mts`(`PARTNER=mulle`) · 설정 `tools/partner/configs.mts` · 실체인 판정 확인 `tools/mulle/checkLive.mts` · 시험 `test/mulle.mts`.
 Mulle(mulle.io, X `@MulleProtocol`)는 실물자산 수익을 시니어 · 주니어로 나누는 볼트다. 테스트넷 상품 「Central Asia Government Bonds」의 시니어 볼트(`0x169c…6D07`)만 인정한다.
 
