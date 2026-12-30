@@ -83,7 +83,7 @@ export const getStaticProps: GetStaticProps<Props> = async ({params}) => {
   }
   rendered.add(slug);
   /* `undefined` 는 props 로 못 넘어간다 */
-  return {props: {status: "ok", data: JSON.parse(JSON.stringify(r.data)) as ProjectPageData, builtAt}, revalidate: pageRevalidate(r.data.open)};
+  return {props: {status: "ok", data: JSON.parse(JSON.stringify(r.data)) as ProjectPageData, builtAt}, revalidate: pageRevalidate(r.data.open, builtAt)};
 };
 
 /** 아직 줄 수 있는 예산 — 내린 항목(`RETIRED_TERMS`)에 묶인 돈은 빼고 센다 */

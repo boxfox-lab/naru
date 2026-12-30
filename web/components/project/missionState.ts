@@ -90,11 +90,16 @@ export function pageClock(open: Campaign[], builtAt: number, now = Date.now()): 
       return at !== null && at > builtAt && at * 1000 <= now;
     }),
   );
-  return stale ? builtAt * 1000 : now;
+  /* 보는 사람의 시계가 느려도 서버가 이미 연 것은 연다 */
+  return stale ? builtAt * 1000 : Math.max(now, builtAt * 1000);
 }
 
-/** 정적 페이지를 다시 만들기까지의 초. 보통 30초, 그 안에 열릴 미션이 있으면 여는 시각 직후에 만료시킨다 */
-export function pageRevalidate(open: Campaign[], now = Date.now()): number {
+/**
+ * 정적 페이지를 다시 만들기까지의 초. 보통 30초, 그 안에 열릴 미션이 있으면 여는 시각 직후에 만료시킨다.
+ * 만드는 사이에 열린 미션이 있으면 내용이 빠졌을 수 있어 바로 다시 만든다
+ */
+export function pageRevalidate(open: Campaign[], builtAt: number, now = Date.now()): number {
+  if (pageClock(open, builtAt, now) < now) return 1;
   const waits = open.flatMap((c) =>
     c.terms.flatMap((t) => {
       const at = t.mission ? missionWindow(t.mission).opensAt : null;

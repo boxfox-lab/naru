@@ -271,7 +271,8 @@ ok("여는 날짜: 열린 순간부터, 닫힌 뒤, 기간 없는 미션, 빈 �
 ok("여는 날짜: 마감 없는 미션이 섞이면 마감을 말하지 않는다", nextOpening([shell(1_000_096, [{opensAt: OPENS, closesAt: CLOSES}, {opensAt: OPENS}])], 0)?.closesAt === null);
 ok("연 직후 이전 페이지: 새로 받을 때까지 공개 전으로 두고, 새 페이지면 연다", pageClock([ours], OPENS - 60, (OPENS + 5) * 1000) === (OPENS - 60) * 1000 && nextOpening([ours], pageClock([ours], OPENS - 60, (OPENS + 5) * 1000))?.opensAt === OPENS && pageClock([ours], OPENS + 1, (OPENS + 5) * 1000) === (OPENS + 5) * 1000 && pageClock([ours], OPENS - 60, (OPENS - 5) * 1000) === (OPENS - 5) * 1000);
 ok("다시 불러오기: 여는 시각에 한 번, 그 뒤 8초마다, 여섯 번까지", reopenDelay(OPENS, 0, (OPENS - 10) * 1000) === 11_000 && reopenDelay(OPENS, 0, (OPENS + 10) * 1000) === 1_000 && reopenDelay(OPENS, 1, (OPENS + 10) * 1000) === 8_000 && reopenDelay(OPENS, 6, (OPENS + 10) * 1000) === null && reopenDelay(OPENS, 0, (OPENS - 30 * 86_400) * 1000) === null);
-ok("정적 페이지는 여는 시각에 맞춰 만료된다", pageRevalidate([ours], (OPENS - 12) * 1000) === 12 && pageRevalidate([ours], (OPENS - 500) * 1000) === 30 && pageRevalidate([ours], (OPENS + 1) * 1000) === 30 && pageRevalidate([]) === 30);
+ok("정적 페이지는 여는 시각에 맞춰 만료되고, 만드는 사이에 열렸으면 바로 다시 만든다", pageRevalidate([ours], OPENS - 12, (OPENS - 12) * 1000) === 12 && pageRevalidate([ours], OPENS - 500, (OPENS - 500) * 1000) === 30 && pageRevalidate([ours], OPENS + 1, (OPENS + 1) * 1000) === 30 && pageRevalidate([ours], OPENS - 2, (OPENS + 4) * 1000) === 1 && pageRevalidate([], OPENS) === 30);
+ok("보는 사람의 시계가 느려도 서버가 연 미션은 보인다", nextOpening([ours], pageClock([ours], OPENS + 5, (OPENS - 300) * 1000)) === null);
 ok("날짜 표기: 한국 시간 · 한국어와 영어", kstDateLabel(OPENS, "ko", true) === "1월 6일(수) 10시" && kstDateLabel(OPENS, "en", true) === "Wed, Jan 6, 10:00" && kstDateLabel(CLOSES, "ko") === "1월 19일(화)" && kstDateLabel(CLOSES, "en") === "Tue, Jan 19" && kstDateLabel(OPENS + 1800, "ko", true) === "1월 6일(수) 10시 30분");
 
 if (fail) {
