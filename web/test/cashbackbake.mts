@@ -29,7 +29,7 @@ const ok = (label: string, cond: boolean, extra = "") => {
 const OPENS = kstAt("2027-01-06T10:00");
 const CLOSES = kstEnd("2027-01-19");
 ok("예치 도구가 받는 기간이 이 기간뿐이다", kstAt(cashbackbake.window!.opensKst) === OPENS && kstEnd(cashbackbake.window!.closesKst) === CLOSES);
-const drafts = cashbackbake.drafts({opensAt: OPENS, closesAt: CLOSES}, [], {});
+const drafts = cashbackbake.drafts({opensAt: OPENS, closesAt: CLOSES}, ["0x" + "11".repeat(32), "0x" + "22".repeat(32)], {});
 const campaign = seasonCampaign({
   brand: "NARU",
   about: cashbackbake.brand.about,
@@ -41,24 +41,25 @@ const campaign = seasonCampaign({
   drafts,
   copy: ko.project.admin.rule,
 });
-const [connect, post] = campaign.terms.map((t) => t.mission!);
+const missions = campaign.terms.map((t) => t.mission!);
+const [connect, post, intro, store, ...quizzes] = missions;
 
 console.log("1) 체인에 고정되는 값");
 ok("PARTNER=cashbackbake 로 고를 수 있다", PARTNER_CONFIGS.cashbackbake === cashbackbake);
 const problem = missionTermsProblem(campaign.terms) ?? missionAccessProblem(campaign.access, campaign.terms) ?? seasonProblem(campaign, drafts);
 ok("예치 전 검사를 통과한다", problem === null, String(problem));
 ok("참여 조건: 평판(X 연결) · X · 팔로워 10+", campaign.access === "reputation" && campaign.eligibility.platform === "X" && campaign.eligibility.minFollowers === 10);
-ok("순서: 연결 · 글", campaign.terms.map((t) => t.mission!.template).join() === "partner_connect,tweet");
-ok("100 · 200 NPT, 300건씩, 1인 1회", campaign.terms.map((t) => `${t.unitPrice}/${t.maxUnits}/${t.perPerson}`).join() === "100/300/1,200/300/1");
-ok("예치 90,000 NPT", campaign.funded === 90_000, String(campaign.funded));
+ok("순서: 연결 · 인증샷 · 소개 · 가게 · 퀴즈 둘", campaign.terms.map((t) => t.mission!.template).join() === "partner_connect,tweet,tweet,tweet,quiz,quiz");
+ok("100 · 200 · 20 · 20 · 10 · 10 NPT, 300건씩, 1인 1회", campaign.terms.map((t) => `${t.unitPrice}/${t.maxUnits}/${t.perPerson}`).join() === "100/300/1,200/300/1,20/300/1,20/300/1,10/300/1,10/300/1");
+ok("예치 108,000 NPT", campaign.funded === 108_000, String(campaign.funded));
 ok("2027-01-06 10:00:00 ~ 01-19 23:59:59 KST", OPENS === Date.parse("2027-01-06T10:00:00+09:00") / 1000 && CLOSES === Date.parse("2027-01-19T23:59:59+09:00") / 1000);
-ok("두 항목이 같은 기간에 열리고 닫힌다", [connect, post].every((m) => m.params.opensAt === OPENS && m.params.closesAt === CLOSES));
+ok("모든 항목이 같은 기간에 열리고 닫힌다", missions.every((m) => m.params.opensAt === OPENS && m.params.closesAt === CLOSES));
 ok(
   "시작 1초 전엔 못 받고, 시작 · 마감 순간엔 받고, 마감 1초 뒤엔 못 받는다",
-  [connect, post].every((m) => windowUnpayable(m, OPENS - 1) === "not_open" && windowUnpayable(m, OPENS) === null && windowUnpayable(m, CLOSES) === null && windowUnpayable(m, CLOSES + 1) === "mission_closed"),
+  missions.every((m) => windowUnpayable(m, OPENS - 1) === "not_open" && windowUnpayable(m, OPENS) === null && windowUnpayable(m, CLOSES) === null && windowUnpayable(m, CLOSES + 1) === "mission_closed"),
 );
 ok("체인 메타에 물어볼 주소 · 키가 실리지 않는다", connect.params.partner === "cashbackbake" && !/https?:|key/i.test(JSON.stringify(connect)));
-ok("메타 왕복(JSON) 뒤에도 해시가 같다", [connect, post].every((m) => missionHash(JSON.parse(JSON.stringify(m))) === missionHash(m)));
+ok("메타 왕복(JSON) 뒤에도 해시가 같다", missions.every((m) => missionHash(JSON.parse(JSON.stringify(m))) === missionHash(m)));
 
 console.log("2) 템플릿 검사");
 ok("모르는 파트너는 막는다", [{partner: "evil"}, {}].every((params) => /needs partner/.test(missionProblem({...connect, params}) ?? "")));
@@ -90,6 +91,26 @@ ok("표시 문장의 뒤를 고쳐 써도 통과", passes(good.replace(CASHBACKB
 const labels = post.rules.map((r) => en.project.modal.ruleLabel(r.check!, {handles: r.params?.handles ?? [], code: String(post.params.code), min: r.params?.min})).join("|");
 ok("영어 기준: 둘 다 태그 · 표시 문장 · 사진", labels === `Tag @bitbake_cash and @narupay_com|Start your post with "${CASHBACKBAKE.adLine}"|Attach a photo`, labels);
 ok("하나만 태그해도 되는 미션은 그대로 or", en.project.modal.ruleLabel("mentions_any", {handles: ["@a", "@b"], code: "", min: 1}) === "Tag @a or @b");
+
+console.log("3-1) 소개 글 · 가게 고르기 글 · 퀴즈");
+const posts = [post, intro, store];
+const judgeAt = (term: number, body: string, seen: Seen) => checkBrief(body, campaign, term, {platform: "x", replyTo: null, quoted: null, ...seen} as never).every((c) => c.state === "pass");
+for (const [term, m, label] of [[2, intro, "소개 글"], [3, store, "가게 고르기 글"]] as const) {
+  const ds = draftTexts(m).map((_, i) => tweetDraft(m, "x".repeat(15), "me", i, "https://narupay.com/cashbackbake?ref=me"));
+  ok(`${label}: 본문 후보 셋을 그대로 올리면 통과하고 280자 안이다`, ds.length === 3 && ds.every((d) => judgeAt(term, d, {media: 0, photos: 0}) && [...d].length <= 280), String(Math.max(...ds.map((d) => [...d].length))));
+  ok(`${label}: 표시 문장이 맨 위에 한 번만 선다`, ds.every((d) => d.startsWith("Ad: I get NPT for") && d.split("Ad:").length === 2));
+  ok(`${label}: X 계정마다 한 번`, m.params.xOnchain === true);
+}
+ok("소개 글: 링크도 화면도 없으면 탈락", !judgeAt(2, tweetDraft(intro, null, "me", 0).replace("cashback.bake-now.com/en", ""), {media: 0, photos: 0}));
+ok(
+  "글 하나로 두 미션을 받을 수 없다 (사진 · 링크 · 태그를 다 넣어도)",
+  posts.every((m, i) => {
+    const all = `${tweetDraft(m, null, "me", 0)}\ncashback.bake-now.com/en\n${posts.map((p) => String(p.params.code)).join("\n")}`;
+    return posts.filter((_, j) => judgeAt(j + 1, all, {media: 1, photos: 1})).length === 1 && judgeAt(i + 1, all, {media: 1, photos: 1});
+  }),
+);
+ok("퀴즈 4문항씩, 보기 셋, 한국어 · 영어를 함께 담는다", quizzes.length === 2 && quizzes.every((m) => (m.params.questions as string[]).length === 4 && (m.params.questions as string[]).every((q) => /[가-힣].*\? [A-Z].*\? A\) .+ B\) .+ C\) /.test(q) && !/ D\) /.test(q))));
+ok("퀴즈 안내에 답을 볼 곳이 있다", [4, 5].every((i) => CASHBACKBAKE_GUIDES[i]?.action?.href === CASHBACKBAKE.site));
 
 console.log("4) 관측 — 사진과 영상을 가른다");
 const raw = readFileSync(new URL("./fixtures/x/fx-media-link.json", import.meta.url), "utf8");
@@ -229,7 +250,7 @@ ok("번호를 넣기 전에는 페이지도 메인 로고도 없다", (partnerPa
 ok("slug 는 번호와 상관없이 예약돼 있다", RESERVED_SLUGS.has("cashbackbake"));
 ok("페이지 · 설정이 같은 캠페인을 가리킨다", page.campaigns.map((c) => c.id).join() === String(CASHBACKBAKE_CAMPAIGN ?? "") && cashbackbake.campaignId === CASHBACKBAKE_CAMPAIGN);
 ok("같은 팀이라고 밝힌다", /같은 팀/.test(page.about.ko) && /team behind NARU/.test(page.about.en) && /same team/.test(cashbackbake.brand.why));
-const chain = [connect, post].flatMap((m) => [String(m.params.title), String(m.params.topic)]);
+const chain = [connect, post, intro, store].flatMap((m) => [String(m.params.title), String(m.params.topic)]).concat(quizzes.map((m) => String(m.params.title)));
 ok("체인에 실리는 제목 · 안내는 한국어판이 있다", chain.every((s) => /[가-힣]/.test(chainText(s, "ko")) && chainText(s, "en") === s));
 const lead = CASHBACKBAKE_GUIDES[0].lead!;
 ok("연결 안내: NARU 에 연결한 지갑 · PC · 구글 · 이메일 · 휴대폰은 안 됨", /PC 브라우저.*NARU 에 연결한 지갑/.test(lead.ko) && /desktop browser.*wallet you connected to NARU/.test(lead.en) && /구글, 이메일, 휴대폰 번호/.test(chainText(chain[1], "ko")) && /Google, email or phone/.test(chain[1]));

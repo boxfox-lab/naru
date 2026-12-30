@@ -1492,6 +1492,7 @@ function QuizBody({id, termId, mission, viewer}: {id: number; termId: number; mi
   const n = questions.length;
   const last = step === n - 1;
   const q = splitQuiz(questions[step] ?? "");
+  const guide = missionGuide(id, termId);
   const choose = (key: string) => {
     const next = answers.map((x, j) => (j === step ? key : x));
     setAnswers(next);
@@ -1515,6 +1516,11 @@ function QuizBody({id, termId, mission, viewer}: {id: number; termId: number; mi
           </div>
           <span className="tnum text-[12px] font-bold text-dim">{A.quizStep(step + 1, n)}</span>
         </div>
+        {guide ? (
+          <div className="mt-4">
+            <GuideLines guide={guide} />
+          </div>
+        ) : null}
         <h3 className="mt-5 text-[18px] leading-snug font-bold text-fg">{pickLang(q.head, ko)}</h3>
         {q.options.length > 0 ? (
           <div className="mt-4 space-y-2.5">

@@ -29,6 +29,9 @@
   --color-acc-2: #f0b24e;
   --color-acc-deep: #b06710;
   --color-acc-weak: #fdf2e1;
+  /* 미션 아이콘 타일 — X 로고 타일과 나란히 놓여도 튀지 않게 검정 (2026-12-30) */
+  --color-tile: #17171c;
+  --color-on-tile: #ffffff;
 
   --font-sans: "Pretendard Variable", Pretendard, -apple-system, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -275,6 +278,8 @@ button.bob:focus-visible {
   --color-acc-2: #a9e063;
   --color-acc-deep: #0f5a43;
   --color-acc-weak: #e8f5dc;
+  --color-tile: #a9e063;
+  --color-on-tile: #0d2818;
 }
 
 /* 카드 — 시안은 테두리 + 옅은 그림자. 라임 그림자가 아니라 중성 그림자다 */

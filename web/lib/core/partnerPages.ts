@@ -105,9 +105,15 @@ const MULLE_GUIDES: Readonly<Record<number, PartnerMissionGuide>> = {
  */
 export const CASHBACKBAKE_CAMPAIGN: number | undefined = undefined;
 
-/** CashbackBake — 항목 0 AI 에 연결 · 1 화면 올리기 (tools/partner/configs.mts `cashbackbake`) */
+/** CashbackBake — 항목 0 AI 에 연결 · 1 인증샷 · 2 소개 글 · 3 가게 고르기 글 · 4 · 5 퀴즈 (tools/partner/configs.mts `cashbackbake`) */
 const CASHBACKBAKE_SITE = "https://cashback.bake-now.com/en";
+const CASHBACKBAKE_QUIZ_GUIDE: PartnerMissionGuide = {
+  lead: {ko: "답은 모두 캐시백베이크 사이트에 있어요.", en: "Every answer is on the CashbackBake site."},
+  action: {href: CASHBACKBAKE_SITE, label: {ko: "사이트 열기", en: "Open the site"}},
+};
 export const CASHBACKBAKE_GUIDES: Readonly<Record<number, PartnerMissionGuide>> = {
+  4: CASHBACKBAKE_QUIZ_GUIDE,
+  5: CASHBACKBAKE_QUIZ_GUIDE,
   0: {
     lead: {
       ko: "지갑 확장 프로그램이 있는 PC 브라우저에서 NARU 에 연결한 지갑으로 로그인해 주세요. WalletConnect 만 쓰는 휴대폰에서는 아직 할 수 없어요.",
@@ -245,7 +251,7 @@ export const localText = (t: LocalText, locale: string) => (locale === "ko" ? t.
 const both = (en: string, ko: string) => ({[en]: {ko, en}});
 const CHAIN_TEXT: Record<string, {ko: string; en: string}> = {
   /* CashbackBake (tools/partner/configs.mts) — 원문이 바뀌면 여기도 같이. `test/cashbackbake.mts` 가 대조한다 */
-  ...both("Connect CashbackBake to your AI", "캐시백베이크를 내 AI 에 연결하기"),
+  ...both("Connect your AI", "캐시백베이크를 내 AI 에 연결하기"),
   ...both(
     "Add mcp.bake-now.com to Claude or ChatGPT, sign in with the same wallet you use on NARU, then use it once. Google, email or phone sign-in doesn't count. No purchase needed.",
     "Claude 나 ChatGPT 에 mcp.bake-now.com 을 추가하고, NARU 에서 쓰는 지갑으로 로그인한 뒤 한 번 써 보세요. 구글, 이메일, 휴대폰 번호 로그인은 인정되지 않아요. 물건을 살 필요는 없어요.",
@@ -255,6 +261,18 @@ const CHAIN_TEXT: Record<string, {ko: string; en: string}> = {
     "Attach a screenshot of your Claude or ChatGPT chat using CashbackBake, and tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. Hide personal details. No purchase needed.",
     "Claude 나 ChatGPT 에서 캐시백베이크를 쓴 대화 화면을 캡처해 붙이고, @bitbake_cash 와 @narupay_com 을 태그하세요. 맨 위의 Ad 문장은 지우지 마세요. 개인정보는 가리고 올리세요. 물건을 살 필요는 없어요.",
   ),
+  ...both("Introduce CashbackBake on X", "캐시백베이크 소개 글 올리기"),
+  ...both(
+    "Say what CashbackBake does in your own words and add the cashback.bake-now.com link. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top.",
+    "캐시백베이크가 하는 일을 내 말로 쓰고 cashback.bake-now.com 링크를 넣으세요. @bitbake_cash 와 @narupay_com 을 태그하고, 맨 위의 Ad 문장은 지우지 마세요.",
+  ),
+  ...both("Name your cashback store", "캐시백 받고 싶은 가게 말하기"),
+  ...both(
+    "Post one store where you'd want cashback. Swap the store in the draft for yours. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. No purchase needed.",
+    "캐시백을 받고 싶은 가게를 하나 골라 글로 올리세요. 초안에 적힌 가게를 내가 고른 곳으로 바꾸면 돼요. @bitbake_cash 와 @narupay_com 을 태그하고, 맨 위의 Ad 문장은 지우지 마세요. 물건을 살 필요는 없어요.",
+  ),
+  ...both("CashbackBake quiz 1", "캐시백베이크 퀴즈 1"),
+  ...both("CashbackBake quiz 2", "캐시백베이크 퀴즈 2"),
   "NARU 시즌 1": {ko: "NARU 시즌 1", en: "NARU Season 1"},
   "Mergit 바운티": {ko: "Mergit 바운티", en: "Mergit bounty"},
   "NaruPay × HodlerStation 공동 미션": {ko: "NaruPay × HodlerStation 공동 미션", en: "NaruPay × HodlerStation joint missions"},

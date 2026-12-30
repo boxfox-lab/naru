@@ -291,7 +291,7 @@ export const mulle: PartnerConfig = {
  * - 항목 1 은 사진이 꼭 있어야 하고(`has_photo`), 글이 보상 표시 문장으로 시작해야 한다
  * - 캐시백 링크를 만들거나 물건을 사는 데에는 보상이 없다
  * - 선착순 300명은 **항목마다** 센다 — 항목 0 과 1 의 300명이 서로 다를 수 있다
- * - 두 항목 모두 X 계정이 **체인에 묶인 뒤에만** 준다(항목 1 은 `xOnchain`)
+ * - 연결과 글 셋은 X 계정이 **체인에 묶인 뒤에만** 준다(글은 `xOnchain`). 퀴즈는 다른 파트너와 같이 지갑마다 한 번이다
  */
 export const CASHBACKBAKE = {
   site: "https://cashback.bake-now.com/en",
@@ -300,9 +300,28 @@ export const CASHBACKBAKE = {
   /** 판정하는 부분 — 문장 전체가 아니라 앞부분만 본다. 뒤를 고쳐 써도 표시는 남는다 */
   adLine: "Ad: I receive NARU Points (NPT)",
   adSentence: "Ad: I receive NARU Points (NPT) for this post (CashbackBake x NARU mission)",
+  /** 소개 글 · 가게 고르기 글의 첫 문장. 셋이 서로 달라서 글 하나로 두 미션을 받을 수 없다 */
+  introLine: "Ad: I get NPT for sharing CashbackBake",
+  storeLine: "Ad: I get NPT for naming a store",
 };
 
-/** 1인 300 NPT = 연결 100 + 화면 올리기 200. 300명씩 · 합계 90,000 NPT */
+/** 퀴즈 두 묶음 — 답은 전부 cashback.bake-now.com/en 에 있다. 정답 글자는 저장소에 두지 않는다(예치 때 환경 변수로) */
+export const CASHBACKBAKE_QUIZZES: string[][] = [
+  [
+    "캐시백베이크는 AI 안에서 무엇을 찾아 주나요? What does CashbackBake find inside your AI? A) 대출 상품 Loans B) 캐시백 링크 Cashback links C) 코인 매매 신호 Trading signals",
+    "캐시백베이크를 쓰려고 AI 에 추가하는 주소는? Which address do you add to your AI? A) mcp.bake-now.com B) pay.bake-now.com C) shop.bake-now.com",
+    "캐시백 링크는 언제 달라고 하나요? When do you ask for a cashback link? A) 물건을 받은 뒤 After delivery B) 환불할 때 When you get a refund C) 사기 전에 Before you buy",
+    "물건값은 누가 어디서 결제하나요? Who pays, and where? A) AI 가 대신 The AI pays for you B) 내가 가게 사이트에서 You, on the store's site C) NARU 가 대신 NARU pays for you",
+  ],
+  [
+    "캐시백은 언제 들어오나요? When does the cashback land? A) 가게가 주문을 확정한 뒤 After the store confirms your order B) 링크를 누른 즉시 When you tap the link C) 매일 자정 Every midnight",
+    "취소하거나 반품한 주문은? What about cancelled or returned orders? A) 두 배로 받음 You get double B) 그대로 받음 Nothing changes C) 캐시백 없음 No cashback",
+    "캐시백을 받으려면 어떻게 결제하나요? How do you pay so it counts? A) 아무 링크나 Through any link B) AI 가 준 링크로 Through the link your AI gives you C) 코인으로만 Only with crypto",
+    "캐시백베이크는 누가 만드나요? Who makes CashbackBake? A) Bake 를 만든 팀 The team behind Bake B) Claude C) ChatGPT",
+  ],
+];
+
+/** 1인 360 NPT = 연결 100 + 인증샷 200 + 소개 글 20 + 가게 고르기 글 20 + 퀴즈 10 × 2. 300명씩 · 합계 108,000 NPT */
 export const cashbackbake: PartnerConfig = {
   slug: "cashbackbake",
   window: {opensKst: "2027-01-06T10:00", closesKst: "2027-01-19"},
@@ -315,15 +334,16 @@ export const cashbackbake: PartnerConfig = {
     about: "Ads that pay out of escrow only for verified results",
     why: "CashbackBake and NARU are built by the same team. Rewards are deposited up front and every payout is recorded on GIWA.",
   },
-  quizzes: [],
-  drafts(w) {
+  quizzes: CASHBACKBAKE_QUIZZES,
+  drafts(w, hashes) {
+    const post = {template: "tweet" as const, reward: 20, slots: CASHBACKBAKE.slots, tags: ["@bitbake_cash", "@narupay_com"], minTags: 2, disclosure: false, noPromise: false, xOnchain: true, ...w};
     return [
       {
         template: "partner_connect",
         reward: 100,
         slots: CASHBACKBAKE.slots,
         partner: "cashbackbake",
-        title: "Connect CashbackBake to your AI",
+        title: "Connect your AI",
         topic: `Add ${CASHBACKBAKE.mcp} to Claude or ChatGPT, sign in with the same wallet you use on NARU, then use it once. Google, email or phone sign-in doesn't count. No purchase needed.`,
         ...w,
       },
@@ -347,6 +367,30 @@ export const cashbackbake: PartnerConfig = {
         topic: "Attach a screenshot of your Claude or ChatGPT chat using CashbackBake, and tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. Hide personal details. No purchase needed.",
         ...w,
       },
+      {
+        ...post,
+        code: CASHBACKBAKE.introLine,
+        proof: ["cashback.bake-now.com/"],
+        texts: [
+          "Before you buy, ask your AI for a cashback link. CashbackBake finds it.",
+          "Add one URL to Claude or ChatGPT, and your AI can find cashback links.",
+          "Your AI can look for cashback before you check out. That's CashbackBake.",
+        ].map((body) => `${CASHBACKBAKE.introLine}\n${body} cashback.bake-now.com/en`),
+        title: "Introduce CashbackBake on X",
+        topic: "Say what CashbackBake does in your own words and add the cashback.bake-now.com link. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top.",
+      },
+      {
+        ...post,
+        code: CASHBACKBAKE.storeLine,
+        texts: [
+          "I'd want cashback on my next Klook booking. Which store would you pick?",
+          "Udemy is where I'd want cashback first. Which store is yours?",
+          "If I could pick one store for cashback, it'd be AliExpress. Yours?",
+        ].map((body) => `${CASHBACKBAKE.storeLine}\n${body}`),
+        title: "Name your cashback store",
+        topic: "Post one store where you'd want cashback. Swap the store in the draft for yours. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. No purchase needed.",
+      },
+      ...CASHBACKBAKE_QUIZZES.map((questions, i) => ({...quiz(w, {reward: 10, questions, hash: hashes[i], title: `CashbackBake quiz ${i + 1}`}), slots: CASHBACKBAKE.slots})),
     ];
   },
 };
