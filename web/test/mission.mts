@@ -901,7 +901,23 @@ console.log("\n[연속 출석 보너스 daily_streak]");
     ok("고친 수수료 항목: 0% 초과 안내가 들어간다", /above 0%/.test(String(t8.mission!.params.topic)), String(t8.mission!.params.topic));
     ok("고친 수수료 항목: 문구 말고는 6 과 같다", t8.unitPrice === c.terms[6].unitPrice && t8.maxUnits === c.terms[6].maxUnits && t8.mission!.params.event === c.terms[6].mission.params.event && t8.mission!.params.closesAt === c.terms[6].mission.params.closesAt);
     ok("고친 항목 3개를 붙여 11개로 미션 검사 통과", m.missionTermsProblem(all) === null && m.missionAccessProblem(c.access, all) === null, String(m.missionTermsProblem(all)));
-    ok("#1000025 는 옛 Mergit 항목 3 을 내린다", isRetiredTerm(1_000_025, 3) && [0, 1, 2, 4].every((i) => !isRetiredTerm(1_000_025, i)));
+    ok("#1000025 는 옛 Mergit 항목 3 을 내린다", isRetiredTerm(1_000_025, 3) && [0, 1, 2].every((i) => !isRetiredTerm(1_000_025, i)));
+    {
+      /* 12/30 — 「NARU 데일리」만 1/31 로 늘리고 Mergit 항목(4)은 12/31 23:59:59 KST 에 닫는다 */
+      const {termClosesAt} = await import("../lib/chain/index.js");
+      const {partnerPage, partnerPageEnd} = await import("../lib/core/partnerPages.js");
+      const last = Date.parse("2026-12-31T23:59:59+09:00") / 1000;
+      const jan31 = Date.parse("2027-01-31T23:59:59+09:00");
+      ok("Mergit 항목은 12/31 23:59:59 KST 까지 열려 있다", termClosesAt(1_000_025, 4) === last && !isRetiredTerm(1_000_025, 4, last));
+      ok("Mergit 항목은 그 뒤 닫히고 데일리 항목은 그대로다", isRetiredTerm(1_000_025, 4, last + 1) && [0, 1, 2].every((i) => !isRetiredTerm(1_000_025, i, last + 1)));
+      const daily: any = {onchainId: 1_000_025, terms: Array.from({length: 5}, () => ({mission: {}})), createdAt: 0, deadlineDays: 59, deadlineAt: jan31};
+      ok("Mergit 페이지의 마감은 12/31 이다", partnerPageEnd(partnerPage("mergit")!, daily) === last * 1000);
+      ok("캠페인이 더 일찍 끝나면 캠페인 마감이다", partnerPageEnd(partnerPage("mergit")!, {...daily, deadlineAt: last * 1000 - 5}) === last * 1000 - 5);
+      const {missionRefs, visibleMissionCampaigns} = await import("../components/project/missionState.js");
+      const shown: any = {onchainId: 1_000_025, terms: [{}, {}, {}, {mission: {template: "onchain_tx", params: {}}}, {mission: {template: "onchain_tx", params: {}}}]};
+      ok("Mergit 카드는 마감까지만 보인다", missionRefs(shown, last * 1000).map((r) => r.termId).join() === "4" && visibleMissionCampaigns([shown], (last + 1) * 1000).length === 0);
+      ok("다른 파트너 페이지의 마감은 캠페인 그대로다", partnerPageEnd(partnerPage("hodlerstation")!, {...daily, onchainId: 1_000_026}) === jan31);
+    }
     ok("#1000028 은 2 · 3 · 5 · 6 을 내린다", [2, 3, 5, 6].every((i) => isRetiredTerm(1_000_028, i)) && [0, 1, 4, 7, 8, 9, 10, 11].every((i) => !isRetiredTerm(1_000_028, i)));
     /* 12/1 — 퀴즈를 Vorda 가 보낸 문항으로 바꿔 11 을 붙이고 3 을 내렸다 (`addVordaQuiz.mts`) */
     const hash = "0x" + "ab".repeat(32);

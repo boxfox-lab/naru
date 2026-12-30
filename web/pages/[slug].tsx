@@ -369,7 +369,7 @@ function ProjectBody({
               {earningsLink}
             </div>
 
-            {open.length === 0 ? <p className="mt-8 text-[14px] text-muted">{P.openEmpty}</p> : null}
+            {missionCampaigns.length === 0 && legacy.length === 0 ? <p className="mt-8 text-[14px] text-muted">{P.openEmpty}</p> : null}
             {missionCampaigns.map((c) => (
               <MissionSection
                 key={c.id}

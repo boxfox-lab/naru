@@ -1,7 +1,7 @@
 import {rawToTokenUnits, readAllPaid, type PaidEvent} from "@/lib/chain/onchain";
 import {fetchAllEarned, INDEXER_ENABLED} from "./indexer";
 import {isRetiredTerm, RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
-import {PARTNER_PAGES, pageShowsTerm, partnerPage, partnerPageOf, type PartnerPageSpec} from "@/lib/core/partnerPages";
+import {PARTNER_PAGES, pageShowsTerm, partnerPage, partnerPageEnd, partnerPageOf, type PartnerPageSpec} from "@/lib/core/partnerPages";
 import {isProjectBrand, type Project} from "@/lib/core/project";
 import type {Campaign} from "@/lib/core/types";
 import {loadChainCampaigns, toCampaigns} from "./campaignCache";
@@ -166,11 +166,11 @@ async function partnerMissions(projects: Map<string, Project>, hubOwner: string)
       if (out.some((o) => o.slug === spec.slug)) continue;
       const open = all.filter((c) => c.onchainId !== undefined && spec.campaigns.some((x) => x.id === c.onchainId));
       const missions = open.reduce(
-        (n, c) => n + c.terms.filter((t, i) => t.mission && pageShowsTerm(spec, c.onchainId!, i) && !isRetiredTerm(c.onchainId!, i) && missionPhase(t.mission, now) === "open").length,
+        (n, c) => n + c.terms.filter((t, i) => t.mission && pageShowsTerm(spec, c.onchainId!, i) && !isRetiredTerm(c.onchainId!, i, now) && missionPhase(t.mission, now) === "open").length,
         0,
       );
       if (missions === 0) continue;
-      out.push({slug: spec.slug, name: spec.name, about: spec.about.ko, logo: spec.logo, xHandle: spec.xHandle, missions, endsAt: Math.max(...open.map(campaignEnd))});
+      out.push({slug: spec.slug, name: spec.name, about: spec.about.ko, logo: spec.logo, xHandle: spec.xHandle, missions, endsAt: Math.max(...open.map((c) => partnerPageEnd(spec, c)))});
     }
     return out.sort((a, b) => b.missions - a.missions || a.name.localeCompare(b.name));
   } catch (err) {
@@ -262,7 +262,16 @@ function partnerScope(spec: PartnerPageSpec): PageScope {
         (c) => c.onchainId !== undefined && ids.has(c.onchainId) && isProjectBrand(NARU_BRAND, c.brandAddress) && !c.foreignAttestor && !c.metaMissing,
       ),
     countsPaid: (p) => pageShowsTerm(spec, p.campaignId, p.termId),
-    show: (c) => (c.onchainId === undefined ? null : maskTerms(c, (termId) => pageShowsTerm(spec, c.onchainId!, termId))),
+    show: (c) => {
+      if (c.onchainId === undefined) return null;
+      const shown = maskTerms(c, (termId) => pageShowsTerm(spec, c.onchainId!, termId));
+      if (!shown) return null;
+      /*
+       * 이 페이지 항목이 캠페인보다 먼저 닫히면 그 시각을 마감으로 보인다. 상태는 체인 그대로 둔다 —
+       * 닫힌 뒤에도 화면이 이 캠페인의 적립을 읽어야 받을 NPT 가 0 으로 보이지 않는다(미션 카드는 `missionRefs` 가 뺀다)
+       */
+      return {...shown, deadlineAt: partnerPageEnd(spec, c)};
+    },
   };
 }
 

@@ -2,7 +2,7 @@ import {isRetiredTerm} from "@/lib/chain";
 import {missionPhase, missionWindow} from "@/lib/core/mission";
 import {campaignEnd} from "@/lib/core/seasonStats";
 import type {Campaign} from "@/lib/core/types";
-import {pageShowsTerm, partnerPage} from "@/lib/core/partnerPages";
+import {pageShowsTerm, partnerPage, partnerPageEnd} from "@/lib/core/partnerPages";
 import {MISSIONS_HREF} from "./campaigns";
 
 /**
@@ -89,7 +89,7 @@ export function partnerCampaigns(list: Campaign[], nowSec = Math.floor(Date.now(
     if (!c) continue;
     const page = partnerPage(spec.key);
     const alive = c.terms.filter((t, i) => {
-      if (!t.mission || isRetiredTerm(spec.campaign!, i)) return false;
+      if (!t.mission || isRetiredTerm(spec.campaign!, i, nowSec)) return false;
       /* 캠페인 안의 어느 항목이 이 파트너 것인지는 파트너 페이지 정의 하나로 정한다 — 카드 숫자와 도착 페이지가 어긋나지 않게 */
       if (page && !pageShowsTerm(page, spec.campaign!, i)) return false;
       /* 다 지급한 항목은 /naru 에서 "소진" 이다 — 메인에 진행 중으로 세우지 않는다 */
@@ -110,7 +110,7 @@ export function partnerCampaigns(list: Campaign[], nowSec = Math.floor(Date.now(
       href: partnerPage(spec.key) ? `/${spec.key}` : `${MISSIONS_HREF}#c${c.onchainId}`,
       phase: open ? "open" : "scheduled",
       opensAt: opens.length > 0 ? Math.min(...opens) : null,
-      endsAt: closes.every((v): v is number => v !== null) ? Math.max(...closes) * 1000 : campaignEnd(c),
+      endsAt: closes.every((v): v is number => v !== null) ? Math.max(...closes) * 1000 : page ? partnerPageEnd(page, c) : campaignEnd(c),
       missions: terms.length,
       rewards: terms.reduce((n, t) => n + t.budget, 0),
       left: terms.reduce((n, t) => n + Math.max(0, t.budget - t.spent), 0),

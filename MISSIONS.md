@@ -30,7 +30,7 @@ GIWA · 한국 web3 일반 유저, 소규모 크립토 KOL, 파트너 프로젝�
 | | |
 |---|---|
 | 캠페인 | v2 #1000024 「NARU 미션」 (`tools/newMissionCampaign.mts`) — 새 NPT `0x0Fb3…b19A`(10억 고정). 옛 NPT 로 연 #1000023 은 내렸다 |
-| 마감 | 2026-12-31 23:59 KST (늘릴 수만 있다) |
+| 마감 | 2027-01-31 23:59 KST (늘릴 수만 있다 · 12/30 에 12/31 에서 늘림) |
 | 토큰 | 새 NPT(NaruPoint) — 10억 고정 발행 · 추가 발행 없음. 12/31 까지 상시 5,750만 + 주간 2,700만 = 8,450만(8.45%). 모자라면 `topUp`(발행이 아니라 소유 지갑 잔고에서) |
 | 참여 조건 | 평판 · X 연결 · 팔로워 10+ (시즌 1 과 같다) |
 
@@ -110,9 +110,9 @@ GIWA · 한국 web3 일반 유저, 소규모 크립토 KOL, 파트너 프로젝�
 - Vorda 는 인증된 글마다 200 XP(지갑당 2개까지)를 따로 준다 — 소개 글 · 자랑 글 두 개와 짝이 맞는다. 넘길 지갑 · 글 주소는 적립 때 색인 서버 store `post-proof` 에 남고
   (`lib/server/postProof.ts` — 체인엔 글 id 가 해시로만 있다), `tools/exportPostProofs.mts` 로 체인 적립과 대조해 CSV 로 뽑는다(82.82 에서, 항목 2 · 5)
 
-**Mergit × NARU** — v2 #1000025 「NARU 데일리」의 항목 4 (`tools/addMergitMission.mts`, 광고주 0xaCAc…dCF2). Mergit 에서 GitHub 이슈 바운티를 받은 지급 tx 해시를 내면 1,000 NPT · 1인 3회 · 150건 · 12/31 까지.
+**Mergit × NARU** — v2 #1000025 「NARU 데일리」의 항목 4 (`tools/addMergitMission.mts`, 광고주 0xaCAc…dCF2). Mergit 에서 GitHub 이슈 바운티를 받은 지급 tx 해시를 내면 1,000 NPT · 1인 3회 · 150건 · 12/31 23:59 KST 까지. 데일리 마감은 1/31 로 늘렸지만 이 항목은 `TERM_CLOSES_AT` 로 처음 알린 날에 닫는다.
 판정: 에스크로 `0xffcf…5879` 의 `BountySettled` · 받은 개발자 = topic 2(`actorTopic`) · 검증자 = Mergit 에이전트나 Vorda 자체 검증자(`topicIs: ["3:a|b"]`) · 바운티를 건 지갑이 스스로 받은 지급은 탈락(`actorNotCall: "getBounty(uint256):1:0"` → `tx_self_paid`).
-항목 3(12/1, 검증자 하나 · 자기 지급 통과)은 Mergit 제안(12/2)으로 지급 0건일 때 내렸다(`RETIRED_TERMS`). 묶인 15만 NPT 는 2027-01-14 뒤 `refundUnreleased`. 검증자 팀이 늘면 항목을 다시 올린다.
+항목 3(12/1, 검증자 하나 · 자기 지급 통과)은 Mergit 제안(12/2)으로 지급 0건일 때 내렸다(`RETIRED_TERMS`). 묶인 15만 NPT 는 2027-02-14 뒤 `refundUnreleased`. 검증자 팀이 늘면 항목을 다시 올린다.
 
 - **장애 늦은 지급 (2026-12-22):** 12-19 00:36 ~ 12-21 16:46 KST 에 X 관측이 403 이라 트윗 지급이 멈췄고, 그 사이 이 캠페인과 주간 W7(#1000024 항목 15)이 닫혔다.
   장애 중에 쓰고 마감 전에 올린 글은 광고주 지갑으로 로그인해 `POST /api/mission/late-post` {campaignId, termId, url, dry?} 로 준다(사용자 결정 12-21).

@@ -60,7 +60,7 @@ function naruCard(missions: Campaign[], nowSec: number): NaruCard | null {
     const id = c.onchainId;
     if (id === undefined) continue;
     /* 이 캠페인에서 NARU 몫으로 남는 항목 — 파트너 페이지 항목 · 내린 항목은 뺀다 */
-    const own = c.terms.map((_, i) => !partnerPageOf(id, i) && !isRetiredTerm(id, i));
+    const own = c.terms.map((_, i) => !partnerPageOf(id, i) && !isRetiredTerm(id, i, nowSec));
     if (!c.terms.some((t, i) => own[i] && t.mission)) continue;
     let opened = false;
     c.terms.forEach((t, i) => {

@@ -106,7 +106,24 @@ export const RETIRED_TERMS: Readonly<Record<number, readonly number[]>> = {
    */
   1_000_028: [2, 3, 5, 6],
 };
-export const isRetiredTerm = (campaignId: number, termId: number) => RETIRED_TERMS[campaignId]?.includes(termId) ?? false;
+
+/**
+ * 캠페인보다 먼저 닫는 항목 — 마지막으로 받는 시각(unix 초). 이 시각이 지나면 내린 항목(`RETIRED_TERMS`)과 똑같이 지급을 막고 숨긴다.
+ *
+ * 체인의 마감은 캠페인 단위라 항목 하나만 두고 늘릴 수 없다. 미션의 `closesAt` 은 `missionHash` 에 들어가 있어 나중에 못 붙인다.
+ * #1000025 의 Mergit 바운티(4) — 12/30 에 「NARU 데일리」 마감을 1/31 로 늘렸지만 파트너 미션은 처음 알린 12/31 23:59:59 KST 에 끝낸다.
+ */
+export const TERM_CLOSES_AT: Readonly<Record<number, Readonly<Record<number, number>>>> = {
+  1_000_025: {4: Date.UTC(2026, 11, 31, 14, 59, 59) / 1000},
+};
+export const termClosesAt = (campaignId: number, termId: number): number | null => TERM_CLOSES_AT[campaignId]?.[termId] ?? null;
+
+/** 처음부터 끝까지 내린 항목이거나, 먼저 닫는 시각이 지난 항목인가 */
+export function isRetiredTerm(campaignId: number, termId: number, nowSec = Date.now() / 1000): boolean {
+  if (RETIRED_TERMS[campaignId]?.includes(termId)) return true;
+  const closes = termClosesAt(campaignId, termId);
+  return closes !== null && nowSec > closes;
+}
 
 /** 이 캠페인은 v2(적립 · 받기)인가 — id 대역으로 가른다 */
 export const isV2 = (campaignId: number | bigint) => Number(campaignId) >= V2_FIRST_CAMPAIGN_ID;
