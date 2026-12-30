@@ -177,7 +177,7 @@ answer = body(NO);
 const from = calls.length;
 for (let i = 0; i < 30; i++, at += 11_000) await verdict(pushy);
 Date.now = clock;
-ok("지갑 하나는 10분에 10번까지만 묻는다", calls.length - from === 10, String(calls.length - from));
+ok("지갑 하나는 2분에 4번까지만 묻고, 지나면 다시 묻는다 (11초마다 30번 → 12번)", calls.length - from === 12, String(calls.length - from));
 ok("로그에 키 · 응답 본문이 없다", logged.length > 0 && !logged.some((l) => /dummy-for-test|<html>/.test(l)));
 ok("근거 열쇠는 지갑이 아니라 X 계정", connectEvidence("cashbackbake", "123") === "connect:cashbackbake:x:id:123");
 

@@ -48,7 +48,7 @@ export type MissionDraftBody =
       proof?: string[];
       /** 사진을 꼭 붙여야 한다(`has_photo`) — 링크 · 영상만으로는 안 된다 */
       photo?: boolean;
-      /** X 계정이 체인에 묶인 뒤에만 준다(`params.xOnchain`) — 발급이 밀린 동안 쿠키로 통과시키지 않는다 */
+      /** X 계정이 체인에 묶인 뒤에만 준다(`params.xOnchain`) */
       xOnchain?: boolean;
       /** 이번 주 주제 — 모달에 보인다. 판정에 안 쓰고 번역하지 않는다 */
       topic?: string;

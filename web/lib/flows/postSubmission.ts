@@ -212,7 +212,7 @@ export async function runPostSubmission(input: PostSubmissionInput): Promise<Pos
      */
     else if (paid.status === "author_mismatch") {
       return {ok: false, code: "authorMismatch", author: paid.author};
-    } else if (paid.status === "failed" || paid.status === "error") {
+    } else if (paid.status === "failed" || paid.status === "error" || paid.status === "rejected") {
       payNote = {code: "apiError", body: paid};
     } else if (paid.status === "awaiting_approval") payNote = {code: "awaitingApproval"};
     else if (paid.status === "no_account_link") payNote = {code: "noAccountLink"};

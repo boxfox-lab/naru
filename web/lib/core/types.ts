@@ -250,7 +250,7 @@ export interface Mission {
    * - `hold`: `chain`, `token`(소문자 주소), `minRaw`(최소 단위 정수 문자열 · NFT 는 개수), `label`(화면용 "100 NPT" · 판정에 안 씀)
    *   tx 의 `spendLabel` 도 같은 뜻이다
    * - `delegated_account`: `chain`, `delegates`(소문자 주소 목록 — 참여자 계정 코드가 `0xef0100` + 이 중 하나여야 한다), `label`(화면용 · 판정에 안 씀)
-   * - `tweet` 의 `xOnchain`(선택 · `true` — X 계정이 체인에 묶인 뒤에만 준다. 발급이 밀린 동안 쿠키로 통과시키지 않는다)
+   * - `tweet` 의 `xOnchain`(선택 · `true` — X 계정이 체인에 묶인 뒤에만, X 계정마다 한 번 준다)
    * - `partner_connect`: `partner`(`CONNECT_PARTNERS` 의 이름표). 물어볼 주소 · 키는 여기 싣지 않는다 — 서버 환경변수다
    * - `quiz`: `questions`(문항 문장들), `answerHash`(서버 비밀로 만든 답 해시 — `lib/server/quiz.ts`)
    * - `farcaster`: `action`(follow · recast · reply), `fid`(팔로우할 계정 · 캐스트 작성자), `cast`(리캐스트 · 답글 대상 전체 해시),

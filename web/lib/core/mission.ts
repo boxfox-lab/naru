@@ -762,7 +762,7 @@ const UNASKED_IN_MISSIONS = new Set(["ad_disclosure", "no_return_promise"]);
 const CODE_NOT_ASKED = new Set(["NARU-H1"]);
 
 /**
- * 코드 자리에 넣는 보상 표시 문장인가 — `Ad: …`. 앞 세 줄 안에 그대로 있어야 하는 것은 코드와 같고, 화면이 「코드」라고 부르지 않게 가른다.
+ * 코드 자리에 넣는 보상 표시 문장인가 — `Ad: …`. 글이 이 문장으로 시작해야 하고(`checkRules`), 화면이 「코드」라고 부르지 않게 가른다.
  * 본문 후보의 첫 줄이 이 문장으로 시작하므로 초안(`tweetDraft`)이 코드 줄을 한 번 더 붙이지 않는다
  */
 export const isAdLine = (code: string): boolean => /^ad:\s/i.test(code);

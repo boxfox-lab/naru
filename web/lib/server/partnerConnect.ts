@@ -23,8 +23,8 @@ const TIMEOUT_MS = 5_000;
 const PER_MINUTE = 240;
 /** 같은 지갑을 다시 묻지 않는 시간 — 버튼을 연달아 눌러도 한 번만 나간다. 확인된 것은 지급이 밀려 다시 누를 때 쓰려고 더 오래 들고 있는다 */
 const KEEP_MS = {connected: 10 * 60_000, not_found: 10_000, unreadable: 5_000};
-/** 지갑 하나가 10분에 물을 수 있는 횟수 — 지갑 몇십 개가 모두의 몫을 다 쓰지 못하게 */
-const PER_WALLET = 10;
+/** 지갑 하나가 2분에 물을 수 있는 횟수 — 지갑 몇십 개가 모두의 몫을 다 쓰지 못하게 */
+const PER_WALLET = 4;
 const MAX_KEYS = 5_000;
 
 /** 부를 때 읽는다 — 모듈을 읽는 시점에 굳히지 않는다 */
@@ -60,7 +60,7 @@ export async function checkPartnerConnect(mission: Mission, who: Address): Promi
   const now = Date.now();
   const hit = seen.get(id);
   if (hit && hit.until > now) return hit.verdict;
-  if (!allow(`partner-connect:${id}`, PER_WALLET, 10 * 60_000).ok) return UNREADABLE;
+  if (!allow(`partner-connect:${id}`, PER_WALLET, 2 * 60_000).ok) return UNREADABLE;
   if (!allow(`partner-connect:${partner}`, PER_MINUTE, 60_000).ok) {
     console.warn(`[partnerConnect] ${partner} per-minute budget used up`);
     return UNREADABLE;
