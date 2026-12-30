@@ -42,6 +42,12 @@ export const home: typeof Ko = {
         chips: ["Mint GBETS", "First bet", "Round bets"],
         cta: "",
       },
+      mulle: {
+        title: "Mulle × NARU",
+        desc: "Real-world asset income, split onchain into Senior and Junior. Earn NPT for a vault deposit, a redeem request, two quizzes and a post.",
+        chips: ["Vault deposit", "Redeem request", "Quiz", "Intro post"],
+        cta: "",
+      },
       flizy: {
         title: "Flizy × NARU",
         desc: "Social payments on GIWA. Pay anyone by username or phone number, right inside your chat. Earn NPT for each mission: quizzes, posts and your first payment.",

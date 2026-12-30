@@ -76,7 +76,41 @@ const GIWABETS_GUIDES: Readonly<Record<number, PartnerMissionGuide>> = {
   2: GIWABETS_BET,
 };
 
+/** Mulle — 항목 0 예치 요청 · 1 출금 요청 · 2·3 퀴즈 · 4 소개 글 (tools/partner/configs.mts `mulle`) */
+const MULLE_APP = "https://mulle.io/en/sandbox/products/mulle-giwa-sandbox";
+const MULLE_GUIDES: Readonly<Record<number, PartnerMissionGuide>> = {
+  0: {
+    lead: {
+      ko: "NARU 에 연결한 지갑을 Mulle 에도 연결하세요. 소셜 로그인은 다른 지갑이 만들어져 인정되지 않아요. GIWA Dojang 인증을 마치고 테스트 USDC 를 받아 Senior 에 예치하면 돼요. 미션이 열리기 전이나 다른 서비스를 거친 예치는 인정되지 않아요.",
+      en: "Connect the same wallet you use on NARU. Social login creates a different wallet and won't count. Verify with GIWA Dojang, claim test USDC, then deposit into Senior. Deposits made before the mission opened or through another service don't count.",
+    },
+    prereq: {
+      text: {ko: "인증 수수료 0.001 ETH 와 네트워크 수수료로 쓸 GIWA Sepolia ETH 가 필요해요.", en: "You need GIWA Sepolia ETH for gas and the 0.001 ETH verification fee."},
+      link: {href: "https://faucet.lambda256.io/giwa-sepolia", label: {ko: "여기서 무료로 받기", en: "Get it free here"}},
+    },
+    action: {href: MULLE_APP, label: {ko: "Mulle 에서 예치하기", en: "Deposit on Mulle"}},
+  },
+  1: {
+    lead: {
+      ko: "예치는 한 시간마다 정산돼요. 정산이 끝나면 같은 지갑으로 Mulle 에서 지분을 받은 뒤 Redeem 에서 출금을 요청하세요.",
+      en: "Deposits settle every hour. Once yours settles, claim your shares on Mulle with the same wallet, then request a redeem in the Redeem tab.",
+    },
+    action: {href: MULLE_APP, label: {ko: "Mulle 에서 출금 요청하기", en: "Redeem on Mulle"}},
+  },
+};
+
 export const PARTNER_PAGES: readonly PartnerPageSpec[] = [
+  {
+    slug: "mulle",
+    name: "Mulle",
+    about: {ko: "실물자산 수익을 선순위와 후순위로 나누는 온체인 볼트", en: "Real-world asset income, split onchain into Senior and Junior"},
+    xHandle: "MulleProtocol",
+    logo: "/partners/mulle.png",
+    site: "https://mulle.io",
+    /* 2027-01-04 18:00 ~ 01-17 23:59:59 KST (tools/partner/configs.mts) */
+    campaigns: [{id: 1_000_032, guides: MULLE_GUIDES}],
+    shareDescription: "Mulle × NARU joint missions on GIWA testnet. NARU funds the NPT rewards up front, and every payout is recorded on-chain.",
+  },
   {
     slug: "giwabets",
     name: "GiwaBets",

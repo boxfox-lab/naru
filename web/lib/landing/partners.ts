@@ -14,7 +14,7 @@ import {MISSIONS_HREF} from "./campaigns";
  *
  * 로고는 각 팀 X 프로필 이미지다(`public/partners/`). Mergit 은 사용 허락을 받았다(12-02).
  */
-export type PartnerKey = "giwabets" | "flizy" | "numen" | "vorda" | "hodlerstation" | "mergit" | "ammora";
+export type PartnerKey = "giwabets" | "mulle" | "flizy" | "numen" | "vorda" | "hodlerstation" | "mergit" | "ammora";
 
 export interface PartnerSpec {
   key: PartnerKey;
@@ -35,6 +35,7 @@ export interface PartnerSpec {
 export const PARTNERS: readonly PartnerSpec[] = [
   /* 로고는 X 프로필 이미지로, 공동 캠페인 공지 영상에도 쓴 것이다 */
   {key: "giwabets", name: "GiwaBets", logo: "/partners/giwabets.png", campaign: 1_000_031, seats: 1_000},
+  {key: "mulle", name: "Mulle", logo: "/partners/mulle.png", campaign: 1_000_032},
   {key: "flizy", name: "Flizy", logo: "/partners/flizy.png", campaign: 1_000_030},
   {key: "numen", name: "Numen Cash", logo: "/partners/numen.png", campaign: 1_000_029},
   {key: "vorda", name: "Vorda", logo: "/partners/vorda.png", campaign: 1_000_028},

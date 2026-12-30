@@ -1,5 +1,5 @@
 /**
- * 파트너 공동 미션을 예치한다(설정은 `tools/partner/configs.mts` — Flizy · GiwaBets. 다른 파트너는 설정을 추가한 뒤).
+ * 파트너 공동 미션을 예치한다(설정은 `tools/partner/configs.mts` — Flizy · GiwaBets · Mulle. 다른 파트너는 설정을 추가한 뒤).
  * `tools/newVordaMission.mts` · `newNumenMission.mts` 와 같은 길이다.
  *
  *   cd web && export NEXT_PUBLIC_ESCROW_ADDRESS=0xD8D6c2cc3c9F85D902DdAaefa30597C87D0f6251 NEXT_PUBLIC_ATTESTOR_ADDRESS=0x597756434f628C5Cfcdf5797424c4d6a74b0c3DA
@@ -14,7 +14,7 @@
  * 예치 → 메타 공개 → 마감을 CLOSES_KST 로 늘림. 예치 뒤에는 미션 · 단가 · 참여 조건을 못 바꾼다.
  * - 기본은 읽기 전용(DRY)이다. `EXEC=1` 일 때만 보낸다(`DRY=1` 이 같이 있으면 읽기 전용이 이긴다). 실행은 프로젝트 지갑 키가 있어야만 진행한다
  * - `OPENS_KST` · `CLOSES_KST` 는 기본값이 없다 — 둘 다 적어야 한다
- * - 설정에 `campaignId` 가 있는 파트너(Flizy #1000030 · GiwaBets #1000031)는 이미 예치했다. 그 번호의 `RESUME` 만 받는다
+ * - 설정에 `campaignId` 가 있는 파트너(Flizy #1000030 · GiwaBets #1000031 · Mulle #1000032)는 이미 예치했다. 그 번호의 `RESUME` 만 받는다
  * - 퀴즈가 있는 파트너의 `RESUME` 은 `QUIZ_HASHES` 가 필수다(없으면 퀴즈 잠그기를 부르지 않고 멈춘다). 퀴즈가 없는 파트너(GiwaBets)는 적지 않는다. 메타를 게시하기 전에 체인의 항목별 briefHash 와
  *   계산한 미션 해시를 전부 대조하고, 하나라도 다르면 게시하지 않는다. 이미 한 단계는 건너뛴다 —
  *   메타가 체인과 맞게 이미 공개돼 있으면 다시 게시하지 않고(못 읽거나 체인과 다른 메타만 있으면 멈춘다), 마감이 이미 CLOSES_KST 이상이면 늘리지 않는다
