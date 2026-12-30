@@ -340,11 +340,11 @@ export const cashbackbake: PartnerConfig = {
         xOnchain: true,
         texts: [
           "Connected CashbackBake to my AI and asked for a cashback link. Here's what it showed me 👇",
-          "I asked my AI where I could get cashback, using CashbackBake. My screen 👇",
-          "Trying CashbackBake inside the AI I already use. My screen 👇",
+          "I asked my AI where I could get cashback, using CashbackBake. My screenshot 👇",
+          "Trying CashbackBake inside the AI I already use. My screenshot 👇",
         ].map((body) => `${CASHBACKBAKE.adSentence}\n${body}`),
-        title: "Post your CashbackBake screen",
-        topic: "Attach a screenshot of CashbackBake in your AI and tag both accounts. Keep the Ad line at the top. Hide personal details. No purchase needed.",
+        title: "Post your screenshot on X",
+        topic: "Attach a screenshot of your Claude or ChatGPT chat using CashbackBake, and tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. Hide personal details. No purchase needed.",
         ...w,
       },
     ];

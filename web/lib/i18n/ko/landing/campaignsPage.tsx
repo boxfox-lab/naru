@@ -26,7 +26,7 @@ export const campaignsPage = {
   byKey: {
     giwabets: {name: "GiwaBets", desc: "GIWA 블록에서 나오는 다음 숫자를 맞히는 무료 게임. GBETS 민팅 · 첫 베팅 · 새 라운드 베팅마다 NPT 를 받아요.", chips: ["GBETS 민팅", "첫 베팅", "라운드 베팅"], cta: ""},
     mulle: {name: "Mulle", desc: "실물자산 수익을 선순위와 후순위로 나누는 온체인 볼트. 예치 · 출금 요청 · 퀴즈 · 소개 글마다 NPT 를 받아요.", chips: ["볼트 예치", "출금 요청", "퀴즈", "소개 글"], cta: ""},
-    cashbackbake: {name: "CashbackBake", desc: "AI 안에서 캐시백 링크를 찾아 주는 서비스. NARU 와 같은 팀이 만들어요. AI 에 연결하고, 써 본 화면을 올리면 NPT 를 받아요.", chips: ["AI 에 연결", "써 본 화면 올리기"], cta: ""},
+    cashbackbake: {name: "CashbackBake", desc: "AI 안에서 캐시백 링크를 찾아 주는 서비스. NARU 와 같은 팀이 만들어요. AI 에 연결하고, 사용 인증샷을 올리면 NPT 를 받아요.", chips: ["AI 에 연결", "사용 인증샷 올리기"], cta: ""},
     flizy: {name: "Flizy", desc: "채팅에서 이름 · 전화번호로 바로 송금하는 GIWA 결제 서비스. 퀴즈 · 글 · 첫 결제 미션마다 NPT 를 받아요.", chips: ["퀴즈", "소개 글", "활동 글", "가입 · 첫 결제"], cta: ""},
     numen: {name: "Numen Cash", desc: "GIWA 코인 런치패드. 발행 · 매수 · 졸업 · 마인드 코인까지 전부 온체인 검증.", chips: ["코인 발행", "첫 매수", "코인 졸업", "마인드 코인"], cta: ""},
     vorda: {name: "Vorda", desc: "GIWA 본딩커브 런치패드. 거래 · 발행 · 졸업까지 전부 온체인 검증.", chips: ["첫 거래", "토큰 발행", "토큰 졸업", "퀴즈"], cta: ""},

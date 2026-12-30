@@ -221,7 +221,7 @@ CashbackBake(cashback.bake-now.com, X `@bitbake_cash`)는 AI 안에서 캐시백
 | # | 미션 | 판정 | NPT | 건수 |
 |---|---|---|---|---|
 | 0 | AI 에 연결 | `partner_connect` · 파트너 서버가 이 지갑의 연결을 확인 | 100 | 300 |
-| 1 | 써 본 화면 올리기 | `tweet` · 태그 둘 다 · 표시 문장 · 사진(`has_photo`) · `xOnchain` | 200 | 300 |
+| 1 | 사용 인증샷 올리기 | `tweet` · 태그 둘 다 · 표시 문장 · 사진(`has_photo`) · `xOnchain` | 200 | 300 |
 
 - 예산 90,000 NPT · 1인 최대 300 · 광고주 = 프로젝트 지갑 · 참여 조건은 Flizy 와 같다(평판 · X · 팔로워 10+). 건수는 항목마다 센다
 - **연결 판정:** `POST /api/mission/connect` 가 세션 지갑으로 파트너 서버에 묻는다(`lib/server/partnerConnect.ts`). 분명한 답만 확정이고, 키 없음 · 오류 · 시간 초과는 `connect_unreadable`(지급 안 함 · 잠시 뒤)
