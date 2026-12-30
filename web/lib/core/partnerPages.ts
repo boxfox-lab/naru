@@ -105,7 +105,7 @@ const MULLE_GUIDES: Readonly<Record<number, PartnerMissionGuide>> = {
  */
 export const CASHBACKBAKE_CAMPAIGN: number | undefined = undefined;
 
-/** Cashback Bake — 항목 0 AI 에 연결 · 1 인증샷 · 2 소개 글 · 3 가게 고르기 글 · 4 · 5 퀴즈 (tools/partner/configs.mts `cashbackbake`) */
+/** Cashback Bake — 항목 0 AI 에 연결 · 1 인증샷 · 2 소개 글 · 3 가게 고르기 글 · 4 · 5 퀴즈 · 6 연결 화면 · 7 질문 글 · 8 절약 팁 글 · 9 · 10 퀴즈 · 11 매일 체크인 (tools/partner/configs.mts `cashbackbake`) */
 const CASHBACKBAKE_SITE = "https://cashback.bake-now.com/en";
 const CASHBACKBAKE_QUIZ_GUIDE: PartnerMissionGuide = {
   lead: {ko: "답은 모두 캐시백베이크 사이트에 있어요.", en: "Every answer is on the Cashback Bake site."},
@@ -114,6 +114,8 @@ const CASHBACKBAKE_QUIZ_GUIDE: PartnerMissionGuide = {
 export const CASHBACKBAKE_GUIDES: Readonly<Record<number, PartnerMissionGuide>> = {
   4: CASHBACKBAKE_QUIZ_GUIDE,
   5: CASHBACKBAKE_QUIZ_GUIDE,
+  9: CASHBACKBAKE_QUIZ_GUIDE,
+  10: CASHBACKBAKE_QUIZ_GUIDE,
   0: {
     lead: {
       ko: "지갑 확장 프로그램이 있는 PC 브라우저에서 NARU 에 연결한 지갑으로 로그인해 주세요. WalletConnect 만 쓰는 휴대폰에서는 아직 할 수 없어요.",
@@ -273,6 +275,23 @@ const CHAIN_TEXT: Record<string, {ko: string; en: string}> = {
   ),
   ...both("Cashback Bake quiz 1", "캐시백베이크 퀴즈 1"),
   ...both("Cashback Bake quiz 2", "캐시백베이크 퀴즈 2"),
+  ...both("Cashback Bake quiz 3", "캐시백베이크 퀴즈 3"),
+  ...both("Cashback Bake quiz 4", "캐시백베이크 퀴즈 4"),
+  ...both("Show your setup", "연결된 화면 캡처해 올리기"),
+  ...both(
+    "Attach a screenshot showing Cashback Bake connected in your Claude or ChatGPT settings. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. Hide personal details.",
+    "Claude 나 ChatGPT 설정에 캐시백베이크가 연결된 화면을 캡처해 X 글에 붙이세요. @bitbake_cash 와 @narupay_com 을 태그하고, 맨 위의 Ad 문장은 지우지 마세요. 개인정보는 가리고 올리세요.",
+  ),
+  ...both("Share a question for your AI", "AI 에게 물어볼 질문 올리기"),
+  ...both(
+    "Post one question you'd ask your AI before buying something. Swap the one in the draft for yours. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. No purchase needed.",
+    "물건을 사기 전에 AI 에게 물어볼 질문을 하나 올리세요. 초안에 적힌 질문을 내 질문으로 바꾸면 돼요. @bitbake_cash 와 @narupay_com 을 태그하고, 맨 위의 Ad 문장은 지우지 마세요. 물건을 살 필요는 없어요.",
+  ),
+  ...both("Share a shopping tip", "쇼핑 절약 팁 올리기"),
+  ...both(
+    "Post one way you save when you shop online. Swap the tip in the draft for yours. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. No purchase needed.",
+    "온라인에서 살 때 아끼는 방법을 하나 올리세요. 초안에 적힌 방법을 내 방법으로 바꾸면 돼요. @bitbake_cash 와 @narupay_com 을 태그하고, 맨 위의 Ad 문장은 지우지 마세요. 물건을 살 필요는 없어요.",
+  ),
   "NARU 시즌 1": {ko: "NARU 시즌 1", en: "NARU Season 1"},
   "Mergit 바운티": {ko: "Mergit 바운티", en: "Mergit bounty"},
   "NaruPay × HodlerStation 공동 미션": {ko: "NaruPay × HodlerStation 공동 미션", en: "NaruPay × HodlerStation joint missions"},

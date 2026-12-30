@@ -291,7 +291,7 @@ export const mulle: PartnerConfig = {
  * - 항목 1 은 사진이 꼭 있어야 하고(`has_photo`), 글이 보상 표시 문장으로 시작해야 한다
  * - 캐시백 링크를 만들거나 물건을 사는 데에는 보상이 없다
  * - 선착순 300명은 **항목마다** 센다 — 항목 0 과 1 의 300명이 서로 다를 수 있다
- * - 연결과 글 셋은 X 계정이 **체인에 묶인 뒤에만** 준다(글은 `xOnchain`). 퀴즈는 다른 파트너와 같이 지갑마다 한 번이다
+ * - 연결과 글 여섯은 X 계정이 **체인에 묶인 뒤에만** 준다(글은 `xOnchain`). 퀴즈는 다른 파트너와 같이 지갑마다 한 번이다
  */
 export const CASHBACKBAKE = {
   site: "https://cashback.bake-now.com/en",
@@ -300,12 +300,17 @@ export const CASHBACKBAKE = {
   /** 판정하는 부분 — 문장 전체가 아니라 앞부분만 본다. 뒤를 고쳐 써도 표시는 남는다 */
   adLine: "Ad: I receive NARU Points (NPT)",
   adSentence: "Ad: I receive NARU Points (NPT) for this post (Cashback Bake x NARU mission)",
-  /** 소개 글 · 가게 고르기 글의 첫 문장. 셋이 서로 달라서 고치지 않은 글 하나로는 두 미션을 받을 수 없다 */
+  /** 인증샷을 뺀 글 다섯의 첫 문장. 글 여섯이 서로 달라서 고치지 않은 글 하나로는 두 미션을 받을 수 없다 */
   introLine: "Ad: I get NPT for sharing Cashback Bake",
   storeLine: "Ad: I get NPT for naming a store",
+  setupLine: "Ad: I get NPT for showing my setup",
+  questionLine: "Ad: I get NPT for sharing a question",
+  tipLine: "Ad: I get NPT for sharing a shopping tip",
+  /** 매일 체크인 — 1/6 ~ 1/19 (한국 날짜) */
+  days: 14,
 };
 
-/** 퀴즈 두 묶음 — 답은 전부 cashback.bake-now.com/en 에 있다. 정답 글자는 저장소에 두지 않는다(예치 때 환경 변수로) */
+/** 퀴즈 네 묶음 — 답은 전부 cashback.bake-now.com/en 에 있다. 정답 글자는 저장소에 두지 않는다(예치 때 환경 변수로) */
 export const CASHBACKBAKE_QUIZZES: string[][] = [
   [
     "캐시백베이크는 AI 안에서 무엇을 찾아 주나요? What does Cashback Bake find inside your AI? A) 대출 상품 Loans B) 캐시백 링크 Cashback links C) 코인 매매 신호 Trading signals",
@@ -319,9 +324,21 @@ export const CASHBACKBAKE_QUIZZES: string[][] = [
     "캐시백을 받으려면 어떻게 결제하나요? How do you pay so it counts? A) 아무 링크나 Through any link B) AI 가 준 링크로 Through the link your AI gives you C) 코인으로만 Only with crypto",
     "캐시백베이크는 누가 만드나요? Who makes Cashback Bake? A) Bake 를 만든 팀 The team behind Bake B) Claude C) ChatGPT",
   ],
+  [
+    "캐시백 잔액은 어떤 돈으로 표시되나요? Which currency is your balance kept in? A) 원 Korean won B) 달러 US dollars C) 나루 포인트 NARU Points",
+    "캐시백이 들어오기까지 보통 얼마나 걸리나요? How long does cashback usually take? A) 5분 Five minutes B) 하루 One day C) 두세 달 Two to three months",
+    "AI 가 내 돈을 쓸 수 있나요? Can your AI spend your money? A) 아니요, 링크만 줘요 No, it only gives you a link B) 네, 언제든 Yes, any time C) 네, 밤에만 Yes, only at night",
+    "가게에서는 어떤 방법으로 결제하나요? How do you pay at the store? A) NPT 로만 Only with NPT B) 가게가 받는 방법으로 With whatever the store accepts C) 코인으로만 Only with crypto",
+  ],
+  [
+    "캐시백베이크를 연결할 수 있는 곳은? Where can you connect Cashback Bake? A) 계산기 앱 A calculator app B) Claude C) 시계 앱 A clock app",
+    "AI 를 여러 개 쓰면 연결 주소는 몇 개가 필요한가요? How many connection addresses do you need for several AIs? A) 하나 Just one B) AI 마다 하나씩 One for each AI C) 가게마다 하나씩 One for each store",
+    "가게별 캐시백 조건은 어디에서 보나요? Where do you see a store's cashback conditions? A) 영수증 뒷면 On the back of the receipt B) 볼 수 없음 Nowhere C) AI 가 링크와 함께 보여 줌 Your AI shows them with the link",
+    "연결을 끊으려면? How do you disconnect? A) 새 휴대폰을 산다 Buy a new phone B) AI 에게 연결을 끊어 달라고 한다 Ask your AI to disconnect C) 가게에 전화한다 Call the store",
+  ],
 ];
 
-/** 1인 360 NPT = 연결 100 + 인증샷 200 + 소개 글 20 + 가게 고르기 글 20 + 퀴즈 10 × 2. 300명씩 · 합계 108,000 NPT */
+/** 1인 520 NPT = 연결 100 + 인증샷 200 + 연결 화면 30 + 글 20 × 4 + 퀴즈 10 × 4 + 체크인 5 × 14. 300명씩 · 합계 156,000 NPT */
 export const cashbackbake: PartnerConfig = {
   slug: "cashbackbake",
   window: {opensKst: "2027-01-06T10:00", closesKst: "2027-01-19"},
@@ -336,6 +353,7 @@ export const cashbackbake: PartnerConfig = {
   },
   quizzes: CASHBACKBAKE_QUIZZES,
   drafts(w, hashes) {
+    const quizTerm = (i: number) => ({...quiz(w, {reward: 10, questions: CASHBACKBAKE_QUIZZES[i], hash: hashes[i], title: `Cashback Bake quiz ${i + 1}`}), slots: CASHBACKBAKE.slots});
     const post = {template: "tweet" as const, reward: 20, slots: CASHBACKBAKE.slots, tags: ["@bitbake_cash", "@narupay_com"], minTags: 2, disclosure: false, noPromise: false, xOnchain: true, ...w};
     return [
       {
@@ -390,7 +408,46 @@ export const cashbackbake: PartnerConfig = {
         title: "Name your cashback store",
         topic: "Post one store where you'd want cashback. Swap the store in the draft for yours. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. No purchase needed.",
       },
-      ...CASHBACKBAKE_QUIZZES.map((questions, i) => ({...quiz(w, {reward: 10, questions, hash: hashes[i], title: `Cashback Bake quiz ${i + 1}`}), slots: CASHBACKBAKE.slots})),
+      quizTerm(0),
+      quizTerm(1),
+      {
+        ...post,
+        reward: 30,
+        code: CASHBACKBAKE.setupLine,
+        photo: true,
+        texts: [
+          "Cashback Bake is connected to my AI. Here's my settings screen 👇",
+          "Added Cashback Bake to the AI I use every day. This is how it looks 👇",
+          "One URL and it was connected. My Cashback Bake setup 👇",
+        ].map((body) => `${CASHBACKBAKE.setupLine}\n${body}`),
+        title: "Show your setup",
+        topic: "Attach a screenshot showing Cashback Bake connected in your Claude or ChatGPT settings. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. Hide personal details.",
+      },
+      {
+        ...post,
+        code: CASHBACKBAKE.questionLine,
+        texts: [
+          "\"Which store sells this for less?\" That's what I'd ask my AI before buying. You?",
+          "\"Can I get cashback on this trip?\" That's my first question for my AI. Yours?",
+          "\"Is there a cashback link for this course?\" I'd ask my AI that. What would you ask?",
+        ].map((body) => `${CASHBACKBAKE.questionLine}\n${body}`),
+        title: "Share a question for your AI",
+        topic: "Post one question you'd ask your AI before buying something. Swap the one in the draft for yours. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. No purchase needed.",
+      },
+      {
+        ...post,
+        code: CASHBACKBAKE.tipLine,
+        texts: [
+          "I leave things in my cart for a day before I buy. What's your trick?",
+          "I compare three stores before I pay for anything. How do you save?",
+          "I check for cashback before I check out. What do you do first?",
+        ].map((body) => `${CASHBACKBAKE.tipLine}\n${body}`),
+        title: "Share a shopping tip",
+        topic: "Post one way you save when you shop online. Swap the tip in the draft for yours. Tag @bitbake_cash and @narupay_com. Keep the Ad line at the top. No purchase needed.",
+      },
+      quizTerm(2),
+      quizTerm(3),
+      {template: "daily_checkin", reward: 5, slots: CASHBACKBAKE.slots * CASHBACKBAKE.days, days: CASHBACKBAKE.days, dailyCap: 0, ...w},
     ];
   },
 };
