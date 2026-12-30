@@ -13,6 +13,10 @@
  * 운영 도구로 발급하고 여기 항목을 지운다(그 전까지는 이 정의가 이긴다).
  * 이 파일은 브라우저와 서버가 같이 쓴다.
  */
+import {RETIRED_TERMS, termClosesAt} from "../chain";
+import {campaignEnd} from "./seasonStats";
+import type {Campaign} from "./types";
+
 /** 화면 언어별 문장 */
 export interface LocalText {
   ko: string;
@@ -143,6 +147,19 @@ export function partnerPageOf(campaignId: number, termId: number): PartnerPageSp
 /** 이 페이지가 이 캠페인 항목을 세우나 */
 export function pageShowsTerm(spec: PartnerPageSpec, campaignId: number, termId: number): boolean {
   return spec.campaigns.some((c) => c.id === campaignId && (!c.terms || c.terms.includes(termId)));
+}
+
+/**
+ * 이 페이지에서 보는 캠페인의 마감(ms). 보통은 캠페인 마감 그대로다.
+ * 이 페이지 항목이 전부 먼저 닫히면(`TERM_CLOSES_AT`) 그 시각이다 — 캠페인만 늘린 마감을 파트너 미션의 마감으로 보이지 않게
+ */
+export function partnerPageEnd(spec: PartnerPageSpec, c: Pick<Campaign, "onchainId" | "terms" | "createdAt" | "deadlineDays" | "deadlineAt">): number {
+  const end = campaignEnd(c);
+  const id = c.onchainId;
+  if (id === undefined) return end;
+  const closes = c.terms.flatMap((t, i) => (t.mission && pageShowsTerm(spec, id, i) && !RETIRED_TERMS[id]?.includes(i) ? [termClosesAt(id, i)] : []));
+  if (closes.length === 0 || !closes.every((v): v is number => v !== null)) return end;
+  return Math.min(end, Math.max(...closes) * 1000);
 }
 
 /** 이 캠페인 항목에 붙은 파트너 안내. 없으면 undefined */

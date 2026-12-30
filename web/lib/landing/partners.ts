@@ -2,7 +2,7 @@ import {isRetiredTerm} from "@/lib/chain";
 import {missionPhase, missionWindow} from "@/lib/core/mission";
 import {campaignEnd} from "@/lib/core/seasonStats";
 import type {Campaign} from "@/lib/core/types";
-import {pageShowsTerm, partnerPage} from "@/lib/core/partnerPages";
+import {pageShowsTerm, partnerPage, partnerPageEnd} from "@/lib/core/partnerPages";
 import {MISSIONS_HREF} from "./campaigns";
 
 /**
@@ -110,7 +110,7 @@ export function partnerCampaigns(list: Campaign[], nowSec = Math.floor(Date.now(
       href: partnerPage(spec.key) ? `/${spec.key}` : `${MISSIONS_HREF}#c${c.onchainId}`,
       phase: open ? "open" : "scheduled",
       opensAt: opens.length > 0 ? Math.min(...opens) : null,
-      endsAt: closes.every((v): v is number => v !== null) ? Math.max(...closes) * 1000 : campaignEnd(c),
+      endsAt: closes.every((v): v is number => v !== null) ? Math.max(...closes) * 1000 : page ? partnerPageEnd(page, c) : campaignEnd(c),
       missions: terms.length,
       rewards: terms.reduce((n, t) => n + t.budget, 0),
       left: terms.reduce((n, t) => n + Math.max(0, t.budget - t.spent), 0),

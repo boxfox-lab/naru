@@ -1,7 +1,7 @@
 import {rawToTokenUnits, readAllPaid, type PaidEvent} from "@/lib/chain/onchain";
 import {fetchAllEarned, INDEXER_ENABLED} from "./indexer";
 import {isRetiredTerm, RETIRED_CAMPAIGN_IDS} from "@/lib/chain";
-import {PARTNER_PAGES, pageShowsTerm, partnerPage, partnerPageOf, type PartnerPageSpec} from "@/lib/core/partnerPages";
+import {PARTNER_PAGES, pageShowsTerm, partnerPage, partnerPageEnd, partnerPageOf, type PartnerPageSpec} from "@/lib/core/partnerPages";
 import {isProjectBrand, type Project} from "@/lib/core/project";
 import type {Campaign} from "@/lib/core/types";
 import {loadChainCampaigns, toCampaigns} from "./campaignCache";
@@ -170,7 +170,7 @@ async function partnerMissions(projects: Map<string, Project>, hubOwner: string)
         0,
       );
       if (missions === 0) continue;
-      out.push({slug: spec.slug, name: spec.name, about: spec.about.ko, logo: spec.logo, xHandle: spec.xHandle, missions, endsAt: Math.max(...open.map(campaignEnd))});
+      out.push({slug: spec.slug, name: spec.name, about: spec.about.ko, logo: spec.logo, xHandle: spec.xHandle, missions, endsAt: Math.max(...open.map((c) => partnerPageEnd(spec, c)))});
     }
     return out.sort((a, b) => b.missions - a.missions || a.name.localeCompare(b.name));
   } catch (err) {
@@ -262,7 +262,15 @@ function partnerScope(spec: PartnerPageSpec): PageScope {
         (c) => c.onchainId !== undefined && ids.has(c.onchainId) && isProjectBrand(NARU_BRAND, c.brandAddress) && !c.foreignAttestor && !c.metaMissing,
       ),
     countsPaid: (p) => pageShowsTerm(spec, p.campaignId, p.termId),
-    show: (c) => (c.onchainId === undefined ? null : maskTerms(c, (termId) => pageShowsTerm(spec, c.onchainId!, termId))),
+    show: (c) => {
+      if (c.onchainId === undefined) return null;
+      const shown = maskTerms(c, (termId) => pageShowsTerm(spec, c.onchainId!, termId));
+      if (!shown) return null;
+      /* 이 페이지 항목이 캠페인보다 먼저 닫히면 그 시각을 마감으로 보인다. 지났으면 지난 캠페인이다 */
+      const end = partnerPageEnd(spec, c);
+      if (end === campaignEnd(c)) return shown;
+      return {...shown, deadlineAt: end, status: Date.now() > end ? "closed" : shown.status};
+    },
   };
 }
 
