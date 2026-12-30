@@ -51,7 +51,7 @@ export function missionStats(list: Campaign[], nowSec = Math.floor(Date.now() / 
   let left = 0, open = 0, members: number | undefined = 0;
   for (const c of list) {
     c.terms.forEach((t, i) => {
-      if (c.onchainId !== undefined && isRetiredTerm(c.onchainId, i)) return;
+      if (c.onchainId !== undefined && isRetiredTerm(c.onchainId, i, nowSec)) return;
       left += Math.max(0, t.budget - t.spent);
       if (!t.mission || missionPhase(t.mission, nowSec) !== "open") return;
       if (t.mission.template === "referral" && referralGroup(c.terms, t.mission.params.source as number)[0] !== i) return;

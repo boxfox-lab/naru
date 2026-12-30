@@ -166,7 +166,7 @@ async function partnerMissions(projects: Map<string, Project>, hubOwner: string)
       if (out.some((o) => o.slug === spec.slug)) continue;
       const open = all.filter((c) => c.onchainId !== undefined && spec.campaigns.some((x) => x.id === c.onchainId));
       const missions = open.reduce(
-        (n, c) => n + c.terms.filter((t, i) => t.mission && pageShowsTerm(spec, c.onchainId!, i) && !isRetiredTerm(c.onchainId!, i) && missionPhase(t.mission, now) === "open").length,
+        (n, c) => n + c.terms.filter((t, i) => t.mission && pageShowsTerm(spec, c.onchainId!, i) && !isRetiredTerm(c.onchainId!, i, now) && missionPhase(t.mission, now) === "open").length,
         0,
       );
       if (missions === 0) continue;
@@ -266,10 +266,11 @@ function partnerScope(spec: PartnerPageSpec): PageScope {
       if (c.onchainId === undefined) return null;
       const shown = maskTerms(c, (termId) => pageShowsTerm(spec, c.onchainId!, termId));
       if (!shown) return null;
-      /* 이 페이지 항목이 캠페인보다 먼저 닫히면 그 시각을 마감으로 보인다. 지났으면 지난 캠페인이다 */
-      const end = partnerPageEnd(spec, c);
-      if (end === campaignEnd(c)) return shown;
-      return {...shown, deadlineAt: end, status: Date.now() > end ? "closed" : shown.status};
+      /*
+       * 이 페이지 항목이 캠페인보다 먼저 닫히면 그 시각을 마감으로 보인다. 상태는 체인 그대로 둔다 —
+       * 닫힌 뒤에도 화면이 이 캠페인의 적립을 읽어야 받을 NPT 가 0 으로 보이지 않는다(미션 카드는 `missionRefs` 가 뺀다)
+       */
+      return {...shown, deadlineAt: partnerPageEnd(spec, c)};
     },
   };
 }

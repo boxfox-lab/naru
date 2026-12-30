@@ -89,7 +89,7 @@ export function partnerCampaigns(list: Campaign[], nowSec = Math.floor(Date.now(
     if (!c) continue;
     const page = partnerPage(spec.key);
     const alive = c.terms.filter((t, i) => {
-      if (!t.mission || isRetiredTerm(spec.campaign!, i)) return false;
+      if (!t.mission || isRetiredTerm(spec.campaign!, i, nowSec)) return false;
       /* 캠페인 안의 어느 항목이 이 파트너 것인지는 파트너 페이지 정의 하나로 정한다 — 카드 숫자와 도착 페이지가 어긋나지 않게 */
       if (page && !pageShowsTerm(page, spec.campaign!, i)) return false;
       /* 다 지급한 항목은 /naru 에서 "소진" 이다 — 메인에 진행 중으로 세우지 않는다 */

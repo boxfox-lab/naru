@@ -913,6 +913,9 @@ console.log("\n[연속 출석 보너스 daily_streak]");
       const daily: any = {onchainId: 1_000_025, terms: Array.from({length: 5}, () => ({mission: {}})), createdAt: 0, deadlineDays: 59, deadlineAt: jan31};
       ok("Mergit 페이지의 마감은 12/31 이다", partnerPageEnd(partnerPage("mergit")!, daily) === last * 1000);
       ok("캠페인이 더 일찍 끝나면 캠페인 마감이다", partnerPageEnd(partnerPage("mergit")!, {...daily, deadlineAt: last * 1000 - 5}) === last * 1000 - 5);
+      const {missionRefs, visibleMissionCampaigns} = await import("../components/project/missionState.js");
+      const shown: any = {onchainId: 1_000_025, terms: [{}, {}, {}, {mission: {template: "onchain_tx", params: {}}}, {mission: {template: "onchain_tx", params: {}}}]};
+      ok("Mergit 카드는 마감까지만 보인다", missionRefs(shown, last * 1000).map((r) => r.termId).join() === "4" && visibleMissionCampaigns([shown], (last + 1) * 1000).length === 0);
       ok("다른 파트너 페이지의 마감은 캠페인 그대로다", partnerPageEnd(partnerPage("hodlerstation")!, {...daily, onchainId: 1_000_026}) === jan31);
     }
     ok("#1000028 은 2 · 3 · 5 · 6 을 내린다", [2, 3, 5, 6].every((i) => isRetiredTerm(1_000_028, i)) && [0, 1, 4, 7, 8, 9, 10, 11].every((i) => !isRetiredTerm(1_000_028, i)));

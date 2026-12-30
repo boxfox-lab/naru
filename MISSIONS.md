@@ -112,7 +112,7 @@ GIWA · 한국 web3 일반 유저, 소규모 크립토 KOL, 파트너 프로젝�
 
 **Mergit × NARU** — v2 #1000025 「NARU 데일리」의 항목 4 (`tools/addMergitMission.mts`, 광고주 0xaCAc…dCF2). Mergit 에서 GitHub 이슈 바운티를 받은 지급 tx 해시를 내면 1,000 NPT · 1인 3회 · 150건 · 12/31 23:59 KST 까지. 데일리 마감은 1/31 로 늘렸지만 이 항목은 `TERM_CLOSES_AT` 로 처음 알린 날에 닫는다.
 판정: 에스크로 `0xffcf…5879` 의 `BountySettled` · 받은 개발자 = topic 2(`actorTopic`) · 검증자 = Mergit 에이전트나 Vorda 자체 검증자(`topicIs: ["3:a|b"]`) · 바운티를 건 지갑이 스스로 받은 지급은 탈락(`actorNotCall: "getBounty(uint256):1:0"` → `tx_self_paid`).
-항목 3(12/1, 검증자 하나 · 자기 지급 통과)은 Mergit 제안(12/2)으로 지급 0건일 때 내렸다(`RETIRED_TERMS`). 묶인 15만 NPT 는 2027-01-14 뒤 `refundUnreleased`. 검증자 팀이 늘면 항목을 다시 올린다.
+항목 3(12/1, 검증자 하나 · 자기 지급 통과)은 Mergit 제안(12/2)으로 지급 0건일 때 내렸다(`RETIRED_TERMS`). 묶인 15만 NPT 는 2027-02-14 뒤 `refundUnreleased`. 검증자 팀이 늘면 항목을 다시 올린다.
 
 - **장애 늦은 지급 (2026-12-22):** 12-19 00:36 ~ 12-21 16:46 KST 에 X 관측이 403 이라 트윗 지급이 멈췄고, 그 사이 이 캠페인과 주간 W7(#1000024 항목 15)이 닫혔다.
   장애 중에 쓰고 마감 전에 올린 글은 광고주 지갑으로 로그인해 `POST /api/mission/late-post` {campaignId, termId, url, dry?} 로 준다(사용자 결정 12-21).
